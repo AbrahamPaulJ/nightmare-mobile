@@ -119,6 +119,15 @@ object Share {
         send(context, uriFor(context, f), "application/octet-stream", context.getString(kind.share))
     }
 
+    /** ⭐ A few lines as the message itself ("This device"). ⚠ A report goes as a file ([report]): it is too long for one. */
+    fun words(context: Context, text: String, title: String) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(Intent.createChooser(intent, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
     /**
      * ⭐ Several files in ONE share — a History selection (2026-09-17).
      * [entries] are file names with extensions and a writer for each.

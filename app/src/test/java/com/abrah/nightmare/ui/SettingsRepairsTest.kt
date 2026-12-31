@@ -161,18 +161,20 @@ class SettingsRepairsTest {
     /** ⭐ A phone without a Hexagon was shown the floor's arch and VTCM as if they were its own. */
     @Test
     fun aPhoneThatIsNoSnapdragonShowsNoHexagonRows() {
-        val rows = listOf(R.string.device_htp_arch, R.string.device_vtcm, R.string.device_source, R.string.device_measure_note).map { app.getString(it) }
         val pixel = com.abrah.nightmare.DeviceProbe.Caps(arch = 68, vtcmMb = 2, measured = false, soc = "Tensor G3", qualcomm = false)
         var caps by androidx.compose.runtime.mutableStateOf(pixel)
         assertEquals("the control: not a Snapdragon", false, pixel.qualcomm)
+        val note = app.getString(R.string.device_measure_note)
         show { DeviceSheet(caps, onDismiss = {}) }
-        for (r in rows) rule.onNodeWithText(r).assertDoesNotExist()
+        rule.onNodeWithText("NPU v68", substring = true).assertDoesNotExist()
+        rule.onNodeWithText(note).assertDoesNotExist()
         caps = com.abrah.nightmare.DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750")
         rule.waitForIdle()
-        for (r in rows.dropLast(1)) rule.onNodeWithText(r).assertExists()
+        rule.onNodeWithText("SM8750 · NPU v79 · 8 MB").assertExists()
+        rule.onNodeWithText(note).assertDoesNotExist()
         caps = caps.copy(measured = false)
         rule.waitForIdle()
-        rule.onNodeWithText(rows.last()).assertExists()
+        rule.onNodeWithText(note).assertExists()
     }
 
     /** ⭐ The side menu's Model card spoke English in every language. */

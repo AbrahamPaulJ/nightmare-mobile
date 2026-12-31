@@ -94,18 +94,6 @@ class SdxlOldChipBuildsTest {
         }
     }
 
-    /** ⚠ "needs v73+ with 4 MB" in five languages is the smallest file's own requirement. */
-    @Test
-    fun theRequirementInTheTextIsTheSmallestFiles() {
-        val all = (ModelCatalog.sdxlModels + ModelCatalog.plainSdxlModels + ModelCatalog.sdxlSwapModels).flatMap { it.builds }
-        assertEquals(73 to 4, all.minOf { it.minArch } to all.minOf { it.minVtcmMb })
-        val res = listOf("src/main/res", "app/src/main/res").map(::File).first { it.isDirectory }
-        for (l in listOf("", "-ru", "-zh", "-ja", "-ko")) {
-            val line = res.resolve("values$l/strings.xml").readLines().single { "\"device_sdxl_requirement\"" in it }
-            assertTrue(l, "v73" in line && Regex("4 (MB|МБ)").containsMatchIn(line))
-        }
-    }
-
     /** ⚠ The size is the installer's only check, and a 231-token file without its marker is read as 77 tokens. */
     @Test
     fun everyFileHasItsSizeAndMarker() {

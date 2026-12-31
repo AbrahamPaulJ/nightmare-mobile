@@ -1,35 +1,127 @@
 package com.abrah.nightmare.ui
 
-import com.abrah.nightmare.ui.StudioTextButton
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.abrah.nightmare.BuildConfig
 import com.abrah.nightmare.DeviceProbe
+import com.abrah.nightmare.ErrorReport
+import com.abrah.nightmare.Family
 import com.abrah.nightmare.ModelCatalog
+import com.abrah.nightmare.ModelStorage
+import com.abrah.nightmare.MossModes
 import com.abrah.nightmare.R
+import com.abrah.nightmare.music.MusicNode
+import com.abrah.nightmare.npu.VideoGate
+import com.abrah.nightmare.vlm.PhoneChat
+import com.abrah.nightmare.vlm.VisionDescriber
+import java.util.Locale
+
+/** ⭐ What is free of what, in bytes; a total of 0 is not known and not shown. [storageTotal] is the disk the models folder lies on. */
+data class DeviceRoom(val memoryFree: Long, val memoryTotal: Long, val storageFree: Long, val storageTotal: Long) {
+    companion object {
+        fun read(context: android.content.Context): DeviceRoom {
+            val mi = android.app.ActivityManager.MemoryInfo()
+            runCatching { (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(mi) }
+            // ⚠ The folder may not be there yet, and a File that does not exist has no space at all.
+            val disk = runCatching { generateSequence(ModelStorage.root(context)) { it.parentFile }.firstOrNull { it.exists() } }.getOrNull()
+            return DeviceRoom(mi.availMem, mi.totalMem, disk?.usableSpace ?: 0L, disk?.totalSpace ?: 0L)
+        }
+    }
+}
+
+/** ⭐ What of the app runs on a phone: our own catalogue counted, and each kind by the rule its cards in Models, and the Chat, go by. */
+data class DeviceRuns(val models: Int, val total: Int, val pictures: Boolean, val videos: Boolean, val music: Boolean, val chat: Boolean) {
+    companion object {
+        /** [neodragonNo] is the canary's own refusal, [chatEngine] whether the engine behind the Chat runs on these cores and this RAM. */
+        fun on(
+            caps: DeviceProbe.Caps,
+            neodragonNo: Boolean = VideoGate.supported == false,
+            chatEngine: Boolean = VisionDescriber.offered,
+        ): DeviceRuns {
+            // ⚠ The catalogue, NOT `all`: an import has no published build and would drag both halves of the count the wrong way.
+            val ours = ModelCatalog.builtInFor(caps).filter { !it.hiddenHere(caps, here = false) && MossModes.counts(it.id, caps) }
+            val here = ours.filter { it.buildFor(caps) != null }
+            return DeviceRuns(
+                models = here.size,
+                total = ours.size,
+                pictures = here.any { it.family != Family.WAN },
+                videos = here.any { it.family == Family.WAN } || !(neodragonNo || VideoGate.belowFloor(caps)),
+                music = listOf(MusicNode.TURBO, MusicNode.XL, MusicNode.YUE, MusicNode.FLASH).any { MusicNode.runsOn(it, caps) },
+                chat = PhoneChat.offeredOn(chatEngine, caps),
+            )
+        }
+    }
+}
+
+/** ⭐ Decimal gigabytes, as the Run bar's RAM and the Chat's log say them; a hundred and more without the tenth. */
+internal fun roomGb(bytes: Long): String = (bytes / 1e9).let { String.format(Locale.ROOT, if (it >= 100) "%.0f" else "%.1f", it) }
+
+/** ⭐ The line under the chip's name. ⚠ No arch and no VTCM nobody read: an unknown chip's are the floor's, and a chip without a Hexagon has none. */
+internal fun chipLine(caps: DeviceProbe.Caps, npu: String, vtcm: String): String {
+    val read = caps.qualcomm && caps.known && !caps.npuTooNew
+    return listOfNotNull(caps.soc.takeIf { DeviceProbe.title(it) != it }, npu.takeIf { read }, vtcm.takeIf { read }).joinToString(" · ")
+}
 
 /**
- * ⭐⭐ What this phone's NPU is, and what that means for the catalogue.
+ * ⭐ The window as a message to hand on, in English as every report ([ErrorReport]). ⚠ No phone name, address or serial: the chip,
+ * the room, what runs, the app and Android.
+ */
+internal fun deviceWords(caps: DeviceProbe.Caps, room: DeviceRoom, runs: DeviceRuns): String = buildString {
+    fun free(name: String, free: Long, total: Long) { if (total > 0) appendLine("$name: ${roomGb(free)} GB free of ${roomGb(total)} GB") }
+    fun yes(on: Boolean) = if (on) "yes" else "no"
+    appendLine("Nightmare Mobile ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${ErrorReport.storeName()}")
+    appendLine("Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+    DeviceProbe.title(caps.soc).takeIf { it != caps.soc }?.let { appendLine(it) }
+    appendLine("chip: ${ErrorReport.chipName(caps)}")
+    free("memory", room.memoryFree, room.memoryTotal)
+    free("storage", room.storageFree, room.storageTotal)
+    appendLine("runs here: ${runs.models} of ${runs.total} models")
+    append("pictures: ${yes(runs.pictures)}, videos: ${yes(runs.videos)}, music: ${yes(runs.music)}, chat on the phone: ${yes(runs.chat)}")
+}
+
+/**
+ * ⭐⭐ "This device": the chip by its name, what is free, and what of the app runs here (the user's drawing, 2027-01-01).
  *
- * ⚠⚠ It exists because **"Snapdragon 8 Gen 2 or newer" is not the requirement
- * and never was** — it is a date test, and the hardware is not ordered by date.
- * Two numbers decide everything: the HTP **arch** and its **VTCM**. Neither can
- * be read off the marketing name, and one of them (VTCM) is cut down on the "s"
- * tier of chips that are otherwise newer.
+ * ⚠⚠ The name is for the person, never for a rule: "Snapdragon 8 Gen 2 or newer" is a date test, and the hardware is not ordered by
+ * date. The HTP **arch** and its **VTCM** decide, which is why they stand under it.
  *
- * ⚠ The measured/assumed distinction is shown, not hidden. An assumption is
- * good enough to pick a download and **not** good enough to tell someone their
- * phone works.
+ * ⚠ A phone not measured yet says so: an assumption is good enough to pick a download and **not** to tell someone their phone works.
  */
 @Composable
 fun DeviceSheet(
@@ -38,91 +130,38 @@ fun DeviceSheet(
     /** ⭐ The download the measuring needs, or null ([com.abrah.nightmare.HarnessViewModel.chipCheck]). */
     chipCheck: com.abrah.nightmare.ModelInstaller.Progress? = null,
     onCancel: () -> Unit = {},
+    onShare: (String) -> Unit = {},
+    /** Null reads the phone; a picture gives its own. */
+    given: DeviceRoom? = null,
+    runs: DeviceRuns = remember(caps) { DeviceRuns.on(caps) },
 ) {
+    val context = LocalContext.current
+    val room = given ?: remember { DeviceRoom.read(context) }
     StudioDialog(
         ownScroll = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.device_title)) },
         text = {
-            // ⚠ Scrolls: an AlertDialog does not scroll its own text slot (as [BatchSheet]).
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(androidx.compose.ui.unit.Dp(2f))) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                FailureNotice(of = "share")
                 if (chipCheck != null) WorkBanner(stringResource(R.string.chip_checking), chipCheck, onCancel, sizes = true)
-                Field(stringResource(R.string.device_chip), caps.soc.ifBlank { stringResource(R.string.device_unknown) })
-                // ⚠ No Hexagon, nothing to measure: the three rows showed the floor's v68 and 2 MB above the line that says there is none.
-                if (caps.qualcomm) {
-                    Field(stringResource(R.string.device_htp_arch), stringResource(R.string.device_arch_value, caps.arch))
-                    Field(stringResource(R.string.device_vtcm), stringResource(R.string.device_mb, caps.vtcmMb))
-                    Field(
-                        stringResource(R.string.device_source),
-                        // ⚠⚠ `--device_info` reads arch and VTCM from the hardware
-                        // and needs no model, no context and no server — so the
-                        // answer is available before a gigabyte is committed to.
-                        if (caps.measured) stringResource(R.string.device_measured)
-                        else stringResource(R.string.device_assumed),
-                    )
+                ChipCard(caps)
+                Warning(caps)
+                if (room.memoryTotal > 0 || room.storageTotal > 0) StudioCard(onDialog = true) {
+                    Room(stringResource(R.string.device_memory), room.memoryFree, room.memoryTotal)
+                    Room(stringResource(R.string.device_storage), room.storageFree, room.storageTotal)
                 }
-                Spacer()
-
-                // ⚠ The one that actually strands a user: without a Skel for
-                // this arch the NPU cannot initialise AT ALL, whatever model is
-                // installed, and the error names neither the arch nor the file.
-                // ⭐ Not a Snapdragon at all (GitHub #85): no NPU model runs, and says so before any download.
-                if (!caps.qualcomm) {
-                    Text(
-                        stringResource(R.string.device_no_snapdragon, caps.soc.ifEmpty { stringResource(R.string.flow_this_chip) }),
-                        style = NoteTextStyle,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Spacer()
-                } else if (!caps.staged) {
-                    Text(
-                        // ⭐ A chip newer than every Skel we ship says so in words, not "v99".
-                        if (caps.npuTooNew) stringResource(
-                            R.string.device_npu_too_new,
-                            caps.soc.ifEmpty { "?" },
-                            "v" + (DeviceProbe.STAGED_ARCHES.maxOrNull() ?: 0),
-                        ) else stringResource(
-                            R.string.device_qnn_missing,
-                            caps.arch,
-                            DeviceProbe.STAGED_ARCHES.joinToString { "v$it" },
-                        ),
-                        style = NoteTextStyle,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Spacer()
-                }
-
-                // ⭐ The catalogue, counted against THIS device — which is the
-                // question the numbers above are being asked in service of.
-                //
-                // ⚠⚠ `builtIn`, NOT `all`: an imported model has no published
-                // build, so `buildFor` answers null for it and it would drag
-                // both halves of this fraction the wrong way — "4 of 16" when
-                // the user imports one, as though importing it had cost them a
-                // supported model. This line is about OUR catalogue against
-                // this chip, and a custom model makes no arch claim at all.
-                val runnable = ModelCatalog.builtIn.count { it.buildFor(caps) != null && !it.hiddenHere(caps, here = false) && com.abrah.nightmare.MossModes.counts(it.id, caps) }
-                Field(
-                    stringResource(R.string.device_models_runnable),
-                    stringResource(R.string.device_of_total, runnable, ModelCatalog.builtIn.count { !it.hiddenHere(caps, here = false) && com.abrah.nightmare.MossModes.counts(it.id, caps) }),
-                )
-                val tiers = ModelCatalog.builtInFor(caps).firstOrNull()?.buildFor(caps)?.tier
-                if (tiers != null) Field(stringResource(R.string.device_sd15_build), tiers.removePrefix("_"))
-                Field(
-                    "SDXL",
-                    if (ModelCatalog.sdxlRunsOn(caps)) stringResource(R.string.device_supported)
-                    // ⚠ Names the smallest requirement of any SDXL file we offer (SdxlOldChipBuildsTest holds the two together).
-                    else stringResource(R.string.device_sdxl_requirement),
-                )
-
+                RunsCard(runs)
                 if (!caps.measured && caps.qualcomm) {
-                    Spacer()
-                    Text(
-                        stringResource(R.string.device_measure_note),
-                        style = NoteTextStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Text(stringResource(R.string.device_measure_note), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+        },
+        dismissButton = {
+            // ⚠ Read anew on the tap: the memory of when the window opened is not the phone's now.
+            StudioOutlinedButton(onClick = { onShare(deviceWords(caps, given ?: DeviceRoom.read(context), runs)) }) {
+                Icon(ShareIcon, contentDescription = null, modifier = Modifier.padding(end = Space.s).size(18.dp))
+                Text(stringResource(R.string.err_share))
             }
         },
         confirmButton = { StudioButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
@@ -130,12 +169,99 @@ fun DeviceSheet(
 }
 
 @Composable
-private fun Field(name: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(name, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = NoteTextStyle, fontWeight = FontWeight.Medium)
+private fun ChipCard(caps: DeviceProbe.Caps) = StudioCard(onDialog = true) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
+        Surface(shape = RoundedCornerShape(Radius.control), color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.studio.accentText) {
+            Icon(ChipIcon, contentDescription = null, modifier = Modifier.padding(9.dp).size(26.dp))
+        }
+        Column {
+            Text(
+                DeviceProbe.title(caps.soc).ifBlank { stringResource(R.string.device_unknown) },
+                style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface,
+            )
+            val line = chipLine(caps, stringResource(R.string.device_npu, caps.arch), stringResource(R.string.device_mb, caps.vtcmMb))
+            if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * ⚠ The one that strands a person: without a Skel for this arch the NPU cannot start AT ALL, whatever model is installed, and the
+ * engine's error names neither. ⭐ Not a Snapdragon (GitHub #85): no NPU model runs, said before any download.
+ */
+@Composable
+private fun Warning(caps: DeviceProbe.Caps) {
+    val said = when {
+        !caps.qualcomm -> stringResource(R.string.device_no_snapdragon, caps.soc.ifEmpty { stringResource(R.string.flow_this_chip) })
+        caps.staged -> return
+        // ⭐ A chip newer than every Skel we ship says so in words, not "v99".
+        caps.npuTooNew -> stringResource(R.string.device_npu_too_new, caps.soc.ifEmpty { "?" }, "v" + (DeviceProbe.STAGED_ARCHES.maxOrNull() ?: 0))
+        else -> stringResource(R.string.device_qnn_missing, caps.arch, DeviceProbe.STAGED_ARCHES.joinToString { "v$it" })
+    }
+    Text(said, style = NoteTextStyle, color = MaterialTheme.colorScheme.error)
+}
+
+/** ⭐ A name and its value on one line, the value under the name where the letters are too large for both. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Line(name: String, value: String) = FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Text(name, Modifier.padding(end = Space.s), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+}
+
+/**
+ * [free] of [total] with a bar of what is USED. ⚠ Not [StudioLinearProgress]: nothing is under way here, and Material 3 style would
+ * draw it as a moving wave. The words above say the same, so the bar is silent to a screen reader.
+ */
+@Composable
+private fun Room(name: String, free: Long, total: Long) {
+    if (total <= 0) return
+    Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+        Line(name, stringResource(R.string.device_free_of, roomGb(free), roomGb(total)))
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer)) {
+            Box(
+                Modifier.fillMaxWidth(((total - free).toFloat() / total).coerceIn(0f, 1f)).fillMaxHeight().clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
     }
 }
 
 @Composable
-private fun Spacer() = Text("", style = NoteTextStyle)
+private fun RunsCard(runs: DeviceRuns) = StudioCard(onDialog = true) {
+    Line(stringResource(R.string.device_runs_here), pluralStringResource(R.plurals.device_models, runs.total, runs.models, runs.total))
+    val kinds = listOf(
+        stringResource(R.string.flows_section_pictures) to runs.pictures, stringResource(R.string.device_videos) to runs.videos,
+        stringResource(R.string.mb_kind_music) to runs.music, stringResource(R.string.agent_title) to runs.chat,
+    )
+    BoxWithConstraints {
+        // ⚠ Two beside each other only where the longest word (Изображения) has its room at this font size.
+        val two = maxWidth / LocalDensity.current.fontScale >= TWO_FIELDS
+        Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+            for (row in kinds.chunked(if (two) 2 else 1)) Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                for ((name, on) in row) Kind(name, on, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+private val TWO_FIELDS = 240.dp
+
+/** ⭐ One kind, with its tick, or grey with a cross. */
+@Composable
+private fun Kind(name: String, on: Boolean, modifier: Modifier) {
+    val said = stringResource(if (on) R.string.device_supported else R.string.cannot_run_it)
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        modifier.semantics(mergeDescendants = true) { stateDescription = said },
+        shape = RoundedCornerShape(Radius.badge), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            Modifier.heightIn(min = 32.dp).padding(horizontal = Space.m, vertical = Space.xs),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(if (on) Icons.Filled.Check else Icons.Filled.Close, contentDescription = null, tint = if (on) MaterialTheme.studio.success else quiet, modifier = Modifier.size(14.dp))
+            Text(name, style = MaterialTheme.typography.bodySmall, color = if (on) MaterialTheme.colorScheme.onSurface else quiet)
+        }
+    }
+}
