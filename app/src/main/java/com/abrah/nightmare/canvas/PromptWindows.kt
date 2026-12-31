@@ -96,6 +96,10 @@ import kotlinx.coroutines.withContext
  * the model is told stands in it to read and change, and the answer is shown before anything is written.
  */
 
+/** ⭐ Whose failure it is ([com.abrah.nightmare.ui.Failure.of]); the character swap is Enhance's. */
+internal const val DESCRIBE = "describe"
+internal const val ENHANCE = "enhance"
+
 /**
  * ⭐⭐ The prompt's describe button (`docs/FLORENCE.md`): pick a picture, Describe, then use the answer or not.
  *
@@ -155,6 +159,8 @@ private fun DescribeWindow(
     var offer by remember { mutableStateOf<String?>(null) }
     // ⚠ What the offer was read from: the canvas may have another picture by then, and Try again means this one.
     var described by remember { mutableStateOf<String?>(null) }
+    // ⚠ The prompt and the negative each have this window: a failure is only the one's that asked.
+    var owed by remember { mutableStateOf(false) }
     // ⚠ The text as it is when the answer is used, not when the tap happened.
     val latest = rememberUpdatedState(prompt)
     // ⚠ A dialog closed while describing must not come back when the answer lands.
@@ -167,20 +173,24 @@ private fun DescribeWindow(
         working = ready
         open = ready
         described = from
+        owed = true
         val mine = ++ticket
         onDescribe(from, mode, seed) { text ->
             if (mine != ticket) return@onDescribe
             working = false
-            if (text.isNullOrBlank()) open = false else { offer = text; open = true }
+            if (text.isNullOrBlank()) open = false else { offer = text; open = true; owed = false }
         }
     }
     val pick = rememberImagePick { uri -> photo = uri; chosen = uri }
     val close: () -> Unit = {
         // ⚠ Audit A14-4: the model stops too, or the next describe waited for this answer to its end.
         if (working) VisionDescriber.cancel()
-        open = false; working = false; offer = null; ticket += 1
+        open = false; working = false; offer = null; owed = false; ticket += 1
     }
 
+    // ⭐ It failed: the window again, with what happened and its log.
+    val failure = com.abrah.nightmare.ui.LocalFailure.current?.now
+    LaunchedEffect(failure) { if (failure?.of == DESCRIBE && owed && !working) { owed = false; open = true } }
     SideEffect { tap.open = { open = true } }
     if (!open) return
     val text = offer
@@ -202,6 +212,7 @@ private fun DescribeWindow(
             onGo = picture?.let { p -> { start(p, null) } },
             onClose = close,
         ) {
+            com.abrah.nightmare.ui.FailureNotice(Modifier.fillMaxWidth(), of = DESCRIBE)
             PictureStrip(
                 pictures, photo, picture, onSelect = { chosen = it }, onPick = pick,
                 // ⭐ The selected one hands its place to the tile before it.
@@ -312,6 +323,9 @@ private fun EnhanceWindow(
     }
     val use: (String) -> Unit = { text -> undo = latest.value to text; onWrite(text); close() }
     val undoing = undo?.takeIf { it.second == prompt }
+    // ⭐ As in [DescribeWindow].
+    val failure = com.abrah.nightmare.ui.LocalFailure.current?.now
+    LaunchedEffect(failure) { if (failure?.of == ENHANCE && owed && !open) { owed = false; window = true } }
     SideEffect {
         tap.undo = undoing != null
         tap.open = {
@@ -344,6 +358,7 @@ private fun EnhanceWindow(
             },
             onClose = { window = false },
         ) {
+            com.abrah.nightmare.ui.FailureNotice(Modifier.fillMaxWidth(), of = ENHANCE)
             if (picture != null) FlowPicture(picture, on = seen != null || swap, sees = sees, onLook = if (swap) null else { on -> look = on })
             EnhanceModel(onGetPromptModel, onPicked = { sees = VisionDescriber.enhanceSees(appCtx) }, beforeOffer = { window = false })
         }

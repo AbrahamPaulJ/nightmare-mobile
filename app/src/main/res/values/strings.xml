@@ -1440,7 +1440,8 @@
     <string name="chat_phone_note">The agent is Qwen3.5 4B, an AI model that runs on this phone, without a key. It reads what is installed, picks a flow, writes the prompt and runs it here. It is much smaller than a provider\'s model and gets more things wrong. When it looks for a LoRA or a checkpoint\'s settings, the search words go to CivitAI or Hugging Face.</string>
     <string name="chat_phone_full">This chat has become too long for the model on this phone. Clear the chat and start again.</string>
     <string name="chat_phone_cut">The model on this phone twice wrote an unfinished step, so that step was not done. Try a shorter request.</string>
-    <string name="chat_phone_ended">The model on this phone stopped, most likely because memory ran out. Close other apps and send your message again.</string>
+    <string name="chat_phone_ended">The model on this phone stopped, because memory ran out. Close other apps and send your message again.</string>
+    <string name="chat_phone_stopped">The model on this phone stopped before it had finished. Send your message again.</string>
     <string name="agent_base_url">Address (OpenAI-compatible, ending in /v1)</string>
     <string name="agent_openrouter_credits">OpenRouter: this key has run out of credits for this model. Add credits at openrouter.ai/settings/credits, or pick a free model (its name ends in :free).</string>
     <string name="agent_not_ready">The chat is not set up yet: add your API key and a model in ⚙ (Chat setup).</string>

@@ -17,7 +17,8 @@ sealed interface ChatItem {
     data class Picture(val path: String, val clip: String? = null, val node: String? = null, val image: String? = null) : ChatItem
     /** ⭐ What a request took from the tap on Send: the whole, and without the Runs when they made [pictures]. [log]: [ChatLog]'s. */
     data class Took(val ms: Long, val withoutMs: Long?, val pictures: Int, val clips: Int, val log: String) : ChatItem
-    data class Error(val text: String) : ChatItem
+    /** [log]: its report, behind the share icon; null for a refusal, before anything was asked. */
+    data class Error(val text: String, val log: String? = null) : ChatItem
     /** ⭐ A question with buttons; [answer], the place of the one chosen in [options], is set once tapped (`AgentSession.answer`). */
     data class Ask(val id: Int, val question: String, val options: List<String>, val answer: Int? = null) : ChatItem
     /** A finished run's log, kept in the chat (the live one is drawn from the canvas's own). */

@@ -44,6 +44,12 @@ class VlmFallbackTest {
         // Any other failure is not this ladder's.
         assertNull(VisionDescriber.nextRoute(npu, "decode failed after 3 tokens", true, true, false))
         assertNull(VisionDescriber.nextRoute(npu, null, true, true, false))
+        // ⭐ TG-099: a crash on two sessions, once on one; not for a process that ended any other way, a pin, a file that is cut, or an 8B.
+        val two = Route(VisionDescriber.TWO_SESSIONS, true)
+        fun after(r: Route, crashed: Boolean = true, fileOk: Boolean = true, pinned: Boolean = false, big: Boolean = false) =
+            VisionDescriber.nextRoute(r, VisionDescriber.PROCESS_ENDED, false, fileOk, pinned, big, crashed)
+        assertEquals(two.copy(devices = "HTP0"), after(two))
+        for (no in listOf(after(two, crashed = false), after(two, fileOk = false), after(two, pinned = true), after(two, big = true), after(two.copy(devices = "HTP0")))) assertNull(no)
     }
 
     /** ⭐ The encoder that does not LOAD on the NPU goes to the CPU as one that cannot read there does (the owner, 2026-12-24). */
