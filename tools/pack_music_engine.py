@@ -24,16 +24,16 @@ SRC = os.path.join(ROOT, "app", "src", "main", "java", "com", "abrah", "nightmar
 CC = os.path.join(ROOT, "..")
 
 # (folder option, file of the CI run, its sha256 there, name in the archive). `ace` is run 51776487689, `yue` 51491233958, `yue_synth`
-# built by hand with run 52038692320's source, patches and flags and yue patches 009 and 012 (docs/MUSIC.md 7a), `ace_skels` run 52909628112 (`ace` and patch 016), `flash` 52887668025 (flash-ci-012).
+# built by hand with run 52038692320's source, patches and flags and yue patches 009 and 012 (docs/MUSIC.md 7a), `ace_skels` run 52914233559 (`ace` and patches 016 to 018), `flash` 52887668025 (flash-ci-012).
 MUSIC = [
     ("ace", "ace-synth", "d9438a6ca4d4be5ef408b5e7013b1a45a2a935872c5409f6e0a8e049eae8769e", "libace_synth.so"),
     ("ace", "ace-lm", "823638118f1667a7a42b53c031bd45c60b93af2d20e786faa960b8a5896f1a0a", "libace_lm.so"),
     ("yue_synth", "yue-synth", "31869acc343f677399787bcbf6b56092ed7d97e21ca3217d93ee71724c0ec911", "libyue_synth.so"),
     ("yue", "yue-transcribe", "1e8e19195ca78acc4955926b3008a6ba905628657988928d337d4d2d42fd1cb6", "libyue_transcribe.so"),
-    ("ace_skels", "libggml-htp-v73.so", "8aef0c08dc2c674fd2c461745a16b339bede9a1416512edf9bde3f0ba0c7700c", None),
-    ("ace_skels", "libggml-htp-v75.so", "acbf99596d7605e7f138704199144ee547ac17eeb6fed602560e477006731ef4", None),
-    ("ace_skels", "libggml-htp-v79.so", "1ab955a64f5feef8ef07f2216d33daa644656df603d4c98af9050a9dbb7d6577", None),
-    ("ace_skels", "libggml-htp-v81.so", "dcde67be854a818a17f9e28e3ae3a3d968472b63d0c9cbdea192b6178f880a65", None),
+    ("ace_skels", "libggml-htp-v73.so", "a3005cae56457f960d93db9554525a3af946d748dc1ee1823a4c65f858c03513", None),
+    ("ace_skels", "libggml-htp-v75.so", "dfd56ee856286bd19ba599a93353e2827307f65558ad2a2b57c4af6b07cbefb8", None),
+    ("ace_skels", "libggml-htp-v79.so", "b13cba4436accfe9ba238769ed706b190869d71c7e17d8610f8ad92a9e7163df", None),
+    ("ace_skels", "libggml-htp-v81.so", "804f6e057e0260283b8633962af2fbe64840710110679a4a4ba7dda7c51a3a0a", None),
 ]
 # ACE-Step 1.5's two programs for cores without the int8 matrix instructions (`MusicEngine.V82_FILES`): the same source, patches and flags as `ace`
 # but `-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16`, built and stripped by hand (docs/MUSIC.md). Never staged: no build carries them.
@@ -88,7 +88,7 @@ def pack(folder, licence, out):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ace", default=os.path.join(CC, "acestep", "ace-ci-51776487689", "ace-engine-hexagon"))
-    ap.add_argument("--ace-skels", default=os.path.join(CC, "acestep", "ace-ci-52909628112"))
+    ap.add_argument("--ace-skels", default=os.path.join(CC, "acestep", "ace-ci-52914233559"))
     ap.add_argument("--yue", default=os.path.join(CC, "acestep", "yue-ci-51491233958", "yue-engine-hexagon"))
     ap.add_argument("--yue-synth", default=os.path.join(CC, "acestep", "yue-009-012"))
     ap.add_argument("--ace-v82", default=os.path.join(CC, "acestep", "ace-v82-1"))

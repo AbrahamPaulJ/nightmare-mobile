@@ -60,10 +60,11 @@ object MusicEngine {
 
     /**
      * ⭐ The run the four NPU libraries come from: [BUILD]'s source and patches and 016. A job of the NPU's threads could get lost, and the song stood still for
-     * ever (as Flash's, [FLASH]; never seen on these engines). It changes one file of the libraries; archive 5 is archive 2 with them and [YUE_BUILD]'s
-     * `yue-synth`.
+     * ever (as Flash's, [FLASH]; never seen on these engines). 017 and 018, Flash's 013 for this ggml: a job of the matrix unit counts as done, and a range as
+     * cleaned out of the cache, only when its stores have landed, and no 64-byte line of the range is left out. Archive 5 is archive 2 with these libraries
+     * and [YUE_BUILD]'s `yue-synth`.
      */
-    const val MUSIC_BUILD = "ace-ci-52909628112"
+    const val MUSIC_BUILD = "ace-ci-52914233559"
 
     /**
      * ⭐ The run `yue-synth` comes from (the same private line, `yue/`): yue-ci's 001 to 006, 007 (the decoder's upsampling as convs the INT8 unit
@@ -91,10 +92,10 @@ object MusicEngine {
         Triple(LM, 2_280_168L, "3bf52fdd7b642d421d1008c02d55b75cdff76816ff4d689b49f16da5cc287723"),
         Triple(YUE, 2_401_584L, "31869acc343f677399787bcbf6b56092ed7d97e21ca3217d93ee71724c0ec911"),
         Triple(TRANSCRIBE, 2_202_952L, "5ed4861b41ed3495de22b3b3a9418ec491823c7189a1e563cfc54ce58789259b"),
-        Triple("libggml-htp-v73.so", 1_063_496L, "8aef0c08dc2c674fd2c461745a16b339bede9a1416512edf9bde3f0ba0c7700c"),
-        Triple("libggml-htp-v75.so", 1_063_496L, "acbf99596d7605e7f138704199144ee547ac17eeb6fed602560e477006731ef4"),
-        Triple("libggml-htp-v79.so", 1_088_136L, "1ab955a64f5feef8ef07f2216d33daa644656df603d4c98af9050a9dbb7d6577"),
-        Triple("libggml-htp-v81.so", 1_100_456L, "dcde67be854a818a17f9e28e3ae3a3d968472b63d0c9cbdea192b6178f880a65"),
+        Triple("libggml-htp-v73.so", 1_063_496L, "a3005cae56457f960d93db9554525a3af946d748dc1ee1823a4c65f858c03513"),
+        Triple("libggml-htp-v75.so", 1_063_496L, "dfd56ee856286bd19ba599a93353e2827307f65558ad2a2b57c4af6b07cbefb8"),
+        Triple("libggml-htp-v79.so", 1_088_136L, "b13cba4436accfe9ba238769ed706b190869d71c7e17d8610f8ad92a9e7163df"),
+        Triple("libggml-htp-v81.so", 1_100_456L, "804f6e057e0260283b8633962af2fbe64840710110679a4a4ba7dda7c51a3a0a"),
     )
 
     /**
@@ -168,8 +169,8 @@ object MusicEngine {
 
     /** ⭐ ACE-Step 1.5, YuE2 and YuE2's covers: [FILES]. */
     internal val MUSIC = Pack(
-        "Music engine", RELEASES + "music-engine-5/music-engine-5.zip", 6_813_020L,
-        "da9d096e724772e78645f04cb13b9882e64ffab6788733ebc84bdd7c9453d99e",
+        "Music engine", RELEASES + "music-engine-5/music-engine-5.zip", 6_813_082L,
+        "7e851b145c924bc635ffa8676947d54502e063e1c2191f46970e16c60330b0db",
         FILES, MUSIC_BUILD, "music-engine", ".music-engine", ::jniName,
         // ⭐ Archives 2 (1.6.492 to 1.6.500) and 1 (1.6.489 to 1.6.491), each with its own `yue-synth`, go on offline; with a network the next new song on the
         // NPU fetches this one first ([MusicNode]). ⚠ 3 and 4 were never on a release.
