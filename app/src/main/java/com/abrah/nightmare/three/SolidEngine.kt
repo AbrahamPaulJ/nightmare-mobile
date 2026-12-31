@@ -171,7 +171,8 @@ object SolidEngine {
             // The stream closes when the program exits or is ended.
             runCatching { p.inputStream.bufferedReader().forEachLine { lines.put(it) } }
         }.apply { isDaemon = true; name = "solid-log" }
-        reader.start() // ⚠ Not `start()` inside the block above: that is the parameter, and it started the program again
+        // ⚠ Not inside the block: there `start` is this function's own parameter, and the program would be launched twice.
+        reader.start()
         val began = System.nanoTime()
         val tail = ArrayDeque<String>()
         var stage: SolidLine.Stage? = null
