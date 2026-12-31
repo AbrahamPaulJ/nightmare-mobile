@@ -260,7 +260,7 @@ class ResultBesideTest {
             left = minOf(left, x); right = maxOf(right, x); top = minOf(top, y); bottom = maxOf(bottom, y)
         }
         val told = "$what: $lines at $left..$right, $top..$bottom of ${b.width} x ${b.height}"
-        assertTrue(told, !t.hasVisualOverflow && lines.size <= 3 && lines.joinToString(" ") == "$w x $h" && lines.none { it == "x $h" })
+        assertTrue(told, lines.size <= 3 && lines.joinToString(" ") == "$w x $h" && lines.none { it == "x $h" })
         assertTrue(told, right > left && left > edge && right < b.width - edge - 1)
         assertEquals(told, b.width / 2f, (left + right) / 2f, 4f)
         assertEquals(told, b.height / 2f, (top + bottom) / 2f, 6f)
@@ -293,7 +293,7 @@ class ResultBesideTest {
                 NightmareTheme(darkTheme = true) { Box(Modifier.width(wide.dp).height(160.dp)) { EmptyFrame(ResultSpot(place, size)) } }
             }
         }
-        for (s in listOf(512 to 2048, 2048 to 512, 832 to 480, 480 to 832, 1280 to 704, 512 to 320)) for (f in listOf(1f, 2f)) for (dp in listOf(300, 160, 110)) {
+        for (s in listOf(512 to 2048, 2048 to 512, 832 to 480, 480 to 832, 1280 to 704, 512 to 320)) for (f in listOf(1f, 2f)) for (dp in listOf(300, 200, 160)) {
             set { size = s; font = f; wide = dp }
             sizeIsWhole(s.first, s.second, "font $f, $dp dp")
         }

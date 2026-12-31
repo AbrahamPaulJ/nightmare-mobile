@@ -282,12 +282,14 @@ internal fun EmptyFrame(spot: ResultSpot) {
 
 /**
  * ⭐ A short text whole inside its box at any shape ("512 x" was all of 512 x 2048 in a narrow one): lines broken between its words first,
- * and smaller letters only where a word alone is wider than the box, or the lines are higher.
+ * and smaller letters only where that is not enough. In a low box one line in smaller letters is larger than two in still smaller ones.
  */
 private fun Modifier.wholeInside(): Modifier = layout { m, c ->
-    val word = m.minIntrinsicWidth(Constraints.Infinity)
-    val p = m.measure(Constraints(maxWidth = maxOf(word, c.maxWidth)))
-    val fit = minOf(1f, c.maxWidth.toFloat() / p.width.coerceAtLeast(1), c.maxHeight.toFloat() / p.height.coerceAtLeast(1))
+    fun fit(wide: Int, high: Int) = minOf(1f, c.maxWidth.toFloat() / wide.coerceAtLeast(1), c.maxHeight.toFloat() / high.coerceAtLeast(1))
+    val line = m.maxIntrinsicWidth(Constraints.Infinity)
+    val broken = maxOf(m.minIntrinsicWidth(Constraints.Infinity), minOf(line, c.maxWidth))
+    val p = m.measure(Constraints(maxWidth = if (fit(line, m.minIntrinsicHeight(line)) >= fit(broken, m.minIntrinsicHeight(broken))) line else broken))
+    val fit = fit(p.width, p.height)
     val w = c.constrainWidth(p.width)
     val h = c.constrainHeight(p.height)
     layout(w, h) { p.placeWithLayer((w - p.width) / 2, (h - p.height) / 2) { scaleX = fit; scaleY = fit } }

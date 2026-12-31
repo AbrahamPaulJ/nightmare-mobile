@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
@@ -406,6 +407,8 @@ class DefaultLayoutTest {
         for (z in listOf(DefaultZoom.TWO80, DefaultZoom.TWO50)) {
             rule.runOnIdle { zoom = z }
             rule.waitForIdle()
+            // ⚠ Drawn first: the line is found while the page is laid out, and the pass after it is the next frame's.
+            rule.onRoot().captureToImage()
             assertEquals("$z $names", middle(names[0]), middle(names[1]), 2f)
         }
     }
