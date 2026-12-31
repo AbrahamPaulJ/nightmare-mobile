@@ -1,0 +1,80 @@
+# Krea 2 edit: the engine against the reference on this machine's processor. The weights stay on the machine.
+name: krea2-edit
+on:
+  push:
+    branches: [krea2-edit-check]
+    paths: ["krea/**", ".github/workflows/krea2-edit.yml"]
+permissions:
+  contents: read
+  actions: read
+env:
+  HF: https://huggingface.co
+  LORA: https://huggingface.co/conradlocke/krea2-identity-edit/resolve/main
+jobs:
+  engine:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: sd
+        with: { path: "${{ runner.temp }}/sd-cli", key: "krea-edit-sd-cli-${{ hashFiles('krea/patch_krea.py', 'backend-patches/dit/**') }}" }
+      - name: sd-cli with the engine's patches and the test's recorder
+        if: steps.sd.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP"; W="$GITHUB_WORKSPACE"
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git "$T/ld"; cd "$T/ld"
+          git submodule update -q --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          SD="$T/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp"
+          grep -vE '^\s*(#|$)' "$W/backend-patches/dit/series" | while read -r p; do
+            case $p in *.ggml.patch) r="$SD/ggml";; *.sdcpp.patch) r="$SD";; *) continue;; esac
+            git -C "$r" apply --whitespace=nowarn "$W/$p"
+          done
+          python3 "$W/krea/patch_krea.py" "$SD"
+          cmake -S "$SD" -B "$T/b" -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON > "$T/cmake.log" 2>&1 || { tail -40 "$T/cmake.log"; exit 1; }
+          cmake --build "$T/b" --target sd-cli -j "$(nproc)" > "$T/build.log" 2>&1 || { grep -E 'error|Error' -A3 "$T/build.log" | head -60; exit 1; }
+          cp "$(find "$T/b" -type f -name sd-cli | head -1)" "$T/sd-cli"
+      - name: A picture, then its edit
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP"; cd "$T"; rm -rf ld b; mkdir -p pictures tap lora; df -h . | tail -1; free -m | sed -n 2p
+          curl -sfL --retry 5 -o vae.safetensors $HF/Comfy-Org/Krea-2/resolve/main/vae/qwen_image_vae.safetensors
+          curl -sfL --retry 5 -o llm.gguf $HF/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen3VL-4B-Instruct-Q8_0.gguf
+          curl -sfL --retry 5 -o vision.gguf $HF/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-4B-Instruct-F16.gguf
+          curl -sfL --retry 5 -o dit.gguf $HF/realrebelai/KREA-2_GGUFs/resolve/main/TURBO/Krea-2-Turbo-Q8_0.gguf
+          curl -sfL --retry 5 -o lora/edit.safetensors $LORA/krea2_general_edit_v2_r64.safetensors; df -h . | tail -1
+          draw() {  # <name> <steps> <words> [more]
+            local n=$1 s=$2 w=$3; shift 3; local t0=$SECONDS
+            ./sd-cli --diffusion-model dit.gguf --vae vae.safetensors --llm llm.gguf --mmap --fa -p "$w" --cfg-scale 1 --steps $s --sampling-method euler --seed 42 \
+              -W 512 -H 512 -v -o "$T/pictures/$n.png" "$@" < /dev/null 2>&1 | tr "\r" "\n" > $n.log || { tail -40 $n.log; exit 1; }
+            echo "=== $n: $((SECONDS - t0)) s"; grep -aE "preset for ref|resize (vae|conditioner) ref|lora.*(appl|tensors)|unused|WARN|ERROR|sampling completed|compute buffer" $n.log | cut -c1-230 | head -30
+          }
+          draw photo 8 "A photo of a small wooden house beside a calm lake in summer, a red rowing boat tied to a wooden jetty in front of it, pine forest behind, clear morning light"
+          mkdir -p tap; export NM_KREA_TAP="$T/tap"
+          draw edit 8 "Make the rowing boat yellow.<lora:edit:1>" -r pictures/photo.png --llm_vision vision.gguf --lora-model-dir lora --ref-image-args "preset=krea2_edit,ref_boost=4"
+          ls -la tap | head -50
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: engine, path: "${{ runner.temp }}/tap", retention-days: 7 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures, path: "${{ runner.temp }}/pictures", retention-days: 14 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: logs, path: "${{ runner.temp }}/*.log", retention-days: 7 }
+  reference:
+    needs: engine
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: "${{ runner.temp }}/a" }
+      - name: The author's recipe on the same inputs
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/v"; . "$RUNNER_TEMP/v/bin/activate"
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu; pip install -q numpy pillow transformers accelerate safetensors git+https://github.com/huggingface/diffusers
+          free -m | sed -n 2p; cd "$RUNNER_TEMP/a"
+          python "$GITHUB_WORKSPACE/krea/kref.py" engine pictures/photo.png "Make the rowing boat yellow." 4 $LORA/krea2_general_edit_v2_r64.safetensors 0,4
