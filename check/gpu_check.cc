@@ -387,6 +387,35 @@ class Gpu {
         ctx_.GetSizeOfMemoryAllocatedForIntermediateTensors() / 1048576.0, ctx_.GetConstantTensorsSize() / 1048576.0);
   }
 
+  // What a row's scale becomes on this GPU: one 8-bit layer in the model's own shape, every weight 127 and every input 1, so that a row gives
+  // 2048 x 127 x its scale; and the scales alone, multiplied by 4096. The scales run from 5e-6 to 2e-4 around 6.1e-5, the smallest normal half.
+  static float ProofScale(int row) { return static_cast<float>(5e-6 * std::pow(40.0, row / (kDim - 1.0))); }
+  void Proof() {
+    std::vector<float> scales(kDim);
+    for (int i = 0; i < kDim; ++i) scales[i] = ProofScale(i);
+    TH x = Input(BHWC(1, 1, o_.tokens, kDim), Vec1(static_cast<size_t>(o_.tokens) * kDim)), y = Input(BHWC(1, 1, 1, kDim), scales);
+    TH row = LinearOne("proof", x, kDim), alone = b_.Multiplication(y, 4096.0f);
+    md::GpuModel model;
+    MUST(b_.GetGpuModel(std::vector<md::ValueId>{x.id, y.id}, std::vector<md::ValueId>{row.id, alone.id}, &model));
+    for (const auto& node : model.nodes) Say("  job: %s", node.name.c_str());
+    MUST(ctx_.InitFromGpuModel(create_, &model, env_));
+    MUST(ctx_.AddToQueue(env_->queue()));
+    MUST(env_->queue()->WaitForCompletion());
+    const std::vector<float> a = Value(row), c = Value(alone);
+    int gone_a = 0, gone_c = 0;
+    float top_a = 0, top_c = 0, off = 0;
+    for (int i = 0; i < kDim; ++i) {
+      if (a[i] == 0) ++gone_a, top_a = scales[i];
+      else off = std::max(off, std::fabs(a[i] / (kDim * 127 * scales[i]) - 1));
+      if (c[i] == 0) ++gone_c, top_c = scales[i];
+      const bool near = std::fabs(scales[i] - 6.1035e-5f) < 1.5e-7f;
+      if (near || i % 200 == 0) Say("  scale %.3e: the layer's row gives %.3f of what it should, the scale alone %.3f", scales[i], a[i] / (kDim * 127 * scales[i]), c[i] / (4096 * scales[i]));
+    }
+    Say("rows that are 0: %d of %d, the largest scale among them %.4e; the others at most %.2f %% off", gone_a, kDim, top_a, 100 * off);
+    Say("scales alone that are 0: %d, the largest %.4e", gone_c, top_c);
+  }
+  static std::vector<float> Vec1(size_t n) { return std::vector<float>(n, 1.0f); }
+
   void Finished(const md::cl::CLEvent& e) {  // Wait() alone keeps an error to itself
     e.Wait();
     const cl_int state = Get(e.GetState(), "the state of a GPU job");
@@ -559,6 +588,10 @@ class Gpu {
       if (Rounded(name)) RoundRows(whole, out, &raw.q, &raw.scale, o_.lift ? 6.2e-5f : 0.0f);
     } else {
       raw = MakeRaw(key, out, in);
+      if (name == "proof") {
+        std::fill(raw.q.begin(), raw.q.end(), 127);
+        for (int i = 0; i < out; ++i) raw.scale[i] = ProofScale(i);
+      }
     }
     Host h;
     if (Rounded(name)) {
@@ -853,10 +886,11 @@ int main(int argc, char** argv) {
   }
   Options o;
   if (argc < 2) {
-    Say("gpu_check speed|check [tokens=] [type=int8|fp16|fp32|int8f32] [blocks=] [sets=] [passes=] [piece=] [prio=low|normal] [i8conv=] [profile=]");
+    Say("gpu_check speed|check|scales [tokens=] [type=int8|fp16|fp32|int8f32] [blocks=] [sets=] [passes=] [piece=] [prio=low|normal] [i8conv=] [profile=]");
     return 1;
   }
   o.check = std::string(argv[1]) == "check";
+  const bool proof = std::string(argv[1]) == "scales";
   o.real = std::string(argv[1]) == "real";
   if (o.real) o.passes = 0, o.profile = false;
   if (o.check) o.tokens = 256, o.blocks = 2, o.passes = 1, o.profile = false;
@@ -953,6 +987,13 @@ int main(int argc, char** argv) {
   Say("%s: %d tokens (%dx%d picture), %s, %d blocks with %d separate weight sets, %s, %s priority%s", argv[1], o.tokens,
       side * 16, side * 16, o.type.c_str(), o.blocks, o.sets, (o.chunk ? "layers cut at " + std::to_string(o.chunk) + " tokens" : std::string("layers whole")).c_str(), o.low ? "low" : "normal", o.i8conv ? "" : ", no int8 kernels");
 
+  if (proof) {
+    Gpu gpu(&env, o);
+    gpu.Proof();
+    Say("DONE");
+    fflush(stdout);
+    _exit(0);
+  }
   WeightsFile file;
   Inputs in;
   std::vector<float> latent, wanted;

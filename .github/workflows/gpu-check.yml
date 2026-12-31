@@ -65,7 +65,7 @@ jobs:
         run: |
           clinfo | grep -iE 'device name|device version|cl_khr_fp16' | cut -c1-200 || true
           F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); R=0
-          for a in "check tokens=64 type=fp32 blocks=1" "check tokens=256 type=fp32 blocks=2" "check tokens=4096 type=fp32 blocks=1 job=200" "check tokens=256 type=fp32 blocks=1 chunk=100 att=1000 profile=1 top=0" "check tokens=1024 type=fp32 blocks=1 att=100" "check tokens=256 type=int8f32 blocks=2" "check tokens=256 type=int8f32 i8conv=0 blocks=1" "speed tokens=256 type=int8f32 blocks=4 sets=2 passes=3"; do
+          for a in "check tokens=64 type=fp32 blocks=1" "check tokens=256 type=fp32 blocks=2" "check tokens=4096 type=fp32 blocks=1 job=200" "check tokens=256 type=fp32 blocks=1 chunk=100 att=1000 profile=1 top=0" "check tokens=1024 type=fp32 blocks=1 att=100" "check tokens=256 type=int8f32 blocks=2" "check tokens=256 type=int8f32 i8conv=0 blocks=1" "speed tokens=256 type=int8f32 blocks=4 sets=2 passes=3" "scales tokens=64 type=int8f32" "scales tokens=64 type=int8f32 round=zero"; do
             echo "=== tokens $a"; "$F" $a prio=normal || { echo "exit $?"; R=1; }
           done; exit $R
   app:
