@@ -91,7 +91,7 @@ class DescribeDialogTest {
         rule.onNodeWithContentDescription("Error details").performClick()
         rule.onNodeWithText("ITS REPORT").assertIsDisplayed()
         rule.onNodeWithText("Share").performClick()
-        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithText("Close").performClick()
         rule.runOnIdle { failure = com.abrah.nightmare.ui.Failure(DESCRIBE, "Another one's.") }
         rule.waitForIdle()
         rule.onNodeWithText("From your phone").assertDoesNotExist()
