@@ -85,6 +85,15 @@ class AgentScreenshotTest {
     @Test
     fun start() = shoot("agent-start", ui(mode = AgentMode.CREATE_RUN))
 
+    /** ⭐ A newer engine comes before the answer: one line over the bar, in the longest of the five. */
+    @Test
+    @Config(qualifiers = "ru-w360dp-h780dp-xxhdpi")
+    fun engineComing() {
+        val coming = com.abrah.nightmare.vlm.VlmEngine.coming
+        coming.value = ModelInstaller.Progress("downloading", 3, 5)
+        try { shoot("agent-engine-coming-ru", ui(items = listOf(ChatItem.User("маяк на скале")), mode = AgentMode.CREATE_RUN, busy = true)) } finally { coming.value = null }
+    }
+
     @Test
     fun chat() {
         // ⚠ The run's time is drawn: under a second it shows every millisecond, and the frames before the picture take 2 or 3.

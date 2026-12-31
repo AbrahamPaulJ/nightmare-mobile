@@ -89,5 +89,12 @@ class ChatLogTest {
         val c = StepCost.ofEngine("""{"first_ms":3100,"write_ms":5100,"load_ms":0,"sessions":"HTP0"}""")!!
         assertNull(c.prompt)
         assertEquals(3_100L, c.firstMs)
+        // ⚠ Engine 4 counts no tokens: the log says the times it has, and neither a kept nor a zero that nobody measured.
+        val log = request(object : ChatModel {
+            override val cost = c
+            override fun complete(messages: JSONArray, tools: JSONArray) = JSONObject().also { now += 8_200 }
+        }, Provider.PHONE, "").log
+        assertTrue(log, "first token after 3.1 s" in log && "decode 5.1 s" in log)
+        for (word in listOf("kept", "prefill", "tokens", "load ", "NaN", " 0 ")) assertFalse("$word in $log", word in log)
     }
 }

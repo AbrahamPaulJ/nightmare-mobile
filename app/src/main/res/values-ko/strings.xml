@@ -232,6 +232,7 @@
     <string name="prompt_model_option">%1$s (%2$s에서)</string>
     <string name="enhance_write">쓰기</string>
     <string name="enhance_working">폰에서 더 자세한 프롬프트를 쓰는 중…</string>
+    <string name="prompt_engine_coming">새 프롬프트 엔진을 받는 중…</string>
     <string name="enhance_use">사용</string>
     <string name="enhance_again">다시 시도</string>
     <string name="enhance_failed">프롬프트를 확장하지 못했습니다: %1$s</string>

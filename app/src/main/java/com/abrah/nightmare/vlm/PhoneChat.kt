@@ -45,7 +45,7 @@ object PhoneChat : DescribeModel {
     /** ⭐ Holds the sha256 the file was found to have: another pinned file is checked anew. */
     private fun checked(context: Context) = java.io.File(FILES.dir(context), ".sha256-ok")
 
-    /** ⭐ What the popup asks for: the engine alone (5.5 MB, after an update of it) when the model is here ([VisionDescriber.missingFor]). */
+    /** ⭐ What the popup asks for: the engine alone (5.5 MB) when the model is here ([VisionDescriber.missingFor]). */
     internal fun missing(context: Context): DescribeModel = if (filesHere(context)) VlmEngineModel else this
 
     @Volatile
