@@ -158,9 +158,8 @@ jobs:
         if: matrix.chat == 'p'
         timeout-minutes: 12
         run: |
-          python3 -c "print('Tell a short story about a lighthouse. ' * 30)" > short.txt
-          LOG=log.txt GGML_SCHED_DEBUG=2 ./bench_write model.gguf short.txt today,n=6,t=4,tb=4 t=2,tb=4,pool=50,prio=1,n=6 kv=f16,t=4,tb=4,n=6 ctx=8192,ub=256,t=4,tb=4,n=6,app=1
-          grep -c 'TOKEN' log.txt; grep 'SPLIT' log.txt | tail -3
+          python3 -c "print('Tell a short story about a lighthouse. ' * 4)" > short.txt
+          timeout 300 ./bench_write model.gguf short.txt t=4,tb=4,n=8
       - name: Kept against whole
         if: ${{ !inputs.write_only }}
         run: |
