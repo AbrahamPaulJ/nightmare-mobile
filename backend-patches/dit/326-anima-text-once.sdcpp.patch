@@ -1,14 +1,31 @@
 diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
-index 7fabce7..c524197 100644
+index 7fabce7..ec231ea 100644
 --- a/src/model/diffusion/anima.hpp
 +++ b/src/model/diffusion/anima.hpp
-@@ -409,6 +409,50 @@ namespace Anima {
+@@ -310,12 +310,9 @@ namespace Anima {
+             auto out_proj = std::dynamic_pointer_cast<Linear>(blocks[out_proj_name]);
+ 
+             if (pe_q == nullptr && pe_k == nullptr && tap == nullptr && cross_fused(ctx)) {  // nightmare (dit/254)
+-                auto q     = project_heads(ctx, "q_proj", hidden_states, "q_norm", GGML_TYPE_F32);
+-                auto k     = q != nullptr ? project_heads(ctx, "k_proj", encoder_hidden_states, "k_norm", GGML_TYPE_F16) : nullptr;
+-                auto v     = k != nullptr ? project_heads(ctx, "v_proj", encoder_hidden_states, nullptr, GGML_TYPE_F16) : nullptr;
+-                auto fused = v != nullptr ? attend_heads(ctx, q, k, v, head_dim, head_dim * num_heads) : nullptr;
++                auto fused = forward_text(ctx, hidden_states, encoder_hidden_states, "", "");
+                 if (fused != nullptr) {
+-                    return out_proj->forward(ctx, fused);
++                    return fused;
+                 }
+             }
+ 
+@@ -409,6 +406,52 @@ namespace Anima {
  
              return out_proj->forward(ctx, attn_out);
          }
 +
 +        // nightmare (dit/326): cross-attention with the text's k and v kept under `key`: the values forward() gives flash attention, made by the
 +        // same ops in the run's first step and read from the cache in the others, where `text` may be null. `group`: the piece that makes them.
++        // `key` empty: nothing is kept, and nullptr where flash attention does not take these shapes. forward() comes here for dit/254 too: one of q, k
++        // and v that has no fused op (a LoRA can do that) is then made apart alone in both, and both give the same bytes.
 +        ggml_tensor* forward_text(GGMLRunnerContext* ctx, ggml_tensor* hidden_states, ggml_tensor* text, const std::string& key, const std::string& group) {
 +            auto c           = ctx->ggml_ctx;
 +            const auto heads = [&](const char* name, const char* norm_name, ggml_tensor* x) {
@@ -22,8 +39,8 @@ index 7fabce7..c524197 100644
 +            if (q == nullptr) {
 +                q = ggml_ext_cont(c, by_head(heads("q_proj", "q_norm", hidden_states)));
 +            }
-+            ggml_tensor* k  = ctx->load_cache_tensor(key + ".k");
-+            ggml_tensor* v  = ctx->load_cache_tensor(key + ".v");
++            ggml_tensor* k  = key.empty() ? nullptr : ctx->load_cache_tensor(key + ".k");
++            ggml_tensor* v  = key.empty() ? nullptr : ctx->load_cache_tensor(key + ".v");
 +            const bool kept = k != nullptr && v != nullptr;
 +            if (!kept) {
 +                GGML_ASSERT(text != nullptr);
@@ -39,9 +56,9 @@ index 7fabce7..c524197 100644
 +            ggml_tensor* out = attend_heads(ctx, q, k, v, head_dim, head_dim * num_heads);
 +            if (out == nullptr) {  // no flash attention for these shapes here: nothing is kept
 +                GGML_ASSERT(!kept);
-+                return forward(ctx, hidden_states, text);
++                return key.empty() ? nullptr : forward(ctx, hidden_states, text);
 +            }
-+            if (!kept) {
++            if (!kept && !key.empty()) {
 +                // cuts of their own piece: an output that is none falls to the last piece, which would make all of them once more
 +                sd::ggml_graph_cut::mark_graph_cut(k, group, "text_k");
 +                sd::ggml_graph_cut::mark_graph_cut(v, group, "text_v");
@@ -53,7 +70,7 @@ index 7fabce7..c524197 100644
      };
  
      struct AnimaMLP : public GGMLBlock {
-@@ -550,6 +594,8 @@ namespace Anima {
+@@ -550,6 +593,8 @@ namespace Anima {
  
      struct TransformerBlock : public GGMLBlock {
      public:
@@ -62,7 +79,7 @@ index 7fabce7..c524197 100644
          TransformerBlock(int64_t hidden_size,
                           int64_t text_embed_dim,
                           int64_t num_heads,
-@@ -591,7 +637,8 @@ namespace Anima {
+@@ -591,7 +636,8 @@ namespace Anima {
              hidden_states         = gated_residual(ctx, hidden_states, h, gate1);
  
              auto [normed2, gate2] = norm2->forward(ctx, hidden_states, embedded_timestep, temb);
@@ -72,7 +89,7 @@ index 7fabce7..c524197 100644
              hidden_states         = gated_residual(ctx, hidden_states, h, gate2);
  
              auto [normed3, gate3] = norm3->forward(ctx, hidden_states, embedded_timestep, temb);
-@@ -611,6 +658,7 @@ namespace Anima {
+@@ -611,6 +657,7 @@ namespace Anima {
              }
              blocks["after_proj"] = std::make_shared<Linear>(hidden_size, hidden_size, true);
          }
@@ -80,7 +97,7 @@ index 7fabce7..c524197 100644
  
          // c: the embedded control picture for the first block, the last block's c for the others. x: the model's embedded input
          std::pair<ggml_tensor*, ggml_tensor*> forward(GGMLRunnerContext* ctx,
-@@ -660,6 +708,27 @@ namespace Anima {
+@@ -660,6 +707,27 @@ namespace Anima {
      struct AnimaNet : public GGMLBlock {
      public:
          AnimaConfig config;
@@ -108,7 +125,7 @@ index 7fabce7..c524197 100644
  
      public:
          AnimaNet() = default;
-@@ -745,7 +814,13 @@ namespace Anima {
+@@ -745,7 +813,13 @@ namespace Anima {
                  embedded_timestep = ggml_add(ctx->ggml_ctx, embedded_timestep, mode_embed);
              }
  
@@ -123,7 +140,7 @@ index 7fabce7..c524197 100644
                  auto adapted_context = llm_adapter->forward(ctx, encoder_hidden_states, t5_ids, adapter_q_pe, adapter_k_pe);
                  if (t5_weights != nullptr) {
                      auto w = t5_weights;
-@@ -771,7 +846,9 @@ namespace Anima {
+@@ -771,7 +845,9 @@ namespace Anima {
              sd::ggml_graph_cut::mark_graph_cut(x, "anima.prelude", "x");
              sd::ggml_graph_cut::mark_graph_cut(embedded_timestep, "anima.prelude", "embedded_timestep");
              sd::ggml_graph_cut::mark_graph_cut(temb, "anima.prelude", "temb");
@@ -134,7 +151,7 @@ index 7fabce7..c524197 100644
              const int64_t control_every = control == nullptr ? 0 : AnimaControl::every(config.num_layers, config.control_layers);
              if (control != nullptr) {
                  sd::ggml_graph_cut::mark_graph_cut(control, "anima.prelude", "control");
-@@ -896,6 +973,61 @@ namespace Anima {
+@@ -896,6 +972,61 @@ namespace Anima {
              net.get_param_tensors(tensors, prefix + ".net");
          }
  
@@ -196,7 +213,7 @@ index 7fabce7..c524197 100644
          static std::vector<float> gen_1d_rope_pe_vec(int64_t seq_len, int dim, float theta = 10000.f) {
              std::vector<float> pos(seq_len);
              for (int64_t i = 0; i < seq_len; i++) {
-@@ -962,6 +1094,7 @@ namespace Anima {
+@@ -962,6 +1093,7 @@ namespace Anima {
              }
              GGML_ASSERT(x->ne[3] == 1);
              ggml_cgraph* gf = new_graph_custom(ANIMA_GRAPH_SIZE);

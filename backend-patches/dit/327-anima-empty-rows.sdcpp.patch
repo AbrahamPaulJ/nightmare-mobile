@@ -1,5 +1,5 @@
 diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
-index c524197..3448b05 100644
+index ec231ea..74f0f44 100644
 --- a/src/model/diffusion/anima.hpp
 +++ b/src/model/diffusion/anima.hpp
 @@ -246,6 +246,36 @@ namespace Anima {
@@ -39,29 +39,18 @@ index c524197..3448b05 100644
      struct AnimaAttention : public GGMLBlock {
      protected:
          int64_t num_heads;
-@@ -412,7 +442,9 @@ namespace Anima {
- 
-         // nightmare (dit/326): cross-attention with the text's k and v kept under `key`: the values forward() gives flash attention, made by the
+@@ -411,7 +441,9 @@ namespace Anima {
          // same ops in the run's first step and read from the cache in the others, where `text` may be null. `group`: the piece that makes them.
+         // `key` empty: nothing is kept, and nullptr where flash attention does not take these shapes. forward() comes here for dit/254 too: one of q, k
+         // and v that has no fused op (a LoRA can do that) is then made apart alone in both, and both give the same bytes.
 -        ggml_tensor* forward_text(GGMLRunnerContext* ctx, ggml_tensor* hidden_states, ggml_tensor* text, const std::string& key, const std::string& group) {
-+        // `key` empty: nothing is kept (dit/327 comes here for its weight alone).
++        // `empty` (dit/327): the first rows of k are zeros that count for more than themselves.
 +        ggml_tensor* forward_text(GGMLRunnerContext* ctx, ggml_tensor* hidden_states, ggml_tensor* text, const std::string& key, const std::string& group,
 +                                  const AnimaEmptyRows& empty = {}) {
              auto c           = ctx->ggml_ctx;
              const auto heads = [&](const char* name, const char* norm_name, ggml_tensor* x) {
                  auto t = std::dynamic_pointer_cast<Linear>(blocks[name])->forward(ctx, x);
-@@ -425,8 +457,8 @@ namespace Anima {
-             if (q == nullptr) {
-                 q = ggml_ext_cont(c, by_head(heads("q_proj", "q_norm", hidden_states)));
-             }
--            ggml_tensor* k  = ctx->load_cache_tensor(key + ".k");
--            ggml_tensor* v  = ctx->load_cache_tensor(key + ".v");
-+            ggml_tensor* k  = key.empty() ? nullptr : ctx->load_cache_tensor(key + ".k");
-+            ggml_tensor* v  = key.empty() ? nullptr : ctx->load_cache_tensor(key + ".v");
-             const bool kept = k != nullptr && v != nullptr;
-             if (!kept) {
-                 GGML_ASSERT(text != nullptr);
-@@ -439,12 +471,14 @@ namespace Anima {
+@@ -438,9 +470,11 @@ namespace Anima {
                      v = ggml_cast(c, by_head(heads("v_proj", nullptr, text)), GGML_TYPE_F16);
                  }
              }
@@ -72,14 +61,10 @@ index c524197..3448b05 100644
              if (out == nullptr) {  // no flash attention for these shapes here: nothing is kept
 -                GGML_ASSERT(!kept);
 +                GGML_ASSERT(!kept && empty.rows == 0);
-                 return forward(ctx, hidden_states, text);
+                 return key.empty() ? nullptr : forward(ctx, hidden_states, text);
              }
--            if (!kept) {
-+            if (!kept && !key.empty()) {
-                 // cuts of their own piece: an output that is none falls to the last piece, which would make all of them once more
-                 sd::ggml_graph_cut::mark_graph_cut(k, group, "text_k");
-                 sd::ggml_graph_cut::mark_graph_cut(v, group, "text_v");
-@@ -595,6 +629,7 @@ namespace Anima {
+             if (!kept && !key.empty()) {
+@@ -594,6 +628,7 @@ namespace Anima {
      struct TransformerBlock : public GGMLBlock {
      public:
          std::string text_key, text_group;  // nightmare (dit/326): where this call's k and v of the text are kept; empty: they are not
@@ -87,7 +72,7 @@ index c524197..3448b05 100644
  
          TransformerBlock(int64_t hidden_size,
                           int64_t text_embed_dim,
-@@ -637,8 +672,8 @@ namespace Anima {
+@@ -636,8 +671,8 @@ namespace Anima {
              hidden_states         = gated_residual(ctx, hidden_states, h, gate1);
  
              auto [normed2, gate2] = norm2->forward(ctx, hidden_states, embedded_timestep, temb);
@@ -98,7 +83,7 @@ index c524197..3448b05 100644
              hidden_states         = gated_residual(ctx, hidden_states, h, gate2);
  
              auto [normed3, gate3] = norm3->forward(ctx, hidden_states, embedded_timestep, temb);
-@@ -711,12 +746,13 @@ namespace Anima {
+@@ -710,12 +745,13 @@ namespace Anima {
          std::string text_key;  // nightmare (dit/326): this call's text (AnimaRunner::text_key), or empty
  
          // Every block told where its k and v of the text are kept. True where all of them are there: the text itself is not needed then.
@@ -113,7 +98,7 @@ index c524197..3448b05 100644
                  all = all && ctx->load_cache_tensor(block->text_key + ".k") != nullptr && ctx->load_cache_tensor(block->text_key + ".v") != nullptr;
              };
              for (int i = 0; i < config.num_layers; i++) {
-@@ -814,7 +850,8 @@ namespace Anima {
+@@ -813,7 +849,8 @@ namespace Anima {
                  embedded_timestep = ggml_add(ctx->ggml_ctx, embedded_timestep, mode_embed);
              }
  
@@ -123,7 +108,7 @@ index c524197..3448b05 100644
              if (!text_key.empty()) {
                  LOG_DEBUG("%s: %s", text_key.c_str(), text_kept ? "the text taken from the step before" : "the text's k and v made");
              }
-@@ -830,7 +867,10 @@ namespace Anima {
+@@ -829,7 +866,10 @@ namespace Anima {
                      w               = ggml_repeat_4d(ctx->ggml_ctx, w, adapted_context->ne[0], adapted_context->ne[1], adapted_context->ne[2], 1);
                      adapted_context = ggml_mul(ctx->ggml_ctx, adapted_context, w);
                  }
