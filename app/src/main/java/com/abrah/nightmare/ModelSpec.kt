@@ -1088,15 +1088,30 @@ data class ModelSpec(
      * ⭐ The `--wan_parts` folders a launch passes: [donorDirs] as before, unless a part is lent by a model that is
      * not a declared donor ([lentBy]); then FIRST a folder of symbolic links to every borrowed part, app-private
      * (`/sdcard`'s FUSE makes no links), which backend 040 / 055 read like any donor folder. ⚠ Single-folder
-     * families (krea2, Qwen, Wan) read only the first, so the link folder holds every borrowed part.
+     * families (krea2, Qwen, Wan) read only the first, so the link folder holds every part that is not in the launch's own ([partsLinks]).
      */
     fun partsDirs(context: Context, modelDir: File): List<File> {
         val declared = donorDirs(modelDir)
-        val lent = active.filter { borrows(modelDir, it) }.mapNotNull { f -> lenderOf(modelDir, f)?.let { f.name to it } }
-        if (lent.all { (_, src) -> src.parentFile in declared }) return declared
+        val parts = partsLinks(modelDir) ?: return declared
         val links = File(context.filesDir, "parts/$id").apply { deleteRecursively(); mkdirs() }
-        for ((name, src) in lent) android.system.Os.symlink(src.absolutePath, File(links, name).absolutePath)
+        for ((name, src) in parts) android.system.Os.symlink(src.absolutePath, File(links, name).absolutePath)
         return listOf(links) + if (partsChain) declared else emptyList()
+    }
+
+    /**
+     * ⭐ What [partsDirs]' folder of links holds, by name; null when the declared donors' own folders hold every part.
+     * ⚠⚠ This model's OWN parts too when the launch goes to another folder ([launchDir]): MOSS at 6 to 8 steps held the encoder, the VAE and
+     * the tokenizer while the weights lay with Full, so the backend looked in Full's folder and in the links, and they were in neither (#243).
+     */
+    internal fun partsLinks(modelDir: File): Map<String, File>? {
+        val declared = donorDirs(modelDir)
+        val lent = active.filter { borrows(modelDir, it) }.mapNotNull { f -> lenderOf(modelDir, f)?.let { f.name to it } }
+        val from = launchDir(modelDir)
+        val own = if (from == modelDir) emptyList() else active.filter { it.name in readsFromParts && SharedFiles.resolve(from, it.name) == null }
+            // ⚠ Whole ones: half a download never stands before the copy another model lends.
+            .mapNotNull { f -> SharedFiles.resolve(modelDir, f.name)?.takeIf { it.length() == f.bytes || GgufHeader.isComplete(it) }?.let { f.name to it } }
+        if (own.isEmpty() && lent.all { (_, src) -> src.parentFile in declared }) return null
+        return (lent + own).toMap()
     }
 
     /**
