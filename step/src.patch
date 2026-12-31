@@ -23,16 +23,18 @@ index d33d9af..1858031 100644
  
 diff --git a/include/parallel_chunks.h b/include/parallel_chunks.h
 new file mode 100644
-index 0000000..65ce947
+index 0000000..636781b
 --- /dev/null
 +++ b/include/parallel_chunks.h
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,45 @@
 +// parallel_chunks.h: [0,n) in chunks over all cores. fn(chunk, begin, end); the chunks' borders do not depend on the number of cores,
 +// so what is collected per chunk and joined in order is the same on every device.
 +#pragma once
 +#include <algorithm>
 +#include <atomic>
 +#include <cstdint>
++#include <exception>
++#include <mutex>
 +#include <thread>
 +#include <vector>
 +
@@ -46,11 +48,18 @@ index 0000000..65ce947
 +    const int nt = (int) std::min<int64_t>(chunks, std::max(1u, std::thread::hardware_concurrency()));
 +    if (nt <= 1) { for (int64_t c = 0; c < chunks; ++c) fn(c, c * CHUNK, std::min(n, (c + 1) * CHUNK)); return; }
 +    std::atomic<int64_t> next{0};
-+    auto work = [&] { for (int64_t c; (c = next.fetch_add(1)) < chunks;) fn(c, c * CHUNK, std::min(n, (c + 1) * CHUNK)); };
++    std::exception_ptr first; std::mutex m;
++    // What goes wrong in a helper thread is thrown again below, where somebody can say what it was.
++    auto work = [&] {
++        try { for (int64_t c; (c = next.fetch_add(1)) < chunks;) fn(c, c * CHUNK, std::min(n, (c + 1) * CHUNK)); }
++        catch (...) { std::lock_guard<std::mutex> l(m); if (!first) first = std::current_exception(); next = chunks; }
++    };
 +    std::vector<std::thread> ts;
-+    for (int t = 1; t < nt; ++t) ts.emplace_back(work);
++    try { ts.reserve((size_t) nt); for (int t = 1; t < nt; ++t) ts.emplace_back(work); }
++    catch (...) {}   // no more threads to be had: the ones there are, and this one, do all of it
 +    work();
 +    for (auto& t : ts) t.join();
++    if (first) std::rethrow_exception(first);
 +}
 +
 +// Per-chunk lists joined in chunk order.
