@@ -18,10 +18,11 @@ for wt in ("f32", "f16", "q8", "q4"):
             for way, env in (("one op", {}), ("separate", SLOW)):
                 # each way against the same way on the LoRA's own kind of model: on q8 and q4 the two ways themselves differ, and did before 323
                 same = run("old" if old else "new", home, lora, wt, **ranks, **env)
-                if env: print("    ", wt, lora, "LoRA on its own kind, separate against one op: %.1e of the effect" % rel(same[0], good[0], none))
+                gap = rel(same[0], good[0], none)  # how far the two ways are apart without 323, on this processor: 7e-4 on one and 2.3e-3 on another for f16
+                if env: print("    ", wt, lora, "LoRA on its own kind, separate against one op: %.1e of the effect" % gap)
                 got = run("new", other, lora, wt, **ranks, **env); e = rel(got[0], same[0], none); used = got[2].split(",")[0].split()
                 cross = rel(got[0], good[0], none)
-                say(e < 1e-3 and used[1] == used[3] and (way != "one op" or "concat 0" in got[2]) and (wt[0] == "q" or cross < 1e-3), name, way, "off by %.1e of the LoRA's effect;" % e, got[2])
+                say(e < 1e-3 and used[1] == used[3] and (way != "one op" or "concat 0" in got[2]) and cross <= gap * 1.01 + 1e-6, name, way, "off by %.1e of the LoRA's effect;" % e, got[2])
             m = [run("new", x, lora, wt, MERGED="1", **ranks)[0] for x in (home, other)]
             say(rel(m[1], m[0]) < 1e-6, name, "merged weights off by %.1e" % rel(m[1], m[0]))
             if old:
