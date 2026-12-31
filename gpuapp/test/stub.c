@@ -1,0 +1,20 @@
+// Stands in for the real program on an emulator, which has no OpenCL: is every line shown, kept, and is a crash told?
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+int main(int c, char** v) {
+  setvbuf(stdout, 0, _IOLBF, 0);
+  int big = 0, check = c > 1 && !strcmp(v[1], "check");
+  printf("STUB, not a measurement:");
+  for (int i = 1; i < c; ++i) { printf(" %s", v[i]); big |= !strcmp(v[i], "tokens=4096"); }
+  printf("\n");
+  sleep(1);
+  printf("load: 2.0 s (weights 1.0, kernels 1.0), 10 GPU jobs\n");
+  sleep(2);
+  if (big) abort();
+  printf("one pass: 900 ms (median of 3: 900 900 900)\nlongest layer job: 20.0 ms, attention: 2.00 ms for a million scores\n");
+  if (check) printf("the GPU's answer is RIGHT\n");
+  printf("DONE\n");
+  return 0;
+}

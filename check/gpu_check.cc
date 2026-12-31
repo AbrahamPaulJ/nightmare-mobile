@@ -71,9 +71,11 @@ void Say(const char* f, ...) {
   printf("\n");
   fflush(stdout);
 }
+// Exit codes: 2 something could not be built, 3 memory, 4 time, 5 not run for lack of memory, 6 the GPU failed while working.
+bool g_working = false;
 [[noreturn]] void Stop(const char* what, const std::string& why) {
   Say("STOPPED %s: %s", what, why.c_str());
-  _exit(2);
+  _exit(g_working ? 6 : 2);
 }
 #define MUST(x)                                             \
   do {                                                      \
@@ -107,9 +109,14 @@ long ProcMb(const char* file, const char* key) {
 std::atomic<long> g_min_free{1 << 30};
 void Guard() {
   std::thread([] {
-    for (;;) {
+    for (int blind = 0;;) {
       const long mb = ProcMb("/proc/meminfo", "MemAvailable:");
       if (mb >= 0 && mb < g_min_free) g_min_free = mb;
+      blind = mb < 0 ? blind + 1 : 0;
+      if (blind > 20) {
+        Say("STOPPED: the free memory cannot be read any more");
+        _exit(3);
+      }
       if (mb >= 0 && mb < kFloorMb) {
         Say("STOPPED: only %ld MB of memory left", mb);
         _exit(3);
@@ -207,12 +214,31 @@ std::vector<float> NormGamma(const std::string& name) {
 
 struct Options {
   int tokens = 1024, blocks = 28, sets = 0, passes = 5, piece = 0, top = 16, chunk = 0;
-  double job_ms = 0;  // the longest single job of an earlier run, for the same number of tokens as this one
+  double job_ms = 0;  // the longest layer job of an earlier run, stretched to the number of tokens of this one
+  double att_ms = 0;  // milliseconds for a million attention scores, the slowest of an earlier run
+  int att_heads = 0, att_q = 0;  // heads and query tokens of one attention job; 0 leaves it to the engine
   std::string type = "int8";
   bool head = true, low = true, i8conv = true, profile = true, check = false;
   bool Int8() const { return type.rfind("int8", 0) == 0; }           // int8f32: int8 weights with the rest in 32 bit
   bool F32() const { return type.size() > 2 && type.compare(type.size() - 2, 2, "32") == 0; }
 };
+
+// How many heads the engine itself puts in one job (BatchedMatMulSoftmaxBatchedMatMulSeparateKernels at the pinned commit).
+int EngineHeads(const md::GpuInfo& g, int q, int k, int heads) {
+  const long m = static_cast<long>(q) * k;
+  int t = heads;
+  if (g.IsMali()) t = m >= 4096L * 4096 ? 4 : m >= 4096L * 2048 ? 8 : heads;
+  else if (!g.IsIntel()) t = m >= 4096L * 4096 ? 1 : m >= 4096L * 2048 ? 2 : m >= 2048L * 2048 ? 4 : m >= 2048L * 1024 ? 8 : heads;
+  return t < heads && heads % t == 0 ? t : heads;
+}
+double MillionScores(const md::GpuInfo& g, const Options& o) {  // the biggest attention job of this run
+  double most = 0;
+  for (int k : {o.tokens, kTextTokens}) {
+    const int q = o.att_q ? std::min(o.att_q, o.tokens) : o.tokens;
+    most = std::max(most, 1e-6 * EngineHeads(g, q, k, o.att_heads ? o.att_heads : kHeads) * q * k);
+  }
+  return most;
+}
 
 class Gpu {
  public:
@@ -251,13 +277,24 @@ class Gpu {
     t0 = Clock::now();
     md::GpuModel model;
     MUST(b_.GetGpuModel(ids, {out_.id}, &model));
-    for (const auto& node : model.nodes) names_.push_back(node.name);
+    std::string route;
+    for (const auto& node : model.nodes) {
+      names_.push_back(node.name);
+      if (route.empty() && node.name.find("mat_mul") != std::string::npos) route = node.name;
+    }
+    Say("attention by %s", route.empty() ? "one fused kernel" : ("separate kernels, " + route).c_str());
     MUST(ctx_.InitFromGpuModel(create_, &model, env_));
     MUST(env_->queue()->WaitForCompletion());
     Say("load: %.1f s (weights %.1f, kernels %.1f), %zu GPU jobs", (weights_ms + Ms(t0)) / 1000, weights_ms / 1000, Ms(t0) / 1000,
         names_.size());
     Say("memory on the GPU: weights and inputs %.0f MB, between layers %.0f MB, constants %.0f MB", external_ / 1048576.0,
         ctx_.GetSizeOfMemoryAllocatedForIntermediateTensors() / 1048576.0, ctx_.GetConstantTensorsSize() / 1048576.0);
+  }
+
+  void Finished(const md::cl::CLEvent& e) {  // Wait() alone keeps an error to itself
+    e.Wait();
+    const cl_int state = Get(e.GetState(), "the state of a GPU job");
+    if (state < 0) Stop("a GPU job", "OpenCL error " + std::to_string(state));
   }
 
   // One pass, in pieces with two of them in flight, so that the screen gets its turn in between. piece=N hands over N jobs at a
@@ -275,13 +312,13 @@ class Gpu {
     for (int at = 0; at != -1;) {
       md::cl::CLEvent e;
       at = Get(ctx_.AddToQueue(q, at, o_.piece ? o_.piece : jobs_, &e), "AddToQueue");
-      md::cl::clFlush(q->queue());
+      if (const cl_int f = md::cl::clFlush(q->queue()); f != CL_SUCCESS) Stop("clFlush", "OpenCL error " + std::to_string(f));
       if (before.is_valid()) {
-        before.Wait();
+        Finished(before);
         const double ms = Ms(last);
         last = Clock::now();
         if (ms > 40) jobs_ = std::max(1, static_cast<int>(jobs_ * 30 / ms));
-        else if (ms < 15) jobs_ = std::min(48, jobs_ + 2);
+        else if (ms < 15) jobs_ = std::min(o_.tokens > 1024 ? 12 : 24, jobs_ + 2);  // the next jobs may be heavier than these
       }
       before = std::move(e);
     }
@@ -294,11 +331,11 @@ class Gpu {
     md::cl::ProfilingCommandQueue* q = env_->profiling_queue();
     std::map<std::string, std::pair<double, int>> kinds;
     std::string longest;
-    double most = 0, sum = 0;
+    double most = 0, sum = 0, layer = 0, attention = 0;
     for (int at = 0, i = 0; at != -1; ++i) {
       md::cl::CLEvent e;
       at = Get(ctx_.AddToQueue(q, at, 1, &e), "AddToQueue");
-      e.Wait();
+      Finished(e);
       const double ms = e.GetEventTimeMs();
       const std::string name = i < static_cast<int>(names_.size()) ? names_[i] : "?";
       auto& k = kinds[name.substr(0, 90)];
@@ -306,8 +343,11 @@ class Gpu {
       ++k.second;
       sum += ms;
       if (ms > most) most = ms, longest = name;
+      double& part = name.find("mat_mul") != std::string::npos || name.find("softmax") != std::string::npos ? attention : layer;
+      part = std::max(part, ms);
     }
     Say("longest single GPU job: %.1f ms (%s)", most, longest.c_str());
+    Say("longest layer job: %.1f ms, attention: %.2f ms for a million scores", layer, attention / MillionScores(info_, o_));
     std::vector<std::pair<double, std::string>> v;
     for (auto& k : kinds) v.push_back({k.second.first, std::to_string(k.second.second) + " x " + k.first});
     std::sort(v.rbegin(), v.rend());
@@ -438,13 +478,31 @@ class Gpu {
     TH c = b_.Add(b_.Multiplication(h[1], cos_), b_.Multiplication(h[0], sin_));
     return b_.Concat(a, c, Axis::kChannels);
   }
+  // An attention job grows with the square of the tokens, so on a slow GPU it is cut by heads and by runs of query tokens.
+  TH Scores(const TH& q, const TH& k, const TH& v) {
+    const int n = q.tensor_desc.GetBHWCShape().w;
+    const int heads = o_.att_heads ? o_.att_heads : kHeads, run = o_.att_q ? std::min(o_.att_q, n) : n;
+    std::vector<int> hs(kHeads / heads, heads), runs;
+    for (int left = n; left > 0; left -= run) runs.push_back(std::min(left, run));
+    auto cut = [&](const TH& x, Axis axis, const std::vector<int>& sizes) {
+      return sizes.size() == 1 ? std::vector<TH>{x} : b_.Split(x, axis, sizes);
+    };
+    const std::vector<TH> qh = cut(q, Axis::kHeight, hs), kh = cut(k, Axis::kHeight, hs), vh = cut(v, Axis::kHeight, hs);
+    std::vector<TH> all;
+    for (size_t h = 0; h < hs.size(); ++h) {
+      std::vector<TH> row = cut(qh[h], Axis::kWidth, runs);
+      for (TH& x : row) x = Get(b_.BatchedMatMulSoftmaxBatchedMatMul(x, kh[h], vh[h]), "attention");
+      all.push_back(row.size() == 1 ? row[0] : b_.Concat(row, Axis::kWidth));
+    }
+    return all.size() == 1 ? all[0] : b_.Concat(all, Axis::kHeight);
+  }
   TH Attention(const std::string& p, const TH& x, const TH& context, bool rope) {
     TH q = QkNorm(p + ".qn", Heads(Linear(p + ".q", x, kDim)));
     TH k = QkNorm(p + ".kn", Heads(Linear(p + ".k", context, kDim)));
     TH v = Heads(Linear(p + ".v", context, kDim));
     if (rope) q = Rotate(q), k = Rotate(k);
     q = b_.Multiplication(q, 1.0f / std::sqrt(static_cast<float>(kHead)));
-    TH a = Get(b_.BatchedMatMulSoftmaxBatchedMatMul(q, b_.Transpose(k, BHWC(0, 1, 3, 2)), v), "attention");
+    TH a = Scores(q, b_.Transpose(k, BHWC(0, 1, 3, 2)), v);
     a = b_.Reshape(b_.Transpose(a, BHWC(0, 2, 1, 3)), BHWC(1, 1, x.tensor_desc.GetBHWCShape().w, kDim));
     return Linear(p + ".o", a, kDim);
   }
@@ -616,6 +674,11 @@ std::string Prop(const char* k) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  // Started from adb, a program inherits a shield against Android's memory killer, and the phone would go down in its place.
+  if (FILE* f = fopen("/proc/self/oom_score_adj", "w")) {
+    fputs("1000", f);
+    fclose(f);
+  }
   Options o;
   if (argc < 2) {
     Say("gpu_check speed|check [tokens=] [type=int8|fp16|fp32|int8f32] [blocks=] [sets=] [passes=] [piece=] [prio=low|normal] [i8conv=] [profile=]");
@@ -634,6 +697,7 @@ int main(int argc, char** argv) {
     else if (k == "head") o.head = v != "0";
     else if (k == "chunk") o.chunk = atoi(v.c_str());
     else if (k == "job") o.job_ms = atof(v.c_str());
+    else if (k == "att") o.att_ms = atof(v.c_str());
     else if (k == "seconds") g_max_seconds = atof(v.c_str());
     else if (k == "sets") o.sets = atoi(v.c_str());
     else if (k == "passes") o.passes = atoi(v.c_str());
@@ -658,9 +722,11 @@ int main(int argc, char** argv) {
   o.sets = o.check ? o.blocks : std::min(o.sets, o.blocks);
   const long free0 = ProcMb("/proc/meminfo", "MemAvailable:");
   const int set_mb = o.F32() && !o.Int8() ? 270 : o.Int8() ? 68 : 135;
-  const long room = (free0 - kFloorMb - 700) / set_mb;  // 700 MB: everything but the weights, measured 490 at most, and some air
+  // Everything but the weights: 480 MB at most on the S25 with one head a job, and room for the scores where a job has more.
+  const long rest = 700 + (o.tokens > 1024 ? 500 : 0);
+  const long room = (free0 - kFloorMb - rest) / set_mb;
   if (room < (o.check ? o.sets : asked ? o.sets : 2)) {
-    Say("NOT RUN: %ld MB of memory are free, this part needs about %ld MB", free0, kFloorMb + 700 + set_mb * (o.check || asked ? o.sets : 2L));
+    Say("NOT RUN: %ld MB of memory are free, this part needs about %ld MB", free0, kFloorMb + rest + set_mb * (o.check || asked ? o.sets : 2L));
     return 5;
   }
   if (o.sets > room) o.sets = static_cast<int>(room);
@@ -674,11 +740,20 @@ int main(int argc, char** argv) {
   eo.priority = o.low ? md::cl::PriorityHint::kLow : md::cl::PriorityHint::kNormal;
   MUST(md::cl::CreateEnvironment(&env, eo));
   const md::GpuInfo& info = env.GetDevicePtr()->GetInfo();
+  if (o.att_ms > 0) {  // from a measured rate to attention jobs under about 50 ms
+    const double allowed = 45 / o.att_ms;
+    if (MillionScores(info, o) > allowed) {
+      const int k = std::max(o.tokens, kTextTokens);
+      for (o.att_heads = 8; o.att_heads > 1 && 1e-6 * o.att_heads * o.tokens * k > allowed;) o.att_heads /= 2;
+      if (1e-6 * o.tokens * k > allowed) o.att_q = std::max(256, static_cast<int>(allowed * 1e6 / k) / 256 * 256);
+    }
+  }
   if (o.head) {
     Say("chip %s, memory %ld MB, %ld MB free", Prop("ro.soc.model").c_str(), ProcMb("/proc/meminfo", "MemTotal:"), free0);
     Say("GPU %s | %s | driver %s", info.opencl_info.device_name.c_str(), info.opencl_info.platform_version.c_str(),
         info.opencl_info.driver_version.c_str());
   }
+  if (o.att_heads) Say("attention cut to %d heads and %d tokens a job", o.att_heads, o.att_q ? o.att_q : o.tokens);
   Say("%s: %d tokens (%dx%d picture), %s, %d blocks with %d separate weight sets, %s, %s priority%s", argv[1], o.tokens,
       side * 16, side * 16, o.type.c_str(), o.blocks, o.sets, (o.chunk ? "layers cut at " + std::to_string(o.chunk) + " tokens" : std::string("layers whole")).c_str(), o.low ? "low" : "normal", o.i8conv ? "" : ", no int8 kernels");
 
@@ -686,6 +761,7 @@ int main(int argc, char** argv) {
   const Rope rope = MakeRope(o.tokens);
   Gpu gpu(&env, o);
   gpu.Load(in, rope);
+  g_working = true;
   const double first = gpu.Pass();
   Say("first pass: %.0f ms", first);
   std::vector<double> t;

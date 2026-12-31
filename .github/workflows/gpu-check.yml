@@ -33,6 +33,7 @@ jobs:
           T=mld_samples_stable_diffusion_sd_gpu_opencl; if [ -d ../../ml_drift/samples/check ]; then T=gpu_check; fi
           ninja "$T"; mkdir -p "$RUNNER_TEMP/out"; F=$(find . -type f -name "$T" -perm -u+x | head -1); ls -l "$F"
           S=$(ls -d "${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"/toolchains/llvm/prebuilt/linux-x86_64/bin); "$S/llvm-strip" -o "$RUNNER_TEMP/out/$T" "$F"; "$S/llvm-readelf" -d "$RUNNER_TEMP/out/$T" | grep NEEDED
+          { echo "This app contains ML Drift, https://github.com/google-ai-edge/ml-drift, unchanged, and the libraries it is built on."; for f in ../../LICENSE ../../NOTICE _deps/*-src/LICENSE* _deps/*-src/NOTICE* _deps/*-src/COPYING*; do if [ -f "$f" ]; then printf '\n\n==== %s\n\n' "${f#../../}"; cat "$f"; fi; done; } > "$RUNNER_TEMP/out/licences.txt"; grep '^====' "$RUNNER_TEMP/out/licences.txt"
           cp ../../LICENSE "$RUNNER_TEMP/out/ML-DRIFT-LICENSE.txt"; ls -l "$RUNNER_TEMP/out"; sha256sum "$RUNNER_TEMP/out/"*
       - uses: actions/upload-artifact@v4
         with: { name: gpu-check, path: "${{ runner.temp }}/out", retention-days: 30 }
@@ -62,6 +63,31 @@ jobs:
         run: |
           clinfo | grep -iE 'device name|device version|cl_khr_fp16' | cut -c1-200 || true
           F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); R=0
-          for a in "check tokens=64 type=fp32 blocks=1" "check tokens=256 type=fp32 blocks=2" "check tokens=4096 type=fp32 blocks=1 job=200" "check tokens=256 type=fp32 blocks=1 chunk=100" "check tokens=256 type=int8f32 blocks=2" "check tokens=256 type=int8f32 i8conv=0 blocks=1" "speed tokens=256 type=int8f32 blocks=4 sets=2 passes=3"; do
+          for a in "check tokens=64 type=fp32 blocks=1" "check tokens=256 type=fp32 blocks=2" "check tokens=4096 type=fp32 blocks=1 job=200" "check tokens=256 type=fp32 blocks=1 chunk=100 att=1000 profile=1 top=0" "check tokens=1024 type=fp32 blocks=1 att=100" "check tokens=256 type=int8f32 blocks=2" "check tokens=256 type=int8f32 i8conv=0 blocks=1" "speed tokens=256 type=int8f32 blocks=4 sets=2 passes=3"; do
             echo "=== tokens $a"; "$F" $a prio=normal || { echo "exit $?"; R=1; }
           done; exit $R
+  app:
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: gpu-check, path: in }
+      - name: The app, and the same app with a stand-in program for the emulator
+        run: |
+          set -euo pipefail
+          O="$RUNNER_TEMP/apk"; mkdir -p "$O"; N=$(ls -d "${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"/toolchains/llvm/prebuilt/linux-x86_64/bin)
+          bash gpuapp/build.sh "$O/gpu-check-unsigned.apk" arm64-v8a in/gpu_check in/licences.txt
+          "$N/x86_64-linux-android30-clang" -O1 -o "$RUNNER_TEMP/stub" gpuapp/test/stub.c
+          bash gpuapp/build.sh "$RUNNER_TEMP/stub.apk" x86_64 "$RUNNER_TEMP/stub" in/licences.txt
+          keytool -genkeypair -keystore "$RUNNER_TEMP/t.jks" -storepass throwaway -alias t -dname CN=t -keyalg RSA -validity 30 2>/dev/null
+          B=$(ls -d "$ANDROID_HOME"/build-tools/3[5-9]* | sort -V | tail -1); "$B/apksigner" sign --ks "$RUNNER_TEMP/t.jks" --ks-pass pass:throwaway --out "$RUNNER_TEMP/stub-signed.apk" "$RUNNER_TEMP/stub.apk"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: actions/upload-artifact@v4
+        with: { name: gpu-check-app, path: "${{ runner.temp }}/apk", retention-days: 30 }
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, disable-animations: true, script: bash gpuapp/test/emulator.sh }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: "${{ runner.temp }}/shots", retention-days: 7 }
