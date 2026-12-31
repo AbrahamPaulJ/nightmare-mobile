@@ -3,7 +3,9 @@
 //
 //   gpu_check speed tokens=1024|4096 type=int8|fp16 [blocks=28] [sets=N] [passes=5] [piece=16] [prio=low] [i8conv=1] [profile=1]
 //   gpu_check check tokens=256 type=int8|fp16|fp32 [blocks=2]
+#ifdef __ANDROID__
 #include <sys/system_properties.h>
+#endif
 #include <unistd.h>
 
 #include <algorithm>
@@ -579,9 +581,13 @@ void Looks(const Vec& v) {
 }
 
 std::string Prop(const char* k) {
+#ifdef __ANDROID__
   char v[PROP_VALUE_MAX] = {0};
   __system_property_get(k, v);
   return v;
+#else
+  return std::string("no ") + k;
+#endif
 }
 
 }  // namespace

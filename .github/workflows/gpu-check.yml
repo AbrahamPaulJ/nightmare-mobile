@@ -36,3 +36,29 @@ jobs:
           cp ../../LICENSE "$RUNNER_TEMP/out/ML-DRIFT-LICENSE.txt"; ls -l "$RUNNER_TEMP/out"; sha256sum "$RUNNER_TEMP/out/"*
       - uses: actions/upload-artifact@v4
         with: { name: gpu-check, path: "${{ runner.temp }}/out", retention-days: 30 }
+  software-gpu:
+    # The same program on a software OpenCL device: is the graph right? Its times mean nothing.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: ML Drift at the pinned commit
+        run: |
+          set -euo pipefail
+          git init -q mld; cd mld; git fetch -q --depth 1 https://github.com/google-ai-edge/ml-drift "$MLD"; git checkout -q FETCH_HEAD
+          sudo apt-get update -q; sudo apt-get install -yq ninja-build ccache clang pocl-opencl-icd ocl-icd-opencl-dev clinfo
+          cp -r ../check ml_drift/samples/check; echo 'add_subdirectory(samples/check)' >> ml_drift/CMakeLists.txt
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "gpu-check-host-${{ github.sha }}", restore-keys: gpu-check-host- }
+      - name: Build
+        run: |
+          set -euo pipefail
+          cd mld/ml_drift; cmake --preset host-release-cl -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMLD_BUILD_SAMPLES=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -B ../build/host
+          cd ../build/host; ninja gpu_check
+      - name: Check
+        run: |
+          clinfo | grep -iE 'device name|device version|cl_khr_fp16' | cut -c1-200 || true
+          F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); R=0
+          for a in "tokens=64 type=fp32 blocks=1" "tokens=256 type=fp32 blocks=2" "tokens=64 type=int8 blocks=1" "tokens=64 type=fp16 blocks=1"; do
+            echo "=== $a"; "$F" check $a prio=normal piece=8 || { echo "exit $?"; R=1; }
+          done; exit $R
