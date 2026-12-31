@@ -11187,24 +11187,27 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Synchronous, on Main: [kept] only learns of a keep after the IO write, so a
         // double tap (or autosave plus a tap) stored the same picture twice.
         if (!keeping.add(imageId)) return kotlinx.coroutines.CompletableDeferred(null as String?)
-        val item = toKeep(bmp, imageId, flow, batchId, batchLabel, favourite, auto, from, video, whole, times, original)
+        // ⚠ Whatever goes wrong, the id goes: a batch waits for it, at its end past a Cancel too ([countKept]).
+        val item = try { toKeep(bmp, imageId, flow, batchId, batchLabel, favourite, auto, from, video, whole, times, original) }
+        catch (t: Throwable) { keeping.remove(imageId); throw t }
         return viewModelScope.async(kotlinx.coroutines.Dispatchers.IO) {
             val r = runCatching { item.write() }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
-                r.fold(
-                    onSuccess = {
-                        say(if (favourite) "favourited, with the flow that made it"
-                            else "kept it, with the flow that made it")
-                        // ⭐ A look tried on this picture rewrites this item ([LookKeeper]).
-                        if (auto && from != null) lookKeeper.bind(from, it.id, item.originalId ?: imageId)
-                    },
-                    onFailure = {
-                        say("could not keep it. ${it.message}", bad = true)
-                        toast(text(R.string.save_failed, it.message ?: it.javaClass.simpleName))
-                    },
-                )
-                refreshResultsNow()
-                keeping.remove(imageId)
+                try {
+                    r.fold(
+                        onSuccess = {
+                            say(if (favourite) "favourited, with the flow that made it"
+                                else "kept it, with the flow that made it")
+                            // ⭐ A look tried on this picture rewrites this item ([LookKeeper]).
+                            if (auto && from != null) lookKeeper.bind(from, it.id, item.originalId ?: imageId)
+                        },
+                        onFailure = {
+                            say("could not keep it. ${it.message}", bad = true)
+                            toast(text(R.string.save_failed, it.message ?: it.javaClass.simpleName))
+                        },
+                    )
+                    refreshResultsNow()
+                } finally { keeping.remove(imageId) }
             }
             r.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
         }
@@ -14312,6 +14315,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // sampler doing nothing.
             rememberRanFlow(r, ran.copy(graph = BatchParams.released(graph)), fixed, beside)
             (r.outputs[terminal]?.previewImage())?.let { img ->
+                // ⚠ The same pixels again, so the same id (above all a value given twice, which the cache answers at once), are a picture of the batch too:
+                // [keepResult] takes it for a second tap while the first is still being written, and the batch said "Could not save: 1 / 3".
+                while (img.id in keeping) kotlinx.coroutines.delay(20)
                 keepResult(
                     img.id,
                     flow = ran.copy(graph = graph),

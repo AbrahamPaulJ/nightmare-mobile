@@ -150,6 +150,32 @@ class BatchRunTest {
         assertEquals("the canvas keeps what was typed", "a blue whale", g().byId.getValue(prompt()).params["prompt"])
     }
 
+    /**
+     * ⭐ Three times the same picture is three pictures in Results, also when storage is slow: the second was taken for a second tap while the
+     * first was still being written, and the batch ended with "Could not save: 1 / 3". ⚠ No luck in it: nothing is written before the third is
+     * asked for, or for a second after the second, as the batch waits now.
+     */
+    @Test
+    fun theSamePictureAgainIsKeptAgain() {
+        set(sampler(), "seed" to "7")
+        val lock = com.abrah.nightmare.canvas.ResultsStore::class.java.getDeclaredField("KEEP_LOCK").apply { isAccessible = true }.get(null)!!
+        val held = java.util.concurrent.CountDownLatch(1)
+        engine.asked.clear()
+        val slow = kotlin.concurrent.thread {
+            synchronized(lock) {
+                held.countDown()
+                fun until(ms: Long, there: () -> Boolean) { val end = System.nanoTime() + ms * 1_000_000; while (!there() && System.nanoTime() < end) Thread.sleep(5) }
+                until(20_000) { engine.asked.size >= 2 }
+                until(1_000) { engine.asked.size >= 3 }
+            }
+        }
+        held.await()
+        assertEquals(3, batch("steps", "4,5,6").size)
+        slow.join()
+        val kept = vm.kept.filter { it.batchId != null }
+        assertEquals("one picture, three times", 3 to 1, kept.size to kept.map { it.imageId }.toSet().size)
+    }
+
     private fun output() = g().nodes.first { it.type == MediaOutputNode.name }.id
 
     private fun settle() {
