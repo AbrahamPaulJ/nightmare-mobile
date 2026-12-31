@@ -84,7 +84,7 @@ object SolidEngine {
         try {
             MusicNode.freeMemoryFor(context, { Log.i(TAG, it); RunFacts.engineLine(it) }, MOST + FLOOR)
             val out = File(work, "model.glb")
-            RunFacts.add(RunFacts.Part(model = Trellis.LABEL, where = "NPU", params = "512, seed $seed", engine = PACK?.build ?: "stand-in"))
+            RunFacts.add(RunFacts.Part(model = Trellis.LABEL, where = "NPU", params = listOf("512", "seed $seed"), engine = PACK?.build ?: "stand-in"))
             val args = listOf(
                 picture.absolutePath, out.absolutePath, "--models", Trellis.dir(context).absolutePath, "--seed", seed.toString(),
                 "--res", "512", "--backend", "HTP", "--progress", "--ask",
