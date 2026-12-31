@@ -47,6 +47,7 @@ import com.abrah.nightmare.Family
 import com.abrah.nightmare.ModelCatalog
 import com.abrah.nightmare.ModelStorage
 import com.abrah.nightmare.MossModes
+import com.abrah.nightmare.Prefs
 import com.abrah.nightmare.R
 import com.abrah.nightmare.music.MusicNode
 import com.abrah.nightmare.npu.VideoGate
@@ -67,7 +68,7 @@ data class DeviceRoom(val memoryFree: Long, val memoryTotal: Long, val storageFr
     }
 }
 
-/** ⭐ What of the app runs on a phone: our own catalogue counted, and each kind by the rule its cards in Models, and the Chat, go by. */
+/** ⭐ What of the app runs on a phone: the models Models lists counted, videos too, and each kind by the rule its cards in Models, and the Chat, go by. */
 data class DeviceRuns(val models: Int, val total: Int, val pictures: Boolean, val videos: Boolean, val music: Boolean, val chat: Boolean) {
     companion object {
         /** [neodragonNo] is the canary's own refusal, [chatEngine] whether the engine behind the Chat runs on these cores and this RAM. */
@@ -75,9 +76,12 @@ data class DeviceRuns(val models: Int, val total: Int, val pictures: Boolean, va
             caps: DeviceProbe.Caps,
             neodragonNo: Boolean = VideoGate.supported == false,
             chatEngine: Boolean = VisionDescriber.offered,
+            /** Adult models are counted where Models shows them. */
+            mature: Boolean = Prefs.matureContent,
         ): DeviceRuns {
             // ⚠ The catalogue, NOT `all`: an import has no published build and would drag both halves of the count the wrong way.
-            val ours = ModelCatalog.builtInFor(caps).filter { !it.hiddenHere(caps, here = false) && MossModes.counts(it.id, caps) }
+            // ⚠ The video models are a list of their own ([ModelCatalog.video]), never in the first one.
+            val ours = (ModelCatalog.builtInFor(caps) + ModelCatalog.video).filter { (mature || !it.mature) && !it.hiddenHere(caps, here = false) && MossModes.counts(it.id, caps) }
             val here = ours.filter { it.buildFor(caps) != null }
             return DeviceRuns(
                 models = here.size,
