@@ -350,6 +350,26 @@ class PromptGatesTest {
             SwapNames.stub = null
             assertEquals(plain, swap(null))
 
+            // ⭐⭐ Failed, or answered with nothing of use: the notice with its log, none of the person's words in it, no toast; the next swap clears it.
+            val ways = listOf<Pair<String, (VisionPrompts.Ask) -> String>>(
+                "the engine's words" to { _ -> throw PromptModelLog(listOf("prompt model: X")).onto(java.io.IOException("the engine's words")) },
+                app.getString(com.abrah.nightmare.R.string.enhance_unusable) to { ask -> if (ask.user == SwapPrompt.PEOPLE) "no list" else answer(ask) },
+            )
+            for ((why, reply) in ways) {
+                vd.stub = { ask, _ -> reply(ask) }
+                assertEquals(why, null, swap(null))
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                val f = vm.failure!!
+                assertEquals(com.abrah.nightmare.canvas.ENHANCE, f.of)
+                assertTrue(f.text, why in f.text)
+                for (s in listOf("asked by: the character swap", why) + (if (why == "the engine's words") listOf("prompt model: X", "free memory at the end") else emptyList())) assertTrue("$s in\n${f.log}", s in f.log!!)
+                assertFalse(f.log, "replace her" in f.log!!)
+                assertEquals(why, 0, org.robolectric.shadows.ShadowToast.shownToastCount())
+                vd.stub = { ask, _ -> answer(ask) }
+                assertEquals(plain, swap(null))
+                assertEquals(null, vm.failure)
+            }
+
             // ⭐ The window with Cancel stands on this one: on from the start to the end, not off in the gaps between the questions.
             val on = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
             val watch = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)

@@ -360,6 +360,37 @@ class PromptWindowTest {
         assertEquals(prompt, box)
     }
 
+    /** ⭐⭐ A swap that failed: Enhance's window again, still the swap, with what happened and the share icon behind it. ⚠ Not for a failure of something else. */
+    @Test
+    fun aFailedSwapComesBackWithItsLog() {
+        var failure by mutableStateOf<com.abrah.nightmare.ui.Failure?>(null)
+        var end: ((com.abrah.nightmare.vlm.SwapPrompt.Result?) -> Unit)? = null
+        rule.setContent {
+            CompositionLocalProvider(com.abrah.nightmare.ui.LocalFailure provides com.abrah.nightmare.ui.FailureNow(failure) { failure = null }) { NightmareTheme(darkTheme = true) {
+                EnhanceToggle(
+                    prompt = "make her Rem from Re Zero", onEnhance = { _, _, _ -> }, onWrite = {},
+                    family = com.abrah.nightmare.vlm.PromptEnhance.Instructions.TAGS,
+                    picture = EnhancePicture(PromptScene.INPAINT, "img-1", picture(0xFFB5651D.toInt()), swaps = true),
+                    onSwap = { _, done -> end = done },
+                )
+            } }
+        }
+        reopen()
+        swapOnce()
+        tap(R.string.enhance_write)
+        rule.runOnIdle { failure = com.abrah.nightmare.ui.Failure(DESCRIBE, "Another one's.") }
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.enhance_write)).assertDoesNotExist()
+        rule.runOnIdle { end!!(null); failure = com.abrah.nightmare.ui.Failure(ENHANCE, "It stopped.", "ITS REPORT") }
+        rule.waitForIdle()
+        rule.onNodeWithText("It stopped.").assertExists()
+        rule.onNodeWithText(text(R.string.swap_character_hint)).assertExists()
+        rule.onNodeWithContentDescription(text(R.string.err_details)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("ITS REPORT").assertExists()
+        rule.onNodeWithText(text(R.string.err_share)).assertExists()
+    }
+
     private var swaps = 0
 
     private fun enhanceSwap(here: Boolean = true) {
