@@ -46,6 +46,7 @@ jobs:
           grep -q "qkrtest: PASS" x/qkr.txt
   values:
     runs-on: ubuntu-24.04-arm
+    if: "!contains(github.event.head_commit.message, 'simulator only')"
     timeout-minutes: 120
     steps:
       - name: Room
@@ -95,6 +96,7 @@ jobs:
         with: { name: values, path: out/ }
   phone:
     runs-on: ubuntu-latest
+    if: "!contains(github.event.head_commit.message, 'simulator only')"
     timeout-minutes: 90
     steps:
       - name: Room

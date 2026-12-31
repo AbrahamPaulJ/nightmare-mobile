@@ -26,7 +26,7 @@ int main(void) {
         double e = 0, n = 0, worst = 0;
         for (int i = 0; i < HD * NH * L; i++) { const double f = y[i] - r[i]; e += f * f; n += (double) r[i] * r[i]; if (fabs(f) > worst) worst = fabs(f); }
         const double rel = sqrt(e / n);
-        const int ok = rc == 0 && rel < 1e-4;
+        const int ok = rc == HTP_STATUS_OK && rel < 1e-4;
         bad += !ok;
         printf("qkrtest: rows of factors %d, size %.2f: rc %d rel-err %.2e worst %.2e, %u cycles a row %s\n", rows, a, rc, rel, worst, (unsigned) ((c1 - c0) / (NH * L)), ok ? "ok" : "WRONG");
     }

@@ -2,6 +2,7 @@
 // they become fp16, or not. Against plain C. "size" is the answer's size against the reference's: 1 is right, below 1 it shrinks.
 #include "simcommon.h"
 #include "flash-attn-ops.c"
+int hmx_flash_attn_w8a8(struct htp_ops_context * o) { return HTP_STATUS_NO_SUPPORT; }  // the 8-bit one, not asked for here
 #ifndef CASE
 #define CASE 0
 #endif
@@ -38,6 +39,6 @@ int main(void) {
         for (int j = 0; j < D; j++) { float o = 0; for (int c = 0; c < REAL; c++) o += s[c] * v[c * D + j]; o /= sum; const float a = y[i * D + j] * div; ee += (a - o) * (a - o); oo += o * o; yo += a * o; }
     }
     const double rel = sqrt(ee / oo), size = yo / oo;
-    printf("fatest: %s, values divided by %d, %s rows, %u by %u: rc %d size %.4f rel-err %.4f, %u cycles %s\n", pad ? "padded and masked" : "keys as they are", div, sharp ? "sharp" : "flat", (unsigned) Br, (unsigned) Bc, rc, size, rel, (unsigned) (c1 - c0), rc == 0 && rel < 0.01 ? "GOOD" : "OFF");
+    printf("fatest: %s, values divided by %d, %s rows, %u by %u: rc %d size %.4f rel-err %.4f, %u cycles %s\n", pad ? "padded and masked" : "keys as they are", div, sharp ? "sharp" : "flat", (unsigned) Br, (unsigned) Bc, rc, size, rel, (unsigned) (c1 - c0), rc == HTP_STATUS_OK && rel < 0.01 ? "GOOD" : "OFF");
     return 0;
 }
