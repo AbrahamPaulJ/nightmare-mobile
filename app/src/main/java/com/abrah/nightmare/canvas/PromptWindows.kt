@@ -304,6 +304,8 @@ private fun EnhanceWindow(
             if (text.isNullOrBlank()) open = false else { offer = text; open = true; owed = false }
         }
     }
+    // ⚠ Before [start]: with something missing not even the model's download is asked for.
+    val write: () -> Unit = { if (lacks != null) tried = true else start() }
     val close: () -> Unit = {
         if (offer == null) VisionDescriber.cancel()
         open = false; offer = null; owed = false; ticket += 1
@@ -325,8 +327,7 @@ private fun EnhanceWindow(
             slot = PromptSlot(family.kind, seen?.scene),
             go = R.string.enhance_write,
             // ⚠ With an empty box only a swap from a second picture has something to go by.
-            // ⚠ Before [start]: with something missing not even the model's download is asked for.
-            onGo = { if (lacks != null) tried = true else start() }.takeIf { (!swap || sees) && (prompt.isNotBlank() || swap && second != null) },
+            onGo = write.takeIf { (!swap || sees) && (prompt.isNotBlank() || swap && second != null) },
             special = if (onSwap == null) null else SpecialPrompt(
                 stringResource(R.string.swap_character), once = swapOnce, isDefault = swapStays,
                 onUse = { on -> swapOnce = on; tried = false },
