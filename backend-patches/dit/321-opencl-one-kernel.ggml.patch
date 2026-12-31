@@ -1,0 +1,839 @@
+diff --git a/src/ggml-opencl/ggml-opencl.cpp b/src/ggml-opencl/ggml-opencl.cpp
+index 1a1ba1d..ac71c2b 100644
+--- a/src/ggml-opencl/ggml-opencl.cpp
++++ b/src/ggml-opencl/ggml-opencl.cpp
+@@ -654,6 +654,9 @@ struct ggml_backend_opencl_context {
+     size_t max_workgroup_size;
+     bool fp16_support;
+     bool has_vector_subgroup_broadcast;
++    // Some Adreno compilers fail (build error -6, or a crash) on a program that defines any kernel after one
++    // that calls a subgroup builtin. Such a program is built once per kernel instead (llama.cpp #30185, MIT).
++    bool split_kernel_programs = false;
+     bool has_subgroup_shuffle = false;       // cl_khr_subgroup_shuffle or cl_qcom_subgroup_shuffle
+     bool has_integer_dot      = false;       // cl_khr_integer_dot_product or cl_qcom_dot_product8
+     bool has_qcom_subgroup_shuffle = false;  // specifically cl_qcom_subgroup_shuffle
+@@ -1398,6 +1401,22 @@ static cl_program build_program_from_source(ggml_backend_opencl_context * backen
+     return p;
+ }
+ 
++// Kernel `name` of `kernel_src`. Normally the file is built once into `shared`; where a program may hold only one
++// kernel, it is built alone with -DGGML_CL_ONLY=<idx>, idx being its guard in the .cl file (llama.cpp #30185, MIT).
++static cl_kernel cl_create_kernel_for(ggml_backend_opencl_context * backend_ctx, const std::string & kernel_src, const std::string & compile_opts,
++                                      cl_program & shared, int idx, const char * name, cl_int * err) {
++    if (!backend_ctx->split_kernel_programs) {
++        if (!shared) {
++            shared = build_program_from_source(backend_ctx, kernel_src.c_str(), compile_opts);
++        }
++        return clCreateKernel(shared, name, err);
++    }
++    cl_program p = build_program_from_source(backend_ctx, kernel_src.c_str(), compile_opts + " -DGGML_CL_ONLY=" + std::to_string(idx));
++    cl_kernel  k = clCreateKernel(p, name, err);
++    CL_CHECK(clReleaseProgram(p));
++    return k;
++}
++
+ static cl_program build_program_from_binary(cl_context ctx, cl_device_id dev, const char* program_buffer, const std::string &compile_opts, size_t bin_size = 0) {
+     cl_program p;
+     char *program_log;
+@@ -2315,8 +2334,8 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+         GGML_LOG_CONT(".");
+     }
+ 
+-    // mul_mv_f16_f32_mrow (multi-row decode GEMV)
+-    {
++    // mul_mv_f16_f32_mrow (multi-row decode GEMV); a language model's kernel, dispatch checks it for null
++    if (!backend_ctx->split_kernel_programs) {
+ #ifdef GGML_OPENCL_EMBED_KERNELS
+         const std::string kernel_src {
+             #include "mul_mv_f16_f32_mrow.cl.h"
+@@ -2344,60 +2363,62 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+ #else
+         const std::string kernel_src = read_file("mul_mv_f16_f32_l4.cl");
+ #endif
+-        backend_ctx->program_mul_mv_f16_f32_l4 =
+-            build_program_from_source(backend_ctx, kernel_src.c_str(), compile_opts);
++        backend_ctx->program_mul_mv_f16_f32_l4 = nullptr;
+ 
+-        CL_CHECK((backend_ctx->kernel_mul_mat_f16_f32_l4   = clCreateKernel(backend_ctx->program_mul_mv_f16_f32_l4, "kernel_mul_mat_f16_f32_l4", &err), err));
+-        CL_CHECK((backend_ctx->kernel_mul_mat_f16_f32_l4_dr = clCreateKernel(backend_ctx->program_mul_mv_f16_f32_l4, "kernel_mul_mat_f16_f32_l4_dr", &err), err));
+-        if (backend_ctx->gpu_family == ADRENO) {
+-            CL_CHECK((backend_ctx->kernel_mul_mat_f16_f32_l4_dr_ls = clCreateKernel(backend_ctx->program_mul_mv_f16_f32_l4, "kernel_mul_mat_f16_f32_l4_dr_ls", &err), err));
+-            CL_CHECK((backend_ctx->kernel_mul_mat_f16_f32_l4_dr_lq = clCreateKernel(backend_ctx->program_mul_mv_f16_f32_l4, "kernel_mul_mat_f16_f32_l4_dr_lq", &err), err));
++        CL_CHECK((backend_ctx->kernel_mul_mat_f16_f32_l4   = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_mul_mv_f16_f32_l4, 1, "kernel_mul_mat_f16_f32_l4", &err), err));
++        CL_CHECK((backend_ctx->kernel_mul_mat_f16_f32_l4_dr = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_mul_mv_f16_f32_l4, 2, "kernel_mul_mat_f16_f32_l4_dr", &err), err));
++        // the two shuffle kernels are left out with split_kernel_programs: that compiler gets partial shuffle sums wrong (llama.cpp #35913)
++        if (backend_ctx->gpu_family == ADRENO && !backend_ctx->split_kernel_programs) {
++            CL_CHECK((backend_ctx->kernel_mul_mat_f16_f32_l4_dr_ls = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_mul_mv_f16_f32_l4, 3, "kernel_mul_mat_f16_f32_l4_dr_ls", &err), err));
++            CL_CHECK((backend_ctx->kernel_mul_mat_f16_f32_l4_dr_lq = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_mul_mv_f16_f32_l4, 4, "kernel_mul_mat_f16_f32_l4_dr_lq", &err), err));
+         }
+ 
++        if (!backend_ctx->split_kernel_programs) {  // variants for language models; dispatch checks each for null
+         cl_int err_x8 = CL_SUCCESS;
+         backend_ctx->kernel_mul_mat_f16_f32_l4_x8 =
+-            clCreateKernel(backend_ctx->program_mul_mv_f16_f32_l4, "kernel_mul_mat_f16_f32_l4_x8", &err_x8);
++            cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_mul_mv_f16_f32_l4, 5, "kernel_mul_mat_f16_f32_l4_x8", &err_x8);
+         if (err_x8 != CL_SUCCESS) { backend_ctx->kernel_mul_mat_f16_f32_l4_x8 = nullptr; }
+ 
+         cl_int err_x8p = CL_SUCCESS;
+         backend_ctx->kernel_mul_mat_f16_f32_l4_x8_pair =
+-            clCreateKernel(backend_ctx->program_mul_mv_f16_f32_l4, "kernel_mul_mat_f16_f32_l4_x8_pair", &err_x8p);
++            cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_mul_mv_f16_f32_l4, 7, "kernel_mul_mat_f16_f32_l4_x8_pair", &err_x8p);
+         if (err_x8p != CL_SUCCESS) { backend_ctx->kernel_mul_mat_f16_f32_l4_x8_pair = nullptr; }
+ 
+         cl_int err_x8g = CL_SUCCESS;
+         backend_ctx->kernel_mul_mat_f16_f32_l4_x8_gqa4 =
+-            clCreateKernel(backend_ctx->program_mul_mv_f16_f32_l4, "kernel_mul_mat_f16_f32_l4_x8_gqa4", &err_x8g);
++            cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_mul_mv_f16_f32_l4, 8, "kernel_mul_mat_f16_f32_l4_x8_gqa4", &err_x8g);
+         if (err_x8g != CL_SUCCESS) { backend_ctx->kernel_mul_mat_f16_f32_l4_x8_gqa4 = nullptr; }
+ 
+         cl_int err_x8gi = CL_SUCCESS;
+         backend_ctx->kernel_mul_mat_f16_f32_l4_x8_gqa4_img =
+-            clCreateKernel(backend_ctx->program_mul_mv_f16_f32_l4, "kernel_mul_mat_f16_f32_l4_x8_gqa4_img", &err_x8gi);
++            cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_mul_mv_f16_f32_l4, 10, "kernel_mul_mat_f16_f32_l4_x8_gqa4_img", &err_x8gi);
+         if (err_x8gi != CL_SUCCESS) { backend_ctx->kernel_mul_mat_f16_f32_l4_x8_gqa4_img = nullptr; }
+ 
+         cl_int err_x8gi_r4 = CL_SUCCESS;
+         backend_ctx->kernel_mul_mat_f16_f32_l4_x8_gqa_r4_img =
+-            clCreateKernel(backend_ctx->program_mul_mv_f16_f32_l4, "kernel_mul_mat_f16_f32_l4_x8_gqa_r4_img", &err_x8gi_r4);
++            cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_mul_mv_f16_f32_l4, 12, "kernel_mul_mat_f16_f32_l4_x8_gqa_r4_img", &err_x8gi_r4);
+         if (err_x8gi_r4 != CL_SUCCESS) { backend_ctx->kernel_mul_mat_f16_f32_l4_x8_gqa_r4_img = nullptr; }
+ 
+         cl_int err_r2dk256 = CL_SUCCESS;
+         backend_ctx->kernel_mul_mat_f16_f32_l4_x8_gqa_r2_dk256_img =
+-            clCreateKernel(backend_ctx->program_mul_mv_f16_f32_l4, "kernel_mul_mat_f16_f32_l4_x8_gqa_r2_dk256_img", &err_r2dk256);
++            cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_mul_mv_f16_f32_l4, 13, "kernel_mul_mat_f16_f32_l4_x8_gqa_r2_dk256_img", &err_r2dk256);
+         if (err_r2dk256 != CL_SUCCESS) { backend_ctx->kernel_mul_mat_f16_f32_l4_x8_gqa_r2_dk256_img = nullptr; }
+ 
+         cl_int err_y8 = CL_SUCCESS;
+         backend_ctx->kernel_mul_mat_f16_f32_l4_y8 =
+-            clCreateKernel(backend_ctx->program_mul_mv_f16_f32_l4, "kernel_mul_mat_f16_f32_l4_y8", &err_y8);
++            cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_mul_mv_f16_f32_l4, 6, "kernel_mul_mat_f16_f32_l4_y8", &err_y8);
+         if (err_y8 != CL_SUCCESS) { backend_ctx->kernel_mul_mat_f16_f32_l4_y8 = nullptr; }
+ 
+         cl_int err_y8g = CL_SUCCESS;
+         backend_ctx->kernel_mul_mat_f16_f32_l4_y8_gqa =
+-            clCreateKernel(backend_ctx->program_mul_mv_f16_f32_l4, "kernel_mul_mat_f16_f32_l4_y8_gqa", &err_y8g);
++            cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_mul_mv_f16_f32_l4, 9, "kernel_mul_mat_f16_f32_l4_y8_gqa", &err_y8g);
+         if (err_y8g != CL_SUCCESS) { backend_ctx->kernel_mul_mat_f16_f32_l4_y8_gqa = nullptr; }
+ 
+         cl_int err_y8gi = CL_SUCCESS;
+         backend_ctx->kernel_mul_mat_f16_f32_l4_y8_gqa_img =
+-            clCreateKernel(backend_ctx->program_mul_mv_f16_f32_l4, "kernel_mul_mat_f16_f32_l4_y8_gqa_img", &err_y8gi);
++            cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_mul_mv_f16_f32_l4, 11, "kernel_mul_mat_f16_f32_l4_y8_gqa_img", &err_y8gi);
+         if (err_y8gi != CL_SUCCESS) { backend_ctx->kernel_mul_mat_f16_f32_l4_y8_gqa_img = nullptr; }
++        }
+         GGML_LOG_CONT(".");
+     }
+ 
+@@ -2800,11 +2821,10 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+ #else
+         const std::string kernel_src = read_file("norm.cl");
+ #endif
+-        backend_ctx->program_norm =
+-            build_program_from_source(backend_ctx, kernel_src.c_str(), compile_opts);
++        backend_ctx->program_norm = nullptr;
+ 
+-        CL_CHECK((backend_ctx->kernel_norm         = clCreateKernel(backend_ctx->program_norm, "kernel_norm", &err), err));
+-        CL_CHECK((backend_ctx->kernel_norm_mul_add = clCreateKernel(backend_ctx->program_norm, "kernel_norm_mul_add", &err), err));
++        CL_CHECK((backend_ctx->kernel_norm         = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_norm, 1, "kernel_norm", &err), err));
++        CL_CHECK((backend_ctx->kernel_norm_mul_add = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_norm, 2, "kernel_norm_mul_add", &err), err));
+         GGML_LOG_CONT(".");
+     }
+ 
+@@ -2833,12 +2853,11 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+ #else
+         const std::string kernel_src = read_file("rms_norm.cl");
+ #endif
+-        backend_ctx->program_rms_norm =
+-            build_program_from_source(backend_ctx, kernel_src.c_str(), compile_opts);
++        backend_ctx->program_rms_norm = nullptr;
+ 
+-        CL_CHECK((backend_ctx->kernel_rms_norm     = clCreateKernel(backend_ctx->program_rms_norm, "kernel_rms_norm", &err), err));
+-        CL_CHECK((backend_ctx->kernel_rms_norm_mul = clCreateKernel(backend_ctx->program_rms_norm, "kernel_rms_norm_mul", &err), err));
+-        CL_CHECK((backend_ctx->kernel_rms_norm_mul_add = clCreateKernel(backend_ctx->program_rms_norm, "kernel_rms_norm_mul_add", &err), err));
++        CL_CHECK((backend_ctx->kernel_rms_norm     = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_rms_norm, 1, "kernel_rms_norm", &err), err));
++        CL_CHECK((backend_ctx->kernel_rms_norm_mul = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_rms_norm, 2, "kernel_rms_norm_mul", &err), err));
++        CL_CHECK((backend_ctx->kernel_rms_norm_mul_add = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_rms_norm, 3, "kernel_rms_norm_mul_add", &err), err));
+         GGML_LOG_CONT(".");
+     }
+ 
+@@ -3054,13 +3073,14 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+ #else
+         const std::string kernel_src = read_file("mean.cl");
+ #endif
+-        cl_program prog =
+-            build_program_from_source(backend_ctx, kernel_src.c_str(), compile_opts);
++        cl_program prog = nullptr;
+ 
+-        CL_CHECK((backend_ctx->kernel_mean_f32 = clCreateKernel(prog, "kernel_mean_f32", &err), err));
+-        CL_CHECK((backend_ctx->kernel_mean_f32_4 = clCreateKernel(prog, "kernel_mean_f32_4", &err), err));
++        CL_CHECK((backend_ctx->kernel_mean_f32 = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, prog, 1, "kernel_mean_f32", &err), err));
++        CL_CHECK((backend_ctx->kernel_mean_f32_4 = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, prog, 2, "kernel_mean_f32_4", &err), err));
+ 
+-        CL_CHECK(clReleaseProgram(prog));
++        if (prog) {
++            CL_CHECK(clReleaseProgram(prog));
++        }
+         GGML_LOG_CONT(".");
+     }
+ 
+@@ -3092,11 +3112,10 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+ #else
+         const std::string kernel_src = read_file("sum_rows.cl");
+ #endif
+-        backend_ctx->program_sum_rows_f32 =
+-            build_program_from_source(backend_ctx, kernel_src.c_str(), compile_opts);
++        backend_ctx->program_sum_rows_f32 = nullptr;
+ 
+-        CL_CHECK((backend_ctx->kernel_sum_rows_f32 = clCreateKernel(backend_ctx->program_sum_rows_f32, "kernel_sum_rows_f32", &err), err));
+-        CL_CHECK((backend_ctx->kernel_sum_rows_f32_4 = clCreateKernel(backend_ctx->program_sum_rows_f32, "kernel_sum_rows_f32_4", &err), err));
++        CL_CHECK((backend_ctx->kernel_sum_rows_f32 = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_sum_rows_f32, 1, "kernel_sum_rows_f32", &err), err));
++        CL_CHECK((backend_ctx->kernel_sum_rows_f32_4 = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_sum_rows_f32, 2, "kernel_sum_rows_f32_4", &err), err));
+         GGML_LOG_CONT(".");
+     }
+ 
+@@ -3109,13 +3128,14 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+ #else
+         const std::string kernel_src = read_file("cumsum.cl");
+ #endif
+-        cl_program prog;
+-        prog = build_program_from_source(backend_ctx, kernel_src.c_str(), compile_opts);
++        cl_program prog = nullptr;
+ 
+-        CL_CHECK((backend_ctx->kernel_cumsum_blk = clCreateKernel(prog, "kernel_cumsum_blk", &err), err));
+-        CL_CHECK((backend_ctx->kernel_cumsum_add = clCreateKernel(prog, "kernel_cumsum_add", &err), err));
++        CL_CHECK((backend_ctx->kernel_cumsum_blk = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, prog, 1, "kernel_cumsum_blk", &err), err));
++        CL_CHECK((backend_ctx->kernel_cumsum_add = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, prog, 2, "kernel_cumsum_add", &err), err));
+         GGML_LOG_CONT(".");
+-        CL_CHECK(clReleaseProgram(prog));
++        if (prog) {
++            CL_CHECK(clReleaseProgram(prog));
++        }
+     }
+ 
+     // sigmoid
+@@ -3144,11 +3164,10 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+ #else
+         const std::string kernel_src = read_file("group_norm.cl");
+ #endif
+-        backend_ctx->program_group_norm =
+-            build_program_from_source(backend_ctx, kernel_src.c_str(), compile_opts);
++        backend_ctx->program_group_norm = nullptr;
+ 
+-        CL_CHECK((backend_ctx->kernel_group_norm         = clCreateKernel(backend_ctx->program_group_norm, "kernel_group_norm", &err), err));
+-        CL_CHECK((backend_ctx->kernel_group_norm_mul_add = clCreateKernel(backend_ctx->program_group_norm, "kernel_group_norm_mul_add", &err), err));
++        CL_CHECK((backend_ctx->kernel_group_norm         = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_group_norm, 1, "kernel_group_norm", &err), err));
++        CL_CHECK((backend_ctx->kernel_group_norm_mul_add = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, backend_ctx->program_group_norm, 2, "kernel_group_norm_mul_add", &err), err));
+         GGML_LOG_CONT(".");
+     }
+ 
+@@ -3516,17 +3535,18 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+ #else
+         const std::string kernel_src = read_file("ssm_scan.cl");
+ #endif
+-        cl_program prog =
+-            build_program_from_source(backend_ctx, kernel_src.c_str(), compile_opts);
++        cl_program prog = nullptr;
+ 
+-        CL_CHECK((backend_ctx->kernel_ssm_scan_f32_mamba2_d128 = clCreateKernel(prog, "kernel_ssm_scan_f32_mamba2_d128", &err), err));
+-        CL_CHECK((backend_ctx->kernel_ssm_scan_f32_mamba2_d256 = clCreateKernel(prog, "kernel_ssm_scan_f32_mamba2_d256", &err), err));
+-        CL_CHECK(clReleaseProgram(prog));
++        CL_CHECK((backend_ctx->kernel_ssm_scan_f32_mamba2_d128 = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, prog, 1, "kernel_ssm_scan_f32_mamba2_d128", &err), err));
++        CL_CHECK((backend_ctx->kernel_ssm_scan_f32_mamba2_d256 = cl_create_kernel_for(backend_ctx, kernel_src, compile_opts, prog, 2, "kernel_ssm_scan_f32_mamba2_d256", &err), err));
++        if (prog) {
++            CL_CHECK(clReleaseProgram(prog));
++        }
+         GGML_LOG_CONT(".");
+     }
+ 
+     // gated_delta_net: one kernel per (S_V, KDA, tgpp) triple.
+-    {
++    if (!backend_ctx->split_kernel_programs) {
+     #ifdef GGML_OPENCL_EMBED_KERNELS
+         const std::string kernel_src {
+             #include "gated_delta_net.cl.h"
+@@ -4297,14 +4317,16 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+         const std::string kernel_src = read_file("gemv_noshuffle_q4_k_f32.cl");
+ #endif
+ 
+-        cl_program prog = build_program_from_source(backend_ctx, kernel_src.c_str(), CL_gemv_compile_opts);
++        cl_program prog = nullptr;
+ 
+-        CL_CHECK((backend_ctx->kernel_gemv_noshuffle_q4_k_f32 = clCreateKernel(prog, "kernel_gemv_noshuffle_q4_k_f32", &err), err));
+-        CL_CHECK((backend_ctx->kernel_gemv_noshuffle_q4_k_f32_mc3 = clCreateKernel(prog, "kernel_gemv_noshuffle_q4_k_f32_mc3", &err), err));
+-        CL_CHECK((backend_ctx->kernel_gemv_noshuffle_q4_k_f32_splitk = clCreateKernel(prog, "kernel_gemv_noshuffle_q4_k_f32_splitk", &err), err));
+-        CL_CHECK((backend_ctx->kernel_gemv_splitk_reduce_f32 = clCreateKernel(prog, "kernel_gemv_splitk_reduce_f32", &err), err));
+-        CL_CHECK((backend_ctx->kernel_gemv_noshuffle_q4_k_f32_glu = clCreateKernel(prog, "kernel_gemv_noshuffle_q4_k_f32_glu", &err), err));
+-        CL_CHECK(clReleaseProgram(prog));
++        CL_CHECK((backend_ctx->kernel_gemv_noshuffle_q4_k_f32 = cl_create_kernel_for(backend_ctx, kernel_src, CL_gemv_compile_opts, prog, 1, "kernel_gemv_noshuffle_q4_k_f32", &err), err));
++        CL_CHECK((backend_ctx->kernel_gemv_noshuffle_q4_k_f32_mc3 = cl_create_kernel_for(backend_ctx, kernel_src, CL_gemv_compile_opts, prog, 5, "kernel_gemv_noshuffle_q4_k_f32_mc3", &err), err));
++        CL_CHECK((backend_ctx->kernel_gemv_noshuffle_q4_k_f32_splitk = cl_create_kernel_for(backend_ctx, kernel_src, CL_gemv_compile_opts, prog, 3, "kernel_gemv_noshuffle_q4_k_f32_splitk", &err), err));
++        CL_CHECK((backend_ctx->kernel_gemv_splitk_reduce_f32 = cl_create_kernel_for(backend_ctx, kernel_src, CL_gemv_compile_opts, prog, 4, "kernel_gemv_splitk_reduce_f32", &err), err));
++        CL_CHECK((backend_ctx->kernel_gemv_noshuffle_q4_k_f32_glu = cl_create_kernel_for(backend_ctx, kernel_src, CL_gemv_compile_opts, prog, 2, "kernel_gemv_noshuffle_q4_k_f32_glu", &err), err));
++        if (prog) {
++            CL_CHECK(clReleaseProgram(prog));
++        }
+         GGML_LOG_CONT(".");
+     }
+ 
+@@ -5548,6 +5570,26 @@ static bool ggml_opencl_ensure_fa_variant(ggml_backend_opencl_context * backend_
+     if (fa_decode_only) {
+         opts += " -D FA_DECODE_ONLY -D FA_DECODE_MINIMAL";
+     }
++    // nightmare (dit/321): where a program may hold only one kernel, only the prompt tile without a split is built:
++    // it is alone in its program and calls no subgroup builtin. supports_op offers nothing else there.
++    if (backend_ctx->split_kernel_programs) {
++        if (variant != FA_VARIANT_F32_F16 || fa_decode_only) {
++            return false;
++        }
++        cl_program prog = build_program_from_source_ex(backend_ctx->context, backend_ctx->device, src.c_str(), opts + " -D FA_PREFILL_ONLY",
++                                                       /*fatal=*/false, "fa f32_f16, one kernel", backend_ctx->queue);
++        if (!prog) { return false; }
++        cl_int    err;
++        cl_kernel k = clCreateKernel(prog, "flash_attn_f32_f16", &err);
++        clReleaseProgram(prog);
++        if (err != CL_SUCCESS) { return false; }
++        if (!ggml_opencl_fa_kernel_fits_wg(backend_ctx, k, cfg->bm, "flash_attn_f32_f16", dk, dv)) {
++            clReleaseKernel(k);
++            return false;
++        }
++        backend_ctx->fa.f32_f16[dk_dv] = k;
++        return true;
++    }
+ 
+     // c8 cluster width (GGML_OPENCL_FA_CL_C overrides): value = GQA4 cluster
+     // width (kernel default 8); the g8 programs use 2x the value (default 16).
+@@ -6578,6 +6620,21 @@ static ggml_backend_opencl_context * ggml_cl_init(ggml_backend_dev_t dev) {
+         backend_ctx->adreno_cl_compiler_version.type == E031 &&
+         !backend_ctx->adreno_cl_compiler_version.newer_than_or_same(E031, 45, 0, 0);
+ 
++    // Adreno 642L and 660 (E031.38.01): any kernel after one that calls a subgroup builtin fails the build.
++    // GGML_OPENCL_SPLIT_PROGRAMS=1 / 0 forces it, to check the split without that hardware (llama.cpp #30185, MIT).
++    backend_ctx->split_kernel_programs =
++        backend_ctx->gpu_family == GPU_FAMILY::ADRENO &&
++        backend_ctx->adreno_cl_compiler_version.type == E031 &&
++        !backend_ctx->adreno_cl_compiler_version.newer_than_or_same(E031, 38, 11, 0);
++    if (const char * e = getenv("GGML_OPENCL_SPLIT_PROGRAMS")) {
++        if (e[0] != '\0') {
++            backend_ctx->split_kernel_programs = atoi(e) != 0;
++        }
++    }
++    if (backend_ctx->split_kernel_programs) {
++        GGML_LOG_INFO("ggml_opencl: one program per kernel\n");
++    }
++
+     size_t ext_str_size;
+     clGetDeviceInfo(device, CL_DEVICE_EXTENSIONS, 0, NULL, &ext_str_size);
+     char *ext_buffer = (char *)alloca(ext_str_size + 1);
+@@ -9118,6 +9175,9 @@ static bool ggml_opencl_supports_op(ggml_backend_dev_t dev, const struct ggml_te
+         }
+         case GGML_OP_GATED_DELTA_NET:
+             {
++                if (backend_ctx->split_kernel_programs) {
++                    return false;  // not built there
++                }
+                 // Match the Vulkan backend: only F32 -> F32, S_v in {16, 32, 64, 128}.
+                 if (op->src[0]->type != GGML_TYPE_F32 || op->type != GGML_TYPE_F32) {
+                     return false;
+@@ -9349,6 +9409,15 @@ static bool ggml_opencl_supports_op(ggml_backend_dev_t dev, const struct ggml_te
+                 return false;
+             }
+ 
++            // nightmare (dit/321): one kernel per program: only the f32_f16 tile exists, and only if it was built
++            if (backend_ctx->split_kernel_programs) {
++                if (!is_f32_f16 || q->ne[1] == 1 || dk == 512) {
++                    return false;
++                }
++                ggml_opencl_ensure_fa_pre_kernels(backend_ctx, dk, dv);
++                return backend_ctx->fa.kv_pad_f16.count({dk, dv}) > 0 && ggml_opencl_ensure_fa_variant(backend_ctx, dk, dv, FA_VARIANT_F32_F16);
++            }
++
+             // Some compilers for A7x (Adreno 740, compiler E031.41) crashes when
+             // building FA kernels with mixed or quant types (f32_f16, f32_q8_0, f32_q4_0)
+             // Here we skip all A7x for these kernels to avoid crash
+@@ -23725,6 +23794,7 @@ static void ggml_cl_mul_mat(ggml_backend_t backend, const ggml_tensor * src0, co
+                 // heuristic for packing more work for Adreno
+                 const bool adreno_use_lane_split =
+                     backend_ctx->gpu_family == ADRENO &&
++                    !backend_ctx->split_kernel_programs &&
+                     ne11 == 1 &&
+                     ne01 >= 8 &&
+                     ne00 % 4 == 0 &&
+diff --git a/src/ggml-opencl/kernels/cumsum.cl b/src/ggml-opencl/kernels/cumsum.cl
+index edfb74b..52fcf87 100644
+--- a/src/ggml-opencl/kernels/cumsum.cl
++++ b/src/ggml-opencl/kernels/cumsum.cl
+@@ -15,6 +15,7 @@
+ // max workgroup size is usually 1024, this covers various subgroups sizes
+ #define MAX_SUBGROUPS 128
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 1
+ #ifdef INTEL_GPU
+ REQD_SUBGROUP_SIZE_32
+ #elif defined (ADRENO_GPU)
+@@ -98,7 +99,9 @@ kernel void kernel_cumsum_blk(
+         tmp_row[ib] = s;
+     }
+ }
++#endif
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 2
+ kernel void kernel_cumsum_add(
+         global char * tmp,
+         global char * dst,
+@@ -137,3 +140,4 @@ kernel void kernel_cumsum_add(
+         dst_row[i00 + tid] += tmp_row[ib - 1];
+     }
+ }
++#endif
+diff --git a/src/ggml-opencl/kernels/gemv_noshuffle_q4_k_f32.cl b/src/ggml-opencl/kernels/gemv_noshuffle_q4_k_f32.cl
+index c007813..ac01f69 100644
+--- a/src/ggml-opencl/kernels/gemv_noshuffle_q4_k_f32.cl
++++ b/src/ggml-opencl/kernels/gemv_noshuffle_q4_k_f32.cl
+@@ -208,6 +208,7 @@ inline void get_scale_min_k4(
+     total_sums.s1 += (((bits4.s7 & 0x0F00) >> 8)  * scale.s1 - minv.s1) * shared_y.s6; \
+     total_sums.s1 += (((bits4.s7 & 0xF000) >> 12) * scale.s1 - minv.s1) * shared_y.s7; \
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 1
+ #ifdef ADRENO_GPU
+ REQD_SUBGROUP_SIZE_64
+ #endif
+@@ -340,6 +341,7 @@ kernel void kernel_gemv_noshuffle_q4_k_f32(
+     }
+ 
+ }
++#endif
+ 
+ // --- Fused gate+up GEMV + GLU epilogue (FFN) ------------------------------------
+ // Folds the FFN's two decode GEMVs (ffn_gate, ffn_up) and the following GLU into a
+@@ -374,6 +376,7 @@ inline float glu_apply(int glu_op, float g, float u) {
+     return act*u;
+ }
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 2
+ #ifdef ADRENO_GPU
+ REQD_SUBGROUP_SIZE_64
+ #endif
+@@ -483,6 +486,7 @@ kernel void kernel_gemv_noshuffle_q4_k_f32_glu(
+         dst[gid * 2 + 1] = glu_apply(glu_op, gateSum.s1, upSum.s1);
+     }
+ }
++#endif
+ 
+ // --- Split-K-across-workgroups decode GEMV (small-M projections) ----------------
+ // A single-token GEMV makes only ceil(M/2/64) workgroups; a WG runs on one Adreno
+@@ -494,6 +498,7 @@ kernel void kernel_gemv_noshuffle_q4_k_f32_glu(
+ // (physical block stride 4*M, get_scale_min_k4) -> coherent. Gated host-side to
+ // M<=1024 (M>=2048
+ // already fills the CUs and the extra reduce dispatch only hurts).
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 3
+ #ifdef ADRENO_GPU
+ REQD_SUBGROUP_SIZE_64
+ #endif
+@@ -576,8 +581,10 @@ kernel void kernel_gemv_noshuffle_q4_k_f32_splitk(
+         vstore2(totalSum, 0, &(partial[kslice * M + gid * 2]));
+     }
+ }
++#endif
+ 
+ // Sum the per-slice partials [ksplit * M] into dst[M]; applies the dst byte offset.
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 4
+ kernel void kernel_gemv_splitk_reduce_f32(
+         global float * partial,
+         global float * dst,
+@@ -594,6 +601,7 @@ kernel void kernel_gemv_splitk_reduce_f32(
+     dst = (global float*)((global char*)dst + offsetd);
+     dst[r] = acc;
+ }
++#endif
+ 
+ 
+ // --- Dequant-once macros for the mc3 verify GEMV (Q4K_MC3_DEQUANT_ONCE) ---
+@@ -653,6 +661,7 @@ kernel void kernel_gemv_splitk_reduce_f32(
+ // as one decode, ~3x the (cheap) dequant ALU. Per-column accumulation is
+ // independent and identical to 3 standalone GEMVs => byte-identical, so it does
+ // NOT perturb the lm_head logits / spec accept rate.
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 5
+ #ifdef ADRENO_GPU
+ REQD_SUBGROUP_SIZE_64
+ #endif
+@@ -821,3 +830,4 @@ kernel void kernel_gemv_noshuffle_q4_k_f32_mc3(
+         vstore2((float2)(acc.s4, acc.s5), 0, &(dst[2 * M + gid * 2]));
+     }
+ }
++#endif
+diff --git a/src/ggml-opencl/kernels/group_norm.cl b/src/ggml-opencl/kernels/group_norm.cl
+index 8e4fa0e..a80efcf 100644
+--- a/src/ggml-opencl/kernels/group_norm.cl
++++ b/src/ggml-opencl/kernels/group_norm.cl
+@@ -19,6 +19,7 @@
+ #endif
+ 
+ // Workgroup must be a subgroup
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 1
+ #ifdef INTEL_GPU
+ REQD_SUBGROUP_SIZE_32
+ #elif defined (ADRENO_GPU)
+@@ -70,10 +71,12 @@ kernel void kernel_group_norm(
+         dst[j] *= scale;
+     }
+ }
++#endif
+ 
+ //------------------------------------------------------------------------------
+ // group_norm_mul_add
+ //------------------------------------------------------------------------------
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 2
+ #ifdef INTEL_GPU
+ REQD_SUBGROUP_SIZE_32
+ #elif defined (ADRENO_GPU)
+@@ -119,3 +122,4 @@ kernel void kernel_group_norm_mul_add(
+         dst[j] = ((src0[j] - mean) * scale) * src1[j] + src2[j];
+     }
+ }
++#endif
+diff --git a/src/ggml-opencl/kernels/mean.cl b/src/ggml-opencl/kernels/mean.cl
+index 7c7e0a5..563e203 100644
+--- a/src/ggml-opencl/kernels/mean.cl
++++ b/src/ggml-opencl/kernels/mean.cl
+@@ -4,6 +4,7 @@
+ // Most devices have max workgroup size of 1024, so this is enough for subgroup
+ // sizes of 16, 32, 64 and 128. Increase this value for smaller subgroups sizes
+ #define MAX_SUBGROUPS 64
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 1
+ kernel void kernel_mean_f32(
+     global char *  src0,
+     ulong           offset0,
+@@ -70,7 +71,9 @@ kernel void kernel_mean_f32(
+         dst_row[0] = sumf / ne00;
+     }
+ }
++#endif
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 2
+ kernel void kernel_mean_f32_4(
+     global char *  src0,
+     ulong           offset0,
+@@ -138,3 +141,4 @@ kernel void kernel_mean_f32_4(
+         dst_row[0] = sumf / ne00;
+     }
+ }
++#endif
+diff --git a/src/ggml-opencl/kernels/mul_mv_f16_f32_l4.cl b/src/ggml-opencl/kernels/mul_mv_f16_f32_l4.cl
+index 97148d3..36c7138 100644
+--- a/src/ggml-opencl/kernels/mul_mv_f16_f32_l4.cl
++++ b/src/ggml-opencl/kernels/mul_mv_f16_f32_l4.cl
+@@ -31,6 +31,7 @@
+ #endif
+ 
+ // Assumes row size (ne00) is a multiple of 4
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 1
+ #ifdef ADRENO_GPU
+ REQD_SUBGROUP_SIZE_64
+ #endif
+@@ -94,10 +95,12 @@ kernel void kernel_mul_mat_f16_f32_l4(
+         }
+     }
+ }
++#endif
+ 
+ // Each subgroup produces DR_NDST outputs, assumes ne11 == 1
+ #define MUL_MAT_F16_F32_L4_DR_NDST 4
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 2
+ #ifdef ADRENO_GPU
+ REQD_SUBGROUP_SIZE_64
+ #endif
+@@ -180,6 +183,7 @@ kernel void kernel_mul_mat_f16_f32_l4_dr(
+         }
+     }
+ }
++#endif
+ 
+ // Kernels for decoding, Adreno only for now
+ #define MUL_MAT_F16_F32_L4_DR_LS_R2_MAX 8
+@@ -188,6 +192,7 @@ kernel void kernel_mul_mat_f16_f32_l4_dr(
+ #pragma OPENCL EXTENSION cl_qcom_subgroup_shuffle : enable
+ #define sub_group_shuffle_xor(val, mask) qcom_sub_group_shuffle_xor((val), (mask), CLK_SUB_GROUP_SHUFFLE_WIDTH_WAVE_SIZE_QCOM, 0.0f)
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 3
+ REQD_SUBGROUP_SIZE_64
+ kernel void kernel_mul_mat_f16_f32_l4_dr_ls(
+         global char * src0,
+@@ -289,7 +294,9 @@ kernel void kernel_mul_mat_f16_f32_l4_dr_ls(
+         }
+     }
+ }
++#endif
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 4
+ REQD_SUBGROUP_SIZE_64
+ kernel void kernel_mul_mat_f16_f32_l4_dr_lq(
+         global char * src0,
+@@ -389,11 +396,13 @@ kernel void kernel_mul_mat_f16_f32_l4_dr_lq(
+         }
+     }
+ }
++#endif
+ #endif // ADRENO_GPU
+ 
+ #define N_ROWS_PER_WG 8
+ #define N_OUTS_PER_WG 8
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 5
+ #ifdef ADRENO_GPU
+ REQD_SUBGROUP_SIZE_64
+ #endif
+@@ -469,7 +478,9 @@ kernel void kernel_mul_mat_f16_f32_l4_x8(
+         }
+     }
+ }
++#endif
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 6
+ #ifdef ADRENO_GPU
+ REQD_SUBGROUP_SIZE_64
+ #endif
+@@ -547,10 +558,12 @@ kernel void kernel_mul_mat_f16_f32_l4_y8(
+         }
+     }
+ }
++#endif
+ 
+ #define N_OUTS_PAIR  8
+ #define N_PAIRS_PAIR (N_OUTS_PAIR / 2)
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 7
+ #ifdef ADRENO_GPU
+ REQD_SUBGROUP_SIZE_64
+ #endif
+@@ -633,12 +646,14 @@ kernel void kernel_mul_mat_f16_f32_l4_x8_pair(
+         }
+     }
+ }
++#endif
+ 
+ #define N_K_ROWS_GQA   16
+ #define GQA_RATIO_GQA  8
+ #define LANES_PER_QH   8    // 64 / GQA_RATIO_GQA
+ #define DK_VEC_GQA     32   // DK / 4 for DK=128
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 8
+ #ifdef ADRENO_GPU
+ REQD_SUBGROUP_SIZE_64
+ #endif
+@@ -728,10 +743,12 @@ kernel void kernel_mul_mat_f16_f32_l4_x8_gqa4(
+         }
+     }
+ }
++#endif
+ 
+ #define N_DV_ROWS_Y8GQA  8
+ #define GQA_RATIO_Y8GQA  8
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 9
+ #ifdef ADRENO_GPU
+ REQD_SUBGROUP_SIZE_64
+ #endif
+@@ -839,7 +856,9 @@ kernel void kernel_mul_mat_f16_f32_l4_y8_gqa(
+         }
+     }
+ }
++#endif
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 10
+ #ifdef ADRENO_GPU
+ REQD_SUBGROUP_SIZE_64
+ #endif
+@@ -932,7 +951,9 @@ kernel void kernel_mul_mat_f16_f32_l4_x8_gqa4_img(
+         }
+     }
+ }
++#endif
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 11
+ #ifdef ADRENO_GPU
+ REQD_SUBGROUP_SIZE_64
+ #endif
+@@ -1042,12 +1063,14 @@ kernel void kernel_mul_mat_f16_f32_l4_y8_gqa_img(
+         }
+     }
+ }
++#endif
+ 
+ #define N_K_ROWS_GQA_R4   16
+ #define GQA_RATIO_R4      4
+ #define LANES_PER_QH_R4   16    // = 64 / GQA_RATIO_R4
+ #define DK_VEC_R4         32    // DK / 4 for DK=128
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 12
+ #ifdef ADRENO_GPU
+ REQD_SUBGROUP_SIZE_64
+ #endif
+@@ -1139,12 +1162,14 @@ kernel void kernel_mul_mat_f16_f32_l4_x8_gqa_r4_img(
+         }
+     }
+ }
++#endif
+ 
+ #define N_K_ROWS_GQA_R2_DK256   16
+ #define GQA_RATIO_R2            2
+ #define LANES_PER_QH_R2         32    // = 64 / GQA_RATIO_R2
+ #define DK_VEC_DK256            64    // DK / 4 for DK=256
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 13
+ #ifdef ADRENO_GPU
+ REQD_SUBGROUP_SIZE_64
+ #endif
+@@ -1235,3 +1260,4 @@ kernel void kernel_mul_mat_f16_f32_l4_x8_gqa_r2_dk256_img(
+         }
+     }
+ }
++#endif
+diff --git a/src/ggml-opencl/kernels/norm.cl b/src/ggml-opencl/kernels/norm.cl
+index a5ccac2..75f5217 100644
+--- a/src/ggml-opencl/kernels/norm.cl
++++ b/src/ggml-opencl/kernels/norm.cl
+@@ -15,6 +15,7 @@
+ //------------------------------------------------------------------------------
+ // norm
+ //------------------------------------------------------------------------------
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 1
+ kernel void kernel_norm(
+         global void * src0,
+         ulong offset0,
+@@ -82,10 +83,12 @@ kernel void kernel_norm(
+         y[i00] = y[i00] * scale;
+     }
+ }
++#endif
+ 
+ //------------------------------------------------------------------------------
+ // norm_mul_add
+ //------------------------------------------------------------------------------
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 2
+ #ifdef INTEL_GPU
+ REQD_SUBGROUP_SIZE_32
+ #elif defined (ADRENO_GPU)
+@@ -162,3 +165,4 @@ kernel void kernel_norm_mul_add(
+         y[i00] = mad(norm_x, w[w_idx], b[b_idx]);
+     }
+ }
++#endif
+diff --git a/src/ggml-opencl/kernels/rms_norm.cl b/src/ggml-opencl/kernels/rms_norm.cl
+index 9908562..721e046 100644
+--- a/src/ggml-opencl/kernels/rms_norm.cl
++++ b/src/ggml-opencl/kernels/rms_norm.cl
+@@ -22,6 +22,7 @@
+ // rms_norm
+ //------------------------------------------------------------------------------
+ // This kernel depends on subgroup size.
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 1
+ #ifdef INTEL_GPU
+ REQD_SUBGROUP_SIZE_32
+ #elif defined (ADRENO_GPU)
+@@ -94,10 +95,12 @@ kernel void kernel_rms_norm(
+         }
+     }
+ }
++#endif
+ 
+ //------------------------------------------------------------------------------
+ // rms_norm_mul
+ //------------------------------------------------------------------------------
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 2
+ #ifdef INTEL_GPU
+ REQD_SUBGROUP_SIZE_32
+ #elif defined (ADRENO_GPU)
+@@ -188,6 +191,7 @@ kernel void kernel_rms_norm_mul(
+         y[i00] = (x[i00] * scale) * f[i00%(ne10/4)];
+     }
+ }
++#endif
+ 
+ //------------------------------------------------------------------------------
+ // rms_norm + mul (norm weight) + add (residual), fused. Mirrors
+@@ -196,6 +200,7 @@ kernel void kernel_rms_norm_mul(
+ // in one dispatch, removing one kernel launch + one global round-trip per
+ // residual block (the dominant per-layer adjacency on Gemma matformers).
+ //------------------------------------------------------------------------------
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 3
+ kernel void kernel_rms_norm_mul_add(
+         global char * src0,
+         ulong offset0,
+@@ -275,6 +280,7 @@ kernel void kernel_rms_norm_mul_add(
+         y[i00] = (x[i00] * scale) * f[i00%(ne10/4)] + g[i00%(ne20/4)];
+     }
+ }
++#endif
+ 
+ //------------------------------------------------------------------------------
+ // rms_norm + mul(norm weight) + add(residual) + mul(scalar scale), fused.
+@@ -283,6 +289,7 @@ kernel void kernel_rms_norm_mul_add(
+ // the residual-norm kernel: one extra dispatch + global round-trip saved per
+ // layer. src3 points at the single scale value.
+ //------------------------------------------------------------------------------
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 4
+ kernel void kernel_rms_norm_mul_add_scale(
+         global char * src0,
+         ulong offset0,
+@@ -367,3 +374,4 @@ kernel void kernel_rms_norm_mul_add_scale(
+         y[i00] = ((x[i00] * scale) * f[i00%(ne10/4)] + g[i00%(ne20/4)]) * sc;
+     }
+ }
++#endif
+diff --git a/src/ggml-opencl/kernels/ssm_scan.cl b/src/ggml-opencl/kernels/ssm_scan.cl
+index 37698d1..9c29e55 100644
+--- a/src/ggml-opencl/kernels/ssm_scan.cl
++++ b/src/ggml-opencl/kernels/ssm_scan.cl
+@@ -25,6 +25,7 @@ inline float softplus_f32(float x) {
+ 
+ // d_state = 128 (most Mamba-2 models, e.g. mamba2-2.7B, Codestral-Mamba).
+ // WG = 64 threads, each holds 2 state elements (tid and tid+64).
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 1
+ REQD_SUBGROUP_SIZE_64
+ kernel void kernel_ssm_scan_f32_mamba2_d128(
+     global const char * src0_base, ulong src0_off,
+@@ -112,8 +113,10 @@ kernel void kernel_ssm_scan_f32_mamba2_d128(
+     s_warp[tid]      = state0;
+     s_warp[tid + 64] = state1;
+ }
++#endif
+ 
+ // d_state = 256 (Falcon-H1). WG = 64 threads, each holds 4 state elements.
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 2
+ REQD_SUBGROUP_SIZE_64
+ kernel void kernel_ssm_scan_f32_mamba2_d256(
+     global const char * src0_base, ulong src0_off,
+@@ -214,3 +217,4 @@ kernel void kernel_ssm_scan_f32_mamba2_d256(
+     s_warp[tid + 128] = state2;
+     s_warp[tid + 192] = state3;
+ }
++#endif
+diff --git a/src/ggml-opencl/kernels/sum_rows.cl b/src/ggml-opencl/kernels/sum_rows.cl
+index 84630aa..e203be7 100644
+--- a/src/ggml-opencl/kernels/sum_rows.cl
++++ b/src/ggml-opencl/kernels/sum_rows.cl
+@@ -4,6 +4,7 @@
+ // Most devices have max workgroup size of 1024, so this is enough for subgroup
+ // sizes of 16, 32, 64 and 128. Increase this value for smaller subgroups sizes
+ #define MAX_SUBGROUPS 64
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 1
+ kernel void kernel_sum_rows_f32(
+     global char *  src0,
+     ulong           offset0,
+@@ -70,7 +71,9 @@ kernel void kernel_sum_rows_f32(
+         dst_row[0] = sumf;
+     }
+ }
++#endif
+ 
++#if !defined(GGML_CL_ONLY) || GGML_CL_ONLY == 2
+ kernel void kernel_sum_rows_f32_4(
+     global char *  src0,
+     ulong           offset0,
+@@ -138,3 +141,4 @@ kernel void kernel_sum_rows_f32_4(
+         dst_row[0] = sumf;
+     }
+ }
++#endif
