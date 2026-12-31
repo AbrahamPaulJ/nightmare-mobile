@@ -1169,6 +1169,14 @@ data class ModelSpec(
     fun launchDir(modelDir: File): File =
         filesHere(modelDir).firstOrNull { it.name == "dit.gguf" }?.takeIf { borrows(modelDir, it) }?.let { lenderOf(modelDir, it)?.parentFile } ?: modelDir
 
+    /**
+     * ⭐ What must not be seen in the lender's folder [from] by a launch of this model: a vision file this model does not have, by which the
+     * backend takes a Krea 2 launch for an editor ([SharedFiles.launchDirWithout]).
+     */
+    internal fun notMineIn(from: File): Set<String> =
+        if (backendType != ModelCatalog.KREA2 || active.any { it.name == ModelCatalog.VISION_FILE } || SharedFiles.resolve(from, ModelCatalog.VISION_FILE) == null) emptySet()
+        else setOf(ModelCatalog.VISION_FILE)
+
     /** ⭐ Whether this model borrows any of its files from the folder [other]. */
     internal fun readsFrom(modelDir: File, other: File): Boolean =
         filesHere(modelDir).any { borrows(modelDir, it) && lenderOf(modelDir, it)?.parentFile == other }
@@ -1232,6 +1240,9 @@ data class ModelSpec(
      */
     fun missing(context: Context): List<String> {
         val d = dir(context)
+        // ⚠ Krea 2 Turbo with an edit installed: every file of it is on the phone and nobody installed it. Its folder says that somebody did, so
+        // Delete can take it away again and a launch finds one. ⚠ Not MOSS: its modes are one card, and the launch makes the folder.
+        if (!d.isDirectory && MossModes.groupOf(id) == null && ModelCatalog.weightsGroup(id) != null) return active.map { it.name }
         // ⭐ The small decoder alone is no reason for Repair: the launch fetches it ([DitGpu.launchTinyDecoder]) and decodes with the full one meanwhile.
         val want = missingIn(d, filesHere(d)).let { if (it == listOf(ModelCatalog.QWEN21_TAE.name)) emptyList() else it }
         if (want.isEmpty() || !isDit || builds.size < 2 || DitGpu.runs(this)) return want

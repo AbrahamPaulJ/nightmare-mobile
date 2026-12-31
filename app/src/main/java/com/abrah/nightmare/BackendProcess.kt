@@ -52,6 +52,13 @@ object BackendProcess {
     internal fun vPredictionArgs(model: File): List<String> =
         if (File(model, V_PRED_MARKER).isFile) listOf("--use_v_pred") else emptyList()
 
+    /** ⭐ Another model's folder [dir] as [spec] launches from it: without what would make another model of it ([ModelSpec.notMineIn]). */
+    internal fun lentDir(context: Context, spec: ModelSpec?, dir: File, link: (File, File) -> Unit = SharedFiles::symlink): File {
+        val without = spec?.notMineIn(dir).orEmpty()
+        return if (without.isEmpty()) runCatching { SharedFiles.launchDir(context, dir) }.getOrDefault(dir)
+        else SharedFiles.launchDirWithout(context.filesDir, dir, without, link)
+    }
+
     internal fun modelLaunchArgs(backendType: String, model: File): List<String> = buildList {
         add("--type"); add(backendType)
         add("--model_dir"); add(model.absolutePath)
@@ -1560,7 +1567,7 @@ object BackendProcess {
                     } else {
                         // ⭐ The donor's folder when the DiT is the donor's file ([ModelSpec.launchDir]); either through its links.
                         val dir = ModelCatalog.byId(modelId)?.launchDir(model) ?: model
-                        addAll(modelLaunchArgs(ModelCatalog.backendTypeOf(modelId), if (dir == model) look else runCatching { SharedFiles.launchDir(context, dir) }.getOrDefault(dir)))
+                        addAll(modelLaunchArgs(ModelCatalog.backendTypeOf(modelId), if (dir == model) look else lentDir(context, spec, dir)))
                     }
                     // ⭐ Always the runtime dir. ⚠ It used to be the NATIVE
                     // dir for DiT types (upstream BackendService's shape),

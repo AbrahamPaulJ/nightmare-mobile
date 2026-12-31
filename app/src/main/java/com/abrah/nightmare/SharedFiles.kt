@@ -357,6 +357,17 @@ object SharedFiles {
         if (isPrivate(context, dir)) launchDir(File(context.filesDir, "views"), dir)
         else launchDir(File(context.filesDir, "launch/models"), dir, always = true)
 
+    /** Where [launchDirWithout] makes its folders: apart from the lender's own, whose links hold every file. */
+    private const val LENT = "launch/lent"
+
+    /**
+     * ⭐⭐ The folder a model launches from when its weights lie in ANOTHER model's folder [dir], which holds files that are not this model's ([without],
+     * [ModelSpec.notMineIn]): links to all but those. ⚠⚠ The backend goes by what lies there: Krea 2 Turbo in an edit's folder, with its vision
+     * file, ran as an editor, and image to image lost its start picture. ⚠ A failure here is no reason to launch from [dir] itself.
+     */
+    internal fun launchDirWithout(filesDir: File, dir: File, without: Set<String>, link: (target: File, at: File) -> Unit = ::symlink): File =
+        launchDir(File(filesDir, LENT), dir, always = true) { target, at -> if (at.name !in without) link(target, at) }
+
     /** ⭐ Whether only this app can open [dir]: its private storage, or its own folder on the shared one (closed since Android 11). */
     internal fun isPrivate(context: Context, dir: File): Boolean = runCatching {
         val real = dir.canonicalFile
@@ -365,7 +376,7 @@ object SharedFiles {
 
     /** ⭐ [name]'s model is deleted: its launch folders go, with the caches in them. ⚠ Never through a link into a model. */
     fun dropLaunchDirs(context: Context, name: String) {
-        for (root in listOf("views", "launch/models")) runCatching { dropTree(File(File(context.filesDir, root), name)) }
+        for (root in listOf("views", "launch/models", LENT)) runCatching { dropTree(File(File(context.filesDir, root), name)) }
     }
 
     /** ⚠ `deleteRecursively` follows a link to a folder and empties it; here a link is deleted as a link. */
@@ -424,7 +435,7 @@ object SharedFiles {
      */
     private const val TUNED = "unet.mnnc"
 
-    private fun symlink(target: File, at: File) {
+    internal fun symlink(target: File, at: File) {
         java.nio.file.Files.createSymbolicLink(at.toPath(), target.toPath().toAbsolutePath())
     }
 }

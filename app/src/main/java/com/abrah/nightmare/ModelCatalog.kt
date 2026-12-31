@@ -204,6 +204,8 @@ object ModelCatalog {
     const val KREA2_IDENTITY = "krea2_identity_edit"
     const val KREA2_EDIT_LORA = "krea2_general_edit_v2_r64.safetensors"
     const val KREA2_IDENTITY_LORA = "krea2_identity_edit_v2_r64.safetensors"
+    /** The part that makes an editor of a Krea 2 launch ([ModelSpec.notMineIn]). */
+    const val VISION_FILE = "llm_vision.gguf"
     private val KREA_WEIGHTS = setOf(KREA2_TURBO, KREA2_EDIT, KREA2_IDENTITY)
 
     /** ⭐ The models that run on one and the same `dit.gguf`, wherever it lies: MOSS's modes ([MossModes]), and Krea 2 Turbo with its edits. Null: the weights are this model's alone. */
@@ -260,10 +262,11 @@ object ModelCatalog {
      */
     fun gen2EditMaxPixels(modelId: String, caps: DeviceProbe.Caps = DeviceProbe.caps()): Int? =
         when {
+            // ⚠ Every chip, until 1024x1024 has run on a phone. Reckoned: a photo doubles the tokens, 768x768 is 4,608 of them; 6,400 were refused
+            // on an 8 Gen 2, and 1024x1024 is 8,192.
+            modelId == KREA2_EDIT || modelId == KREA2_IDENTITY -> 768 * 768
             !caps.gen2 -> null
             modelId == "fibo2_edit_turbo" -> 1024 * 1024
-            // ⚠ Reckoned: a photo doubles the tokens, 768x768 is 4,608 of them; 6,400 were refused there, and 1024x1024 is 8,192.
-            modelId == KREA2_EDIT || modelId == KREA2_IDENTITY -> 768 * 768
             else -> null
         }
 

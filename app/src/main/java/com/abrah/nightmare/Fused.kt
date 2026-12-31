@@ -616,10 +616,10 @@ class SdSampler(
             return android.graphics.Bitmap.createBitmap(bmp, r[0], r[1], r[2], r[3])
         }
 
-        /** ⭐ An image edit's node type: the ones with the *Allow padding* switch ([ALLOW_PAD]). */
         /** ⭐ An editor that reads one picture, the one it changes: no `reference` port and none after it. */
         fun onePicture(family: Family): Boolean = family == Family.KREA2_EDIT
 
+        /** ⭐ An image edit's node type: the ones with the *Allow padding* switch ([ALLOW_PAD]). */
         fun isEdit(type: String): Boolean = ALL.firstOrNull { it.name == type }?.let { it.family.edit && !it.inpaint } == true
 
         /** Whether [node] is a FLUX.2 edit that may pad — [padRuleOf] asks. */
