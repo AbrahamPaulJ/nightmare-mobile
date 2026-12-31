@@ -33,7 +33,7 @@ object VlmEngine {
 
     /**
      * ⭐ Engine 6: llama.cpp b13851 (`328e4c9`), CI 52940532662. The Chat's model writes about 1.4 times as fast as with engine 5 and reads its prompt a third
-     * faster (S25 Ultra, 2026-12-31), at the same exactness: llama.cpp's own 8-bit default is off (`docs/ENGINE-PERF.md` §12). The CPU sleeps meanwhile. The tag is the version stamp. A phone on engine 5 or 4 goes on with it, and gets
+     * faster (S25 Ultra, 2026-12-31), and nearly as exact: llama.cpp's own 8-bit default is off (`docs/ENGINE-PERF.md` §12). The CPU sleeps meanwhile. The tag is the version stamp. A phone on engine 5 or 4 goes on with it, and gets
      * this one by itself before its next answer ([update]).
      */
     const val URL = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/vlm-engine-6/vlm-engine-6.zip"
