@@ -1,0 +1,144 @@
+# Whole Anima pictures, 10 steps, with every step made by ML Drift's OpenCL code on a software device; the engine reads the text and draws the latent.
+# The weights stay on the machine.
+name: gpu-picture
+on:
+  workflow_dispatch:
+  push:
+    branches: [gpu-check]
+    paths: ["anima/patch_picture.py", ".github/workflows/gpu-picture.yml"]
+permissions:
+  contents: read
+  actions: read
+env:
+  MLD: 0a90993b6d9eb877bd99530e235a2b91c802dcb5
+  ANIMA: https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files
+jobs:
+  engine:
+    # The same pictures by the ggml engine, with the same 8-bit weights, every step written down.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: main, path: main }
+      - uses: actions/cache@v4
+        id: sd
+        with: { path: "${{ runner.temp }}/sd-cli", key: "anima-picture-sd-cli-${{ hashFiles('anima/patch_engine.py', 'anima/patch_picture.py', 'main/backend-patches/dit/series') }}" }
+      - name: sd-cli with the engine's patches and the test's own
+        if: steps.sd.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP"; W="$GITHUB_WORKSPACE/main"
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git "$T/ld"; cd "$T/ld"
+          git submodule update -q --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          SD="$T/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp"
+          grep -vE '^\s*(#|$)' "$W/backend-patches/dit/series" | while read -r p; do
+            case $p in *.ggml.patch) r="$SD/ggml";; *.sdcpp.patch) r="$SD";; *) continue;; esac
+            git -C "$r" apply --whitespace=nowarn "$W/$p"
+          done
+          python3 "$GITHUB_WORKSPACE/anima/patch_engine.py" "$SD"; python3 "$GITHUB_WORKSPACE/anima/patch_picture.py" "$SD"
+          cmake -S "$SD" -B "$T/b" -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON > "$T/cmake.log" 2>&1 || { tail -40 "$T/cmake.log"; exit 1; }
+          cmake --build "$T/b" --target sd-cli -j "$(nproc)" > "$T/build.log" 2>&1 || { grep -E 'error|Error' -A3 "$T/build.log" | head -60; exit 1; }
+          cp "$(find "$T/b" -type f -name sd-cli | head -1)" "$T/sd-cli"
+      - name: Ten steps a picture
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP"; cd "$T"; mkdir -p pictures out
+          curl -sfL --retry 5 -o vae.safetensors "$ANIMA/vae/qwen_image_vae.safetensors"
+          curl -sfL --retry 5 -o llm.gguf https://huggingface.co/mradermacher/Qwen3-0.6B-Base-GGUF/resolve/main/Qwen3-0.6B-Base.Q8_0.gguf
+          curl -sfL --retry 5 -o dit.safetensors "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors"
+          python3 -c 'import numpy, PIL' 2>/dev/null || pip install -q --break-system-packages numpy pillow
+          python3 "$GITHUB_WORKSPACE/anima/weights.py" dit.safetensors d.safetensors w8
+          draw() {  # <name> <steps> <size> <seed> <words>
+            ./sd-cli --diffusion-model d.safetensors --vae vae.safetensors --llm llm.gguf -p "masterpiece, best quality, score_7, safe, $5" --cfg-scale 1 --steps $2 \
+              --sampling-method euler --seed $4 -W $3 -H $3 -o "$T/pictures/$1.png" < /dev/null 2>&1 | tr "\r" "\n" | tee run.log | grep -E "TAP NM|ERROR|completed" || { tail -40 run.log; exit 1; }
+          }
+          while IFS='|' read -r n size seed p; do
+            mkdir -p out/$n; NM_TAP="$T/out/$n" NM_LATENT_OUT="$T/out/$n/final.f32" draw engine-$n 10 $size $seed "$p"; ls out/$n | wc -l
+          done <<'P'
+          512-1|512|11|1girl, silver hair, blue eyes, school uniform, waving at the viewer with one open hand, cherry blossoms, close-up portrait
+          1024-1|1024|11|1girl, silver hair, blue eyes, school uniform, waving at the viewer with one open hand, cherry blossoms, close-up portrait
+          1024-2|1024|22|a wooden shop sign that says "NIGHT CAFE", rainy street at night, neon reflections, no humans
+          P
+          rm -f out/*/output.?.f32
+      - uses: actions/upload-artifact@v4
+        with: { name: engine, path: "${{ runner.temp }}/out", if-no-files-found: error, retention-days: 14 }
+      - uses: actions/upload-artifact@v4
+        with: { name: engine-pictures, path: "${{ runner.temp }}/pictures", retention-days: 14 }
+      - uses: actions/upload-artifact@v4
+        with: { name: sd-cli-picture, path: "${{ runner.temp }}/sd-cli", retention-days: 3 }
+  gpu:
+    needs: engine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: engine, path: ref }
+      - name: ML Drift at the pinned commit
+        run: |
+          set -euo pipefail
+          git init -q mld; cd mld; git fetch -q --depth 1 https://github.com/google-ai-edge/ml-drift "$MLD"; git checkout -q FETCH_HEAD
+          sudo apt-get update -q; sudo apt-get install -yq ninja-build ccache clang pocl-opencl-icd ocl-icd-opencl-dev clinfo
+          cp -r ../check ml_drift/samples/check; echo 'add_subdirectory(samples/check)' >> ml_drift/CMakeLists.txt
+          sed -i 's/CL_DEVICE_TYPE_GPU/CL_DEVICE_TYPE_ALL/' ml_drift/cl/cl_device.cc  # as in gpu-check.yml
+          sed -i '/^bool GpuInfo::SupportsImageBuffer/,/^}/s/return opencl_info.cl_version >= OpenClVersion::kCl1_2;/return false;/' ml_drift/common/gpu_info.cc
+          sed -i '/{"intel", GpuVendor::kIntel},/d' ml_drift/common/gpu_info.cc
+          test "$(git diff --name-only | wc -l)" = 3
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "gpu-check-host-picture-${{ github.sha }}", restore-keys: gpu-check-host- }
+      - name: Build
+        run: |
+          set -euo pipefail
+          cd mld/ml_drift; cmake --preset host-release-cl -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMLD_BUILD_SAMPLES=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -B ../build/host > cmake.log 2>&1 || { tail -30 cmake.log; exit 1; }
+          cd ../build/host; ninja gpu_check > b.log 2>&1 || { grep -E 'error' -A4 b.log | head -60; exit 1; }
+      - name: Every step on ML Drift
+        run: |
+          set -o pipefail
+          curl -sfL --retry 5 -o "$RUNNER_TEMP/dit.safetensors" "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors"; free -m
+          F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); mkdir -p got; R=0
+          for n in 512-1 1024-1 1024-2; do
+            echo "=== $n"; k=1024; [ ${n%-*} = 1024 ] && k=4096
+            "$F" real model="$RUNNER_TEMP/dit.safetensors" prio=normal seconds=4000 tokens=$k type=int8f32 gelu=tanh sum=0.0625 steps=10 in=ref/$n save=got/$n.f32 || { echo "exit $?"; R=1; }
+          done; exit $R
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: got, path: got, retention-days: 14 }
+  decode:
+    needs: gpu
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: a }
+      - name: Both latents through the same decoder
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP"; mv a "$T/a"; cd "$T"; cp a/sd-cli-picture/sd-cli .; chmod +x sd-cli; mkdir -p pictures
+          curl -sfL --retry 5 -o vae.safetensors "$ANIMA/vae/qwen_image_vae.safetensors"
+          curl -sfL --retry 5 -o llm.gguf https://huggingface.co/mradermacher/Qwen3-0.6B-Base-GGUF/resolve/main/Qwen3-0.6B-Base.Q8_0.gguf
+          curl -sfL --retry 5 -o dit.safetensors "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors"
+          python3 -c 'import numpy, PIL' 2>/dev/null || pip install -q --break-system-packages numpy pillow
+          ln -s dit.safetensors d.safetensors
+          draw() {  # <name> <steps> <size> <seed> <words>
+            ./sd-cli --diffusion-model d.safetensors --vae vae.safetensors --llm llm.gguf -p "masterpiece, best quality, score_7, safe, $5" --cfg-scale 1 --steps $2 \
+              --sampling-method euler --seed $4 -W $3 -H $3 -o "$T/pictures/$1.png" < /dev/null 2>&1 | tr "\r" "\n" | tee run.log | grep -E "TAP NM|ERROR|completed" || { tail -40 run.log; exit 1; }
+          }
+          for n in 512-1 1024-1 1024-2; do
+            NM_LATENT_IN="$T/a/got/$n.f32" draw gpu-$n 1 ${n%-*} 1 x
+          done
+          NM_LATENT_IN="$T/a/engine/512-1/final.f32" draw again-512-1 1 512 1 x
+          python3 - <<'P'
+          import numpy as np
+          from PIL import Image
+          r = lambda p: np.asarray(Image.open(p).convert('RGB'), 'f8')
+          db = lambda a, b: 10 * np.log10(255 ** 2 / max(((a - b) ** 2).mean(), 1e-9))
+          for n in ('512-1', '1024-1', '1024-2'):
+              e, g = r(f'a/engine-pictures/engine-{n}.png'), r(f'pictures/gpu-{n}.png')
+              print(f'=== {n}: the picture from the GPU program against the engine: {db(e, g):.1f} dB; control, one point to the side: {db(e, np.roll(e, 1, 1)):.1f} dB')
+          print(f"=== the decoder alone, the engine's latent read back from the file: {db(r('a/engine-pictures/engine-512-1.png'), r('pictures/again-512-1.png')):.1f} dB")
+          P
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: gpu-pictures, path: "${{ runner.temp }}/pictures", retention-days: 14 }

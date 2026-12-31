@@ -264,6 +264,7 @@ std::vector<float> TimeWave(float t) {
 // ---------------------------------------------------------------- the graph on the GPU
 
 struct Options {
+  int steps = 0;  // a whole picture: this many steps, each one's start checked against the engine's
   int tokens = 1024, blocks = 28, sets = 0, passes = 5, piece = 0, top = 16, chunk = 0;
   double job_ms = 0;  // the longest layer job of an earlier run, stretched to the number of tokens of this one
   double att_ms = 0;  // milliseconds for a million attention scores, the slowest of an earlier run
@@ -311,6 +312,7 @@ class Gpu {
     const int n = o_.tokens;
     TH x = Input(BHWC(1, 1, n, o_.real ? 68 : kDim), in.x), text = Input(BHWC(1, 1, kTextTokens, kText), in.text);
     TH t = Input(BHWC(1, 1, 1, kDim), in.t), temb;
+    x_in_ = x, t_in_ = t;  // the first and the third input
     cos_ = Input(BHWC(1, 1, n, kHead / 2), rope.c);
     sin_ = Input(BHWC(1, 1, n, kHead / 2), rope.s);
     std::vector<md::ValueId> ids = {x.id, text.id, t.id, cos_.id, sin_.id};
@@ -432,6 +434,10 @@ class Gpu {
   }
 
   std::vector<float> Output() { return Value(out_); }
+  void Next(const std::vector<float>& x, const std::vector<float>& t) {
+    Refill(0, x_in_, x);
+    Refill(2, t_in_, t);
+  }
   // The largest number each kind of layer gives: 16-bit numbers end at 65504.
   void Ranges() {
     std::map<std::string, std::pair<float, std::string>> most;
@@ -474,6 +480,16 @@ class Gpu {
     MUST(env_->queue()->WaitForCompletion());
     external_ += d.GetMemorySizeInBytes();
     create_.external_immutable_tensors[h.id] = tensors_.back().get();
+  }
+  // New numbers in an input that is already bound: the next step's latent and time.
+  void Refill(size_t input, const TH& h, const std::vector<float>& v) {
+    md::TensorFloat32 t;
+    t.shape = h.tensor_desc.GetBHWCShape();
+    t.data = v;
+    md::TensorDescriptor d = h.tensor_desc;
+    d.UploadData(t);
+    MUST(tensors_[input]->UploadDescriptorData(d, env_->queue()));
+    MUST(env_->queue()->WaitForCompletion());
   }
   TH External(const md::TensorDescriptor& d) {
     TH h = b_.AddTensor(d);
@@ -628,7 +644,7 @@ class Gpu {
   std::vector<std::string> names_;
   uint64_t external_ = 0;
   int jobs_ = 4;
-  TH cos_, sin_, out_;
+  TH cos_, sin_, out_, x_in_, t_in_;
   std::vector<std::pair<std::string, TH>> watched_;
 };
 
@@ -808,6 +824,7 @@ int main(int argc, char** argv) {
     else if (k == "in") o.in = v;
     else if (k == "save") o.save = v;
     else if (k == "gelu") o.tanh = v == "tanh";
+    else if (k == "steps") o.steps = atoi(v.c_str());
     else if (k == "sum") o.sum = atof(v.c_str());
     else if (k == "watch") o.watch = v != "0";
     else if (k == "top") o.top = atoi(v.c_str());
@@ -916,6 +933,40 @@ int main(int argc, char** argv) {
     Say("one pass: %.0f ms (median of %zu:%s)", t[t.size() / 2], t.size(), all.c_str());
   }
   Vec got = gpu.Output();
+  if (o.steps > 0) {
+    // Euler steps on the engine's own schedule for a flow model, shift 3, from full noise to nothing.
+    std::vector<float> at;
+    for (int i = 0; i < o.steps; ++i) {
+      const float u = ((o.steps > 1 ? 999.0f - 999.0f / (o.steps - 1) * i : 999.0f) + 1) / 1000;
+      at.push_back(3 * u / (1 + 2 * u));
+    }
+    at.push_back(0);
+    const Vec none(latent.size(), 0.0f);
+    const auto p0 = Clock::now();
+    std::string ms;
+    for (int i = 0; i < o.steps; ++i) {
+      const std::string n = i ? "." + std::to_string(i) : "";
+      const float want_at = ReadFloats(o.in + "/timestep" + n + ".f32", 1)[0];
+      if (std::fabs(want_at - at[i]) > 1e-4f) Stop("schedule", "step " + std::to_string(i) + " is at " + std::to_string(at[i]) + ", the engine's at " + std::to_string(want_at));
+      if (i > 0) {
+        gpu.Next(Patches(latent, side), TimeWave(at[i]));
+        ms += " " + std::to_string(static_cast<long>(gpu.Pass()));
+        got = gpu.Output();
+      }
+      Looks(got);
+      const Vec v = Unpatch(got, side);
+      for (size_t j = 0; j < latent.size(); ++j) latent[j] += (at[i + 1] - at[i]) * v[j];
+      const Vec there = ReadFloats(o.in + (i + 1 < o.steps ? "/latent." + std::to_string(i + 1) : std::string("/final")) + ".f32", latent.size());
+      Say("after step %d of %d, against the ggml engine: %.1f dB", i + 1, o.steps, SnrDb(there, latent, none));
+    }
+    Say("steps after the first:%s ms; all of them %.0f s", ms.c_str(), (Ms(p0) + first) / 1000);
+    FILE* f = o.save.empty() ? nullptr : fopen(o.save.c_str(), "wb");
+    if (!o.save.empty() && (!f || fwrite(latent.data(), 4, latent.size(), f) != latent.size() || fclose(f) != 0)) Stop("save", "cannot write " + o.save);
+    Say("memory: %ld MB less free at the lowest point, %ld MB peak in the program itself", free0 - g_min_free.load(), ProcMb("/proc/self/status", "VmHWM:"));
+    Say("DONE");
+    fflush(stdout);
+    _exit(0);
+  }
   Looks(got);
   if (o.real) {
     got = Unpatch(got, side);
