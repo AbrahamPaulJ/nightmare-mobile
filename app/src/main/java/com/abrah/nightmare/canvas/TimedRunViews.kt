@@ -1,6 +1,8 @@
 package com.abrah.nightmare.canvas
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -23,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.BatchParams
 import com.abrah.nightmare.ModelCatalog
@@ -31,8 +34,10 @@ import com.abrah.nightmare.NodeType
 import com.abrah.nightmare.R
 import com.abrah.nightmare.TimedRun
 import com.abrah.nightmare.Widget
+import com.abrah.nightmare.ui.MeasureTextStyle
 import com.abrah.nightmare.ui.NoteTextStyle
 import com.abrah.nightmare.ui.Radius
+import com.abrah.nightmare.ui.studio
 
 /** ⭐ "45 min", "2 h", "1 h 30 min". */
 internal fun timeWords(r: android.content.res.Resources, minutes: Int): String = when {
@@ -59,6 +64,17 @@ internal fun timedProgress(picture: Int, timed: TimedRun.Now): String {
     val r = LocalContext.current.resources
     val gone = timed.gone(maxOf(now, timed.startedAtMs))
     return stringResource(R.string.timed_progress, picture, timeWords(r, gone), timeWords(r, timed.minutes - gone))
+}
+
+/** ⭐ [timedProgress] on its lines: the time gone, and the time left beside it or, where it has no room, under it. ⚠ Whole: Chinese broke inside "hour". */
+@Composable
+internal fun TimedLine(picture: Int, timed: TimedRun.Now, modifier: Modifier = Modifier) = Column(modifier.semantics(mergeDescendants = true) {}) {
+    for (line in timedProgress(picture, timed).lines()) FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        val parts = line.split(" · ")
+        parts.forEachIndexed { i, part ->
+            Text(if (i < parts.lastIndex) "$part ·" else part, style = MeasureTextStyle, color = MaterialTheme.studio.accentText)
+        }
+    }
 }
 
 /** ⭐ A batch of seeds by count or by time. */

@@ -739,7 +739,7 @@ internal fun ArmedSweepRow(label: String, values: List<String>, armed: String, s
             Text(
                 com.abrah.nightmare.TimedRun.minutesOf(armed)?.let { timeArmed(it) } ?: stringResource(R.string.inspector_batching_values, values.size, shown),
                 style = NoteTextStyle,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.studio.accentText,
             )
         }
         BatchToggle(armed = armed, onClick = onClick)

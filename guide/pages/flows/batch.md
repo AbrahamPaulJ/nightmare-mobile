@@ -24,7 +24,7 @@ side by side.
     only the setting differs. The next batch takes a new seed. A grid with prompts or seeds in it does not share one: each
     picture gets its own. For the same one there, type a seed first.
 4. Tap **Set**, then **Run** as usual. The setting's icon turns violet while it is set. To stop batching it, tap the
-   icon again and choose **Release**.
+   icon again and choose **Clear**.
 
 ## A different prompt for each picture
 
@@ -39,8 +39,8 @@ Set **two** settings and the batch runs every combination, a grid such as 3 CFG 
 While it runs, the bar shows `batch 3 of 12`. **Stop after this one** finishes the current
 picture and stops. What you change in the flow meanwhile is for the next Run.
 
-Every batch you set is listed on the bottom bar with a **✕** that releases it, and **Reset node**
-releases the batches on that node.
+Every batch you set is listed on the bottom bar with a **✕** that clears it, and **Reset node**
+clears the batches on that node.
 
 ## Pictures for a set time
 

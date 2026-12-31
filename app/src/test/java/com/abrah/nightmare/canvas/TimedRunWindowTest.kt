@@ -1,6 +1,10 @@
 package com.abrah.nightmare.canvas
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -78,6 +82,34 @@ class TimedRunWindowTest {
         rule.onNodeWithText(s(R.string.run)).assertIsNotEnabled()
         rule.onNodeWithText(s(R.string.cancel)).assertExists()
         rule.onNodeWithText(s(R.string.inspector_release)).assertDoesNotExist()
+    }
+
+    /** ⭐ The bar's upper line begins where the line under it begins, for a time and for a count, and stands clear of its button. */
+    @Test
+    fun theBarHasOneLeftEdge() {
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(100))
+        val now = android.os.SystemClock.elapsedRealtime()
+        var timed by mutableStateOf<TimedRun.Now?>(TimedRun.Now(now - 75 * 60_000 - 5_000, 180))
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                RunBar(
+                    state = CanvasState(defaultWorkflow()).withView(null), busy = true, onRun = {}, onCancelRun = {}, onBatch = {}, onAdd = {}, onBack = {},
+                    onToggleZoomLock = {}, onTogglePanLock = {}, onSelectAll = {}, onDeleteSelected = {}, onClearSelection = {}, graphControls = false, shows = BarShows(),
+                    status = runStatus(listOf(Doing.Counted(3, 4, leftMs = 6_000)), 0.7f, androidx.compose.ui.platform.LocalContext.current),
+                    batchProgress = 3 to 8, timedNow = timed,
+                )
+            }
+        }
+        fun box(text: String) = rule.onNodeWithText(text, substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val under = box("Step").left.value
+        val stop = box(s(R.string.batch_stop)).left.value
+        for (part in listOf("Picture 3", "1\u00A0h\u00A015", "1\u00A0h\u00A045")) {
+            assertEquals(part, under, box(part).left.value, 0.5f)
+            org.junit.Assert.assertTrue(part, box(part).right.value < stop)
+        }
+        timed = null
+        rule.waitForIdle()
+        assertEquals(under, box(s(R.string.batch_progress).format(3, 8)).left.value, 0.5f)
     }
 
     @Test

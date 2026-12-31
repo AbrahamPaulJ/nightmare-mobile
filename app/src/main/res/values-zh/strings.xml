@@ -802,7 +802,7 @@
     <string name="inspector_step">"步长  %1$s"</string>
     <string name="inspector_not_sweeping">未开启批量，此控件保持当前值</string>
     <string name="inspector_sweep_runs">%1$d 次运行 · %2$s</string>
-    <string name="inspector_release">释放</string>
+    <string name="inspector_release">清除</string>
     <string name="inspector_arm">设置</string>
     <string name="inspector_cd_choose_different">选择其他图片</string>
     <string name="inspector_cd_remove_picture">从节点移除此图片</string>
@@ -1202,10 +1202,10 @@
         <item quantity="other">正在批量处理 %1$d 个种子</item>
     </plurals>
     <string name="log_labeled_status">%1$s · %2$s</string>
-    <string name="log_cd_release_seed_sweep">释放种子批次</string>
+    <string name="log_cd_release_seed_sweep">清除种子批次</string>
     <string name="log_batching_knob">正在批量处理 %1$d 个%2$s值</string>
     <string name="log_batching_knob_values">正在批量处理 %1$d 个%2$s值：%3$s</string>
-    <string name="log_cd_release_knob_batch">释放%1$s批次</string>
+    <string name="log_cd_release_knob_batch">清除%1$s批次</string>
     <string name="log_total_runs">= %1$d 次运行</string>
     <!-- 画布对话框、蒙版控件和进度。 -->
     <string name="canvas_delete_node_title">删除“%1$s”？</string>

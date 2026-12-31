@@ -195,6 +195,7 @@ internal fun RunBar(
                     onRelease = onReleaseSweep,
                     batch = batchProgress,
                     timed = timedNow,
+                    start = if (shows != null) CHOOSE_WIDTH + Space.s else 0.dp,
                     onCancelBatch = onCancelBatch,
                     modifier = Modifier.gapAbove(),
                 )

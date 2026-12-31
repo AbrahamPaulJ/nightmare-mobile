@@ -257,7 +257,7 @@ object BatchParams {
                 "${values.size} values. At most $MAX_PER_AXIS per knob" +
                     (if (isRange(param)) ", so widen the step" else "")
             alreadyArmed >= MAX_AXES ->
-                "$MAX_AXES knobs can be batched at once. Release one first"
+                "$MAX_AXES knobs can be batched at once. Clear one first"
             else -> null
         }
     }

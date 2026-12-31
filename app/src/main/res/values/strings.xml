@@ -834,7 +834,7 @@
     <string name="inspector_step">"step  %1$s"</string>
     <string name="inspector_not_sweeping">batch off. This knob keeps its value</string>
     <string name="inspector_sweep_runs">%1$d runs · %2$s</string>
-    <string name="inspector_release">Release</string>
+    <string name="inspector_release">Clear</string>
     <string name="inspector_arm">Set</string>
     <string name="inspector_cd_choose_different">choose a different picture</string>
     <string name="inspector_cd_remove_picture">remove this picture from the node</string>
@@ -1236,10 +1236,10 @@
         <item quantity="other">Batching %1$d seeds</item>
     </plurals>
     <string name="log_labeled_status">%1$s · %2$s</string>
-    <string name="log_cd_release_seed_sweep">release the seed batch</string>
+    <string name="log_cd_release_seed_sweep">clear the seed batch</string>
     <string name="log_batching_knob">Batching %1$d %2$s</string>
     <string name="log_batching_knob_values">Batching %1$d %2$s: %3$s</string>
-    <string name="log_cd_release_knob_batch">release the %1$s batch</string>
+    <string name="log_cd_release_knob_batch">clear the %1$s batch</string>
     <string name="log_total_runs">= %1$d runs</string>
     <!-- Remaining canvas dialogs, mask controls, and progress readouts. -->
     <string name="canvas_delete_node_title">Delete \"%1$s\"?</string>

@@ -283,6 +283,8 @@ internal fun RunRows(
     /** ⭐ Which run of how many, while a sweep is going. Null when it is not. */
     batch: Pair<Int, Int>? = null,
     timed: com.abrah.nightmare.TimedRun.Now? = null,
+    /** ⭐ Where the bar's own line below begins: one left edge for both. */
+    start: androidx.compose.ui.unit.Dp = 0.dp,
     onCancelBatch: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -310,9 +312,7 @@ internal fun RunRows(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                    .padding(start = start, top = 2.dp, bottom = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 for (a in armed) {
@@ -330,7 +330,7 @@ internal fun RunRows(
                                 )
                             },
                             style = MeasureTextStyle,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.studio.accentText,
                             // ⚠ THE fix: the label may take every line it needs
                             // and the button keeps its own space regardless.
                             modifier = Modifier.weight(1f),
@@ -354,7 +354,7 @@ internal fun RunRows(
                     Text(
                         stringResource(R.string.log_total_runs, armed.fold(1) { n, a -> n * a.count }),
                         style = MeasureTextStyle,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.studio.accentText,
                     )
                 }
             }
@@ -373,18 +373,15 @@ internal fun RunRows(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                    .padding(start = start, top = 2.dp, bottom = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    timed?.let { timedProgress(p.first, it) } ?: stringResource(R.string.batch_progress, p.first, p.second),
-                    style = MeasureTextStyle,
-                    color = MaterialTheme.colorScheme.primary,
-                    // ⚠ After the button, or hours gone and left stand against it and press its words into two lines.
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                // ⚠ After the button, or hours gone and left stand against it and press its words into two lines.
+                val room = Modifier.weight(1f).padding(end = 8.dp)
+                if (timed != null) TimedLine(p.first, timed, room) else Text(
+                    stringResource(R.string.batch_progress, p.first, p.second),
+                    style = MeasureTextStyle, color = MaterialTheme.studio.accentText, modifier = room,
                 )
                 StudioTextButton(onClick = onCancelBatch) {
                     Text(stringResource(R.string.batch_stop), fontSize = 12.sp)
