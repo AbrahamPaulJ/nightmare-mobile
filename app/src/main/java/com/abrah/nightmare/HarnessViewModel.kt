@@ -9942,6 +9942,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⚠ On the main thread: `Toast.makeText` from a worker throws, and the
      * saves here all finish on IO.
      */
+    /** ⭐ The failure [com.abrah.nightmare.ui.FailureNotice] shows: one, the newest. */
+    var failure by mutableStateOf<com.abrah.nightmare.ui.Failure?>(null)
+        private set
+
+    /** ⭐ The action [of] failed and no place on the screen says so: a notice with the share icon, never a [toast]. A refusal stays a toast. */
+    fun failed(of: String, text: String, log: String? = null) { failure = com.abrah.nightmare.ui.Failure(of, text, log) }
+
+    /** ⭐ The action [of] worked: what it said before is over. */
+    fun worked(of: String) { if (failure?.of == of) failure = null }
+
+    fun dismissFailure() { failure = null }
+
     fun toast(text: String) {
         android.widget.Toast.makeText(
             getApplication(), text, android.widget.Toast.LENGTH_SHORT,
