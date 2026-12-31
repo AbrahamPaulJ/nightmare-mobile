@@ -80,6 +80,9 @@ object SolidEngine {
         val root = File(context.cacheDir, "solid").apply { mkdirs() }
         // ⚠ Left by an app that was killed in the middle: nothing else runs here ([one]).
         root.listFiles { f -> f.name.startsWith(WORK) }.orEmpty().forEach { it.deleteRecursively() }
+        // ⭐ Objects of a week ago: what was kept has its own copy in Results.
+        val old = System.currentTimeMillis() - KEPT_MS
+        root.listFiles { f -> f.name.startsWith("solid_") && f.lastModified() < old }.orEmpty().forEach { it.delete() }
         val work = File(root, WORK + System.currentTimeMillis()).apply { mkdirs() }
         try {
             MusicNode.freeMemoryFor(context, { Log.i(TAG, it); RunFacts.engineLine(it) }, MOST + FLOOR)
@@ -118,6 +121,7 @@ object SolidEngine {
     }
 
     private const val WORK = "work_"
+    private const val KEPT_MS = 7 * 24 * 60 * 60 * 1000L
 
     /** ⭐ Throws [NeedsDownload] when nothing here can make an object yet. */
     fun ready(context: Context) { if (standIn(context) == null) engine(context) }

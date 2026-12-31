@@ -21,13 +21,19 @@ fun trianglesShort(n: Int): String = if (n < 10_000) n.toString() else "${Math.r
 const val GLB_MIME = "model/gltf-binary"
 
 /**
+ * ⚠ Pure: the type a download is filed under: what this phone itself calls a .glb ([known]), else "just bytes". With a type it cannot match to
+ * the ending Android takes the ending for a part of the name, and a second copy became "x.glb (1)", which no program opens.
+ */
+internal fun downloadMime(known: String?): String = known ?: "application/octet-stream"
+
+/**
  * ⭐ A copy of [file] in the phone's Download/Nightmare. ⚠ MediaStore, as [com.abrah.nightmare.npu.VideoWriter.publish]: an app cannot write there by
  * path. ⚠ Downloads and no gallery folder: those take pictures and videos only.
  */
 fun publishObject(ctx: Context, file: File, displayName: String): Uri {
     val values = ContentValues().apply {
         put(MediaStore.Downloads.DISPLAY_NAME, displayName)
-        put(MediaStore.Downloads.MIME_TYPE, GLB_MIME)
+        put(MediaStore.Downloads.MIME_TYPE, downloadMime(android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension("glb")))
         put(MediaStore.Downloads.RELATIVE_PATH, "Download/Nightmare")
         put(MediaStore.Downloads.IS_PENDING, 1)
     }

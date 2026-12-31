@@ -48,6 +48,15 @@ object ObjectNode : NodeType {
     /** ⭐ A Model value by its name. */
     fun modelLabel(id: String?): String = if (id.isNullOrBlank() || id == Trellis.ID) Trellis.LABEL else id
 
+    private const val PICTURE = "picture_"
+
+    /** ⚠ This start of the app: another run of it may wait for its turn with its picture written. */
+    private val OURS = PICTURE + System.currentTimeMillis() + "_"
+
+    /** ⭐ The cut out photos of an app that was killed in the middle: a person's own picture does not stay behind. */
+    internal fun dropOldPictures(folder: File, ours: String = OURS) =
+        folder.listFiles { f -> f.name.startsWith(PICTURE) && !f.name.startsWith(ours) }.orEmpty().forEach { it.delete() }
+
     override fun contextKey(node: Node): ContextKey? = null
 
     /** ⚠ Pure: [text] as the program reads it. */
@@ -63,7 +72,9 @@ object ObjectNode : NodeType {
         SolidEngine.ready(android)
         val seed = seedFor(node.params[SEED])
         ctx.log("seed $seed")
-        val picture = File(File(android.cacheDir, "solid").apply { mkdirs() }, "picture_${System.nanoTime()}.png")
+        val folder = File(android.cacheDir, "solid").apply { mkdirs() }
+        dropOldPictures(folder)
+        val picture = File(folder, "$OURS${System.nanoTime()}.png")
         try {
             withContext(Dispatchers.Default) {
                 val cut = ObjectCut.of(android, photo) { ctx.freeEngine?.let { free -> runBlocking { free() } } }

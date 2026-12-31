@@ -480,7 +480,7 @@ class ResultsStore(
          * so keeping it costs about what keeping the still already did. ⚠ A
          * copy that FAILS does not fail the keep: a result with a poster and a
          * flow is still worth having, and a clip is the one part of it the
-         * gallery may already hold.
+         * gallery may already hold. ⚠ A 3D object's does fail it.
          */
         video: File? = null,
         /** ⭐ True when the STAR kept this rather than the disk. */
@@ -547,8 +547,12 @@ class ResultsStore(
                     tmpPng.copyTo(png(id), overwrite = true); tmpPng.delete()
                 }
 
-                if (video != null && video.isFile) {
-                    runCatching { video.copyTo(if (isObjectFile(video.path)) glb(id) else mp4(id), overwrite = true) }
+                if (video != null && isObjectFile(video.path)) {
+                    // ⚠ An object without its file is nothing: a full storage left half of one under the result's name, and nobody was told.
+                    video.copyTo(glb(id), overwrite = true)
+                    if (glb(id).length() != video.length()) throw java.io.IOException("the 3D object could not be copied whole: is the storage full?")
+                } else if (video != null && video.isFile) {
+                    runCatching { video.copyTo(mp4(id), overwrite = true) }
                 }
                 // ⭐ Read once, here (already off the main thread): Info is drawn on it and must not open the file.
                 val length = mp4(id).takeIf { it.isFile }?.let { runCatching { clipLength(it) }.getOrNull() }

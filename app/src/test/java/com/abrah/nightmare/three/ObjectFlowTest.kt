@@ -24,6 +24,8 @@ import com.abrah.nightmare.ui.ResultFilter
 import com.abrah.nightmare.ui.ResultFilterOptions
 import com.abrah.nightmare.ui.ResultKind
 import com.abrah.nightmare.ResultTags
+import com.abrah.nightmare.RunFacts
+import java.io.File
 import com.abrah.nightmare.ui.resultTileLabel
 import com.abrah.nightmare.ui.saveSelectedBody
 import com.abrah.nightmare.ui.savedToGallery
@@ -63,6 +65,40 @@ class ObjectFlowTest {
         // ⚠ A v73 chip that is neither the 8 Gen 2 nor an 8s: the generation is right, the chip is not.
         val plain = caps("SM7675", 73, 11)
         if (!Trellis.offeredOn(plain)) assertEquals(Refusal(R.string.cannot_run_it), flowRefusal(flow, plain, plain.soc))
+    }
+
+    /** ⚠ A full storage: the copy fails, the caller hears of it and nothing half made stays under Results. A clip's still is worth keeping alone. */
+    @Test
+    fun anObjectThatCannotBeCopiedIsNotKept() {
+        val dir = folder.newFolder("results")
+        val store = ResultsStore(dir)
+        fun keep(name: String) = runCatching { store.keep(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888), "p", imageTo3dWorkflow(), NODE_TYPES, seed = "7", model = null, prompt = null, video = File(dir, name)) }
+        assertTrue(keep("gone.glb").isFailure)
+        assertEquals(emptyList<String>(), dir.walk().filter { it.isFile }.map { it.name }.toList())
+        assertTrue("the control, a clip", keep("gone.mp4").isSuccess)
+    }
+
+    /** ⭐ The cut out photo of an app that was killed goes; one that waits for its turn stays, and so does an object. */
+    @Test
+    fun aKilledRunsPictureIsSweptAndAWaitingOneIsNot() {
+        val dir = folder.newFolder("solid")
+        for (n in listOf("picture_1_5.png", "picture_2_6.png", "solid_7_1.glb")) File(dir, n).writeText("x")
+        ObjectNode.dropOldPictures(dir, ours = "picture_2_")
+        assertEquals(setOf("picture_2_6.png", "solid_7_1.glb"), dir.list()!!.toSet())
+    }
+
+    /** ⭐ Its progress and signs of life do not push the launch out of a shared log; everything else it says is kept. */
+    @Test
+    fun theLogKeepsWhatTheProgramSaysButNotItsCounters() {
+        assertTrue(RunFacts.counter("@3d alive") && RunFacts.counter("@3d step 3/12"))
+        for (l in listOf("@3d start version=1", "@3d stage 1/6 image need=1600 steps=0", "@3d done triangles=2 bytes=9", "@3d error memory need")) assertFalse(l, RunFacts.counter(l))
+    }
+
+    /** ⚠ A type the phone cannot match to .glb makes the second copy "x.glb (1)". */
+    @Test
+    fun aDownloadIsFiledUnderThePhonesOwnType() {
+        assertEquals("application/octet-stream", downloadMime(null))
+        assertEquals("model/gltf-binary", downloadMime("model/gltf-binary"))
     }
 
     /** ⚠ A flow that opens and leads to a model card that refuses is a dead end. An unknown chip is offered both, as every flow is. */
