@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -28,6 +28,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,10 +37,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -150,7 +154,23 @@ fun NameWithInfo(
             color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f, fill = column),
         )
-        if (!info.isNullOrBlank()) InfoBubble(name, info)
+        if (!info.isNullOrBlank()) {
+            if (column) CompositionLocalProvider(LocalViewConfiguration provides narrowTouch()) { InfoBubble(name, info) } else InfoBubble(name, info)
+        }
+    }
+}
+
+/**
+ * ⭐ The (i) at the end of a list's row reaches 32 dp of a finger across, not 48: on a small page ([DefaultZoom]) in a narrow column its reach went
+ * past the middle of the row, and a tap there got the explanation instead of the settings. Up and down it stays, and drawn larger than that it is as it was.
+ */
+@Composable
+private fun narrowTouch(): ViewConfiguration {
+    val touch = LocalViewConfiguration.current
+    return remember(touch) {
+        object : ViewConfiguration by touch {
+            override val minimumTouchTargetSize: DpSize get() = touch.minimumTouchTargetSize.let { DpSize(it.width * (2f / 3f), it.height) }
+        }
     }
 }
 
