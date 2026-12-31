@@ -226,18 +226,19 @@ diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
              blocks["cap_embedder.0"] = std::make_shared<RMSNorm>(config.cap_feat_dim, config.norm_eps);
              blocks["cap_embedder.1"] = std::make_shared<Linear>(config.cap_feat_dim, config.hidden_size);
  
-@@ -486,7 +522,9 @@ namespace ZImage {
+@@ -486,7 +522,10 @@ namespace ZImage {
                                                                       config.ffn_dim_multiplier,
                                                                       config.norm_eps,
                                                                       config.qk_norm,
 -                                                                     true);
 +                                                                     true,
 +                                                                     config.adaln_dim,
-+                                                                     config.block_mod);
++                                                                     config.block_mod,
++                                                                     config.seq_multi_of == 1);
  
                  blocks["noise_refiner." + std::to_string(i)] = block;
              }
-@@ -516,12 +554,14 @@ namespace ZImage {
+@@ -516,12 +555,14 @@ namespace ZImage {
                                                                       config.ffn_dim_multiplier,
                                                                       config.norm_eps,
                                                                       config.qk_norm,
@@ -254,7 +255,7 @@ diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
          }
  
          ggml_tensor* forward_core(GGMLRunnerContext* ctx,
-@@ -536,8 +576,6 @@ namespace ZImage {
+@@ -536,8 +577,6 @@ namespace ZImage {
              auto norm_final     = std::dynamic_pointer_cast<RMSNorm>(blocks["norm_final"]);
              auto final_layer    = std::dynamic_pointer_cast<FinalLayer>(blocks["final_layer"]);
  
@@ -263,7 +264,7 @@ diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
  
              int64_t N           = x->ne[2];
              int64_t n_img_token = x->ne[1];
-@@ -552,14 +590,16 @@ namespace ZImage {
+@@ -552,14 +591,16 @@ namespace ZImage {
              sd::ggml_graph_cut::mark_graph_cut(img, "z_image.prelude", "img");
              sd::ggml_graph_cut::mark_graph_cut(t_emb, "z_image.prelude", "t_emb");
  
@@ -282,7 +283,7 @@ diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
                  auto img_pad_tokens = ggml_repeat_4d(ctx->ggml_ctx, img_pad_token, img_pad_token->ne[0], n_img_pad_token, N, 1);
                  img                 = ggml_concat(ctx->ggml_ctx, img, img_pad_tokens, 1);  // [N, n_img_token + n_img_pad_token, hidden_size]
              }
-@@ -690,7 +730,7 @@ namespace ZImage {
+@@ -690,7 +731,7 @@ namespace ZImage {
                                                 config.patch_size,
                                                 static_cast<int>(x->ne[3]),
                                                 static_cast<int>(context->ne[1]),

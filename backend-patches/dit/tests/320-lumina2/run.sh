@@ -1,6 +1,6 @@
 #!/bin/bash
 # dit/320, Lumina-Image 2.0: NetaYume v4 in our engine (on the processor) against diffusers with the same noise, sigmas and text, one part a job.
-# usage: run.sh <the engine's tree> <folder> <part>. ref.py's own: draw emu16 emu16old k8 k8dit k8nr k4 k4turn range big. The engine's: cfg plain otherseed q8 q4. probe: where numbers end. names: LoRA names alone.
+# usage: run.sh <the engine's tree> <folder> <part>. ref.py's own: draw emu16 emu16old k8 k8dit k8nr k4 k4turn range big onepass, and with 30 steps draw30 emu1630 k830 k430 half30. The engine's: cfg plain otherseed q8 q4. probe: where numbers end. names: LoRA names alone.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); S=$1; W=$2; part=$3; mkdir -p "$W"
 N=https://huggingface.co/duongve/NetaYume-Lumina-Image-2.0/resolve/main
@@ -16,10 +16,11 @@ python3 - "$W" <<'P'
 import json, sys
 n = 6; s = [6 * t / (1 + 5 * t) for t in (1 - i / n for i in range(n))] + [0.]; sys_ = 'You are an assistant designed to generate anime images based on textual prompts. <Prompt Start> '
 long = ', '.join('a street of small shops at dusk, warm lamps, wet stones, shop sign number %d, a bicycle, flower pots, paper lanterns, 1girl, adult woman, long blue dress, straw hat' % i for i in range(8))
-json.dump({'seed': 320, 'sigmas': [round(x, 6) for x in s], 'p': sys_ + '1girl, adult woman, short brown hair, green coat, red scarf, long trousers, holding a paper cup, standing in a sunny park, daylight, blue sky, trees, wooden bench, looking at viewer', 'long': sys_ + long,
+s30 = [6 * t / (1 + 5 * t) for t in (1 - i / 30 for i in range(30))] + [0.]
+json.dump({'seed': 320, 'sigmas': [round(x, 6) for x in s], 'sigmas30': [round(x, 6) for x in s30], 'p': sys_ + '1girl, adult woman, short brown hair, green coat, red scarf, long trousers, holding a paper cup, standing in a sunny park, daylight, blue sky, trees, wooden bench, looking at viewer', 'long': sys_ + long,
            'n': 'You are an assistant designed to generate low-quality images based on textual prompts. <Prompt Start> blurry, worst quality, low quality'}, open(sys.argv[1] + '/prompts.json', 'w'))
 P
-case "$part" in draw|emu16|emu16old|k8|k8dit|k8nr|k4|k4turn|range|big)
+case "$part" in draw|emu16|emu16old|k8|k8dit|k8nr|k4|k4turn|range|big|draw30|emu1630|k830|k430|half30|onepass)
   python3 "$here/ref.py" text "$W" "$part" 2>&1 | grep -v Warning; python3 "$here/ref.py" "$part" "$W" 2>&1 | grep -v Warning; exit 0 ;; esac
 [ "$part" != probe ] || patch -p1 -d "$S" < "$here/../../spike-nan-probe.sdcpp.patch"
 cmake -S "$S" -B "$S/b" -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_BUILD_SERVER=OFF > "$W/cmake.log" 2>&1 || { tail -30 "$W/cmake.log"; exit 1; }
