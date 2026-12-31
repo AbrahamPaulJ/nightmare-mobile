@@ -558,7 +558,7 @@
     <string name="device_mb">%1$d MB</string>
     <string name="device_qnn_missing">⚠ 이 빌드에는 v%1$d용 QNN 라이브러리가 없어 NPU를 시작할 수 없습니다. 준비된 것: %2$s.</string>
     <string name="device_supported">지원됨</string>
-    <string name="device_measure_note">첫 백엔드 시작 때 측정합니다. 그전까지는 표를 보고, 표에 없는 칩은 지원하는 가장 오래된 것으로 가정합니다.</string>
+    <string name="device_measure_note">아직 측정하지 않았습니다. 칩 이름으로 추정한 값입니다. 이 창을 열 때마다 앱이 측정을 시도합니다.</string>
     <string name="send_to_title">보내기</string>
     <string name="send_to_this_flow">이 플로우</string>
     <string name="send_to_replace_picture">이 플로우의 그림 교체</string>

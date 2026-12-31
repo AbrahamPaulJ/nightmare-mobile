@@ -1,8 +1,6 @@
 package com.abrah.nightmare.ui
 
 import android.content.Context
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
@@ -10,7 +8,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.DeviceProbe
 import com.abrah.nightmare.DeviceProbe.Caps
@@ -44,11 +41,9 @@ class DeviceSheetTest {
 
     private fun runs(c: Caps) = DeviceRuns.on(c, neodragonNo = false, chatEngine = true)
 
-    private fun show(c: Caps, dark: Boolean = true, black: Boolean = false, accent: Prefs.Accent = Prefs.Accent.VIOLET, font: Float = 1f, onShare: (String) -> Unit = {}) {
+    private fun show(c: Caps, dark: Boolean = true, black: Boolean = false, accent: Prefs.Accent = Prefs.Accent.VIOLET, onShare: (String) -> Unit = {}) {
         rule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, font)) {
-                NightmareTheme(darkTheme = dark, black = black, accent = accent) { DeviceSheet(c, {}, given = room, runs = runs(c), onShare = onShare) }
-            }
+            NightmareTheme(darkTheme = dark, black = black, accent = accent) { DeviceSheet(c, {}, given = room, runs = runs(c), onShare = onShare) }
         }
         rule.waitForIdle()
     }
@@ -69,9 +64,10 @@ class DeviceSheetTest {
     @Test @Config(qualifiers = "ko-w411dp-h891dp-port-xxhdpi") fun korean() { show(s25); shot("ko") }
 
     @Test
-    @Config(qualifiers = "w320dp-h640dp-port-xhdpi")
+    // ⚠ The phone's own setting: a dialog reads it from the resources, not from the density around it.
+    @Config(qualifiers = "w320dp-h640dp-port-xhdpi", fontScale = 2f)
     fun atFontScaleTwoEverythingIsReachable() {
-        show(s25, font = 2f)
+        show(s25)
         shot("font2")
         rule.onNodeWithText(app.getString(R.string.err_share)).assertIsDisplayed()
         rule.onNodeWithText(app.getString(R.string.close)).assertIsDisplayed()

@@ -37,7 +37,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.abrah.nightmare.BuildConfig
 import com.abrah.nightmare.DeviceProbe
 import com.abrah.nightmare.ErrorReport
@@ -149,7 +151,7 @@ fun DeviceSheet(
                 Warning(caps)
                 if (room.memoryTotal > 0 || room.storageTotal > 0) StudioCard(onDialog = true) {
                     Room(stringResource(R.string.device_memory), room.memoryFree, room.memoryTotal)
-                    Room(stringResource(R.string.device_storage), room.storageFree, room.storageTotal)
+                    Room(stringResource(R.string.device_storage), room.storageFree, room.storageTotal, Modifier.padding(top = Space.xs))
                 }
                 RunsCard(runs)
                 if (!caps.measured && caps.qualcomm) {
@@ -180,7 +182,7 @@ private fun ChipCard(caps: DeviceProbe.Caps) = StudioCard(onDialog = true) {
                 style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface,
             )
             val line = chipLine(caps, stringResource(R.string.device_npu, caps.arch), stringResource(R.string.device_mb, caps.vtcmMb))
-            if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (line.isNotEmpty()) Text(line, style = small(), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -201,12 +203,16 @@ private fun Warning(caps: DeviceProbe.Caps) {
     Text(said, style = NoteTextStyle, color = MaterialTheme.colorScheme.error)
 }
 
+/** ⭐ The cards' small text, as drawn: without the letter spacing, or "109 of 109 models" falls under its name on a 411dp phone. */
+@Composable
+private fun small() = MaterialTheme.typography.bodySmall.copy(letterSpacing = 0.sp)
+
 /** ⭐ A name and its value on one line, the value under the name where the letters are too large for both. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Line(name: String, value: String) = FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-    Text(name, Modifier.padding(end = Space.s), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+    Text(name, Modifier.padding(end = Space.s), style = small(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(value, style = small(), fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
 }
 
 /**
@@ -214,9 +220,9 @@ private fun Line(name: String, value: String) = FlowRow(Modifier.fillMaxWidth(),
  * draw it as a moving wave. The words above say the same, so the bar is silent to a screen reader.
  */
 @Composable
-private fun Room(name: String, free: Long, total: Long) {
+private fun Room(name: String, free: Long, total: Long, modifier: Modifier = Modifier) {
     if (total <= 0) return
-    Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Line(name, stringResource(R.string.device_free_of, roomGb(free), roomGb(total)))
         Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer)) {
             Box(
@@ -236,8 +242,11 @@ private fun RunsCard(runs: DeviceRuns) = StudioCard(onDialog = true) {
         stringResource(R.string.mb_kind_music) to runs.music, stringResource(R.string.device_chat_model) to runs.chat,
     )
     BoxWithConstraints {
-        // ⚠ Two beside each other only where the longest word (Изображения) has its room at this font size.
-        val two = maxWidth / LocalDensity.current.fontScale >= TWO_FIELDS
+        // ⚠ Two beside each other only where every name has its room on ONE line: "Изображения" broke in the middle of the word.
+        val words = rememberTextMeasurer()
+        val style = small()
+        val widest = with(LocalDensity.current) { kinds.maxOf { words.measure(it.first, style, maxLines = 1).size.width }.toDp() }
+        val two = widest + TICK + TICK_GAP + Space.m + Space.s <= (maxWidth - Space.s) / 2
         Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
             for (row in kinds.chunked(if (two) 2 else 1)) Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 for ((name, on) in row) Kind(name, on, Modifier.weight(1f))
@@ -246,7 +255,8 @@ private fun RunsCard(runs: DeviceRuns) = StudioCard(onDialog = true) {
     }
 }
 
-private val TWO_FIELDS = 240.dp
+private val TICK = 14.dp
+private val TICK_GAP = 6.dp
 
 /** ⭐ One kind, with its tick, or grey with a cross. */
 @Composable
@@ -258,11 +268,11 @@ private fun Kind(name: String, on: Boolean, modifier: Modifier) {
         shape = RoundedCornerShape(Radius.badge), color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
-            Modifier.heightIn(min = 32.dp).padding(horizontal = Space.m, vertical = Space.xs),
-            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+            Modifier.heightIn(min = 32.dp).padding(start = Space.m, end = Space.s, top = Space.xs, bottom = Space.xs),
+            horizontalArrangement = Arrangement.spacedBy(TICK_GAP), verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(if (on) Icons.Filled.Check else Icons.Filled.Close, contentDescription = null, tint = if (on) MaterialTheme.studio.success else quiet, modifier = Modifier.size(14.dp))
-            Text(name, style = MaterialTheme.typography.bodySmall, color = if (on) MaterialTheme.colorScheme.onSurface else quiet)
+            Icon(if (on) Icons.Filled.Check else Icons.Filled.Close, contentDescription = null, tint = if (on) MaterialTheme.studio.success else quiet, modifier = Modifier.size(TICK))
+            Text(name, style = small(), color = if (on) MaterialTheme.colorScheme.onSurface else quiet)
         }
     }
 }

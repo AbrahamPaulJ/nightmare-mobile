@@ -588,7 +588,7 @@
     <string name="device_mb">%1$d MB</string>
     <string name="device_qnn_missing">⚠ This build ships no QNN libraries for v%1$d, so the NPU cannot start. Staged: %2$s.</string>
     <string name="device_supported">supported</string>
-    <string name="device_measure_note">Measured on the first backend start; until then this is a table lookup, and an unlisted chip is assumed to be the oldest we support.</string>
+    <string name="device_measure_note">Not measured yet: this comes from the chip\'s name. The app tries to measure it each time you open this window.</string>
     <string name="send_to_title">Send to</string>
     <string name="send_to_this_flow">This flow</string>
     <string name="send_to_replace_picture">replace its picture</string>

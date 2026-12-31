@@ -559,7 +559,7 @@
     <string name="device_mb">%1$d MB</string>
     <string name="device_qnn_missing">⚠ 此版本未包含 v%1$d 的 QNN 库，因此 NPU 无法启动。已包含：%2$s。</string>
     <string name="device_supported">支持</string>
-    <string name="device_measure_note">首次启动后端时会进行实测；在此之前使用对照表查询，未列出的芯片将按支持的最旧型号推测。</string>
+    <string name="device_measure_note">尚未实测：以上信息根据芯片名称得出。每次打开此窗口时，应用都会尝试实测。</string>
     <string name="send_to_title">发送到</string>
     <string name="send_to_this_flow">当前流程</string>
     <string name="send_to_replace_picture">替换其中的图片</string>

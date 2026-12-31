@@ -565,7 +565,7 @@
     <string name="device_mb">%1$d МБ</string>
     <string name="device_qnn_missing">⚠ В этой сборке нет библиотек QNN для v%1$d, поэтому NPU не запустится. Доступны: %2$s.</string>
     <string name="device_supported">поддерживается</string>
-    <string name="device_measure_note">Точные данные появятся после первого запуска бэкенда; пока используется таблица, а отсутствующий в ней чип считается самым старым из поддерживаемых.</string>
+    <string name="device_measure_note">Ещё не измерено: эти данные взяты по названию чипа. Приложение пробует измерить их при каждом открытии этого окна.</string>
     <string name="send_to_title">Отправить в</string>
     <string name="send_to_this_flow">Эта схема</string>
     <string name="send_to_replace_picture">заменить его изображение</string>
