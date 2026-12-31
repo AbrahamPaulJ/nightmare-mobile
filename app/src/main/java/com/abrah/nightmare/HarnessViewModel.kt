@@ -3915,6 +3915,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val forChat: Boolean = false,
             /** ⭐ The sentence that says a picked model did not load here ([com.abrah.nightmare.vlm.VisionDescriber.DidNotLoad]). */
             val failed: String? = null,
+            /** ⭐ Its report, behind the share icon. */
+            val failedLog: String? = null,
             /** ⭐ Installed models Enhance may run on when picked, never by themselves ([com.abrah.nightmare.vlm.PromptSources.choices]). */
             val instead: List<PromptChoice> = emptyList(),
         ) : MissingModel {
@@ -6531,6 +6533,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         // ⚠ A Cancel while the picture is still read: no question was asked yet, so it stopped nothing and the model wrote to its end.
+        vd.forgetLog()
         val cancelled = vd.chain()
         viewModelScope.launch {
             val out = runCatching {
@@ -6544,9 +6547,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ Cancelled from its own dialog ([com.abrah.nightmare.vlm.VisionDescriber.cancel]): nothing to say.
             (out.exceptionOrNull() as? kotlinx.coroutines.CancellationException)?.let { throw it }
             if (refusedText(out.exceptionOrNull())) return@launch done(null)
-            out.onSuccess { done(it) }.onFailure { e ->
+            out.onSuccess { worked(com.abrah.nightmare.canvas.DESCRIBE); done(it) }.onFailure { e ->
                 ErrorReport.record(e)
-                toast(ctx.getString(com.abrah.nightmare.R.string.describe_failed, e.message ?: e.javaClass.simpleName))
+                val said = ctx.getString(com.abrah.nightmare.R.string.describe_failed, e.message ?: e.javaClass.simpleName)
+                failed(com.abrah.nightmare.canvas.DESCRIBE, said, promptModelReport("Describe (${mode.name})", said, e, listOfNotNull(own)))
                 done(null)
             }
         }
@@ -6592,6 +6596,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         // ⚠ As in [describePicture].
+        vd.forgetLog()
         val cancelled = vd.chain()
         viewModelScope.launch {
             val out = runCatching {
@@ -6604,11 +6609,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             (out.exceptionOrNull() as? kotlinx.coroutines.CancellationException)?.let { throw it }
             if (refusedText(out.exceptionOrNull())) return@launch done(null)
-            out.onSuccess { done(it) }.onFailure { e ->
+            out.onSuccess { worked(com.abrah.nightmare.canvas.ENHANCE); done(it) }.onFailure { e ->
                 ErrorReport.record(e)
                 done(null)
-                if (e is com.abrah.nightmare.vlm.VisionDescriber.DidNotLoad) promptModelFailed(e.kind) { enhancePrompt(nodeId, param, seed, picture, done) }
-                else toast(ctx.getString(com.abrah.nightmare.R.string.enhance_failed, e.message ?: e.javaClass.simpleName))
+                if (e is com.abrah.nightmare.vlm.VisionDescriber.DidNotLoad) promptModelFailed(e.kind, promptModelReport("Enhance", e.message.orEmpty(), e, listOfNotNull(idea, own))) { enhancePrompt(nodeId, param, seed, picture, done) }
+                else enhanceFailed("Enhance", e, listOfNotNull(idea, own))
             }
         }
     }
@@ -6649,6 +6654,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val before = swapJob?.takeIf { it.isActive }
         if (before != null) vd.cancel()
         // ⭐ Cancel stops the whole of it, also while the mask or the table is being read.
+        vd.forgetLog()
         val cancelled = vd.chain()
         fun go() { if (cancelled()) throw kotlinx.coroutines.CancellationException("cancelled") }
         swapJob = viewModelScope.launch {
@@ -6677,19 +6683,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch done(null)
                 }
                 if (out.exceptionOrNull() is com.abrah.nightmare.vlm.SwapPrompt.Unreadable) {
-                    toast(ctx.getString(R.string.enhance_failed, ctx.getString(R.string.enhance_unusable)))
+                    enhanceFailed("the character swap", java.io.IOException(ctx.getString(R.string.enhance_unusable)), listOf(say))
                     return@launch done(null)
                 }
                 out.onSuccess {
+                    worked(com.abrah.nightmare.canvas.ENHANCE)
                     if (it == null) toast(text(R.string.swap_none))
                     else android.util.Log.i("Harness", "character swap: ${it.how}, look from ${if (it.fromPicture == true) "the second picture" else "the list"}")
                     done(it)
                 }.onFailure { e ->
                     ErrorReport.record(e)
                     done(null)
-                    if (e is com.abrah.nightmare.vlm.VisionDescriber.DidNotLoad) promptModelFailed(e.kind) { swapPrompt(nodeId, param, second, done) }
+                    if (e is com.abrah.nightmare.vlm.VisionDescriber.DidNotLoad) promptModelFailed(e.kind, promptModelReport("the character swap", e.message.orEmpty(), e, listOf(say))) { swapPrompt(nodeId, param, second, done) }
                     else if (e is com.abrah.nightmare.vlm.SwapNames.Unreadable) toast(text(R.string.swap_no_list))
-                    else toast(ctx.getString(R.string.enhance_failed, e.message ?: e.javaClass.simpleName))
+                    else enhanceFailed("the character swap", e, listOf(say))
                 }
             } finally {
                 vd.endWriting()
@@ -6720,14 +6727,25 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
 
     /** ⭐ A picked model did not load, and is not offered again: said in one sentence, with the usual download unless that is here. */
-    internal fun promptModelFailed(kind: com.abrah.nightmare.vlm.PromptSources.Kind, again: () -> Unit) {
+    internal fun promptModelFailed(kind: com.abrah.nightmare.vlm.PromptSources.Kind, log: String? = null, again: () -> Unit) {
         val said = text(R.string.prompt_model_did_not_load, kind.label)
         val vd = com.abrah.nightmare.vlm.VisionDescriber
-        if (vd.isInstalled(getApplication())) return toast(said)
+        if (vd.isInstalled(getApplication())) return failed(com.abrah.nightmare.canvas.ENHANCE, said, log)
         cancelPendingDescribe()
         pendingDescribe = Pair(again, {})
         refreshDescribe()
-        missingModel = MissingModel.Describe(vd.missing(getApplication()), forEnhance = true, failed = said, instead = promptChoices())
+        missingModel = MissingModel.Describe(vd.missing(getApplication()), forEnhance = true, failed = said, failedLog = log, instead = promptChoices())
+    }
+
+    /** ⭐⭐ The log behind a prompt model's failure ([ErrorReport.ofPromptModel]). [words]: the person's own texts, which are never in it. */
+    private fun promptModelReport(what: String, said: String, e: Throwable, words: List<String>): String = ErrorReport.ofPromptModel(
+        getApplication(), what, said, com.abrah.nightmare.vlm.PromptModelLog.of(e) ?: com.abrah.nightmare.vlm.VisionDescriber.lastLog(chat = false), e,
+        words + RunFacts.privateTexts(canvas.workflow.graph),
+    )
+
+    private fun enhanceFailed(what: String, e: Throwable, words: List<String>) {
+        val said = text(R.string.enhance_failed, e.message ?: e.javaClass.simpleName)
+        failed(com.abrah.nightmare.canvas.ENHANCE, said, promptModelReport(what, said, e, words))
     }
 
     /** ⭐ The popup's "Use …": picked as in Enhance's window, and what was asked for goes on. */

@@ -196,6 +196,8 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, frames: com.abrah.nightmar
     // ⭐ Consecutive tool calls fold into ONE row per turn (Violet Studio's accordion).
     val blocks = chatBlocks(ui.items)
     val took = ui.items.lastOrNull { it is ChatItem.Took }
+    // ⭐ One share for one request: a failed one's is on its error, with the same steps in it.
+    val failed = took != null && (ui.items.getOrNull(ui.items.indexOfLast { it === took } - 1) as? ChatItem.Error)?.log != null
     // ⭐⭐ Follow the chat only while the person is at its end (the user, 2026-10-09: it force-
     // scrolled away from what they were reading). A drag up stops following; reaching the end again,
     // or sending, resumes it. What arrives meanwhile is counted on a pill instead.
@@ -233,7 +235,7 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, frames: com.abrah.nightmar
             // empty — the agent reads whether to run from the wording (`AgentTools.systemPrompt`).
             itemsIndexed(blocks, key = { _, b -> b.key }) { _, b ->
                 when (b) {
-                    is ChatBlock.One -> ChatRow(b.item, act, frames, last = b.item === took)
+                    is ChatBlock.One -> ChatRow(b.item, act, frames, last = b.item === took && !failed)
                     is ChatBlock.Tools -> ToolGroup(b.tools)
                 }
             }
@@ -403,7 +405,7 @@ private fun ChatRow(item: ChatItem, act: AgentActions, frames: com.abrah.nightma
         is ChatItem.Tool -> Unit
         is ChatItem.Picture -> if (item.image != null && frames != null) frames.picture(item) else ChatPicture(item.path)
         is ChatItem.Took -> TookLine(item, last)
-        is ChatItem.Error -> ErrorNotice(item.text)
+        is ChatItem.Error -> ErrorNotice(item.text, log = item.log?.let { l -> { l } })
         is ChatItem.Log -> Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(12.dp),
         ) {

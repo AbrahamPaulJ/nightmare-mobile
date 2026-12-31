@@ -1513,7 +1513,9 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                (m as? HarnessViewModel.MissingModel.Describe)?.failed?.takeIf { !done }?.let { Text(it) }
+                (m as? HarnessViewModel.MissingModel.Describe)?.takeIf { it.failed != null && !done }?.let { d ->
+                    com.abrah.nightmare.ui.ErrorNotice(d.failed!!, log = d.failedLog?.let { l -> { l } })
+                }
                 if (list == null || list.listed != null) Text(
                     when {
                         list?.listed != null -> stringResource(R.string.prompt_list_needs_body, list.listed.count, size)

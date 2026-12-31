@@ -80,6 +80,7 @@ class ChatMeter(private val now: () -> Long) {
     fun of(m: ChatModel): ChatModel = object : ChatModel {
         override fun abort() = m.abort()
         override val cost get() = m.cost
+        override val facts get() = m.facts
         override fun complete(messages: org.json.JSONArray, tools: org.json.JSONArray): JSONObject {
             val t = counted()
             var came = false
@@ -92,6 +93,9 @@ class ChatMeter(private val now: () -> Long) {
         private val names = (0 until box.specs.length()).mapNotNull { box.specs.optJSONObject(it)?.optJSONObject("function")?.optString("name") }.toSet()
         override fun call(name: String, args: JSONObject) = tool(if (name in names) name else "(no such tool)") { box.call(name, args) }
     }
+
+    /** ⭐ The steps so far, under a failure's own report. */
+    fun soFar(): String = ChatLog.text(emptyList(), synchronized(steps) { steps.toList() }, (counted() - began).coerceAtLeast(0L)).trim()
 
     /** ⭐ The request is over: its line in the chat, with [head] over the log's steps. */
     fun took(head: List<String>): ChatItem.Took {
@@ -116,12 +120,14 @@ internal object ChatLog {
         "Nightmare Mobile $version · Chat, last request",
         "chip: $chip",
         "memory at the start: ${gb(freeBytes)} free of ${gb(totalBytes)}",
-        "chat model: " + when (provider) {
-            Provider.PHONE -> onPhone
-            Provider.CUSTOM -> model.substringAfterLast('/').substringAfterLast('\\') + " · own server"
-            else -> model + " · " + provider.label
-        },
+        "chat model: " + modelOf(provider, model, onPhone),
     )
+
+    fun modelOf(provider: Provider, model: String, onPhone: String): String = when (provider) {
+        Provider.PHONE -> onPhone
+        Provider.CUSTOM -> model.substringAfterLast('/').substringAfterLast('\\') + " · own server"
+        else -> model + " · " + provider.label
+    }
 
     fun text(head: List<String>, steps: List<ChatMeter.Step>, all: Long): String = buildString {
         head.forEach(::appendLine)

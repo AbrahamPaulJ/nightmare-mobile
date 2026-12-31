@@ -83,6 +83,26 @@ class ChatMessageTapTest {
 
     private fun handles() = rule.onAllNodes(handle).fetchSemanticsNodes().size
 
+    /** ⭐ A failure has its log behind the share icon, and the time under it has no second one; a refusal has none. */
+    @Test
+    fun anErrorInTheChatHasItsShareIcon() {
+        val took = ChatItem.Took(4_000, null, 0, 0, "THE STEPS")
+        val details = app.getString(R.string.err_details)
+        val share = app.getString(R.string.share_log)
+        items = listOf(ChatItem.User("go"), ChatItem.Error("It stopped.", "ITS REPORT"), took)
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(share).assertDoesNotExist()
+        rule.onNodeWithContentDescription(details).performClick()
+        rule.onNodeWithText("ITS REPORT").assertExists()
+        rule.onNodeWithText(app.getString(R.string.err_share)).performClick()
+        items = listOf(ChatItem.User("go"), ChatItem.Error("Set up the chat first."))
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(details).assertDoesNotExist()
+        items = listOf(ChatItem.User("go"), ChatItem.Assistant("Done."), took)
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(share).assertExists()
+    }
+
     /** ⭐ A message that was not sent (the phone's model is still to be downloaded) stays in the box. */
     @Test
     fun theBoxKeepsWhatWasNotSent() {
