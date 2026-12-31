@@ -20,6 +20,10 @@ on:
         description: "only check, on the CPU with the real model, that a kept prompt gives the text of one read whole"
         type: boolean
         default: false
+      write_only:
+        description: "with same_text: only show that the writing test runs"
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -150,16 +154,20 @@ jobs:
             -o bench_write -L"$LIBS" -Wl,-rpath,"$LIBS" -lllama -lggml -lggml-base -l:"$CPU"
       - name: The model
         run: curl -fL --retry 5 -o model.gguf "$MODEL" && ls -l model.gguf && free -m
+      - name: The writing test runs
+        if: matrix.chat == 'p'
+        timeout-minutes: 12
+        run: |
+          python3 -c "print('Tell a short story about a lighthouse. ' * 30)" > short.txt
+          LOG=log.txt GGML_SCHED_DEBUG=2 ./bench_write model.gguf short.txt today,n=6,t=4,tb=4 t=2,tb=4,pool=50,prio=1,n=6 kv=f16,t=4,tb=4,n=6 ctx=8192,ub=256,t=4,tb=4,n=6,app=1
+          grep -c 'TOKEN' log.txt; grep 'SPLIT' log.txt | tail -3
       - name: Kept against whole
+        if: ${{ !inputs.write_only }}
         run: |
           mkdir prompts && python3 nightmare/engines/vlm/test_prompts.py prompts
-          if [ "${{ matrix.chat }}" = p ]; then
-            LOG=log.txt GGML_SCHED_DEBUG=2 ./bench_write model.gguf prompts/p1.txt today,n=12,t=4,tb=4 t=1,tb=4,n=12 t=2,tb=4,pool=50,n=12 t=4,tb=4,pool=0,prio=1,n=12 kv=f16,t=4,tb=4,n=12 ctx=8192,ub=256,t=4,tb=4,n=12,app=1 today,n=12,t=4,tb=4
-            grep -c 'TOKEN' log.txt; grep 'SPLIT' log.txt | tail -3
-          fi
           set -o pipefail
           THREADS=$(nproc) ./test_kept_prefix model.gguf $(ls prompts/${{ matrix.chat }}*.txt | sort -V) 2>&1 | tee said.txt
       - name: Say it
-        if: always()
+        if: ${{ always() && !inputs.write_only }}
         run: |
           { echo '```'; cat said.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
