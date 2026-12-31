@@ -1,17 +1,16 @@
-# Checks that the small model does every step of a request, with and without an argument on its run tool. Nothing is built or published.
-name: vlm-steps
+# The next word's scores at fixed places of made-up conversations, on the processor: the file as it is, and its weights written out as F16. Nothing is built or published.
+name: vlm-scores
 on:
   push:
-    branches: [vlm-steps-newest]
+    branches: [vlm-scores]
 jobs:
-  steps:
+  scores:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5]
-        seed: [42, 7]
+        include: [{w: q4, part: 0, parts: 1}, {w: f16, part: 0, parts: 3}, {w: f16, part: 1, parts: 3}, {w: f16, part: 2, parts: 3}]
     steps:
       - uses: actions/checkout@v4
       - name: Fetch the server and the model
@@ -21,17 +20,17 @@ jobs:
           mkdir srv && tar xzf l.tgz -C srv --strip-components=1
           curl -sSfL --retry 9 --retry-all-errors -o m.gguf https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_0.gguf
           echo "298fcb5fe7a77ccc79745ae24751560c5ac56874caff4bb39b1f2055bd72b8bb  m.gguf" | sha256sum -c
-          lscpu | head -20; free -m
-      - name: Every request, two ways
+      - name: The scores
         run: |
           S=$(find srv -name llama-server -type f); export LD_LIBRARY_PATH=$(dirname $S)
-          $S -m m.gguf --host 127.0.0.1 --port 8097 -c 16384 -np 1 -t 4 --jinja -ctk q8_0 -ctv q8_0 -fa on -cram 0 --no-webui > server.log 2>&1 &
-          for i in $(seq 120); do curl -sf http://127.0.0.1:8097/health && break; sleep 2; done || true
+          if [ ${{ matrix.w }} = f16 ]; then $(dirname $S)/llama-quantize --allow-requantize m.gguf w.gguf F16 4 | tail -5; rm m.gguf; else mv m.gguf w.gguf; fi
+          ls -la w.gguf; free -m
+          $S -m w.gguf --host 127.0.0.1 --port 8097 -c 16384 -np 1 -t 4 --jinja -ctk f16 -ctv f16 -fa on -cram 0 --ctx-checkpoints 4 --no-webui > server.log 2>&1 &
+          for i in $(seq 180); do curl -sf http://127.0.0.1:8097/health && break; sleep 2; done || true
           curl -sf http://127.0.0.1:8097/health || { tail -30 server.log; exit 1; }
-          cd engines/vlm/steps && python3 -X utf8 play.py ${{ matrix.shard }} 6 ${{ matrix.seed }} old,last
-          grep -E 'prompt eval time|  eval time' ../../../server.log | tail -4
+          cd engines/vlm/steps && python3 -X utf8 score.py 8097 scores.json ${{ matrix.part }} ${{ matrix.parts }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: steps-${{ matrix.seed }}-${{ matrix.shard }}
-          path: engines/vlm/steps/out
+          name: scores-${{ matrix.w }}-${{ matrix.part }}
+          path: engines/vlm/steps/scores.json
