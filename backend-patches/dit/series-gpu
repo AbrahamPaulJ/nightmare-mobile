@@ -14,6 +14,7 @@
 # 254 (engine only, NOT in a release yet): Anima's cross-attention projects q, k and v straight into heads, normed, k and v in f16. ⚠ Off unless NM_ANIMA_CROSS_FUSED=1: another rounding, and its gain is not measured yet. It stands behind the others. Test: tests/253-wan-fused.
 # 326 (engine only, NOT in a release yet): Anima's text adapter and cross-attention's k and v once a prompt and run, not once a step; the same bytes. 117 MB a prompt, two prompts at most, off under DIT_MAX_VRAM. NM_ANIMA_TEXT_CACHE: 0 off, 1 on. Test: tests/326-anima-text-once, no model file.
 # 327 (engine only, NOT in a release yet): Anima's empty text rows (all zero) as a few with a weight: 192 keys, not 512, for a prompt of up to 191 tokens. ⚠ Off unless NM_ANIMA_EMPTY_ROWS=1: another rounding, its gain is not measured yet; v73 and newer (270). Test: tests/327-anima-empty-rows, no model file.
+# 329 (engine only, host side of ggml-hexagon): a test switch for 107, GGML_HEXAGON_WIDE_ROW_RULE=0 leaves its rule out; unset, nothing changes. Set at all, the log names where products with rows over 65,535 bytes go.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -231,3 +232,4 @@ backend-patches/dit/323-qwen21-lora-parts.sdcpp.patch
 backend-patches/dit/254-anima-cross-fused.sdcpp.patch
 backend-patches/dit/326-anima-text-once.sdcpp.patch
 backend-patches/dit/327-anima-empty-rows.sdcpp.patch
+backend-patches/dit/329-wide-row-rule-switch.ggml.patch

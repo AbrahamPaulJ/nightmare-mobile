@@ -1,0 +1,72 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 4f54aed..9a9f5f0 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -12,6 +12,7 @@
+ #include <thread>
+ #include <cstddef>
+ #include <stdexcept>
++#include <set>
+ #include <string>
+ #include <sstream>
+ #include <iomanip>
+@@ -4866,6 +4867,13 @@ static bool ggml_hexagon_supported_gated_delta_net(const struct ggml_hexagon_ses
+     GGML_UNUSED(sess);
+ }
+ 
++// nightmare (dit/329): dit/107's rule can be left out for a test: GGML_HEXAGON_WIDE_ROW_RULE=0. Unset or anything else: the rule holds.
++// Set at all, the log names where each product with rows over 65,535 bytes goes.
++static const char * nm_wide_row_rule() {
++    static const char * rule = getenv("GGML_HEXAGON_WIDE_ROW_RULE");
++    return rule;
++}
++
+ static bool ggml_hexagon_matmul_is_hmx_eligible(
+     const struct ggml_tensor * src0,
+     const struct ggml_tensor * src1,
+@@ -4899,7 +4907,8 @@ static bool ggml_hexagon_matmul_is_hmx_eligible(
+     // HMX, and HVX there made v73's Klein 9B 4x slower. So only while the engine has a runtime LoRA live: dit/108 sets
+     // GGML_HEXAGON_LORA_ACTIVE per render, read on every call since it changes between renders of one launch.
+     const char * lora_active = (opt_arch > 0 && opt_arch < 75) ? getenv("GGML_HEXAGON_LORA_ACTIVE") : nullptr;
+-    if (lora_active && lora_active[0] == '1' && src1->nb[1] > 65535) {
++    const bool rule_off = nm_wide_row_rule() && nm_wide_row_rule()[0] == '0';  // dit/329
++    if (!rule_off && lora_active && lora_active[0] == '1' && src1->nb[1] > 65535) {
+         return false;
+     }
+ 
+@@ -5695,6 +5704,27 @@ static bool ggml_hexagon_tensor_is_non_host(const struct ggml_hexagon_session *
+     GGML_UNUSED(sess);
+ }
+ 
++// nightmare (dit/329): one line for each shape and place
++static void nm_log_wide_row(const struct ggml_hexagon_session * sess, const struct ggml_tensor * src0, const struct ggml_tensor * src1,
++                            const struct htp_mm_kernel_params & kparams) {
++    if (!nm_wide_row_rule() || src1->nb[1] <= 65535) {
++        return;
++    }
++    const char * lora  = getenv("GGML_HEXAGON_LORA_ACTIVE");
++    const bool   fits  = (size_t) kparams.vtcm_size <= sess->vtcm_size;
++    const char * place = !fits ? "refused by the NPU" : kparams.kernel_type == HTP_MM_KERNEL_HMX_W8A8_2D ? "HMX, 8 bit" : kparams.n_hmx ? "HMX, 16 bit" : "HVX";
++    char line[320];
++    snprintf(line, sizeof(line), "ggml-hex: wide rows: %s %d x %d, %d rows of %zu bytes, rule %s, LoRA %s: %s (kernel %d, VTCM %d of %zu)\n", ggml_type_name(src0->type),
++             (int) src0->ne[0], (int) src0->ne[1], (int) src1->ne[1], (size_t) src1->nb[1], nm_wide_row_rule()[0] == '0' ? "off" : "on",
++             lora && lora[0] == '1' ? "live" : "none", place, (int) kparams.kernel_type, (int) kparams.vtcm_size, (size_t) sess->vtcm_size);
++    static std::mutex            m;
++    static std::set<std::string> said;
++    std::lock_guard<std::mutex>  lock(m);
++    if (said.insert(line).second) {
++        GGML_LOG_INFO("%s", line);
++    }
++}
++
+ static bool ggml_hexagon_supported_mul_mat(const struct ggml_hexagon_session * sess, const struct ggml_tensor * dst) {
+     const struct ggml_tensor * src0 = dst->src[0];
+     const struct ggml_tensor * src1 = dst->src[1];
+@@ -5763,6 +5793,7 @@ static bool ggml_hexagon_supported_mul_mat(const struct ggml_hexagon_session * s
+ 
+     struct htp_mm_kernel_params kparams;
+     ggml_hexagon_precompute_matmul_params(sess, src0, src1, dst, &kparams);
++    nm_log_wide_row(sess, src0, src1, kparams);
+     if (src0->type == GGML_TYPE_F8_E4M3 && kparams.n_hmx == 0) {
+         return false;
+     }
