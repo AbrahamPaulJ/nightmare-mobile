@@ -75,7 +75,7 @@ class DeviceSheetTest {
         shot("font2")
         rule.onNodeWithText(app.getString(R.string.err_share)).assertIsDisplayed()
         rule.onNodeWithText(app.getString(R.string.close)).assertIsDisplayed()
-        rule.onNodeWithText(app.getString(R.string.agent_title)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(app.getString(R.string.device_chat_model)).performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -112,7 +112,7 @@ class DeviceSheetTest {
         var said = ""
         show(s25) { said = it }
         rule.onNodeWithText(app.getString(R.string.err_share)).performClick()
-        for (w in listOf("Snapdragon 8 Elite", "SM8750", "v79 (measured)", "4.7 GB free of 11.7 GB", "19.4 GB free of 234 GB", "Android ", com.abrah.nightmare.BuildConfig.VERSION_NAME, "chat on the phone: yes"))
+        for (w in listOf("Snapdragon 8 Elite", "SM8750", "v79 (measured)", "4.7 GB free of 11.7 GB", "19.4 GB free of 234 GB", "Android ", com.abrah.nightmare.BuildConfig.VERSION_NAME, "chat model: yes"))
             assertTrue("$w in\n$said", w in said)
         assertTrue("(from the chip table)" in deviceWords(s25.copy(measured = false), room, runs(s25)))
         assertFalse("no phone's name", android.os.Build.MODEL in said)

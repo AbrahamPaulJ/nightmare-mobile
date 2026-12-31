@@ -555,6 +555,7 @@
     <string name="device_free_of">свободно %1$s из %2$s ГБ</string>
     <string name="device_runs_here">Работает на этом телефоне</string>
     <string name="device_videos">Видео</string>
+    <string name="device_chat_model">Модель чата</string>
     <plurals name="device_models">
         <item quantity="one">%1$d из %2$d модели</item>
         <item quantity="few">%1$d из %2$d моделей</item>

@@ -552,6 +552,7 @@
     <string name="device_free_of">可用 %1$s GB，共 %2$s GB</string>
     <string name="device_runs_here">本机可运行</string>
     <string name="device_videos">视频</string>
+    <string name="device_chat_model">对话模型</string>
     <plurals name="device_models">
         <item quantity="other">%1$d / %2$d 个模型</item>
     </plurals>

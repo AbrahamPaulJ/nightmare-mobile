@@ -566,6 +566,7 @@
 <string name="device_free_of">空き %1$s GB / %2$s GB</string>
 <string name="device_runs_here">このスマートフォンで動作</string>
 <string name="device_videos">動画</string>
+<string name="device_chat_model">チャットモデル</string>
 <plurals name="device_models">
     <item quantity="other">%2$d モデル中 %1$d</item>
 </plurals>

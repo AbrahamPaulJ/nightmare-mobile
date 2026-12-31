@@ -551,6 +551,7 @@
     <string name="device_free_of">%2$s GB 중 %1$s GB 여유</string>
     <string name="device_runs_here">이 폰에서 실행</string>
     <string name="device_videos">비디오</string>
+    <string name="device_chat_model">채팅 모델</string>
     <plurals name="device_models">
         <item quantity="other">모델 %2$d개 중 %1$d개</item>
     </plurals>

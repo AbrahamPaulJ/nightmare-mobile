@@ -580,6 +580,7 @@
     <string name="device_free_of">%1$s GB free of %2$s GB</string>
     <string name="device_runs_here">Runs on this phone</string>
     <string name="device_videos">Videos</string>
+    <string name="device_chat_model">Chat model</string>
     <plurals name="device_models">
         <item quantity="one">%1$d of %2$d model</item>
         <item quantity="other">%1$d of %2$d models</item>

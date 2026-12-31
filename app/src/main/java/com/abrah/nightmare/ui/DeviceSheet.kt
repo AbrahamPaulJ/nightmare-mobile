@@ -112,7 +112,7 @@ internal fun deviceWords(caps: DeviceProbe.Caps, room: DeviceRoom, runs: DeviceR
     free("memory", room.memoryFree, room.memoryTotal)
     free("storage", room.storageFree, room.storageTotal)
     appendLine("runs here: ${runs.models} of ${runs.total} models")
-    append("pictures: ${yes(runs.pictures)}, videos: ${yes(runs.videos)}, music: ${yes(runs.music)}, chat on the phone: ${yes(runs.chat)}")
+    append("pictures: ${yes(runs.pictures)}, videos: ${yes(runs.videos)}, music: ${yes(runs.music)}, chat model: ${yes(runs.chat)}")
 }
 
 /**
@@ -230,9 +230,10 @@ private fun Room(name: String, free: Long, total: Long) {
 @Composable
 private fun RunsCard(runs: DeviceRuns) = StudioCard(onDialog = true) {
     Line(stringResource(R.string.device_runs_here), pluralStringResource(R.plurals.device_models, runs.total, runs.models, runs.total))
+    // ⚠ "Chat model", not "Chat": with a key the Chat works on every phone.
     val kinds = listOf(
         stringResource(R.string.flows_section_pictures) to runs.pictures, stringResource(R.string.device_videos) to runs.videos,
-        stringResource(R.string.mb_kind_music) to runs.music, stringResource(R.string.agent_title) to runs.chat,
+        stringResource(R.string.mb_kind_music) to runs.music, stringResource(R.string.device_chat_model) to runs.chat,
     )
     BoxWithConstraints {
         // ⚠ Two beside each other only where the longest word (Изображения) has its room at this font size.
