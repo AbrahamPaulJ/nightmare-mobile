@@ -277,8 +277,8 @@ private fun EnhanceWindow(
     val appCtx = LocalContext.current.applicationContext
     var swapStays by remember { mutableStateOf(PromptStore.swaps(appCtx)) }
     val swap = onSwap != null && (swapOnce || swapStays)
-    // ⭐ Write was tapped for a swap that has no photo or no mask yet: said then, and not before.
-    var tried by remember { mutableStateOf(false) }
+    // ⭐ Write was tapped for a swap that has no photo or no mask yet: said then, and not before. Counted: each tap shows the line again.
+    var tried by remember { mutableStateOf(0) }
     val lacks = flow?.swapLacks?.takeIf { swap }
     // ⚠ Off until the person turns it on: no test has shown that the picture makes the answer better, and for "replace her with ..." it was
     // worse, the old person was described again every time (29 sentences on the 4B, 2026-12-29, `LocalDream/charswap-1229`).
@@ -305,7 +305,7 @@ private fun EnhanceWindow(
         }
     }
     // ⚠ Before [start]: with something missing not even the model's download is asked for.
-    val write: () -> Unit = { if (lacks != null) tried = true else start() }
+    val write: () -> Unit = { if (lacks != null) tried++ else start() }
     val close: () -> Unit = {
         if (offer == null) VisionDescriber.cancel()
         open = false; offer = null; owed = false; ticket += 1
@@ -316,7 +316,7 @@ private fun EnhanceWindow(
         tap.undo = undoing != null
         tap.open = {
             if (undoing != null) { onWrite(undoing.first); undo = null }
-            else { sees = VisionDescriber.enhanceSees(appCtx); swapOnce = false; swapStays = PromptStore.swaps(appCtx); tried = false; window = true }
+            else { sees = VisionDescriber.enhanceSees(appCtx); swapOnce = false; swapStays = PromptStore.swaps(appCtx); tried = 0; window = true }
         }
     }
     val text = offer
@@ -330,8 +330,8 @@ private fun EnhanceWindow(
             onGo = write.takeIf { (!swap || sees) && (prompt.isNotBlank() || swap && second != null) },
             special = if (onSwap == null) null else SpecialPrompt(
                 stringResource(R.string.swap_character), once = swapOnce, isDefault = swapStays,
-                onUse = { on -> swapOnce = on; tried = false },
-                onDefault = { on -> swapOnce = false; swapStays = on; tried = false; PromptStore.setSwaps(appCtx, on) },
+                onUse = { on -> swapOnce = on; tried = 0 },
+                onDefault = { on -> swapOnce = false; swapStays = on; tried = 0; PromptStore.setSwaps(appCtx, on) },
             ) {
                 Text(stringResource(R.string.swap_character_hint), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // ⭐ The way out too, and only where the list above has one: the swap needs a model that reads pictures.
@@ -339,7 +339,7 @@ private fun EnhanceWindow(
                     stringResource(if (remember { VisionDescriber.enhanceChoiceSees(appCtx) }) R.string.swap_no_eyes else R.string.enhance_no_eyes),
                     style = NoteTextStyle, color = MaterialTheme.colorScheme.error,
                 )
-                if (tried && lacks != null) SwapLacksLine(lacks)
+                if (tried > 0 && lacks != null) SwapLacksLine(lacks, tried)
                 SecondPicture(second, onPick = { pickSecond() }, onClear = { second = null })
             },
             onClose = { window = false },
@@ -732,9 +732,9 @@ internal fun enhancePictureFor(
 
 /** ⭐ The one line after a Write that could not be. ⚠ Brought into sight: sideways it stands below the window's edge. */
 @Composable
-private fun SwapLacksLine(lacks: PromptEnhance.SwapLacks) {
+private fun SwapLacksLine(lacks: PromptEnhance.SwapLacks, tried: Int) {
     val spot = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-    LaunchedEffect(lacks) { spot.bringIntoView() }
+    LaunchedEffect(lacks, tried) { spot.bringIntoView() }
     Text(
         stringResource(if (lacks == PromptEnhance.SwapLacks.PHOTO) R.string.swap_needs_photo else R.string.swap_needs_mask),
         style = NoteTextStyle, color = MaterialTheme.colorScheme.error,

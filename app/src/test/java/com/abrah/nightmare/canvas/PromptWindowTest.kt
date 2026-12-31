@@ -565,7 +565,7 @@ class PromptWindowTest {
                             onSetParam = { _, _, _ -> }, onDelete = {}, onReset = {},
                             onEnhance = { _, _, _, p, _ -> sent += p },
                             enhanceFamily = pe.targetFor(graph, node.id).instructions,
-                            enhancePicture = pe.sceneFor(graph, node.id)?.let { EnhancePicture(it.scene, "img-1", null, swaps = pe.swapNode(graph, node.id) != null) },
+                            enhancePicture = enhancePictureFor(graph, node.id, { "img-1" }) { null },
                         )
                     }
                 }
