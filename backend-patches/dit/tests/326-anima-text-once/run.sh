@@ -11,7 +11,7 @@ name, src, a, b = sys.argv[1:]; s = open(src).read(); assert s.count(a) == 1, (s
 p = f"{name}/{src.replace('src/', '', 1)}"; os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w").write(s.replace(a, b))
 P
 }
-link() { g++ $F ${2:+-I"$2"} $I "$here/t.cpp" ${3:-} -o "$o/$1" -Wl,--start-group $libs -Wl,--end-group -fopenmp -lpthread -ldl; }
+link() { g++ $F ${2:+-I"$2"} $I "$here/t.cpp" ${3:-} -o "$o/t-$1" -Wl,--start-group $libs -Wl,--end-group -fopenmp -lpthread -ldl; }
 # in pieces, as a phone with little memory runs it: the CPU never does by itself, so it is made to
 python3 - "$o/pieces.cpp" <<'P' || exit 1
 import re, sys
@@ -25,14 +25,14 @@ jobs=(); for b in no-words no-ids no-weights no-lora new-number; do jobs+=("$b $
 export -f link; export here o libs F I
 printf '%s\n' "${jobs[@]}" | xargs -P "${JOBS:-4}" -L1 bash -c 'link "$1" "$([ "${2:--}" = - ] || echo "$2")" "${3:-}" || exit 255' _ || { echo "FAIL a copy did not compile"; exit 1; }
 echo "compiled, $SECONDS s"
-tell() { NM_ANIMA_TEXT_CACHE=$2 NM_ANIMA_CROSS_FUSED=${4:-0} "$o/$1" > "$o/$3.txt" 2> "$o/$3.log" || { echo "FAIL $3 ended badly"; tail -5 "$o/$3.log"; bad=1; }; }
+tell() { NM_ANIMA_TEXT_CACHE=$2 NM_ANIMA_CROSS_FUSED=${4:-0} "$o/t-$1" > "$o/$3.txt" 2> "$o/$3.log" || { echo "FAIL $3 ended badly"; tail -5 "$o/$3.log"; bad=1; }; }
 check() { echo "== $4"; python3 "$here/check.py" "$1" "$o/$2.txt" "$o/$3.txt" > "$o/$3.check"; local r=$?; if [ $r = 0 ]; then echo "ok   $(wc -l < "$o/$3.check") checks"; else grep -v '^ok' "$o/$3.check"; bad=1; fi; }
 tell good 0 ref; tell good 1 kept; check own ref kept "whole"
 tell good 0 ref-fused 1; tell good 1 kept-fused 1; check own ref-fused kept-fused "with dit/254's fused products"
 cmp -s <(cut -d' ' -f2 "$o/ref.txt") <(cut -d' ' -f2 "$o/ref-fused.txt") && { echo "FAIL 254's switch changed nothing: the fused run would be blind"; bad=1; }
 tell whole-pieces 0 ref-pieces; tell whole-pieces 1 kept-pieces; check own ref-pieces kept-pieces "in pieces"; check same ref ref-pieces "in pieces as whole, nothing kept"
-env -u NM_ANIMA_TEXT_CACHE "$o/good" > "$o/unset.txt" 2> /dev/null; cmp -s "$o/unset.txt" "$o/kept.txt" && echo "ok   on by itself" || { echo "FAIL it is not on by itself"; bad=1; }
-env -u NM_ANIMA_TEXT_CACHE DIT_MAX_VRAM=3 "$o/good" > "$o/budget.txt" 2> /dev/null; cmp -s "$o/budget.txt" "$o/ref.txt" && echo "ok   off under a memory budget" || { echo "FAIL it is on under a memory budget"; bad=1; }
+env -u NM_ANIMA_TEXT_CACHE "$o/t-good" > "$o/unset.txt" 2> /dev/null; cmp -s "$o/unset.txt" "$o/kept.txt" && echo "ok   on by itself" || { echo "FAIL it is not on by itself"; bad=1; }
+env -u NM_ANIMA_TEXT_CACHE DIT_MAX_VRAM=3 "$o/t-good" > "$o/budget.txt" 2> /dev/null; cmp -s "$o/budget.txt" "$o/ref.txt" && echo "ok   off under a memory budget" || { echo "FAIL it is on under a memory budget"; bad=1; }
 caught() { tell "$1" 1 "$1"; python3 "$here/check.py" own "$o/${3:-ref}.txt" "$o/$1.txt" | grep "^FAIL $2" > /dev/null && echo "ok   broken copy '$1' is caught" || { echo "FAIL broken copy '$1' is not caught"; bad=1; }; }
 echo "== broken copies"
 caught no-words "word.b2: the picture"; caught no-ids "id.b2: the picture"; caught no-weights "weight.b2: the picture"; caught no-lora "strength.b2: the picture"

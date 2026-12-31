@@ -122,6 +122,11 @@ jobs:
         run: |
           if ! grep -q '/326-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
           JOBS=$(nproc) bash backend-patches/dit/tests/326-anima-text-once/run.sh /tmp/k253
+      - name: 327, Anima's empty text rows as a few with a weight, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/327-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          bash backend-patches/dit/tests/327-anima-empty-rows/run.sh /tmp/k253
       - name: 260, steps with Qwen's kept prefix against whole steps, no model file
         run: |
           if ! grep -q '/260-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi

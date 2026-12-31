@@ -1,5 +1,6 @@
 // dit/326: Anima's runner with random weights (28 small blocks and 7 of the control branch, the text adapter at its own size), many calls of one run after
-// another. usage: t <seed for k_proj's second weights>; a line a call: name, hash of its output, MADE | TAKEN | - (the text), tensors kept, ops in the last piece.
+// another. usage: t; a line a call: name, hash of its output, MADE | TAKEN | - (the text), tensors kept, ops in the last piece.
+// DUMP=<file>: every output's numbers too (tests/327-anima-empty-rows).
 // Compiled with -fno-access-control: it looks into the runner's cache.
 #include <cstdio>
 #include <cstring>
@@ -70,6 +71,7 @@ int main() {
         if (out.numel() != 4096) { printf("%s FAILED\n", name.c_str()); bad = 1; return; }
         unsigned long long h = 1469598103934665603ull; bool finite = true;
         for (int64_t i = 0; i < out.numel(); i++) { uint32_t b; memcpy(&b, out.data() + i, 4); h = (h ^ b) * 1099511628211ull; finite = finite && std::isfinite(out.data()[i]); }
+        if (const char* f = getenv("DUMP")) { static FILE* o = fopen(f, "wb"); fwrite(out.data(), 4, 4096, o); fflush(o); }
         const auto& last = run.graph_cut_plan_cache_.graph_cut_plans.front().segments.back();
         printf("%s %016llx %s %d %d%s\n", name.c_str(), h, said.empty() ? "-" : said.c_str(), (int)run.cache_.committed_.size(), (int)last.internal_node_indices.size(), finite ? "" : " NOT-A-NUMBER");
         fflush(stdout);
