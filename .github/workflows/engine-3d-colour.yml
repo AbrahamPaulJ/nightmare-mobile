@@ -1,0 +1,51 @@
+# The colours of one 3D model, made again with other seeds on the CPU: does a dark result come from chance or from the weights. A test, nothing is published.
+name: engine-3d-colour
+on:
+  push: { branches: ["engine-3d-colour"] }
+permissions: { contents: read, actions: read }
+env:
+  PORT: 6b9d57f
+  W: https://huggingface.co/ilintar/trellis2-gguf/resolve/main
+  RUN: "52879425546"
+jobs:
+  model:
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [colour]
+        q: [q8, q4]
+        seed: [42, 1, 2]
+        include:
+          - { kind: whole, q: q8, seed: 1 }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: pictures, path: in, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: model-anime-q8, path: shape, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - name: Build
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq ninja-build > /dev/null
+          git clone -q https://github.com/pwilkin/trellis.cpp src; cd src; git checkout -q $PORT; git submodule update --init --depth 1
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release > /dev/null; cmake --build build --target trellis-cli
+      - name: Weights
+        run: |
+          set -euo pipefail; mkdir -p w
+          F="birefnet dinov3 tex_flow_512 tex_dec"; [ ${{ matrix.kind }} = colour ] || F="$F ss_flow ss_dec shape_flow_512 shape_dec"
+          for f in $F; do curl -fsSL --retry 5 -o w/$f.gguf $W/${{ matrix.q }}/$f.gguf; done
+          [ ${{ matrix.kind }} = whole ] || curl -fsSL --retry 5 -o w/shape_enc.gguf $W/shape_enc.gguf; ls -la w; df -h .
+      - name: The colours, every line with its time and the memory every two seconds
+        run: |
+          set +e; set -uo pipefail; mkdir -p out; free -m; T0=$(date +%s)
+          N=${{ matrix.kind }}-${{ matrix.q }}-${{ matrix.seed }}; A=; G=$(find shape -name '*.glb' | head -1); [ -s "$G" ] || exit 1
+          [ ${{ matrix.kind }} = whole ] || A="--texture-mesh $G"
+          stdbuf -oL -eL src/build/trellis-cli in/anime.png out/$N.glb $A --models w --res 512 --seed ${{ matrix.seed }} --backend CPU --threads 4 --bg-removal birefnet --verbose > run.txt 2>&1 & P=$!
+          ( while kill -0 $P 2>/dev/null; do echo "$(( $(date +%s) - T0 )) $(grep -E 'VmRSS|RssAnon' /proc/$P/status | awk '{printf "%s ", $2}')"; sleep 2; done ) > out/$N-memory.txt &
+          ( tail -n +1 -F run.txt 2>/dev/null | while IFS= read -r l; do echo "$(( $(date +%s) - T0 )) $l"; done | tee out/$N-log.txt ) &
+          wait $P; rc=$?; sleep 3; pkill -f "tail -n +1 -F run.txt"; echo "exit $rc after $(( $(date +%s) - T0 )) s; most memory: $(awk '$2>m{m=$2} END{print m/1e6" GB"}' out/$N-memory.txt)" | tee -a out/$N-log.txt
+          ls -la out; [ $rc = 0 ] && [ ! -s out/$N.glb ] && rc=1; exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ matrix.kind }}-${{ matrix.q }}-${{ matrix.seed }}", path: out/ }
