@@ -193,9 +193,10 @@ class PromptGatesTest {
                 assertTrue(came)
                 return out
             }
-            val ways = mapOf<String, Pair<String, ((String?) -> Unit) -> Unit>>(
-                "Enhance" to (com.abrah.nightmare.canvas.ENHANCE to { d: ((String?) -> Unit) -> vm.enhancePrompt(prompt, "prompt", 5, null, d) }),
-                "Describe" to (com.abrah.nightmare.canvas.DESCRIBE to { d: ((String?) -> Unit) -> vm.describePicture(photo.path, DescribeMode.VLM_PROSE, null, d) }),
+            fun way(kind: String, start: ((String?) -> Unit) -> Unit) = kind to start
+            val ways = mapOf(
+                "Enhance" to way(com.abrah.nightmare.canvas.ENHANCE) { d -> vm.enhancePrompt(prompt, "prompt", 5, null, d) },
+                "Describe" to way(com.abrah.nightmare.canvas.DESCRIBE) { d -> vm.describePicture(photo.path, DescribeMode.VLM_PROSE, null, d) },
             )
             for ((name, way) in ways) {
                 val (of, ask) = way

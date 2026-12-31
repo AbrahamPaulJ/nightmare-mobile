@@ -54,7 +54,7 @@ class ShareEverywhereTest {
 
     private fun show(content: @Composable () -> Unit) = rule.setContent {
         NightmareTheme(darkTheme = true) {
-            CompositionLocalProvider(LocalErrorReport provides { "THE LOG for $it" }, LocalFailure provides FailureNow(now, { now = null })) { content() }
+            CompositionLocalProvider(LocalErrorReport provides { "THE LOG for $it" }, LocalFailure provides FailureNow(now) { now = null }) { content() }
         }
     }
 

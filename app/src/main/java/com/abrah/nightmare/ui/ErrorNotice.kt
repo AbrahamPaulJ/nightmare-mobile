@@ -137,11 +137,11 @@ class Failure(val of: String, val text: String, val log: String? = null) {
 /** The [Failure] [now], and its ✕. */
 class FailureNow(
     val now: Failure?,
-    val dismiss: () -> Unit,
     /** ⭐ For what a screen does by itself: the action, its words, the reason ([com.abrah.nightmare.HarnessViewModel.failed]). */
     val failed: (of: String, text: String, why: Throwable) -> Unit = { _, _, _ -> },
     /** ⭐ That action worked: what it said before goes. */
     val worked: (of: String) -> Unit = {},
+    val dismiss: () -> Unit,
 )
 
 val LocalFailure = androidx.compose.runtime.compositionLocalOf<FailureNow?> { null }

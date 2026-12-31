@@ -256,7 +256,7 @@ class MainActivity : LanguageActivity() {
                     // ⭐ What a reportable ErrorNotice's share icon opens.
                     androidx.compose.runtime.CompositionLocalProvider(
                         com.abrah.nightmare.ui.LocalErrorReport provides vm::errorReport,
-                        com.abrah.nightmare.ui.LocalFailure provides com.abrah.nightmare.ui.FailureNow(vm.failure, vm::dismissFailure, vm::failed, vm::worked),
+                        com.abrah.nightmare.ui.LocalFailure provides com.abrah.nightmare.ui.FailureNow(vm.failure, vm::failed, vm::worked, vm::dismissFailure),
                         com.abrah.nightmare.ui.LocalBlankDiagnose provides vm::diagnoseBlank,
                         com.abrah.nightmare.ui.LocalUseEnabled provides vm.canUse,
                     ) {
