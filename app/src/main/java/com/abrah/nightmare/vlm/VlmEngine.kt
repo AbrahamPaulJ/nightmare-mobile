@@ -88,7 +88,7 @@ object VlmEngine {
     fun bytesOnDisk(context: Context): Long = dir(context).listFiles()?.sumOf { it.length() } ?: 0L
 
     /** Fetch, check, unpack. ⚠ Blocking. ⭐ For a phone that has engine 4 no reason to fail: a model's download goes on with it. */
-    fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
+    fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) = synchronized(files) {
         File(dir(context), "vlm-engine.zip.part").delete()  // what a stopped download of an older version of the app left
         if (isInstalled(context)) MusicEngine.refresh(context, PACK, onProgress, isCancelled)
         else MusicEngine.install(context, PACK, onProgress, isCancelled)
@@ -106,6 +106,9 @@ object VlmEngine {
 
     private val updating = ReentrantLock()
 
+    /** ⚠ Held over a whole download and what it leaves: a stopped one takes its half file away late, and that must not be the next one's. */
+    private val files = Any()
+
     /** No try before this ([System.nanoTime]): one that failed is not repeated at every question. Null = none failed. */
     @Volatile
     private var notBefore: Long? = null
@@ -118,7 +121,8 @@ object VlmEngine {
 
     /**
      * ⭐⭐ Engine 4 becomes this version's before the answer about to be written, with nothing asked. ⚠ It never stops that answer: no network, a
-     * host that is down or a slow link leaves engine 4 where it is, and it answers. What came of the archive is kept for the next try.
+     * host that is down or a slow link leaves engine 4 where it is, and it answers. What came of the archive is kept for the next try. ⭐ The person's own stop
+     * leaves nothing of it, and no wait before the next try.
      * ⚠ Not under a `:vlm` process that is up ([VisionDescriber]): it has the old library open. Blocking.
      * @throws java.util.concurrent.CancellationException when the question is given up ([stopped]).
      */
@@ -144,6 +148,7 @@ object VlmEngine {
     /** ⚠ On a thread of its own: a connection that does not answer holds its caller for 30 s, and nothing can call it back. */
     private fun fetchOrGoOn(context: Context, goOn: () -> Unit): Boolean {
         val givenUp = AtomicBoolean()
+        val stoppedByHand = AtomicBoolean()
         val begun = System.nanoTime()
         val moved = AtomicLong(begun)
         val most = AtomicLong()
@@ -151,25 +156,30 @@ object VlmEngine {
         val came = AtomicBoolean()
         coming.value = ModelInstaller.Progress("downloading", 0, BYTES)
         val t = thread(name = "vlm-engine-update") {
-            runCatching {
-                came.set(fetch(context, { p ->
-                    // ⚠ Checking and unpacking take no time worth a limit, and are not cut short by one.
-                    arriving.set(p.total > 0)
-                    if (p.done > most.get()) { most.set(p.done); moved.set(System.nanoTime()) }
-                    if (p.total > 0 && !givenUp.get()) coming.value = p
-                }) { givenUp.get() })
-            }.onFailure { Log.w(TAG, "the update stopped: ${it.message}") }
+            synchronized(files) {
+                runCatching {
+                    if (givenUp.get()) return@runCatching
+                    came.set(fetch(context, { p ->
+                        // ⚠ Checking and unpacking take no time worth a limit, and are not cut short by one.
+                        arriving.set(p.total > 0)
+                        if (p.done > most.get()) { most.set(p.done); moved.set(System.nanoTime()) }
+                        // ⚠ Under one lock with the end: a late word of a given-up download put the line back for good.
+                        synchronized(givenUp) { if (p.total > 0 && !givenUp.get()) coming.value = p }
+                    }) { givenUp.get() })
+                }.onFailure { Log.w(TAG, "the update stopped: ${it.message}") }
+                if (stoppedByHand.get()) dir(context).listFiles { f -> f.name.endsWith(".part") }?.forEach { it.delete() }
+            }
         }
         try {
             while (true) {
                 t.join(100)
                 if (!t.isAlive) return came.get()
-                goOn()
+                try { goOn() } catch (e: CancellationException) { stoppedByHand.set(true); throw e }
                 val now = System.nanoTime()
                 if (arriving.get() && (now - moved.get() > quietMs * 1_000_000 || now - begun > longestMs * 1_000_000)) return false
             }
         } finally {
-            givenUp.set(true)
+            synchronized(givenUp) { givenUp.set(true) }
         }
     }
 

@@ -299,6 +299,26 @@ class PhoneChatTest {
         assertEquals("vlm-engine-5", VlmEngine.named(app))
     }
 
+    /**
+     * ⚠⚠ Engine 4 answers under this app's code wherever engine 5 cannot come, so what it lacks may not be called bare: a missing native
+     * function ends the question. The list is what engine 4 exports (read from its `libnmvlm.so`), as its source declares it (CI 51490781281).
+     * A change here means another engine, and engine 4 no longer in [VlmEngine.PACK]'s `before`.
+     */
+    @Test
+    fun everyNativeCallIsOneEngineFourHas() {
+        val c = Class.forName("com.abrah.nightmare.vlm.VlmNative")
+        val now = c.declaredMethods.filter { java.lang.reflect.Modifier.isNative(it.modifiers) }
+            .map { m -> m.name + m.parameterTypes.joinToString(",", "(", ")") { it.simpleName } + m.returnType.simpleName }.toSet()
+        val four = setOf(
+            "nativeInit(String,String)boolean", "nativeLastError()String", "nativeLoad(String,String,int,int,int,boolean,int)long",
+            "nativeDescribe(long,byte[],int,int,String,String,int,float,int,float,int,Sink)byte[]", "nativeFree(long)void",
+        )
+        assertEquals(four + "nativeStats(long)String", now)
+        val calls = File("src/main/java/com/abrah/nightmare").walk().filter { it.extension == "kt" }
+            .flatMap { it.readLines() }.filter { "VlmNative.nativeStats(" in it }.toList()
+        assertTrue("$calls", calls.size == 1 && "catch (e: UnsatisfiedLinkError)" in calls.single())
+    }
+
     /** ⭐ One Send: the line with its bar while engine 5 comes, then the same message is answered, by the new engine. */
     @Test
     fun theNewEngineComesBeforeTheAnswerAndTheMessageGoesOnByItself() {
@@ -351,13 +371,19 @@ class PhoneChatTest {
         assertTrue("and that try is given up", given.await(5, java.util.concurrent.TimeUnit.SECONDS))
     }
 
-    /** ⚠ A process that is up has the old library open. ⭐ And Stop stops a message that waits for the engine. */
+    /** ⚠ A process that is up has the old library open. ⭐ Stop in the Chat and leaving Enhance end the wait: no half file, and no 10 minutes until the next try. */
     @Test
-    fun noUpdateUnderARunningEngineAndStopEndsTheWait() {
+    fun noUpdateUnderARunningEngineAndAStopLeavesNothingBehind() {
         engineBefore()
         service { _, _ -> "by " + VlmEngine.named(app) }
         var tries = 0
-        VlmEngine.fetch = { _, _, stop -> tries++; while (!stop()) Thread.sleep(10); false }
+        val parts = listOf("engine.zip.part", VlmEngine.MAIN + ".part").map { File(VlmEngine.dir(app), it) }
+        VlmEngine.fetch = { _, _, stop ->
+            tries++
+            parts.forEach { it.writeText("half") }
+            while (!stop()) Thread.sleep(10)
+            throw com.abrah.nightmare.ModelInstaller.Cancelled()
+        }
         assertEquals("by vlm-engine-4", done("answered", later { chat().complete(user("go"), tools) }).getOrThrow().getString("content"))
         assertEquals(0, tries)
         vlmProcess(app, null)
@@ -367,7 +393,16 @@ class PhoneChatTest {
         c.abort()
         assertEquals("cancelled", done("stopped", out).exceptionOrNull()?.message)
         assertNull(VlmEngine.coming.value)
+        until("no half file") { parts.none { it.exists() } }
         assertTrue("the engine before is untouched", VlmEngine.isInstalled(app))
+        assertEquals("vlm-engine-4", VlmEngine.named(app))
+        val enhance = later { VisionDescriber.rewrite(app, VisionPrompts.Ask("s", "a fox", 50)) }
+        until("the next question tries again at once") { VlmEngine.coming.value != null && tries == 2 }
+        VisionDescriber.cancel()
+        assertTrue(done("left", enhance).exceptionOrNull() is CancellationException)
+        until("no half file") { parts.none { it.exists() } }
+        VlmEngine.fetch = { _, _, _ -> engine(); true }
+        assertEquals("by vlm-engine-5", done("answered", later { chat().complete(user("go"), tools) }).getOrThrow().getString("content"))
     }
 
     /**
