@@ -102,7 +102,7 @@ object DitMemoryPlan {
     fun keyBudget(req: Request, device: Device, learnedCap: String? = null): String? {
         val clip = req.clip
         val own = if (clip != null) videoBudget(clip.pinnedBytes, device.ramBytes, device.knownArch, clip.stream, clip.profile)
-        else req.family?.let { kleinEditBudget(it, req.pictures, req.width, req.height, device.ramBytes, device.knownArch) }
+        else req.family?.let { kleinEditBudget(it, req.pictures, req.width, req.height, device.ramBytes, device.knownArch) } ?: oldGpuBudget(req, device.knownArch)
         if (clip == null && req.family?.dit != true) return own
         if (learnedCap?.toDoubleOrNull() == null) return own
         // ⭐ The budget this launch would get without the cap (audit §4 item 3): the request's own, else the chip's.
@@ -134,12 +134,14 @@ object DitMemoryPlan {
         // one per clip instead, with `all=disk`: [videoBudget] (`docs/VIDEO-GGML.md` §4).
         // ⚠ Not on the GPU route's streamed Klein 9B ([gpuStreams]): the map below v79 is the NPU's, and 2.75 is what ran.
         val chip = lowArchDitBudget(spec, device.arch).takeIf { device.belowV79 && spec?.family != Family.WAN && !gpuStreams(req) }
-            ?.let { cappedDitBudget(it, oldGpuBudget(req, device)) }
         // ⭐ Step 2 of the budget audit: ONE free-RAM rule ([footprint], [freeRamBudget]) on every RAM class.
         val fp = footprint(req, device)
         val freeRam = fp?.let { freeRamBudget(it, device.availBytes) }
         // ⚠ The key's budget never RAISES the free-RAM one (a learned 2.25 over SnapRef's 2, [snapRefFootprint]): the smaller of the two.
-        val budget = maxVramOverride ?: keyBudget?.let { cappedDitBudget(freeRam, it) } ?: chip ?: freeRam
+        // ⭐ [oldGpuBudget] is for a phone short of memory; with room (or free memory unread) the chip's own reads less from storage.
+        val roomy = keyBudget == OLD_GPU_BUDGET && req.gpu && device.knownArch in 1 until ModelCatalog.DIT_V73_MIN_ARCH &&
+            (device.availBytes <= 0L || device.availBytes >= OLD_GPU_ROOM)
+        val budget = maxVramOverride ?: keyBudget?.takeUnless { roomy }?.let { cappedDitBudget(freeRam, it) } ?: chip ?: freeRam
         return Plan(
             keyBudget = keyBudget,
             budget = budget,
@@ -238,20 +240,26 @@ object DitMemoryPlan {
     }
 
     /**
-     * ⭐ FLUX.2 Klein 4B on the GPU of a chip whose NPU runs no DiT (a Snapdragon 888), short of memory: parts smaller than the chip's 2.0 GiB.
+     * ⭐ FLUX.2 Klein 4B on the GPU of a chip whose NPU runs no DiT (a Snapdragon 888): parts smaller than the chip's 2.0 GiB, for a run whose biggest
+     * part fits them, else null (the chip's own, as before). ⚠ In the launch KEY, by the run's own size and pictures: the engine is started with the
+     * model's native size whatever is drawn. Free memory is asked at the launch alone ([launch], [OLD_GPU_ROOM]): in the key it would start a loaded model again.
      * ⚠ Reckoned, not measured on a whole picture (2026-12-31): the one GPU run measured in parts took 1.5 GB over its budget ([KLEIN9_GPU]), so 2.0 GiB
-     * asks about 3.7 GB, and an S21 FE had 3.0 to 3.8 free. Two blocks there used 282 MB of working memory at 512x512 and 838 MB at 1024x1024.
-     * ⚠ One part must fit its budget or the render fails, and a reference picture adds tokens this launch does not know of: so 1.25 only up to half
-     * a megapixel, 1.5 up to one, and the chip's own above it.
+     * asks about 3.7 GB, and an S21 FE had 3.0 to 3.8 free. Two blocks there used 282 MB of working memory at 512x512 and 838 MB at 1024x1024, so
+     * [OLD_GPU_PIXELS] and the text take about 1,020 MB, and a block's weights 138. A picture it reads adds its own area, or a wired one up to the cap.
      */
-    private fun oldGpuBudget(req: Request, device: Device): String? {
+    private fun oldGpuBudget(req: Request, arch: Int): String? {
         val spec = req.spec ?: return null
-        if (!req.gpu || device.knownArch !in 1 until ModelCatalog.DIT_V73_MIN_ARCH || spec.family != Family.FLUX2 || gpuStreams(req)) return null
-        if (device.availBytes !in 1 until OLD_GPU_ROOM) return null
+        if (!req.gpu || arch !in 1 until ModelCatalog.DIT_V73_MIN_ARCH || spec.family != Family.FLUX2 || gpuStreams(req) ||
+            // ⚠ An imported Klein 9B: its size is not known in the key.
+            spec.ownDitParts) return null
         val px = req.width.toLong() * req.height
-        return when { px <= 0L -> null; px <= 512L * 1024 -> "1.25"; px <= 1024L * 1024 -> "1.5"; else -> null }
+        val all = px + req.pictures * maxOf(px, BackendProcess.REF_CAP_PIXELS.toLong())
+        return OLD_GPU_BUDGET.takeIf { px > 0 && all <= OLD_GPU_PIXELS }
     }
 
+    private const val OLD_GPU_BUDGET = "1.25"
+    private const val OLD_GPU_PIXELS = 1280L * 1024
+    /** From this much free memory on, such a launch takes the chip's own budget after all. */
     private const val OLD_GPU_ROOM = 4_000_000_000L
 
     // ───────────────────────────── the chip ─────────────────────────────

@@ -227,7 +227,7 @@ internal fun explainOpFailure(code: Int, raw: String, tooLarge: () -> String? = 
         learn = BackendProcess::learnDitMapLimit, strike = BackendProcess::workingBufferStrike,
         afterAbnormalEnd = BackendProcess::restartCleanInstead,
     )?.let { return it }
-    if (gpuMemoryRefused(BackendProcess.newestLaunch())) return "The phone ran out of memory. Lower the size or close other apps, then run again [${body.take(80)}]"
+    if ("DiT generation failed" in body || code == -1) gpuMemoryRefused(BackendProcess.newestLaunch())?.let { return "$it [${body.take(80)}]" }
     // ⚠ After [npuSpaceRefused]: a budget this phone had learned too low is lifted first, and only what no budget of its chip holds is the size.
     if ("DiT generation failed" in body) tooLarge()?.let { return it }
     if (code != -1) return body
@@ -248,6 +248,17 @@ internal fun explainOpFailure(code: Int, raw: String, tooLarge: () -> String? = 
         ". If it keeps happening, close other apps or try a smaller canvas [$body]"
 }
 
-/** ⚠ Pure: this render's log says the graphics chip's driver had no memory left (`…opencl_buffer_type_alloc_buffer: failed to allocate 1234.00 MiB (err=-4)`). */
-internal fun gpuMemoryRefused(log: List<String>): Boolean =
-    log.drop(log.indexOfLast { "Req Rcvd" in it }.coerceAtLeast(0)).any { "opencl" in it && "failed to allocate" in it }
+/**
+ * ⚠ Pure: why the graphics chip's driver refused this render a buffer (`…opencl_buffer_type_alloc_buffer: failed to allocate 1152.00 MiB (err=-61)`),
+ * or null. -61 is one buffer over the chip's own limit, whatever is free (919 MB on a Snapdragon 888): closing apps does not help there.
+ */
+internal fun gpuMemoryRefused(log: List<String>): String? =
+    log.drop(log.indexOfLast { "Req Rcvd" in it }.coerceAtLeast(0)).firstNotNullOfOrNull { GPU_REFUSED.find(it) }?.let {
+        when (it.groupValues[1].toInt()) {
+            -61 -> "This size needs a larger piece of memory than this phone's graphics chip allows. Lower the size, then run again"
+            -4, -5, -6 -> "The phone ran out of memory. Lower the size or close other apps, then run again"
+            else -> null
+        }
+    }
+
+private val GPU_REFUSED = Regex("""opencl\S*: failed to allocate [\d.]+ MiB \(err=(-\d+)\)""")

@@ -1097,6 +1097,19 @@ object BackendProcess {
             ?.mapNotNull { n -> Family.entries.firstOrNull { it.name.equals(n.trim(), ignoreCase = true) } }?.toSet().orEmpty()
 
     /**
+     * ⭐ What a launch asks [DitMemoryPlan] for. ⚠ [res] is the launch KEY's size ([backendContextKey]: the model's native one), never the picture's: a
+     * rule that needs that belongs in [DitMemoryPlan.keyBudget].
+     */
+    internal fun launchRequest(context: Context, spec: ModelSpec?, res: Res, gpu: Boolean) = DitMemoryPlan.Request(
+        spec,
+        // ⭐ The launch's size: Klein 4B's whole cost grows with it ([DitMemoryPlan.footprint], GitHub #170).
+        width = res.width, height = res.height,
+        ditBytes = ditBytesOf(context, spec) + ownLoraBytesOf(context, spec),
+        gpuWhole = gpuWhole(spec),
+        gpu = gpu,
+    )
+
+    /**
      * ⭐ Pure: the run log's route line, "route: GPU (Auto)", "route: NPU without HMX (Run on: NPU)". The same decisions the
      * launch makes: [gpuRoute] (the GPU and the free RAM), a CPU pick or a chip whose DiTs run on the CPU, else the NPU.
      */
@@ -1391,13 +1404,7 @@ object BackendProcess {
                 // ⚠ Diagnostic: families tried on the GPU before they are measured ([DitRoute.trialFamilies]).
                 DitRoute.trialFamilies = readGpuFamilies(context)
                 val ditDevice = DitMemoryPlan.Device.of(DeviceProbe.caps(), ErrorReport.availableRamBytes())
-                val ditReq = DitMemoryPlan.Request(
-                    spec,
-                    // ⭐ The launch's size: Klein 4B's whole cost grows with it ([DitMemoryPlan.footprint], GitHub #170).
-                    width = res.width, height = res.height,
-                    ditBytes = ditBytesOf(context, spec) + ownLoraBytesOf(context, spec),
-                    gpuWhole = gpuWhole(spec),
-                    gpu = dit && !npu && !diagnosing && DitGpu.runs(spec),
+                val ditReq = launchRequest(context, spec, res, gpu = dit && !npu && !diagnosing && DitGpu.runs(spec)).copy(
                     snapRef = snapRef, snapRefStyle = snapRefStyle, snapRefWeighed = snapRefStrength != null, control = control, nets = nets, clip = clip,
                 )
                 // ⭐⭐ GitHub #105: Klein 9B on the GPU route only when free RAM holds its streamed footprint now; short of it
