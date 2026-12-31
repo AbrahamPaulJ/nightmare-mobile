@@ -20,7 +20,7 @@ if what == 'text':
     from transformers import Gemma2Config, Gemma2Model
     f = safe_open(W + '/gemma.safetensors', 'pt'); sp = sentencepiece.SentencePieceProcessor(model_proto=bytes(f.get_tensor('spiece_model').numpy().tobytes()))
     c = Gemma2Config(vocab_size=256000, hidden_size=2304, intermediate_size=9216, num_hidden_layers=26, num_attention_heads=8, num_key_value_heads=4, head_dim=256, query_pre_attn_scalar=256)
-    c._attn_implementation = 'sdpa'
+    c._attn_implementation = 'eager'; c.attn_logit_softcapping = None  # as ComfyUI and the pipeline's scaled_dot_product_attention
     with torch.device('meta'): m = Gemma2Model(c)
     s = {k[6:]: f.get_tensor(k).float() for k in f.keys() if k.startswith('model.')}
     r = m.load_state_dict(s, strict=False, assign=True); assert not r.missing_keys and not r.unexpected_keys, r; del s
