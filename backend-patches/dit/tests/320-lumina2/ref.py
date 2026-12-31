@@ -22,6 +22,7 @@ def rounded(model):
                 if token: x = x / x.pow(2).mean(-1, keepdim=True).add(1e-20).sqrt()
                 y = F.linear(q(x * s), m.weight); y = f16(y) if q is f16 else y; return y / s if m.bias is None else y / s + m.bias
             m.forward = f
+mine = []
 def watch(model):
     def hook(name):
         def f(m, i, o):
@@ -29,7 +30,7 @@ def watch(model):
             for k, v in enumerate((a, b, a / r, b / r)): p[k] = max(p[k], v.max().item())
         return f
     for n, m in model.named_modules():
-        if isinstance(m, torch.nn.Linear): m.register_forward_hook(hook(n))
+        if isinstance(m, torch.nn.Linear): mine.append(m.register_forward_hook(hook(n)))
 def told(title):
     print('##', title, '(in, out; then both with every token divided by its own size)')
     for n, v in sorted(peak.items(), key=lambda x: -max(x[1][:2]))[:16]: print('  %-46s %14.0f %14.0f %8.0f %10.0f%s' % (n, *v, '   OVER 16 bit' if max(v[:2]) > TOP else ''))
@@ -57,7 +58,7 @@ if what == 'text':
             out[k] = h[-2][0].numpy(); print(k, len(ids), 'tokens, largest', abs(out[k]).max())
         return out
     watch(m); out = read(); np.savez(W + '/text.npz', **out); told('Gemma 2 2B')
-    for m2 in m.modules(): m2._forward_hooks.clear()
+    for h in mine: h.remove()  # not the library's own: they are how it hands out the hidden states
     what = sys.argv[3]
     if what in ('emu16', 'emu8'):  # in place: there is no room for two of them
         rounded(m); o = read(); np.savez('%s/text-%s.npz' % (W, what), **o)

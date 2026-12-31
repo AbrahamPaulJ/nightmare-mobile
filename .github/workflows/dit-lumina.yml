@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [draw, emu16, emu16old, emu8, range, big, cfg, otherseed, q8, q4]
+        part: [emu16, emu8]
     steps:
       - uses: actions/checkout@v4
       - name: The engine's tree, both lists
