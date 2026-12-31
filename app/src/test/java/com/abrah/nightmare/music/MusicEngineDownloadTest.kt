@@ -148,9 +148,29 @@ class MusicEngineDownloadTest {
         // Only YuE2 with its notes on the processor fetches the new one, and never as a condition.
         val src = File("src/main/java/com/abrah/nightmare/music/MusicNode.kt").readText()
         assertEquals(1, Regex("MusicEngine\\.refresh\\(").findAll(src).count())
-        assertTrue("if (split && !MusicEngine.isNewest(context, MusicEngine.MUSIC))" in src)
+        assertTrue("if (split) newestEngine(context, MusicEngine.MUSIC, " in src)
         sparseFile(p.file(app, MusicEngine.YUE), 5)
         assertFalse("a file cut short", MusicEngine.isInstalled(app))
+    }
+
+    /** ⭐ Flash's archive 2 repairs a hang: a phone with 1 (1.6.489 to 1.6.500) still plays offline, and its next new song fetches 2 first. Its kept songs stay. */
+    @Test fun aPhoneWithFlashEngineOneMovesToTheRepairedOneAtItsNextNewSong() {
+        val p = MusicEngine.FLASH_PACK
+        assertTrue(p.url.endsWith("/flash-engine-2/flash-engine-2.zip"))
+        val (url, sizes) = p.before!!
+        assertEquals("https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/flash-engine-1/flash-engine-1.zip", url)
+        assertEquals(5_605_016L, sizes[MusicEngine.FLASH])
+        p.dir(app).mkdirs()
+        for ((n, size) in sizes) sparseFile(p.file(app, n), size)
+        p.stamp(app).writeText(url)
+        assertTrue(MusicEngine.isFlashInstalled(app))
+        assertFalse(MusicEngine.isNewest(app, p))
+        val src = File("src/main/java/com/abrah/nightmare/music/MusicNode.kt").readText()
+        val at = src.indexOf("suspend fun renderFlash(")
+        val fetch = src.indexOf("newestEngine(context, MusicEngine.FLASH_PACK, ", at)
+        assertTrue("after the look for a kept song, before the engine starts", fetch in src.indexOf("keptSong(", at) until src.indexOf("runEngine(", at))
+        assertTrue("a kept song is filed under the build that first made it", "MusicEngine.FLASH_SONGS + " in src)
+        assertEquals("flash-ci-51491687746", MusicEngine.FLASH_SONGS)
     }
 
     @Test fun aWrongArchiveIsRefusedAndNotKept() {

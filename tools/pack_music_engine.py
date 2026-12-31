@@ -24,7 +24,7 @@ SRC = os.path.join(ROOT, "app", "src", "main", "java", "com", "abrah", "nightmar
 CC = os.path.join(ROOT, "..")
 
 # (folder option, file of the CI run, its sha256 there, name in the archive). `ace` is run 51776487689, `yue` 51491233958, `yue_synth`
-# built by hand with run 52038692320's source, patches and flags and yue patch 009 (docs/MUSIC.md 7a), `flash` 51491687746 (flash-ci).
+# built by hand with run 52038692320's source, patches and flags and yue patch 009 (docs/MUSIC.md 7a), `flash` 52887668025 (flash-ci-012).
 MUSIC = [
     ("ace", "ace-synth", "d9438a6ca4d4be5ef408b5e7013b1a45a2a935872c5409f6e0a8e049eae8769e", "libace_synth.so"),
     ("ace", "ace-lm", "823638118f1667a7a42b53c031bd45c60b93af2d20e786faa960b8a5896f1a0a", "libace_lm.so"),
@@ -42,12 +42,12 @@ V82 = [
     ("ace_v82", "v82-ace-lm", "ad024a0534359557c5a278fec98698f4bd2d530da615a155886a086089478729", "libace_lm.so"),
 ]
 FLASH = [
-    ("flash", "audiocpp_cli", "eade229367e044baf94bd1a482d33d2d0bdd17726718d515a27cb875aae8cc21", "libflash_cli.so"),
+    ("flash", "audiocpp_cli", "7b8e407c63ebe2621c6bd8a7abba6c2c82e925c8a227e1b05a3bb5226565c864", "libflash_cli.so"),
     ("flash", "libomp.so", "b0b507bb9e89360304272ba335d5fb2f6661f88842c2b3c749474cb7b8acda76", None),
-    ("flash", "libggml-htp-v73.so", "0f77bc78ae61aaa80ba389e6adde82fa0653b8bc8de052193469c1ff1e30e1a6", None),
-    ("flash", "libggml-htp-v75.so", "3dbd76012158a9faf3acdb99a63025d17ae625c6af640f6419eb845e179332ad", None),
-    ("flash", "libggml-htp-v79.so", "cdf78b43203cb233d8179b8656682f91753bd049dbb6056f37dda0e3b696d158", None),
-    ("flash", "libggml-htp-v81.so", "f96ea1862e7d3b15c60d9b79678f041de31f67b6482cefab494546092442402a", None),
+    ("flash", "libggml-htp-v73.so", "86c157da52bec5a94443f7124cd584ebb8689c397a0e90323128ca5bf51e2439", None),
+    ("flash", "libggml-htp-v75.so", "50ba853cc4393f50c70ae40089d334cd0492b810eb0c05fc16ea714faa6c2634", None),
+    ("flash", "libggml-htp-v79.so", "ab37967293d89d8589f2a93308551e5d3c197ce3454685dbd3bb92ee9d68b58d", None),
+    ("flash", "libggml-htp-v81.so", "3eb5c976fdc4c9c2f0763c24f8f895a608ad630f0b85f2978e98cfcdf79f5626", None),
 ]
 
 
@@ -92,7 +92,7 @@ def main():
     ap.add_argument("--yue-synth", default=os.path.join(CC, "acestep", "yue-009-1"))
     ap.add_argument("--ace-v82", default=os.path.join(CC, "acestep", "ace-v82-1"))
     ap.add_argument("--only", choices=("music", "music-v82", "flash"), help="this archive alone")
-    ap.add_argument("--flash", default=os.path.join(CC, "LocalDream", "flash-f2", "ci-51491687746-p010", "hex"))
+    ap.add_argument("--flash", default=os.path.join(CC, "LocalDream", "flash-f2", "ci-52887668025-p013", "hex"))
     ap.add_argument("--ndk", default=os.path.join(os.environ.get("LOCALAPPDATA", ""), "Android", "Sdk", "ndk", "29.0.14206865"))
     ap.add_argument("--out")
     ap.add_argument("--stage")

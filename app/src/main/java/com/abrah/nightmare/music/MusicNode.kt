@@ -802,6 +802,19 @@ object MusicNode : NodeType {
         )
     }
 
+    /** ⭐ The [better] archive of [pack] in place of the one before, for the song about to be made. ⚠ It never stops that song ([MusicEngine.refresh]). */
+    private suspend fun newestEngine(context: Context, pack: MusicEngine.Pack, better: String, say: (String) -> Unit, onProgress: (Ops.Progress) -> Unit) {
+        if (MusicEngine.isNewest(context, pack)) return
+        val run = currentCoroutineContext()
+        onProgress(Ops.Progress(0, 0, 0L, phase = "getting a $better music engine (${pack.bytes / 1_000_000} MB)"))
+        val came = try {
+            MusicEngine.refresh(context, pack, {}) { !run.isActive }
+        } catch (e: com.abrah.nightmare.ModelInstaller.Cancelled) {
+            throw CancellationException("stopped").apply { initCause(e) }
+        }
+        say(if (came) "  a $better music engine came" else "  a $better music engine could not be fetched now: this song uses the one on the phone")
+    }
+
     private suspend fun renderSong(
         context: Context,
         r: MusicAudio.Request,
@@ -942,12 +955,14 @@ object MusicNode : NodeType {
         val model = MusicModel.flashFile(context)
         val key = sha(
             MusicAudio.flashArgs(r, model.name, "song.wav", 4).joinToString("\u0000") +
-                "\u0000" + MusicEngine.FLASH_BUILD + "\u0000flash\u0000" + version,
+                "\u0000" + MusicEngine.FLASH_SONGS + "\u0000flash\u0000" + version,
         )
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         val out = File(dir, "music_$key.mp4")
         keptSong(context, r, key, out, images, say, onProgress)?.let { return@withContext it }
         needEngine(context, MusicEngine.FLASH_PACK)
+        // ⭐ Archive 1 could stop in the middle of a song for good ([MusicEngine.FLASH]): everyone moves to the repaired one.
+        newestEngine(context, MusicEngine.FLASH_PACK, "repaired", say, onProgress)
         // ⚠ Its parts are loaded one after another and still reach 3.8 GB with the NPU's buffers ([MusicModel.FLASH_RAM]).
         if (MusicModel.flashChecksRam(caps.arch)) requireRam(context, MusicModel.FLASH_LABEL, MusicModel.FLASH_RAM, say)
         else freeMemoryFor(context, say, need = MusicModel.unloadBelow(MusicModel.FLASH_RAM))
@@ -956,7 +971,7 @@ object MusicNode : NodeType {
         say(RunFacts.add(RunFacts.Part(
             model = MusicModel.FLASH_LABEL, where = MusicLog.where("HTP0"),
             params = MusicLog.params(r, "reads the text on the CPU"),
-            engine = MusicEngine.FLASH_BUILD,
+            engine = if (MusicEngine.isNewest(context, MusicEngine.FLASH_PACK)) MusicEngine.FLASH_BUILD else MusicEngine.FLASH_SONGS,
             memory = listOf("its parts loaded one after another", "$threads CPU threads"),
         )))
         onProgress(Ops.Progress(0, 0, 0L, phase = "planning and composing"))
@@ -1040,16 +1055,7 @@ object MusicNode : NodeType {
         val int8 = route == Route.INT8 && device != "CPU"
         val split = int8
         // ⭐ Archive 2's one gain is here, where the notes are written on the processor ([MusicEngine.YUE_BUILD]); every other song keeps archive 1.
-        if (split && !MusicEngine.isNewest(context, MusicEngine.MUSIC)) {
-            val run = currentCoroutineContext()
-            onProgress(Ops.Progress(0, 0, 0L, phase = "getting a faster music engine (${MusicEngine.MUSIC.bytes / 1_000_000} MB)"))
-            val came = try {
-                MusicEngine.refresh(context, MusicEngine.MUSIC, {}) { !run.isActive }
-            } catch (e: com.abrah.nightmare.ModelInstaller.Cancelled) {
-                throw CancellationException("stopped").apply { initCause(e) }
-            }
-            say(if (came) "  a faster music engine came" else "  a faster music engine could not be fetched now: this song uses the one on the phone")
-        }
+        if (split) newestEngine(context, MusicEngine.MUSIC, "faster", say, onProgress)
         if (deviceOverride == null) cpuLine(caps, route)?.let { say(it) }
         // ⭐ The sung score carries the lyrics, so no report may ([RunFacts.keepPrivate]).
         RunFacts.keepPrivate(r.score)

@@ -87,25 +87,30 @@ object MusicEngine {
 
     /**
      * ⭐ ACE-Music V1 Flash's engine ([MusicModel.FLASH_FILE]): audio.cpp's CLI (ShugoAI, Apache-2.0), the `ace_music`
-     * family only, from the public CI branch `flash-ci` with its patches 001 to 010: each module on its own device with the
+     * family only, from the public CI branch `flash-ci` with its patches 001 to 013: each module on its own device with the
      * CPU fallback capped (001), the DiT, the decoder and the LM's layers on the NPU (002, 004, 005, 007 to 009), one module
-     * loaded at a time (003), and an `_exit` once the song is written, its `audio_out=` line flushed first (010, as ace-ci 012).
+     * loaded at a time (003), and an `_exit` once the song is written, its `audio_out=` line flushed first (010, as ace-ci 012). 011: the DiT
+     * is freed before the decoder comes, which the NPU of an 8 Gen 2 needs. 012 and 013: a job of the NPU's threads could get lost and the song stood
+     * still for ever (seen once, on an S25), and a job counts as done only when its results have landed.
      * ⚠ Its own ggml, so its own Hexagon skels in its own folder ([flashDir]), and the NDK's `libomp.so`, which the CLI
      * loads by that name. `docs/MUSIC.md` §10.
      */
     const val FLASH = "flash-cli"
 
     /** ⭐ The CI run Flash's files come from: the version stamp of [flashDir]. */
-    const val FLASH_BUILD = "flash-ci-51491687746"
+    const val FLASH_BUILD = "flash-ci-52887668025"
+
+    /** ⭐ The build a kept Flash song is filed under: the first one whose songs are byte for byte [FLASH_BUILD]'s for the same seed (S25, 2026-12-31). ⚠ An engine that makes another song moves it. */
+    const val FLASH_SONGS = "flash-ci-51491687746"
 
     /** Flash's files, as [FILES]; `libomp.so` too is byte for byte the NDK's. */
     internal val FLASH_FILES: List<Triple<String, Long, String>> = listOf(
-        Triple(FLASH, 5_605_016L, "eade229367e044baf94bd1a482d33d2d0bdd17726718d515a27cb875aae8cc21"),
+        Triple(FLASH, 5_606_744L, "7b8e407c63ebe2621c6bd8a7abba6c2c82e925c8a227e1b05a3bb5226565c864"),
         Triple("libomp.so", 1_234_864L, "b0b507bb9e89360304272ba335d5fb2f6661f88842c2b3c749474cb7b8acda76"),
-        Triple("libggml-htp-v73.so", 399_816L, "0f77bc78ae61aaa80ba389e6adde82fa0653b8bc8de052193469c1ff1e30e1a6"),
-        Triple("libggml-htp-v75.so", 354_440L, "3dbd76012158a9faf3acdb99a63025d17ae625c6af640f6419eb845e179332ad"),
-        Triple("libggml-htp-v79.so", 366_696L, "cdf78b43203cb233d8179b8656682f91753bd049dbb6056f37dda0e3b696d158"),
-        Triple("libggml-htp-v81.so", 366_696L, "f96ea1862e7d3b15c60d9b79678f041de31f67b6482cefab494546092442402a"),
+        Triple("libggml-htp-v73.so", 399_816L, "86c157da52bec5a94443f7124cd584ebb8689c397a0e90323128ca5bf51e2439"),
+        Triple("libggml-htp-v75.so", 354_440L, "50ba853cc4393f50c70ae40089d334cd0492b810eb0c05fc16ea714faa6c2634"),
+        Triple("libggml-htp-v79.so", 366_696L, "ab37967293d89d8589f2a93308551e5d3c197ce3454685dbd3bb92ee9d68b58d"),
+        Triple("libggml-htp-v81.so", 366_696L, "3eb5c976fdc4c9c2f0763c24f8f895a608ad630f0b85f2978e98cfcdf79f5626"),
     )
 
     /** ⚠ Pure: a Flash file's name in jniLibs (`flash-cli` is `libflash_cli.so`, `libomp.so` `libflash_omp.so`). */
@@ -182,9 +187,11 @@ object MusicEngine {
 
     /** ⭐ ACE-Music V1 Flash: [FLASH_FILES]. */
     internal val FLASH_PACK = Pack(
-        "ACE-Music V1 Flash engine", RELEASES + "flash-engine-1/flash-engine-1.zip", 3_576_950L,
-        "4bc8db62b4b014ba2b28eebc9156b873a889299450f4bf85439a4b8245a27aeb",
+        "ACE-Music V1 Flash engine", RELEASES + "flash-engine-2/flash-engine-2.zip", 3_577_920L,
+        "4d2f4454530e4aa4a7d7ca4227023fc80e91e33818be0efd905964c3cd1aae15",
         FLASH_FILES, FLASH_BUILD, "flash-engine", ".flash-engine", ::flashJniName,
+        // ⭐ Archive 1 (1.6.489 to 1.6.500) goes on offline; with a network the next new song fetches this one first ([MusicNode]).
+        before = RELEASES + "flash-engine-1/flash-engine-1.zip" to FLASH_FILES.associate { (n, size, _) -> n to if (n == FLASH) 5_605_016L else size },
     )
 
     internal fun packOf(name: String): Pack = if (name == FLASH) FLASH_PACK else music
