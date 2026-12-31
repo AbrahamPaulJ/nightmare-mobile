@@ -246,7 +246,8 @@ object DitEngine {
     // ⭐ The two GPU engines are next19 (c5e7aee5) = next18 + `dit/325`: on the Adreno 660 and 642L the attention kernel of `dit/321` was built before its build options were set, refused, and
     // never tried again. S21 FE (Snapdragon 888), 2026-12-31, Klein 4B Q4_0, 512x512, 4 steps: 417 s against next18's 862, the same picture (38.9 dB), one run each on the v82 engine. Nothing changes where
     // `split_kernel_programs` is off (read, not run). ⚠ The NPU engine comes out of the same commit byte for byte as next18's, so it keeps next18's name and nobody fetches it again. ⚠ The other GPU engine: not run
-    // on a phone. CI: GPU 52947028343, v82 52947045188, NPU for the comparison 52947013533, branch `engine-next19`.
+    // on a phone. ⚠ With it off, one more path asks for these options early: the 512-wide attention (`ensure_fa_f32_f16_prefill_512` in supports_op). Only the picture decoder is that wide, and it runs on the
+    // CPU here ([DitGpu.BACKEND], vae=CPU): if the decoder ever moves to the GPU, `dit/325` matters there too. CI: GPU 52947028343, v82 52947045188, NPU for the comparison 52947013533, branch `engine-next19`.
     // ⭐ Current NPU engine: next18, all three from one commit (bd57be63) = next17 + `dit/323` (TG-097: a LoRA for Qwen Image 2.1 is applied in full whether its MLP's gate and projection are one
     // tensor or two, on a model file of either kind; up to next17 an apart one lost 128 tensors on the joined Q4_0 files) and, in the GPU engines alone, `dit/321` (one OpenCL program per
     // kernel where the driver cannot build several: the Adreno 660 starts). The libraries are next16's, byte for byte, under a new archive name. S25, 2026-12-31: base Qwen Q4_0 with an apart LoRA
