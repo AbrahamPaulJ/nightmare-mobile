@@ -22,9 +22,15 @@ Nightmare is installed from its GitHub releases page:
 
 ## Check what your phone can run
 
-Open the sidebar (☰ at the top left) and tap **Device**. It shows your chip, its NPU
-generation ("HTP arch", for example v79 for a Snapdragon 8 Elite) and its fast on-chip memory
-("VTCM").
+Open the sidebar (☰ at the top left) and tap **Device**. The window **This device** shows:
+
+- your chip by its name, and under it, on a Snapdragon the app knows, its NPU generation (for example v79 for a Snapdragon 8 Elite)
+  and the NPU's own fast memory;
+- how much memory and storage is free;
+- how many of the app's picture and video models run on your phone, and whether pictures, videos, music and the chat model do.
+
+**Share** hands this on as a short text, which helps when you ask for help. It holds the app's and Android's version too,
+but no phone name and no serial number.
 
 You rarely need these numbers yourself: every model row in **Models** and every card in
 **Flows** already says when your phone cannot run it, and why. The table on the

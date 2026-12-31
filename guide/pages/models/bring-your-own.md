@@ -12,8 +12,8 @@ NPUs on [his Hugging Face](https://huggingface.co/Mr-J-369): DiT models as Q4_0 
 MOSS-Image, Anima, FLUX.1), SD 1.5 and SDXL builds and upscalers. The list is read from his account once and kept;
 **Refresh** fetches it again, and his new uploads then come first. Search by name, or pick a **Family**
 (a DiT family, SD 1.5, SDXL, Upscalers), and sort by newest, name or smallest first beside the first heading.
-**Not for this phone**, folded away at the bottom, holds only builds sure not to run on your chip; a model that may not run on
-your phone says so, and you can still install it. Each model gets the build made for your chip; his SDXL builds for
+**Not for this phone**, folded away at the bottom, holds the builds that are not made for your chip and the ones that probably will not run on your phone.
+You can still download those, after a question. A model the app cannot judge stays in the list and says so. Each model gets the build made for your chip; his SDXL builds for
 the 8s Gen 3 class run on every Snapdragon from the 8 Gen 2 and the 8s Gen 3 on, and a repository holding several
 models lists each one. **Download** installs one as an import, and it then shows in its family. Models with adult names are listed only with **Show mature content** on.
 

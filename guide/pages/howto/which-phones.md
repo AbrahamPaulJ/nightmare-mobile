@@ -33,8 +33,8 @@ on a real phone yet. The [full table](../features.md#what-your-phone-needs) has 
 
 ## How do I find out what my phone has?
 
-1. [Install the app](../start/install.md). It is about 32 MB, without any model.
-2. Tap ☰, then **Device**. It shows your chip.
+1. [Install the app](../start/install.md). It is about 33 MB, without any model.
+2. Tap ☰, then **Device**. It shows your chip by its name, and whether pictures, videos, music and the chat model run on it.
 3. Open **Models**. What your phone cannot run is folded away under **Not for this phone**, and every other card shows its size.
 
 You do not have to know your chip's name before you install.

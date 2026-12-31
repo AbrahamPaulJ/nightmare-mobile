@@ -10,7 +10,9 @@ the name, then its family or kind (`anime`, `video`, `music`, `upscale`). Instal
 models, upscalers and tools too.
 
 The list has three parts: **Installed** (the model in use first), **Available**, and, folded
-away at the bottom, **Not for this phone**: models your chip or RAM cannot run.
+away at the bottom, **Not for this phone** (tap it to open it): models your chip or RAM cannot run, music models and upscalers included.
+In **Mr.J** it also holds the ones that are not built for your chip or probably will not run on it. You can still
+download one of those: the app asks first, so that several GB do not come for nothing.
 
 To see what takes the most space, tap **In use first** beside **Installed** and pick **Largest first**. It sorts
 **Installed tools**, under the models, too.
