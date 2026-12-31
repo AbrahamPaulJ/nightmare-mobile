@@ -172,6 +172,16 @@ class PromptModelLineTest {
         app.getSharedPreferences("nightmare_agent", 0).edit().clear().commit()
     }
 
+    /** ⭐ …and the local API's answer to a picture it cannot describe. */
+    @Test
+    fun theApiSaysWhichOfTheTwoIsMissing() {
+        fun said(here: Here): String? { put(here); return com.abrah.nightmare.api.AppVision(app).missing() }
+        val get = "Download it in the app first (Models, Tools)"
+        assertEquals("${VisionDescriber.label} is not installed. $get", said(Here.NOTHING))
+        assertEquals("${PromptSources.Kind.SHIPPED.label} is here. Only the engine that runs it is missing. $get", said(Here.FILES))
+        assertNull(said(Here.FILES_AND_ENGINE_4))
+    }
+
     /** ⭐ …and so do the two cards on the Models tab, whose Repair fetches the engine and none of the model's gigabytes again. */
     @Test
     fun theCardsRepairIsTheEngineAlone() {
