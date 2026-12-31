@@ -1,0 +1,326 @@
+nightmare dit/320: Lumina-Image 2.0 and its anime models (Neta Lumina, NetaYume, LumiNetaMix), GitHub #241.
+Z-Image's older sister: the same blocks 2304 wide with 24 query and 8 key heads, Gemma 2 2B for the text (its last layer but one), no padding tokens, shift 6.
+The text goes in as it comes: the system prompt and its " <Prompt Start> " are the caller's. nm_cfg_until=0.5 (or NM_CFG_UNTIL) guides the first half of the steps alone.
+
+diff --git a/src/conditioning/conditioner.hpp b/src/conditioning/conditioner.hpp
+--- a/src/conditioning/conditioner.hpp
++++ b/src/conditioning/conditioner.hpp
+@@ -1996,7 +1996,7 @@ struct LLMEmbedder : public Conditioner {
+             arch = LLM::LLMArch::MINISTRAL_3_3B;
+         } else if (sd_version_is_lens(version)) {
+             arch = LLM::LLMArch::GPT_OSS_20B;
+-        } else if (sd_version_is_pid(version)) {
++        } else if (sd_version_is_pid(version) || sd_version_is_lumina2(version)) {
+             arch = LLM::LLMArch::GEMMA2_2B;
+         } else if (version == VERSION_FIBO2 ||
+                    version == VERSION_QWEN_IMAGE_2_1 ||
+@@ -3029,6 +3029,13 @@ struct LLMEmbedder : public Conditioner {
+             prompt_attn_range.second = static_cast<int>(prompt.size());
+ 
+             prompt += "<|end|><|start|>assistant<|channel|>analysis<|message|>Need to generate one image according to the description.<|end|><|start|>assistant<|channel|>final<|message|>";
++        } else if (sd_version_is_lumina2(version)) {
++            // nightmare (dit/320): the text as it comes. The system prompt and its " <Prompt Start> " are the caller's: a negative has another one or none
++            prompt_template_encode_start_idx = 0;
++            out_layers                       = {25};  // of 26: hidden_states[-2]
++            prompt_attn_range.first          = 0;
++            prompt                           = conditioner_params.text;
++            prompt_attn_range.second         = static_cast<int>(prompt.size());
+         } else if (sd_version_is_z_image(version)) {
+             prompt_template_encode_start_idx = 0;
+             out_layers                       = {35};  // -2
+diff --git a/src/model.h b/src/model.h
+--- a/src/model.h
++++ b/src/model.h
+@@ -65,6 +65,7 @@ enum SDVersion {
+     VERSION_FIBO2,
+     VERSION_MINIMAX_H3_IMAGE,
+     VERSION_IDEOGRAM4_6,
++    VERSION_LUMINA2,
+     VERSION_COUNT,
+ };
+ 
+@@ -185,6 +186,11 @@ static inline bool sd_version_is_z_image(SDVersion version) {
+     return false;
+ }
+ 
++// nightmare (dit/320): Lumina-Image 2.0 and its anime models (Neta Lumina, NetaYume, LumiNetaMix), Z-Image's older sister
++static inline bool sd_version_is_lumina2(SDVersion version) {
++    return version == VERSION_LUMINA2;
++}
++
+ static inline bool sd_version_is_boogu_image(SDVersion version) {
+     if (version == VERSION_BOOGU_IMAGE) {
+         return true;
+@@ -250,7 +256,7 @@ static inline bool sd_version_is_mage_flow(SDVersion version) {
+ }
+ 
+ static inline bool sd_version_uses_flux_vae(SDVersion version) {
+-    if (sd_version_is_flux(version) || sd_version_is_z_image(version) || sd_version_is_boogu_image(version) || sd_version_is_longcat(version)) {
++    if (sd_version_is_flux(version) || sd_version_is_z_image(version) || sd_version_is_lumina2(version) || sd_version_is_boogu_image(version) || sd_version_is_longcat(version)) {
+         return true;
+     }
+     return false;
+@@ -300,6 +306,7 @@ static inline bool sd_version_is_dit(SDVersion version) {
+         version == VERSION_HIDREAM_O1 ||
+         sd_version_is_anima(version) ||
+         sd_version_is_z_image(version) ||
++        sd_version_is_lumina2(version) ||
+         sd_version_is_boogu_image(version) ||
+         sd_version_is_ernie_image(version) ||
+         sd_version_is_lens(version) ||
+diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
+--- a/src/model/diffusion/z_image.hpp
++++ b/src/model/diffusion/z_image.hpp
+@@ -51,6 +51,9 @@ namespace ZImage {
+         int theta                  = 256;
+         std::vector<int> axes_dim  = {32, 48, 48};
+         int64_t axes_dim_sum       = 128;
++        int64_t adaln_dim          = ADALN_EMBED_DIM;
++        int seq_multi_of           = SEQ_MULTI_OF;  // 1: no padding and no padding tokens
++        const char* block_mod      = "adaLN_modulation.0";
+ 
+         static ZImageConfig detect_from_weights(const String2TensorStorage& tensor_storage_map, const std::string& prefix) {
+             ZImageConfig config;
+@@ -119,6 +122,15 @@ namespace ZImage {
+                     config.num_kv_heads = std::max<int64_t>(1, (qkv_heads - config.num_heads) / 2);
+                 }
+             }
++            if (config.cap_feat_dim == 2304 && config.hidden_size == 2304) {  // nightmare (dit/320): Lumina-Image 2.0
++                config.ffn_dim_multiplier = 4.f;
++                config.theta              = 10000;
++                config.axes_dim           = {32, 32, 32};
++                config.axes_dim_sum       = 96;
++                config.adaln_dim          = 1024;
++                config.seq_multi_of       = 1;
++                config.block_mod          = "adaLN_modulation.1";
++            }
+             LOG_VERBOSE("z_image: num_layers = %" PRId64 ", num_refiner_layers = %" PRId64 ", hidden_size = %" PRId64 ", num_heads = %" PRId64 ", num_kv_heads = %" PRId64 ", in_channels = %" PRId64 ", out_channels = %" PRId64,
+                         config.num_layers,
+                         config.num_refiner_layers,
+@@ -349,6 +361,8 @@ namespace ZImage {
+     struct JointTransformerBlock : public GGMLBlock {
+     protected:
+         bool modulation;
++        std::string block_mod;
++        bool silu_mod;
+ 
+     public:
+         JointTransformerBlock(int layer_id,
+@@ -360,8 +374,10 @@ namespace ZImage {
+                               float ffn_dim_multiplier,
+                               float norm_eps,
+                               bool qk_norm,
+-                              bool modulation = true)
+-            : modulation(modulation) {
++                              bool modulation       = true,
++                              int64_t adaln_dim     = ADALN_EMBED_DIM,
++                              std::string block_mod = "adaLN_modulation.0")
++            : modulation(modulation), block_mod(block_mod), silu_mod(block_mod != "adaLN_modulation.0") {
+             blocks["attention"]       = std::make_shared<JointAttention>(hidden_size, head_dim, num_heads, num_kv_heads, qk_norm);
+             blocks["feed_forward"]    = std::make_shared<FeedForward>(hidden_size, hidden_size, multiple_of, ffn_dim_multiplier);
+             blocks["attention_norm1"] = std::make_shared<RMSNorm>(hidden_size, norm_eps);
+@@ -369,7 +385,7 @@ namespace ZImage {
+             blocks["attention_norm2"] = std::make_shared<RMSNorm>(hidden_size, norm_eps);
+             blocks["ffn_norm2"]       = std::make_shared<RMSNorm>(hidden_size, norm_eps);
+             if (modulation) {
+-                blocks["adaLN_modulation.0"] = std::make_shared<Linear>(MIN(hidden_size, ADALN_EMBED_DIM), 4 * hidden_size);
++                blocks[block_mod] = std::make_shared<Linear>(MIN(hidden_size, adaln_dim), 4 * hidden_size);
+             }
+         }
+ 
+@@ -388,9 +404,9 @@ namespace ZImage {
+ 
+             if (modulation) {
+                 GGML_ASSERT(adaln_input != nullptr);
+-                auto adaLN_modulation_0 = std::dynamic_pointer_cast<Linear>(blocks["adaLN_modulation.0"]);
++                auto adaLN_modulation_0 = std::dynamic_pointer_cast<Linear>(blocks[block_mod]);
+ 
+-                auto m         = adaLN_modulation_0->forward(ctx, adaln_input);  // [N, 4 * hidden_size]
++                auto m         = adaLN_modulation_0->forward(ctx, silu_mod ? ggml_silu(ctx->ggml_ctx, adaln_input) : adaln_input);  // [N, 4 * hidden_size]
+                 auto mods      = ggml_ext_chunk(ctx->ggml_ctx, m, 4, 0);
+                 auto scale_msa = mods[0];
+                 auto gate_msa  = mods[1];
+@@ -432,10 +448,11 @@ namespace ZImage {
+     public:
+         FinalLayer(int64_t hidden_size,
+                    int64_t patch_size,
+-                   int64_t out_channels) {
++                   int64_t out_channels,
++                   int64_t adaln_dim = ADALN_EMBED_DIM) {
+             blocks["norm_final"]         = std::make_shared<LayerNorm>(hidden_size, 1e-06f, false);
+             blocks["linear"]             = std::make_shared<Linear>(hidden_size, patch_size * patch_size * out_channels, true, true);
+-            blocks["adaLN_modulation.1"] = std::make_shared<Linear>(MIN(hidden_size, ADALN_EMBED_DIM), hidden_size);
++            blocks["adaLN_modulation.1"] = std::make_shared<Linear>(MIN(hidden_size, adaln_dim), hidden_size);
+         }
+ 
+         ggml_tensor* forward(GGMLRunnerContext* ctx,
+@@ -463,6 +480,9 @@ namespace ZImage {
+         ZImageConfig config;
+ 
+         void init_params(ggml_context* ctx, const String2TensorStorage& tensor_storage_map = {}, const std::string prefix = "") override {
++            if (config.seq_multi_of == 1) {
++                return;
++            }
+             params["cap_pad_token"] = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, config.hidden_size);
+             params["x_pad_token"]   = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, config.hidden_size);
+         }
+@@ -472,7 +492,7 @@ namespace ZImage {
+         ZImageModel(ZImageConfig config)
+             : config(config) {
+             blocks["x_embedder"]     = std::make_shared<Linear>(config.patch_size * config.patch_size * config.in_channels, config.hidden_size);
+-            blocks["t_embedder"]     = std::make_shared<TimestepEmbedder>(MIN(config.hidden_size, 1024), 256, 256);
++            blocks["t_embedder"]     = std::make_shared<TimestepEmbedder>(MIN(config.hidden_size, 1024), 256, config.adaln_dim);
+             blocks["cap_embedder.0"] = std::make_shared<RMSNorm>(config.cap_feat_dim, config.norm_eps);
+             blocks["cap_embedder.1"] = std::make_shared<Linear>(config.cap_feat_dim, config.hidden_size);
+ 
+@@ -486,7 +506,9 @@ namespace ZImage {
+                                                                      config.ffn_dim_multiplier,
+                                                                      config.norm_eps,
+                                                                      config.qk_norm,
+-                                                                     true);
++                                                                     true,
++                                                                     config.adaln_dim,
++                                                                     config.block_mod);
+ 
+                 blocks["noise_refiner." + std::to_string(i)] = block;
+             }
+@@ -516,12 +538,14 @@ namespace ZImage {
+                                                                      config.ffn_dim_multiplier,
+                                                                      config.norm_eps,
+                                                                      config.qk_norm,
+-                                                                     true);
++                                                                     true,
++                                                                     config.adaln_dim,
++                                                                     config.block_mod);
+ 
+                 blocks["layers." + std::to_string(i)] = block;
+             }
+ 
+-            blocks["final_layer"] = std::make_shared<FinalLayer>(config.hidden_size, config.patch_size, config.out_channels);
++            blocks["final_layer"] = std::make_shared<FinalLayer>(config.hidden_size, config.patch_size, config.out_channels, config.adaln_dim);
+         }
+ 
+         ggml_tensor* forward_core(GGMLRunnerContext* ctx,
+@@ -536,8 +560,6 @@ namespace ZImage {
+             auto norm_final     = std::dynamic_pointer_cast<RMSNorm>(blocks["norm_final"]);
+             auto final_layer    = std::dynamic_pointer_cast<FinalLayer>(blocks["final_layer"]);
+ 
+-            auto txt_pad_token = params["cap_pad_token"];
+-            auto img_pad_token = params["x_pad_token"];
+ 
+             int64_t N           = x->ne[2];
+             int64_t n_img_token = x->ne[1];
+@@ -552,14 +574,16 @@ namespace ZImage {
+             sd::ggml_graph_cut::mark_graph_cut(img, "z_image.prelude", "img");
+             sd::ggml_graph_cut::mark_graph_cut(t_emb, "z_image.prelude", "t_emb");
+ 
+-            int64_t n_txt_pad_token = Rope::bound_mod(static_cast<int>(n_txt_token), SEQ_MULTI_OF);
++            int64_t n_txt_pad_token = Rope::bound_mod(static_cast<int>(n_txt_token), config.seq_multi_of);
+             if (n_txt_pad_token > 0) {
++                auto txt_pad_token  = params["cap_pad_token"];
+                 auto txt_pad_tokens = ggml_repeat_4d(ctx->ggml_ctx, txt_pad_token, txt_pad_token->ne[0], n_txt_pad_token, N, 1);
+                 txt                 = ggml_concat(ctx->ggml_ctx, txt, txt_pad_tokens, 1);  // [N, n_txt_token + n_txt_pad_token, hidden_size]
+             }
+ 
+-            int64_t n_img_pad_token = Rope::bound_mod(static_cast<int>(n_img_token), SEQ_MULTI_OF);
++            int64_t n_img_pad_token = Rope::bound_mod(static_cast<int>(n_img_token), config.seq_multi_of);
+             if (n_img_pad_token > 0) {
++                auto img_pad_token  = params["x_pad_token"];
+                 auto img_pad_tokens = ggml_repeat_4d(ctx->ggml_ctx, img_pad_token, img_pad_token->ne[0], n_img_pad_token, N, 1);
+                 img                 = ggml_concat(ctx->ggml_ctx, img, img_pad_tokens, 1);  // [N, n_img_token + n_img_pad_token, hidden_size]
+             }
+@@ -690,7 +714,7 @@ namespace ZImage {
+                                                config.patch_size,
+                                                static_cast<int>(x->ne[3]),
+                                                static_cast<int>(context->ne[1]),
+-                                               SEQ_MULTI_OF,
++                                               config.seq_multi_of,
+                                                ref_latents,
+                                                ref_index_mode,
+                                                config.theta,
+diff --git a/src/model_loader.cpp b/src/model_loader.cpp
+--- a/src/model_loader.cpp
++++ b/src/model_loader.cpp
+@@ -514,7 +514,8 @@ SDVersion ModelLoader::get_sd_version() const {
+             return VERSION_OVIS_IMAGE;
+         }
+         if (tensor_storage.name.find("model.diffusion_model.cap_embedder.0.weight") != std::string::npos) {
+-            return VERSION_Z_IMAGE;
++            // nightmare (dit/320): Gemma 2 2B's width is Lumina 2, Qwen3 4B's (2560) Z-Image
++            return tensor_storage.ne[0] == 2304 ? VERSION_LUMINA2 : VERSION_Z_IMAGE;
+         }
+         if (tensor_storage.name.find("double_stream_layers.0.img_instruct_attn.processor.img_to_q.weight") != std::string::npos) {
+             return VERSION_BOOGU_IMAGE;
+diff --git a/src/name_conversion.cpp b/src/name_conversion.cpp
+--- a/src/name_conversion.cpp
++++ b/src/name_conversion.cpp
+@@ -915,7 +915,7 @@ std::string convert_diffusion_model_name(std::string name, std::string prefix, S
+         name = convert_diffusers_dit_to_original_flux(name);
+     } else if (sd_version_is_hunyuan_video(version)) {
+         name = convert_hunyuan_video_to_original_flux(name);
+-    } else if (sd_version_is_z_image(version)) {
++    } else if (sd_version_is_z_image(version) || sd_version_is_lumina2(version)) {
+         name = convert_diffusers_dit_to_original_lumina2(name);
+     } else if (sd_version_is_anima(version)) {
+         name = convert_other_dit_to_original_anima(name);
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -112,6 +112,7 @@ const char* model_version_to_str[] = {
+     "Fibo-2.0",
+     "MiniMax-H3-Image",
+     "Ideogram 4.6",
++    "Lumina-Image 2.0",
+ };
+ 
+ static_assert(VERSION_COUNT == sizeof(model_version_to_str) / sizeof(model_version_to_str[0]),
+@@ -1301,6 +1302,7 @@ bool StableDiffusionGGML::build_denoiser() {
+                    sd_version_is_anima(version) ||
+                    sd_version_is_ernie_image(version) ||
+                    sd_version_is_z_image(version) ||
++                   sd_version_is_lumina2(version) ||
+                    sd_version_is_boogu_image(version) ||
+                    sd_version_is_pid(version) ||
+                    sd_version_is_ideogram4(version) ||
+@@ -1328,7 +1330,7 @@ bool StableDiffusionGGML::build_denoiser() {
+                 default_flow_shift = 1.0f;
+             } else if (sd_version_is_boogu_image(version)) {
+                 default_flow_shift = 3.16f;
+-            } else if (sd_version_is_mage_flow(version)) {
++            } else if (sd_version_is_mage_flow(version) || sd_version_is_lumina2(version)) {
+                 default_flow_shift = 6.f;
+             } else {
+                 default_flow_shift = 3.f;
+@@ -2251,7 +2253,7 @@ std::vector<float> StableDiffusionGGML::prepare_sample_timesteps(float sigma,
+     if (sd_version_is_boogu_image(version)) {
+         return std::vector<float>{t / static_cast<float>(TIMESTEPS)};
+     }
+-    if (version == VERSION_HIDREAM_O1 || version == VERSION_IDEOGRAM4_6) {
++    if (version == VERSION_HIDREAM_O1 || version == VERSION_IDEOGRAM4_6 || sd_version_is_lumina2(version)) {
+         return std::vector<float>{1.0f - (t / static_cast<float>(TIMESTEPS))};
+     }
+     if (sd_version_is_z_image(version) || sd_version_is_ideogram4(version)) {
+@@ -2713,7 +2715,10 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+             return {};
+         }
+ 
+-        if (!uncond.empty()) {
++        // nightmare (dit/320): Lumina 2's own pipeline can guide the first part of the steps alone (cfg_trunc_ratio): `nm_cfg_until=0.5` among the extra sample arguments
++        const bool cfg_here = !sd_version_is_lumina2(version) || needs_uncond_denoised ||
++                              AnimaControl::active(step, steps, AnimaControl::share(extra_sample_args, "nm_cfg_until", "NM_CFG_UNTIL"));
++        if (!uncond.empty() && cfg_here) {
+             if (!step_cache.is_step_skipped()) {
+                 compute_sample_controls(control_image,
+                                         noised_input,
+diff --git a/src/pipeline/model_builders.cpp b/src/pipeline/model_builders.cpp
+--- a/src/pipeline/model_builders.cpp
++++ b/src/pipeline/model_builders.cpp
+@@ -338,7 +338,7 @@ namespace sd::model_builders {
+                                                                     tensor_storage_map,
+                                                                     "model.diffusion_model",
+                                                                     weight_manager);
+-        } else if (sd_version_is_z_image(version)) {
++        } else if (sd_version_is_z_image(version) || sd_version_is_lumina2(version)) {
+             result.conditioner = std::make_shared<LLMEmbedder>(ctx.backends.runtime_backend(SDBackendModule::TE),
+                                                                tensor_storage_map,
+                                                                version,

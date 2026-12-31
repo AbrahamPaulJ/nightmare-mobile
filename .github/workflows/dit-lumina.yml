@@ -1,0 +1,44 @@
+# Lumina-Image 2.0 in our engine (dit/320) against diffusers (backend-patches/dit/tests/320-lumina2).
+name: dit-lumina
+on:
+  workflow_dispatch:
+  push:
+    branches: ["engine-lumina*"]
+    paths: ["backend-patches/dit/**", ".github/workflows/dit-lumina.yml"]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: The engine's tree, both lists
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; df -h / | tail -1; free -g | head -2
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          S=/tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          for l in series series-gpu; do
+            mkdir /tmp/$l && cp -r "$S/." /tmp/$l/
+            for p in $(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/$l" | tr -s ' \r' '\n'); do
+              case "$p" in
+                *.ggml.patch) patch -s -F0 -p1 -d /tmp/$l/ggml < "$GITHUB_WORKSPACE/$p" ;;
+                *.sdcpp.patch) patch -s -F0 -p1 -d /tmp/$l < "$GITHUB_WORKSPACE/$p" ;;
+              esac; done; echo "$l applies"; done
+      - name: Our pictures against the reference's
+        run: |
+          pip install -q --break-system-packages torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q --break-system-packages diffusers transformers safetensors sentencepiece accelerate pillow numpy
+          bash backend-patches/dit/tests/320-lumina2/run.sh /tmp/series /tmp/w | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lumina
+          retention-days: 1
+          path: |
+            /tmp/w/*.png
+            /tmp/w/*.npy
+            /tmp/w/*.json
+            /tmp/w/our-*.log
