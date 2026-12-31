@@ -30,6 +30,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
@@ -252,6 +253,12 @@ class DefaultLayoutTest {
         }
     }
 
+    /** ⚠ In one column a node below the edge is not there yet. */
+    private fun toText(t: String) {
+        rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText(t, substring = true)) or androidx.compose.ui.test.hasText(t, substring = true))
+        rule.waitForIdle()
+    }
+
     /** ⭐ A photo of another shape than the clip: the sentence that says so keeps its width beside or over its button. In a row it had one letter a line. */
     private fun shapeLine(columns: Boolean, picture: String? = null) {
         zoom = DefaultZoom.TWO80
@@ -261,10 +268,11 @@ class DefaultLayoutTest {
         for (z in listOf(DefaultZoom.TWO80, DefaultZoom.TWO50)) {
             rule.runOnIdle { zoom = z }
             rule.waitForIdle()
+            toText(says)
             val note = rule.onNodeWithText(says, substring = true).fetchSemanticsNode()
             val button = rule.onNodeWithText(text(R.string.wan_match_picture).substringBefore("%1\$s"), substring = true).fetchSemanticsNode()
             val room = rule.onRoot().fetchSemanticsNode().size.width / if (columns) 2 else 1
-            assertTrue("$z: ${note.size.width} of $room", note.size.width * 2 >= room)
+            assertTrue("$z: ${note.size.width} of $room", note.size.width * 4 >= room)
             val (n, b) = note.positionInRoot to button.positionInRoot
             assertTrue("$z: $n $b", b.y >= n.y + note.size.height || b.x >= n.x + note.size.width)
             if (z == DefaultZoom.TWO80 && picture != null) { rule.onNodeWithText(says, substring = true).performScrollTo(); rule.waitForIdle(); shoot(picture) }
@@ -274,6 +282,20 @@ class DefaultLayoutTest {
     @Test fun shapeLine384() = shapeLine(columns = true, "columns-w384-video-shape-80")
     @Test @Config(qualifiers = "ru-w384dp-h832dp-xhdpi") fun shapeLineRussian() = shapeLine(columns = true)
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun shapeLine320() = shapeLine(columns = false)
+
+    /** ⭐ …and on an ordinary phone in one column they stay side by side. */
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    fun shapeLineBeside() {
+        show(wanVideoWorkflow(true), picture = true)
+        rule.runOnIdle { state = state.setParam("image", "uri", "/p.png").let { it.copy(previews = it.previews + ("image" to ("p" to 1f))) } }
+        rule.waitForIdle()
+        val says = text(R.string.wan_shape_differs).substringAfterLast("%2\$s").trim()
+        toText(says)
+        val note = rule.onNodeWithText(says, substring = true).performScrollTo().fetchSemanticsNode()
+        val button = rule.onNodeWithText(text(R.string.wan_match_picture).substringBefore("%1\$s"), substring = true).fetchSemanticsNode()
+        shoot("video-shape-w411")
+        assertTrue("${note.boundsInRoot} ${button.boundsInRoot}", button.positionInRoot.x >= note.positionInRoot.x + note.size.width)
+    }
 
     @Test fun columnsPhoto384() = columns(img2imgWorkflow(), "w384-photo")
     @Test fun columnsInpaint384() = columns(inpaintWorkflow(), "w384-inpaint")

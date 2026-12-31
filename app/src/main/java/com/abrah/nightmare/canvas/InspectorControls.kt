@@ -2191,8 +2191,8 @@ internal fun FlashCredit() {
 }
 
 /**
- * ⭐ A sentence and the button that answers it: side by side while the sentence keeps at least half the width, else the button
- * under it. ⚠ In a plain row the button took what it wanted, and in one of two columns the sentence had one letter a line.
+ * ⭐ A sentence and the button that answers it: side by side while the sentence keeps at least a third of the width, else the
+ * button under it. ⚠ In a plain row the button took what it wanted, and in one of two columns the sentence had one letter a line.
  */
 @Composable
 internal fun NoteWithButton(note: String, button: String, onClick: () -> Unit) {
@@ -2201,8 +2201,9 @@ internal fun NoteWithButton(note: String, button: String, onClick: () -> Unit) {
         StudioTextButton(onClick = onClick) { Text(button) }
     }, modifier = Modifier.fillMaxWidth()) { (text, action), c ->
         val b = action.measure(c.copy(minWidth = 0, minHeight = 0))
-        val beside = (c.maxWidth - b.width) * 2 >= c.maxWidth
-        val t = text.measure(c.copy(minWidth = 0, minHeight = 0, maxWidth = if (beside) c.maxWidth - b.width else c.maxWidth))
+        val left = c.maxWidth - b.width - 8.dp.roundToPx()
+        val beside = left * 3 >= c.maxWidth
+        val t = text.measure(c.copy(minWidth = 0, minHeight = 0, maxWidth = if (beside) left else c.maxWidth))
         val gap = if (beside) 0 else 4.dp.roundToPx()
         val height = if (beside) maxOf(t.height, b.height) else t.height + gap + b.height
         layout(c.maxWidth, height) {
