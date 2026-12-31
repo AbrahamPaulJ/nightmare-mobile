@@ -73,6 +73,7 @@ jobs:
           if grep -q '/278-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/278-conv-warning/run.sh" /tmp/new /tmp/ld/app/src/main/cpp/dit/stable-diffusion.cpp.patch $(find /tmp/g -name 'libggml*.a') -lpthread -ldl || { echo "::error::278, the convolution warning, fails"; BAD=1; }; fi
           if grep -q '/299-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then both "299 INT8 weights stored with a model in pieces" "$T/299-keep-counts/run.sh" /ggml; fi
           if grep -q '/321-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then both "321 one kernel per OpenCL program" "$T/321-one-kernel/run.sh" /ggml; fi
+          if grep -q '/325-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/325-options-early/run.sh" /tmp/new/ggml || { echo "::error::325, the attention kernel's options before any GPU memory, fails"; BAD=1; }; fi
           if grep -q '/314-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then both "314 a picture joined from two decodes" "$T/314-decode-join/run.sh" ""; fi
           if grep -q '/303-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then both "303 a silent NPU" "$T/303-npu-silent/run.sh" /ggml; fi
           if grep -q '/304-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/304-weight-bytes/run.sh" /tmp/new/ggml/src/ggml-hexagon/htp/conv2d-w8a8.c || { echo "::error::304, the weights' bytes, fails"; BAD=1; }; fi

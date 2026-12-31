@@ -1,0 +1,47 @@
+diff --git a/src/ggml-opencl/ggml-opencl.cpp b/src/ggml-opencl/ggml-opencl.cpp
+index b5c9f3f..9a65133 100644
+--- a/src/ggml-opencl/ggml-opencl.cpp
++++ b/src/ggml-opencl/ggml-opencl.cpp
+@@ -1468,6 +1468,17 @@ static bool use_adreno_bin_kernels(ggml_backend_opencl_context * backend_ctx) {
+ #endif // GGML_OPENCL_USE_ADRENO_BIN_KERNELS
+ }
+ 
++// compiler options for general kernels
++static std::string ggml_cl_general_compile_opts(const ggml_backend_opencl_context * backend_ctx) {
++    std::string opts = "-cl-std=CL" + std::to_string(backend_ctx->opencl_c_version.major) + "." + std::to_string(backend_ctx->opencl_c_version.minor) +
++                       " -cl-mad-enable -cl-unsafe-math-optimizations"
++                       " -cl-finite-math-only -cl-fast-relaxed-math";
++    if (backend_ctx->adreno_use_large_buffer) {
++        opts += " -qcom-enable-large-buffer ";
++    }
++    return opts;
++}
++
+ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+     if (backend_ctx->kernels_loaded) {
+         return;
+@@ -1478,13 +1489,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+     // compiler options for general kernels
+     auto opencl_c_std =
+         std::string("CL") + std::to_string(backend_ctx->opencl_c_version.major) + "." + std::to_string(backend_ctx->opencl_c_version.minor);
+-    std::string compile_opts = std::string("-cl-std=") + opencl_c_std +
+-                               " -cl-mad-enable -cl-unsafe-math-optimizations"
+-                               " -cl-finite-math-only -cl-fast-relaxed-math";
+-
+-    if (backend_ctx->adreno_use_large_buffer) {
+-        compile_opts += " -qcom-enable-large-buffer ";
+-    }
++    std::string compile_opts = ggml_cl_general_compile_opts(backend_ctx);
+ 
+     backend_ctx->kernel_compile_opts = compile_opts;
+ 
+@@ -6695,6 +6700,9 @@ static ggml_backend_opencl_context * ggml_cl_init(ggml_backend_dev_t dev) {
+ 
+     // delay kernel loading until the first buffer is created
+     // load_cl_kernels(backend_ctx.get());
++    // nightmare (dit/325): but supports_op may build a flash attention kernel before that (dit/321), and needs these options:
++    // without -cl-std the program is OpenCL C 1.2, which refuses cl_khr_subgroups, and a failed kernel is not tried again.
++    backend_ctx->kernel_compile_opts = ggml_cl_general_compile_opts(backend_ctx.get());
+ 
+ #ifdef GGML_OPENCL_USE_ADRENO_KERNELS
+     // Allocate intermediate buffers and images
