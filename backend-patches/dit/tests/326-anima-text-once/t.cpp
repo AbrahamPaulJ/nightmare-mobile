@@ -1,6 +1,6 @@
 // dit/326: Anima's runner with random weights (28 small blocks and 7 of the control branch, the text adapter at its own size), many calls of one run after
 // another. usage: t; a line a call: name, hash of its output, MADE | TAKEN | - (the text), tensors kept, ops in the last piece.
-// DUMP=<file>: every output's numbers too (tests/327-anima-empty-rows).
+// ONLY=<group,group>: just these runs, each is independent of the others. DUMP=<file>: every output's numbers too (tests/327-anima-empty-rows).
 // Compiled with -fno-access-control: it looks into the runner's cache.
 #include <cstdio>
 #include <cstring>
@@ -84,7 +84,9 @@ int main() {
     };
     sd::Tensor<float> picture(std::vector<int64_t>{16, 16, 16, 1}); { V v = noise(99, 4096, 1.f); memcpy(picture.data(), v.data(), v.size() * 4); }
     int step = 0, bad = 0;
+    const std::string only = getenv("ONLY") ? "," + std::string(getenv("ONLY")) + "," : "";
     auto call = [&](const std::string& name, const Text& t, std::shared_ptr<WeightAdapter> a = nullptr, bool control = false) {
+        if (!only.empty() && only.find("," + name.substr(0, name.find('.')) + ",") == std::string::npos) return;
         sd::Tensor<float> x(std::vector<int64_t>{16, 16, 16, 1}), time(std::vector<int64_t>{1});
         V v = noise(1000 + step, 4096, 1.f); memcpy(x.data(), v.data(), v.size() * 4); time.data()[0] = 1.f - .07f * (step % 10); step++;
         run.set_weight_adapter(a); run.control = control ? &picture : nullptr; run.control_strength = 1.f; said.clear();

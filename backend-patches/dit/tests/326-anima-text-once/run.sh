@@ -31,11 +31,14 @@ tell good 0 ref; tell good 1 kept; check own ref kept "whole"
 tell good 0 ref-fused 1; tell good 1 kept-fused 1; check own ref-fused kept-fused "with dit/254's fused products"
 cmp -s <(cut -d' ' -f2 "$o/ref.txt") <(cut -d' ' -f2 "$o/ref-fused.txt") && { echo "FAIL 254's switch changed nothing: the fused run would be blind"; bad=1; }
 tell whole-pieces 0 ref-pieces; tell whole-pieces 1 kept-pieces; check own ref-pieces kept-pieces "in pieces"; check same ref ref-pieces "in pieces as whole, nothing kept"
-env -u NM_ANIMA_TEXT_CACHE "$o/t-good" > "$o/unset.txt" 2> /dev/null; cmp -s "$o/unset.txt" "$o/kept.txt" && echo "ok   on by itself" || { echo "FAIL it is not on by itself"; bad=1; }
-env -u NM_ANIMA_TEXT_CACHE DIT_MAX_VRAM=3 "$o/t-good" > "$o/budget.txt" 2> /dev/null; cmp -s "$o/budget.txt" "$o/ref.txt" && echo "ok   off under a memory budget" || { echo "FAIL it is on under a memory budget"; bad=1; }
-caught() { tell "$1" 1 "$1"; python3 "$here/check.py" own "$o/${3:-ref}.txt" "$o/$1.txt" > "$o/$1.check"; grep -q "^FAIL $2" "$o/$1.check" && echo "ok   broken copy '$1' is caught" || { echo "FAIL broken copy '$1' is not caught"; grep -m3 "^FAIL" "$o/$1.check"; bad=1; }; }
+env -u NM_ANIMA_TEXT_CACHE ONLY=plain,late "$o/t-good" > "$o/unset.txt" 2> /dev/null; cmp -s "$o/unset.txt" <(grep -E '^(plain|late)\.' "$o/kept.txt") && echo "ok   on by itself" || { echo "FAIL it is not on by itself"; bad=1; }
+env -u NM_ANIMA_TEXT_CACHE ONLY=plain,late DIT_MAX_VRAM=3 "$o/t-good" > "$o/budget.txt" 2> /dev/null; cmp -s "$o/budget.txt" <(grep -E '^(plain|late)\.' "$o/ref.txt") && echo "ok   off under a memory budget" || { echo "FAIL it is on under a memory budget"; bad=1; }
+# caught <copy> <its group of calls> <what must be wrong> [-pieces]: that group from the copy, every other line from the good one, so that nothing else can be what is wrong
+caught() { ONLY=$2 tell "$1" 1 "$1.part"; n=$(grep -c "^$2\." "$o/kept.txt"); [ "$(grep -c "^$2\." "$o/$1.part.txt")" = "$n" ] || { echo "FAIL '$1' did not draw its $n"; bad=1; return; }
+  { grep -v "^$2\." "$o/kept${4:-}.txt"; cat "$o/$1.part.txt"; } > "$o/$1.txt"; python3 "$here/check.py" own "$o/ref${4:-}.txt" "$o/$1.txt" > "$o/$1.check"
+  grep -q "^FAIL $3" "$o/$1.check" && echo "ok   broken copy '$1' is caught" || { echo "FAIL broken copy '$1' is not caught"; grep -m3 "^FAIL" "$o/$1.check"; bad=1; }; }
 echo "== broken copies"
-caught no-words "word.b2: the picture"; caught no-ids "id.b2: the picture"; caught no-weights "weight.b2: the picture"; caught no-lora "strength.b2: the picture"
-caught new-number "loras.a2: TAKEN"; caught no-cuts "the last piece" ref-pieces
+caught no-words word "word.b2: the picture"; caught no-ids id "id.b2: the picture"; caught no-weights weight "weight.b2: the picture"; caught no-lora strength "strength.b2: the picture"
+caught new-number loras "loras.a2: TAKEN"; caught no-cuts plain "the last piece" -pieces
 [ $bad = 0 ] && echo "ALL RIGHT, $SECONDS s" || echo "NOT RIGHT"
 exit $bad

@@ -15,7 +15,7 @@ broken no-weight 'ggml_flash_attn_ext_set_key_bias(out, (int32_t)rows, weight);'
 broken rows-behind 'ggml_concat(ctx->ggml_ctx, pad_ctx, adapted_context, 1);' 'ggml_concat(ctx->ggml_ctx, adapted_context, pad_ctx, 1);' & b=$!
 wait $a && wait $b || { echo "FAIL a copy did not compile"; exit 1; }
 tell() { DUMP="$o/$2.bin" NM_ANIMA_TEXT_CACHE=$3 NM_ANIMA_EMPTY_ROWS=$4 NM_ANIMA_CROSS_FUSED=${5:-0} "$1" > "$o/$2.txt" 2> "$o/$2.log" || { echo "FAIL $2 ended badly"; tail -5 "$o/$2.log"; exit 1; }; }
-G=$w/326/t-good
+G=$w/326/t-good; export ONLY=plain,prompt,strength,control  # two lengths of text, a LoRA, the control branch: 17 calls
 env -u NM_ANIMA_EMPTY_ROWS NM_ANIMA_TEXT_CACHE=0 "$G" > "$o/unset.txt" 2> /dev/null
 tell "$G" full 0 0; tell "$G" few 0 1; tell "$G" few-kept 1 1; tell "$G" full-fused 0 0 1; tell "$G" few-fused 0 1 1; tell "$G" few-fused-kept 1 1 1
 tell "$o/t-no-weight" no-weight 0 1; tell "$o/t-rows-behind" rows-behind 0 1
