@@ -55,7 +55,7 @@ class DescribeDialogTest {
         pictures: List<DescribePicture> = listOf(DescribePicture("photo", "img-1", null)),
         vision: com.abrah.nightmare.DescribeMode? = null,
     ) {
-        rule.setContent {
+        rule.setContent { androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.ui.LocalFailure provides com.abrah.nightmare.ui.FailureNow(failure) { failure = null }) {
             var node by remember { mutableStateOf(Node("prompt", "core.prompt", params = mapOf("prompt" to prompt, "negative" to ""))) }
             NodeInspectorBody(
                 nodeId = "prompt",
@@ -73,7 +73,28 @@ class DescribeDialogTest {
                 describeDefault = default,
                 describeReady = { ready },
             )
-        }
+        } }
+    }
+
+    private var failure by mutableStateOf<com.abrah.nightmare.ui.Failure?>(null)
+
+    /** ⭐ It failed: the window again, with what happened and the share icon. ⚠ Not after a Cancel, nor for another action's failure. */
+    @Test
+    fun aFailedDescribeComesBackWithItsLog() {
+        show("")
+        rule.onNodeWithContentDescription("Describe a picture").performClick()
+        rule.onNodeWithText("Describe").performClick()
+        rule.runOnIdle { failure = com.abrah.nightmare.ui.Failure(DESCRIBE, "It stopped.", "ITS REPORT") }
+        answer(null)
+        rule.onNodeWithText("From your phone").assertIsDisplayed()
+        rule.onNodeWithText("It stopped.").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Error details").performClick()
+        rule.onNodeWithText("ITS REPORT").assertIsDisplayed()
+        rule.onNodeWithText("Share").performClick()
+        rule.onNodeWithText("Close").performClick()
+        rule.runOnIdle { failure = com.abrah.nightmare.ui.Failure(DESCRIBE, "Another one's.") }
+        rule.waitForIdle()
+        rule.onNodeWithText("From your phone").assertDoesNotExist()
     }
 
     private fun answer(caption: String?) {

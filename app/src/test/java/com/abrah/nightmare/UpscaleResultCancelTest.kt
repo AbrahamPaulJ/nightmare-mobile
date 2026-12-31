@@ -46,10 +46,10 @@ class UpscaleResultCancelTest {
 
     private val done get() = GraphRun(listOf(NodeRun("upscale", MediaOutputNode.name, Outcome.RAN, 900, "")), mapOf("upscale" to Value.Image(picture(), 32, 32)), 900)
 
-    private fun said(): String = if (ShadowToast.getLatestToast() == null) "" else ShadowToast.getTextOfLatestToast()
+    private fun said(): String = vm.failure?.text ?: if (ShadowToast.getLatestToast() == null) "" else ShadowToast.getTextOfLatestToast()
 
     private fun start(id: String) {
-        ShadowToast.reset()
+        ShadowToast.reset(); vm.dismissFailure()
         vm.upscaleResult(id, UpscalerCatalog.ALL.first().id)
         until { vm.upscalingResult != null }
         assertNotNull("the control: the notice is up, not: ${said()}", vm.upscalingResult)
@@ -134,13 +134,13 @@ class UpscaleResultCancelTest {
         }
         try {
             for (several in listOf(false, true)) {
-                ShadowToast.reset()
+                ShadowToast.reset(); vm.dismissFailure()
                 val one = vm.kept.firstOrNull { it.id == id } ?: com.abrah.nightmare.canvas.Result(id = id, savedAt = 0L, seed = null, model = null, prompt = null, width = 8, height = 8)
                 if (several) vm.upscaleSelectedResults(listOf(one), UpscalerCatalog.ALL.first().id, 2) else vm.upscaleResult(id, UpscalerCatalog.ALL.first().id)
                 until { vm.busy }
                 until { !vm.busy }
                 assertFalse("$several", ShadowToast.showedToast(app.getString(R.string.upscale_kept)))
-                if (several) assertEquals(app.getString(R.string.upscale_batch_done_some, 0, 1, 1, 0), said())
+                if (several) said().lines().let { assertEquals(app.getString(R.string.upscale_batch_done_some, 0, 1, 1, 0), it[0]); assertTrue("and why: $it", it[1].startsWith(app.getString(R.string.save_failed, "").trim())) }
                 else assertTrue(said(), said().startsWith(app.getString(R.string.save_failed, "").trim()))
                 dir.delete(); assertTrue(away.renameTo(dir))
             }
@@ -157,7 +157,7 @@ class UpscaleResultCancelTest {
         vm.enlargeOpens = { true }
         for ((error, stops) in listOf("the file is broken" to 0, "node \"upscale\": upscale failed http -1. $ENGINE_SILENT [SocketTimeoutException: Read timed out]" to 1)) {
             vm.enlargeRuns = { _, _ -> GraphRun(emptyList(), emptyMap(), 1, error = error) }
-            ShadowToast.reset()
+            ShadowToast.reset(); vm.dismissFailure()
             vm.upscaleResult(id, UpscalerCatalog.ALL.first().id)
             until { !vm.busy && error in said() }
             assertTrue("it is said: ${said()}", error in said())

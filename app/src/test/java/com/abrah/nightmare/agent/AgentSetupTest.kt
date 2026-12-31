@@ -32,6 +32,9 @@ class AgentSetupTest {
 
     /** Each request's body, in order. */
     private val sent = CopyOnWriteArrayList<String>()
+
+    /** What the provider answers: the status line's end and the body. */
+    @Volatile private var answers = "200 OK" to """{"choices":[{"message":{"role":"assistant","content":"Fine."}}]}"""
     private val server = ServerSocket(0, 16, java.net.InetAddress.getLoopbackAddress()).also { s ->
         Thread {
             while (true) {
@@ -57,9 +60,9 @@ class AgentSetupTest {
         val body = StringBuilder()
         while (body.length < length) body.append(reader.read().takeIf { it >= 0 }?.toChar() ?: return)
         sent += body.toString()
-        val json = """{"choices":[{"message":{"role":"assistant","content":"Fine."}}]}"""
+        val (status, json) = answers
         c.getOutputStream().apply {
-            write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${json.length}\r\nConnection: close\r\n\r\n$json".toByteArray())
+            write("HTTP/1.1 $status\r\nContent-Type: application/json\r\nContent-Length: ${json.length}\r\nConnection: close\r\n\r\n$json".toByteArray())
             flush()
         }
     }
@@ -81,6 +84,33 @@ class AgentSetupTest {
             Thread.sleep(5)
         }
         throw AssertionError("the chat never answered")
+    }
+
+    /**
+     * ⭐⭐ (Abraham, 2026-12-31: "Why error but no log share?") A provider's failure has its log: the model, the HTTP code, the steps.
+     * ⚠⚠ A refusal that quotes the key, the address and the person's own words brings none of them into it.
+     */
+    @Test
+    fun aProvidersFailureHasALogWithNothingPrivateInIt() {
+        setup(model = "/home/me/models/qwen.gguf", instructions = "Always paint in teal")
+        say("a lighthouse at dusk")
+        assertTrue("an answer has no error", session.items.none { it is ChatItem.Error })
+        val port = server.localPort
+        answers = "401 Unauthorized" to """{"error":{"message":"Incorrect API key provided: sk-ab****yz at http://127.0.0.1:$port/v1 for 'a red fox in deep snow' Always paint in teal"}}"""
+        say("a red fox in deep snow")
+        val e = session.items.filterIsInstance<ChatItem.Error>().single()
+        assertTrue(e.text, "Incorrect API key" in e.text)
+        val log = e.log!!
+        for (s in listOf("Nightmare error report", "Incorrect API key provided", "phone: ", "chip: ", "Android ", "RAM: ", "asked by: the Chat", "chat model: qwen.gguf · own server", "POST /chat/completions: HTTP 401", "no answer"))
+            assertTrue("$s in\n$log", s in log)
+        for (s in listOf("sk-ab", "127.0.0.1", "$port", "red fox", "lighthouse", "teal", "/home/me")) assertFalse("$s in\n$log", s in log)
+
+        // Nobody there at all.
+        server.close()
+        session.send("and now?")
+        repeat(4_000) { shadowOf(Looper.getMainLooper()).idle(); if (session.busy) Thread.sleep(5) }
+        val gone = session.items.filterIsInstance<ChatItem.Error>().last().log!!
+        assertTrue(gone, "not reached, ConnectException" in gone && "127.0.0.1" !in gone)
     }
 
     /** The words in the box are the conversation's: Clear chat empties it. */

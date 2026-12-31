@@ -107,6 +107,7 @@ object CrashReport {
             lowest = null
             lowestMb = Long.MAX_VALUE
         }
+        LastLines.start(context)
         write(context)
         watchRam(context.applicationContext)
     }
@@ -200,6 +201,7 @@ object CrashReport {
         marked = null
         synchronized(stages) { stages.clear() }
         runCatching { breadcrumb(context).delete() }
+        LastLines.end(context)
     }
 
     private const val MAX_STAGES = 24
@@ -292,7 +294,9 @@ object CrashReport {
             crumb.takeIf { it.isFile }?.readLines()?.map { it.trim() }?.filter { it.isNotEmpty() }
         }.getOrNull().orEmpty()
         val doing = lines.firstOrNull()
-        val details = lines.drop(1).joinToString("\n").takeIf { it.isNotEmpty() }
+        // ⭐ What the engine said last ([LastLines]), under the job's own steps. ⚠ Read before [clear], which deletes it.
+        val said = if (doing == null) emptyList() else LastLines.left(context)
+        val details = evidence(lines.drop(1), said)
         clear(context)
 
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -329,6 +333,33 @@ object CrashReport {
         val evidence = listOfNotNull(details, trace).joinToString("\n\n").takeIf { it.isNotEmpty() }
         return Report(exit.timestamp, headlineFor(exit), doing, evidence)
     }
+
+    /** ⚠ Pure. */
+    internal fun evidence(steps: List<String>, engine: List<String>): String? = listOfNotNull(
+        steps.joinToString("\n").ifEmpty { null },
+        engine.takeIf { it.isNotEmpty() }?.let { "engine log (the last ${it.size} lines, oldest first):\n" + it.joinToString("\n") },
+    ).joinToString("\n\n").ifEmpty { null }
+
+    /**
+     * ⭐ [r] as the text a person shares: when, the phone as it is now, what happened and the evidence. ⚠ The first lines are
+     * [ErrorReport.render]'s own, which its file name reads. ⚠ [prompts] are taken out, as from every report.
+     */
+    internal fun words(context: Context, r: Report, prompts: Collection<String>): String = buildString {
+        fun gb(bytes: Long) = String.format(java.util.Locale.US, "%.2f GB", bytes / 1e9)
+        appendLine("Nightmare error report")
+        appendLine("time: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date(r.whenMs))}")
+        appendLine()
+        appendLine("error: ${r.headline}")
+        r.doing?.let { appendLine("while: $it") }
+        appendLine()
+        // ⚠ The app may have been updated since: the evidence's own first line names the version that died.
+        appendLine("app: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${ErrorReport.storeName()}")
+        appendLine("phone: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+        appendLine("chip: ${ErrorReport.chipName(DeviceProbe.caps())}")
+        appendLine("RAM: ${gb(DeviceProbe.totalRamBytes())} total, ${gb(ErrorReport.availableRamBytes())} available now")
+        appendLine("storage free: ${gb(runCatching { ModelStorage.root(context).usableSpace }.getOrDefault(0L))}")
+        r.trace?.let { appendLine(); append(it) }
+    }.lines().joinToString("\n") { ErrorReport.redact(it, prompts) }.trimEnd()
 
     private fun traceFile(context: Context) = File(context.filesDir, "last-crash.txt")
 

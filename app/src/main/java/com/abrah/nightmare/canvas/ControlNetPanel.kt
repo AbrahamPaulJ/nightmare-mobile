@@ -345,6 +345,7 @@ internal fun ControlNetPanel(
         }
         // ⭐ Ready figures, the same eight for every model. The skeleton is drawn at the hint's own size, so it goes in pixel for pixel.
         val saveFailed = stringResource(R.string.save_failed)
+        val failure = com.abrah.nightmare.ui.LocalFailure.current
         // ⚠ Text to image only ([readyPosesFor]).
         if (cn == SwapInputs.OPENPOSE && readyPosesFor(node)) ReadyPoseRow(posed.takeUnless { off }) { pose ->
             val (w, h) = readyPoseSize(node, live)
@@ -355,7 +356,7 @@ internal fun ControlNetPanel(
                     // ⚠ The whole figure: the crop of the picture before it is not this one's.
                     onSetParams(CropRect.WHOLE.asCtlParams().toMap())
                     land(it)
-                }.onFailure { android.widget.Toast.makeText(ctx, saveFailed.format(it.message), android.widget.Toast.LENGTH_SHORT).show() }
+                }.onFailure { failure?.failed?.invoke("save", saveFailed.format(it.message), it) }
             }
         }
         // ⭐ …drawn on the person's own body, on Anima alone ([com.abrah.nightmare.OwnBody]).
@@ -452,6 +453,7 @@ internal fun ControlNetPanel(
             // with only the download offered, and ABOVE the picture (§8.18).
             val savedMsg = stringResource(R.string.cn_saved)
             val failedMsg = stringResource(R.string.cn_save_failed)
+            val failure = com.abrah.nightmare.ui.LocalFailure.current
             Row {
                 PictureActions(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -469,11 +471,10 @@ internal fun ControlNetPanel(
                                     )
                                 }
                             }
-                            android.widget.Toast.makeText(
-                                ctx,
-                                ok.fold({ savedMsg }, { failedMsg + " " + it.message }),
-                                android.widget.Toast.LENGTH_SHORT,
-                            ).show()
+                            ok.onFailure { failure?.failed?.invoke("save", failedMsg + " " + it.message, it) }.onSuccess {
+                                failure?.worked?.invoke("save")
+                                android.widget.Toast.makeText(ctx, savedMsg, android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         }
                     },
                     onShare = null,

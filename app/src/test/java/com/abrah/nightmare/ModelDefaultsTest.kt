@@ -131,10 +131,9 @@ class ModelDefaultsTest {
         val save = vm.defaultsSaver(node.id)!!
         // A folder of that name: it is there, and no text comes out of it.
         val unreadable = File(dir, "config.json").apply { delete(); mkdirs(); File(this, "x").writeText("x") }
-        org.robolectric.shadows.ShadowToast.reset()
         save()
-        until("it says something") { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() != null }
-        val said = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+        until("it says something") { vm.failure != null }
+        val said = vm.failure!!.text
         assertEquals(app.getString(R.string.save_failed, "").trim(), said.take(app.getString(R.string.save_failed, "").trim().length))
         assertEquals(listOf("x"), unreadable.list()!!.toList())
     }

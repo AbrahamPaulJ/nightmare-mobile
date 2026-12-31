@@ -983,12 +983,12 @@ fun ModelsScreen(
                     }
                     val said: (@Composable () -> String)? = when {
                         mrjStatus == "loading" -> ({ stringResource(R.string.mrj_loading) })
-                        mrjStatus != null -> ({ stringResource(R.string.mrj_failed, mrjStatus) })
                         // ⭐ After a Refresh that failed, never before: the list looked refreshed (the user, 2026-12-24).
                         mrjStale -> ({ stringResource(R.string.mrj_stale) })
                         else -> null
                     }
-                    if (said != null) item { Text(said(), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (mrjStatus != null && mrjStatus != "loading") item { ErrorNotice(stringResource(R.string.mrj_failed, mrjStatus), reportable = true) }
+                    else if (said != null) item { Text(said(), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     val sec = mrjSections(mrjRows, query, picked, mrjSort)
                     // ⭐ The sort on the first heading, as [InstalledSort]'s.
                     var sorter: (@Composable () -> Unit)? = if (sec.installed.size + sec.available.size + sec.unsupported.size < 2) null else ({

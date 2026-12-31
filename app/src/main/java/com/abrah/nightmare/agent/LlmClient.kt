@@ -14,6 +14,9 @@ fun interface ChatModel {
     /** ⭐ The chat's Stop: the answer in flight is not waited for. */
     fun abort() {}
 
+    /** ⭐ What the last question ran on and how it went, for a failure's log. ⚠ No word of the conversation. */
+    val facts: String? get() = null
+
     /** ⭐ What the last answer cost, for the Chat's log; null = not known. */
     val cost: StepCost? get() = null
 }
@@ -87,8 +90,12 @@ class LlmClient(
     @Volatile override var cost: StepCost? = null
         private set
 
+    @Volatile override var facts: String? = null
+        private set
+
     override fun complete(messages: JSONArray, tools: JSONArray): JSONObject {
         cost = null
+        facts = null
         if (!capReply) return send(messages, tools, null)
         return try {
             send(messages, tools, REPLY_TOKENS)
@@ -171,6 +178,8 @@ class LlmClient(
             throw LlmError("bad provider address: $baseUrl", Said(R.string.llm_bad_address, baseUrl))
         }
         open = c
+        val began = System.nanoTime()
+        fun went(how: String) { facts = "$method $path: $how after " + String.format(java.util.Locale.ROOT, "%.1f s", (System.nanoTime() - began) / 1e9) }
         var reached = false
         try {
             if (stopped()) throw LlmError(STOPPED)
@@ -192,6 +201,7 @@ class LlmClient(
                 c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             }
             val code = c.responseCode
+            went("HTTP $code")
             // ⚠ HttpURLConnection does not follow http <-> https: the 3xx's empty or HTML body came back as the answer.
             if (code in 300..399) {
                 throw c.getHeaderField("Location")?.let { LlmError("the address redirects to $it: use that address", Said(R.string.llm_redirect, it)) }
@@ -205,6 +215,7 @@ class LlmClient(
         } catch (e: Exception) {
             // ⚠ Any kind: a connection cut under its reader does not always fail with an IOException.
             if (stopped()) throw LlmError(STOPPED)
+            went((if (reached) "reached, then " else "not reached, ") + generateSequence<Throwable>(e) { it.cause }.take(4).joinToString(" < ") { it.javaClass.simpleName })
             // ⭐ A PC that is still writing its answer was "could not reach", and the person looked at the Wi-Fi.
             if (reached && e is java.io.InterruptedIOException) {
                 val minutes = (readMs / 60_000).coerceAtLeast(1)

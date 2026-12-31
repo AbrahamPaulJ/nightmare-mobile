@@ -256,6 +256,7 @@ class MainActivity : LanguageActivity() {
                     // ⭐ What a reportable ErrorNotice's share icon opens.
                     androidx.compose.runtime.CompositionLocalProvider(
                         com.abrah.nightmare.ui.LocalErrorReport provides vm::errorReport,
+                        com.abrah.nightmare.ui.LocalFailure provides com.abrah.nightmare.ui.FailureNow(vm.failure, vm::failed, vm::worked, vm::dismissFailure),
                         com.abrah.nightmare.ui.LocalBlankDiagnose provides vm::diagnoseBlank,
                         com.abrah.nightmare.ui.LocalUseEnabled provides vm.canUse,
                     ) {
@@ -584,7 +585,7 @@ fun HarnessScreen(
         // FIRST screen, because the person who needs it is the one who just
         // watched the app vanish.
         vm.crashReport?.let { r ->
-            com.abrah.nightmare.ui.CrashNotice(r, onDismiss = vm::dismissCrashReport, resumable = vm.resumePending)
+            com.abrah.nightmare.ui.CrashNotice(r, onDismiss = vm::dismissCrashReport, resumable = vm.resumePending, words = { vm.crashWords(r) })
         }
         vm.missingModel?.let { m -> MissingModelDialog(m, vm) }
         vm.timeAsks?.let { t -> com.abrah.nightmare.canvas.TimeAsksAgain(vm.canvas.workflow.graph.byId[t.nodeId], vm.nodeTypes, vm::dismissTimeAsks) { vm.runTimeTicked(t.nodeId, it) } }
@@ -942,7 +943,10 @@ fun HarnessScreen(
     // ⭐⭐ Models / Flows / Results are SHEETS over the canvas again, like Settings (the user's call
     // 2026-10-10, reversing Violet Studio's destinations-under-the-shell of 2026-10-08).
     // ⚠ The sheet handles Back itself (its Dialog's dismiss), so the gesture never leaves the app.
-    if (vm.libraryOpen) {
+    // ⭐ A failed download or import has its own box on Models ([HarnessViewModel.modelError]): not said twice there.
+    val here = com.abrah.nightmare.ui.LocalFailure.current
+    val saidThere = vm.libraryTab == com.abrah.nightmare.ui.LibraryTab.MODELS && vm.modelError != null && here?.now?.of == com.abrah.nightmare.ui.Failure.MODELS
+    if (vm.libraryOpen) androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.ui.LocalFailure provides here.takeUnless { saidThere }) {
         com.abrah.nightmare.ui.PullDownSheet(onDismiss = vm::closeLibrary, onMenu = { drawerOpen = true }, overlay = sidebar, listToBar = true) {
             // ⭐⭐ Asked AT the first Download, not at launch: that is the
             // moment the answer means something. Android 13+ drops every
@@ -1251,8 +1255,8 @@ fun HarnessScreen(
                 }
             }
         }
-        return
     }
+    if (vm.libraryOpen) return
 
     if (vm.showCanvas) {
         sidebar()
@@ -1509,7 +1513,9 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                (m as? HarnessViewModel.MissingModel.Describe)?.failed?.takeIf { !done }?.let { Text(it) }
+                (m as? HarnessViewModel.MissingModel.Describe)?.takeIf { it.failed != null && !done }?.let { d ->
+                    com.abrah.nightmare.ui.ErrorNotice(d.failed!!, log = d.failedLog?.let { l -> { l } })
+                }
                 if (list == null || list.listed != null) Text(
                     when {
                         list?.listed != null -> stringResource(R.string.prompt_list_needs_body, list.listed.count, size)
@@ -1556,7 +1562,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                 } else if (!done && here == null && list == null) {
                     Text(stringResource(R.string.model_use_wifi), style = MaterialTheme.typography.bodySmall)
                 }
-                vm.modelError?.takeIf { list == null }?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                vm.modelError?.takeIf { list == null }?.let { com.abrah.nightmare.ui.ErrorNotice(it, reportable = true) }
             }
         },
         confirmButton = {

@@ -185,7 +185,7 @@ internal fun ObjectChooser(
     var source by remember(uri) { mutableStateOf<Bitmap?>(null) }
     var failed by remember(uri) { mutableStateOf(false) }
     LaunchedEffect(uri) {
-        val b = withContext(Dispatchers.IO) { AddObjects.load(context, uri) }
+        val b = withContext(Dispatchers.IO) { AddObjects.loadOrRecord(context, uri) }
         if (b == null) failed = true else source = b
     }
     var mask by remember { mutableStateOf(MaskState()) }
@@ -200,6 +200,8 @@ internal fun ObjectChooser(
     var busy by remember { mutableStateOf(false) }
     // ⭐ Why a tap or a chip took nothing, as the Mask window says it.
     var note by remember(uri) { mutableStateOf<String?>(null) }
+    // ⭐ …and why it broke, with its share.
+    var broke by remember(uri) { mutableStateOf<String?>(null) }
     val canTap = tapEnabled && Segmenter.installed
     val canPick = pickEnabled && Parser.installed
 
@@ -227,7 +229,7 @@ internal fun ObjectChooser(
                     val src = source
                     if (!sideways || src == null) head()
                     when {
-                        failed -> com.abrah.nightmare.ui.ErrorNotice(stringResource(R.string.objects_this_unreadable))
+                        failed -> com.abrah.nightmare.ui.ErrorNotice(stringResource(R.string.objects_this_unreadable), reportable = true)
                         src == null -> Text(stringResource(R.string.objects_opening_photo), style = NoteTextStyle)
                         // ⭐ Sideways the photo left, its tools right ([SideBySide]); [chrome]: the padding and the pinned buttons.
                         else -> SideBySide(12.dp, stacked = false, chrome = 88.dp) {
@@ -307,6 +309,7 @@ internal fun ObjectChooser(
                                             enabled = !busy,
                                             onClick = {
                                                 note = null
+                                                broke = null
                                                 if (t.id in picked) {
                                                     mask = mask.copy(ops = mask.ops.filterNot { it is MaskOp.Pick && it.target == t.id })
                                                 } else {
@@ -315,7 +318,10 @@ internal fun ObjectChooser(
                                                         val found = withContext(Dispatchers.Default) {
                                                             runCatching { Parser.pick(context, src, t.id) }
                                                         }
-                                                        found.onFailure { note = context.getString(R.string.mask_pick_failed, it.message ?: it.javaClass.simpleName) }
+                                                        found.onFailure {
+                                                            com.abrah.nightmare.ErrorReport.record(it)
+                                                            broke = context.getString(R.string.mask_pick_failed, it.message ?: it.javaClass.simpleName)
+                                                        }
                                                             .onSuccess {
                                                                 if (it == null) note = context.getString(R.string.mask_target_not_found, context.getString(t.labelRes))
                                                                 else mask = mask.plus(MaskOp.Pick(t.id))
@@ -331,7 +337,8 @@ internal fun ObjectChooser(
                                 }
                             }
                             if (busy) Text(stringResource(R.string.objects_reading_photo), style = NoteTextStyle)
-                            else note?.let { Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.error) }
+                            else broke?.let { com.abrah.nightmare.ui.ErrorNotice(it, reportable = true) }
+                                ?: note?.let { Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.error) }
                         }
                     }
                 } }

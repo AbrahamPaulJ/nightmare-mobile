@@ -2323,6 +2323,7 @@ object BackendProcess {
             output.addFirst(line)
             while (output.size > 400) output.removeLast()
         }
+        LastLines.add(line)
         // ⭐ A model loaded or released goes into the restart report ([CrashReport.backendEvent]).
         appContext?.let { CrashReport.backendEvent(it, line) }
     }

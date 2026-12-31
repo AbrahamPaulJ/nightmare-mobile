@@ -3,6 +3,7 @@ package com.abrah.nightmare.ui
 import com.abrah.nightmare.ui.StudioTextButton
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -13,6 +14,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -40,6 +42,8 @@ fun CrashNotice(
     onDismiss: () -> Unit,
     /** ⭐ A killed Motion transfer left its seeds ([com.abrah.nightmare.npu.RunResume]): say Run carries on. */
     resumable: Boolean = false,
+    /** ⭐ The report as text, for Share and Copy ([CrashReport.words]), made at the tap. */
+    words: () -> String = { listOfNotNull(report.headline, report.doing, report.trace).joinToString("\n\n") },
 ) {
     StudioDialog(
         ownScroll = true,
@@ -86,17 +90,19 @@ fun CrashNotice(
                 }
             }
         },
-        confirmButton = { StudioButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
-        // ⭐ The report as text, for a bug report: what happened, while doing what, and the
-        // evidence (the breadcrumb's RAM per node, then any tombstone).
-        dismissButton = {
+        // ⭐ As [ErrorDetails]: Share first, for a bug report. ⚠ Three buttons: stacked ([DialogButtonStack]).
+        confirmButton = {
+            val ctx = LocalContext.current
             val clipboard = LocalClipboardManager.current
-            val during = report.doing?.let { stringResource(R.string.crash_during, it) }
-            StudioOutlinedButton(onClick = {
-                clipboard.setText(
-                    AnnotatedString(listOfNotNull(report.headline, during, report.trace).joinToString("\n\n")),
-                )
-            }) { Text(stringResource(R.string.copy)) }
+            DialogButtonStack {
+                val wide = Modifier.fillMaxWidth()
+                // ⚠ It stays open: this window comes once, and sharing may not have worked.
+                StudioButton(onClick = { shareReport(ctx, words(), com.abrah.nightmare.ErrorReport.Kind.ERROR) }, modifier = wide) {
+                    Text(stringResource(R.string.err_share))
+                }
+                StudioOutlinedButton(onClick = { clipboard.setText(AnnotatedString(words())) }, modifier = wide) { Text(stringResource(R.string.copy)) }
+                StudioOutlinedButton(onClick = onDismiss, modifier = wide) { Text(stringResource(R.string.ok)) }
+            }
         },
     )
 }

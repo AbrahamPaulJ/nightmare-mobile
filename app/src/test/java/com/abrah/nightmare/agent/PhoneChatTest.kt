@@ -12,11 +12,13 @@ import com.abrah.nightmare.ui.providersOffered
 import com.abrah.nightmare.vlm.Asks
 import com.abrah.nightmare.vlm.EngineTry
 import com.abrah.nightmare.vlm.PhoneChat
+import com.abrah.nightmare.vlm.PromptModelLog
 import com.abrah.nightmare.vlm.PromptSources
 import com.abrah.nightmare.vlm.VisionDescriber
 import com.abrah.nightmare.vlm.VisionPrompts
 import com.abrah.nightmare.vlm.VlmEngine
 import com.abrah.nightmare.vlm.VlmEngineModel
+import com.abrah.nightmare.vlm.VlmExit
 import com.abrah.nightmare.vlm.VlmService
 import com.abrah.nightmare.vlm.vlmProcess
 import java.io.File
@@ -53,6 +55,7 @@ class PhoneChatTest {
         VlmService.standIn = null
         vlmProcess(app, null)
         VisionDescriber.appContext = null
+        VlmExit.waitMs = 300L
         VlmEngine.fetch = { _, _, _ -> error("no test opens the network") }
         VlmEngine.online = { true }
         VlmEngine.quietMs = 10_000L
@@ -479,6 +482,85 @@ class PhoneChatTest {
         assertEquals(app.getString(R.string.chat_phone_full), (e as LlmError).message)
     }
 
+    /** Android's record of the `:vlm` process's end; its process is gone. */
+    private fun ended(reason: Int, status: Int = 0, what: String? = null) {
+        vlmProcess(app, null)
+        shadowOf(app.getSystemService(android.app.ActivityManager::class.java)).addApplicationExitInfo(
+            org.robolectric.shadows.ShadowActivityManager.ApplicationExitInfoBuilder.newBuilder()
+                .setProcessName(app.packageName + ":vlm").setPid(4301).setReason(reason).setStatus(status).setDescription(what)
+                .setTimestamp(System.currentTimeMillis()).build(),
+        )
+        throw IllegalStateException(VisionDescriber.PROCESS_ENDED)
+    }
+
+    private val devices = "devices:" + PhoneChat.source(app).key
+    private val routes = app.getSharedPreferences("vlm", 0)
+
+    /**
+     * ⭐⭐ TG-099 (a HONOR with an 8 Gen 3): the process crashed on two NPU sessions at the first message. Once more on one, and that is kept once
+     * it has answered. ⚠ Not after a kill for memory, nor a second time on one session: those are said, each by its own cause.
+     */
+    @Test
+    fun aCrashOnTwoSessionsIsTriedOnOneAndAMemoryKillIsNot() {
+        val crash = android.app.ApplicationExitInfo.REASON_CRASH_NATIVE
+        val seen = CopyOnWriteArrayList<String>()
+        fun ask() = done("asked", later { chat().complete(user("go"), tools) })
+        fun said() = (ask().exceptionOrNull() as LlmError).message
+        engine()
+        try {
+            routes.edit().putString(devices, VisionDescriber.TWO_SESSIONS).commit()
+            service { d, _ -> d.getString(VlmService.K_DEVICES)!!.let { seen += it; if (it == "HTP0") "Fine." else ended(crash, 11) }.toString() }
+            assertEquals("Fine.", ask().getOrThrow().getString("content"))
+            assertEquals(listOf(VisionDescriber.TWO_SESSIONS, "HTP0"), seen.toList())
+            assertEquals("HTP0", routes.getString(devices, null))
+
+            seen.clear()
+            service { d, _ -> seen += d.getString(VlmService.K_DEVICES)!!; ended(crash, 11).toString() }
+            assertEquals(app.getString(R.string.chat_phone_stopped), said())
+            assertEquals("one session is the last try", listOf("HTP0"), seen.toList())
+
+            seen.clear()
+            routes.edit().putString(devices, VisionDescriber.TWO_SESSIONS).commit()
+            service { d, _ -> seen += d.getString(VlmService.K_DEVICES)!!; ended(android.app.ApplicationExitInfo.REASON_LOW_MEMORY).toString() }
+            assertEquals(app.getString(R.string.chat_phone_ended), said())
+            assertEquals("no second load into the same memory", 1, seen.size)
+            assertEquals("and nothing is learned from it", VisionDescriber.TWO_SESSIONS, routes.getString(devices, null))
+        } finally {
+            routes.edit().clear().commit()
+        }
+    }
+
+    /** ⭐⭐ (Abraham, 2026-12-31: "Why error but no log share?") The failure carries what a report needs, and no word of the conversation. */
+    @Test
+    fun theFailuresLogSaysWhatItRanOnAndWhyItEnded() {
+        val logcat = PromptModelLog.logcat
+        PromptModelLog.logcat = { a -> if ("--pid" in a) listOf("--------- beginning of main", "I/nmvlm: device 0: HTP0", "W/nmvlm: failed to open session 1") else listOf("F/DEBUG: Abort message: 'no session'", "F/DEBUG: x0 0000") }
+        try {
+            engine()
+            routes.edit().putString(devices, "HTP0").commit()
+            service { _, _ -> ended(android.app.ApplicationExitInfo.REASON_CRASH_NATIVE, 6, "native crash").toString() }
+            val m = chat()
+            assertTrue(done("asked", later { m.complete(user("a lighthouse at dusk"), tools) }).isFailure)
+            val log = m.facts!!
+            for (s in listOf(
+                "Qwen3.5 4B", PhoneChat.source(app).model.name, "2.", "engine: vlm-engine-", "context: 16384 tokens", "free memory before: ", "free memory at the end: ",
+                "NPU sessions HTP0", "crashed in native code, status 6, native crash", "failed to open session 1", "Abort message: 'no session'",
+            )) assertTrue("$s in\n$log", s in log)
+            for (s in listOf("lighthouse", app.filesDir.path, "beginning of", "x0 0000")) assertFalse("$s in\n$log", s in log)
+
+            // The engine's own refusal has one too, and an answer that came leaves one for the errors after it (an unfinished step).
+            service { _, _ -> throw IllegalStateException("another reason") }
+            assertTrue(done("asked", later { m.complete(user("go"), tools) }).isFailure)
+            assertTrue(m.facts!!, "another reason" in m.facts!! && "Android kept" !in m.facts!!)
+            service { _, _ -> "Fine." }
+            done("asked", later { m.complete(user("go"), tools) }).getOrThrow()
+            assertTrue(m.facts!!, "answered" in m.facts!!)
+        } finally {
+            PromptModelLog.logcat = logcat
+            routes.edit().clear().commit()
+        }
+    }
+
     /** ⚠ A raw path, or "the vision model's process ended", said nobody what to do. */
     @Test
     fun aModelDeletedOrEndedWhileItAnswersIsSaidInWords() {
@@ -486,7 +568,8 @@ class PhoneChatTest {
         model()
         engine()
         service { _, _ -> throw IllegalStateException(VisionDescriber.PROCESS_ENDED) }
-        assertEquals(app.getString(R.string.chat_phone_ended), said())
+        // ⚠ Android gave no reason, so none is made up.
+        assertEquals(app.getString(R.string.chat_phone_stopped), said())
         service { _, _ -> throw IllegalStateException("another reason") }
         assertEquals("control: any other is as it was", "another reason", said())
         service { _, _ -> PhoneChat.source(app).model.delete(); throw IllegalStateException("cannot load /storage/emulated/0/model.gguf") }

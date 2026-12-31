@@ -121,16 +121,40 @@ class AgentSession(
                         AgentTools.systemPrompt(language(), config.instructions),
                         words = { english, said -> said(english, said).orEmpty() },
                     ).also { agent = it }
-                    a.send(sent, emit = { item -> scope.launch(Dispatchers.Main) { items += explained(item) } }, cancelled = { stopping })
+                    a.send(sent, emit = { item -> withLog(explained(item), a).let { scope.launch(Dispatchers.Main) { items += it } } }, cancelled = { stopping })
                 }
             } catch (e: Exception) {
-                items += ChatItem.Error(e.message ?: e.javaClass.simpleName)
+                items += withLog(ChatItem.Error(e.message ?: e.javaClass.simpleName), agent, e)
             } finally {
                 items += meter.took(head())
                 busy = false
             }
         }
         return true
+    }
+
+    /**
+     * ⭐⭐ An error with its log (Abraham, 2026-12-31: "Why error but no log share?"), made as it happens. ⚠⚠ Never in it: the conversation, the key,
+     * a server's address ([com.abrah.nightmare.ErrorReport.ofPromptModel]); a provider's refusal may quote them.
+     */
+    private fun withLog(item: ChatItem, a: Agent?, e: Throwable? = null): ChatItem {
+        if (item !is ChatItem.Error) return item
+        val c = config
+        val history = a?.history
+        // ⚠ The tools hand the canvas's prompts to the model, and the person's own instructions go with every request.
+        val canvas = runCatching { com.abrah.nightmare.RunFacts.privateTexts(host.workflow().graph) }.getOrDefault(emptyList()) + com.abrah.nightmare.RunFacts.privateTexts()
+        val words = listOf(said, c.instructions) + canvas + (0 until (history?.length() ?: 0)).mapNotNull { i ->
+            history?.optJSONObject(i)?.takeIf { it.optString("role") in setOf("user", "assistant") && !it.isNull("content") }?.optString("content")
+        }
+        val home = runCatching { java.net.URI(c.baseUrl).host }.getOrNull()
+        val facts = listOfNotNull(
+            "chat model: " + ChatLog.modelOf(c.provider, c.model, com.abrah.nightmare.vlm.PhoneChat.label),
+            llm?.facts, meter.soFar(),
+        ).joinToString("\n")
+        val log = runCatching {
+            com.abrah.nightmare.ErrorReport.ofPromptModel(ctx, "the Chat", item.text, facts, e, words, listOfNotNull(AgentConfig.keyFor(ctx, c.provider, c.baseUrl), c.baseUrl, home))
+        }.getOrNull()
+        return item.copy(log = log)
     }
 
     /**

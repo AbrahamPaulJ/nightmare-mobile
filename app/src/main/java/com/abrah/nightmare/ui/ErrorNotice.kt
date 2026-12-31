@@ -75,8 +75,11 @@ fun ErrorNotice(
     reportable: Boolean = false,
     /** ⭐ A ✕ after the share icon (the user, 2026-10-09) — only where the error can be cleared. */
     onClose: (() -> Unit)? = null,
+    /** ⭐ The failure's own report, in place of the app's general one: the same icon. */
+    log: (() -> String)? = null,
 ) {
-    val report = LocalErrorReport.current.takeIf { reportable }
+    val general = LocalErrorReport.current.takeIf { reportable }
+    val report: ((String) -> String)? = log?.let { l -> { _ -> l() } } ?: general
     var shown by remember { mutableStateOf<String?>(null) }
     Row(
         modifier
@@ -121,6 +124,34 @@ fun ErrorNotice(
             onDiagnose = diagnose?.takeIf { BLANK_PICTURE_MARK in text }?.let { d -> { shown = null; d() } },
         )
     }
+}
+
+/** ⭐ The newest failure that no screen shows by itself ([com.abrah.nightmare.HarnessViewModel.failed]). [of]: the action; [log]: its own report, else the general one. */
+class Failure(val of: String, val text: String, val log: String? = null) {
+    companion object {
+        /** [of] a download or an import, which Models says in its own box too. */
+        const val MODELS = "models"
+    }
+}
+
+/** The [Failure] [now], and its ✕. */
+class FailureNow(
+    val now: Failure?,
+    /** ⭐ For what a screen does by itself: the action, its words, the reason ([com.abrah.nightmare.HarnessViewModel.failed]). */
+    val failed: (of: String, text: String, why: Throwable) -> Unit = { _, _, _ -> },
+    /** ⭐ That action worked: what it said before goes. */
+    val worked: (of: String) -> Unit = {},
+    val dismiss: () -> Unit,
+)
+
+val LocalFailure = androidx.compose.runtime.compositionLocalOf<FailureNow?> { null }
+
+/** ⭐ That failure where the person is, with the share icon (Abraham, 2026-12-31: "Why error but no log share?"): a toast cannot hold one. [of]: only that action's. */
+@Composable
+fun FailureNotice(modifier: Modifier = Modifier, of: String? = null) {
+    val here = LocalFailure.current ?: return
+    val f = here.now?.takeIf { of == null || it.of == of } ?: return
+    ErrorNotice(f.text, modifier, reportable = true, onClose = here.dismiss, log = f.log?.let { l -> { l } })
 }
 
 /** ⭐ Hands a report on: this window's Share and the Run bar's own ([com.abrah.nightmare.canvas.RunBar]). */

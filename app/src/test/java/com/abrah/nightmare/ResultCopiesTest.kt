@@ -310,7 +310,7 @@ class ResultCopiesTest {
         vm.enlargeRuns = { _, _ -> GraphRun(emptyList(), mapOf("upscale" to Value.Image("gone from memory", 64, 32)), 10) }
         org.robolectric.shadows.ShadowToast.reset()
         vm.upscaleResult(r.id, UpscalerCatalog.ALL.first().id, 2)
-        until { !vm.busy && org.robolectric.shadows.ShadowToast.shownToastCount() > 1 }
+        until { !vm.busy && vm.failure != null }
         assertFalse(org.robolectric.shadows.ShadowToast.showedToast(app.getString(R.string.upscale_kept)))
         assertEquals(emptyList<File>(), File(app.filesDir, "sent").listFiles().orEmpty().toList())
     }

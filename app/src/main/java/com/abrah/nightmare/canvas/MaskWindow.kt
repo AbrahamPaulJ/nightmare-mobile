@@ -366,6 +366,8 @@ internal fun MaskToolbar(
     var placeQueue by remember { mutableStateOf<List<Placing>>(emptyList()) }
     var choosingUri by remember { mutableStateOf<String?>(null) }
     var objectNote by remember { mutableStateOf<String?>(null) }
+    // ⭐ The cut broke: said with its share, unlike "nothing chosen".
+    var objectBroke by remember { mutableStateOf(false) }
     val objectScope = rememberCoroutineScope()
     val pickObjectSource = rememberImagePick { choosingUri = it }
     // ⭐ The layer one Add object fills: every region cut in that go lands on it.
@@ -559,10 +561,11 @@ internal fun MaskToolbar(
             onDone = { ops ->
                 choosingUri = null
                 objectNote = context.getString(R.string.objects_cutting)
+                objectBroke = false
                 objectScope.launch {
                     val made = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                         runCatching {
-                            val src = com.abrah.nightmare.AddObjects.load(context, uri) ?: return@runCatching null
+                            val src = com.abrah.nightmare.AddObjects.loadOrRecord(context, uri) ?: return@runCatching null
                             val m = com.abrah.nightmare.AddObjects.raster(
                                 src,
                                 com.abrah.nightmare.AddObjects.resolveOn(context, src, com.abrah.nightmare.MaskState.decode(ops)),
@@ -580,8 +583,9 @@ internal fun MaskToolbar(
                                 )
                                 Placing(o, com.abrah.nightmare.AddObjects.cutout(src, m, o), null)
                             }
-                        }.getOrNull()
+                        }.onFailure(com.abrah.nightmare.ErrorReport::record).getOrNull()
                     }
+                    objectBroke = made == null
                     objectNote = when {
                         made == null -> context.getString(R.string.objects_unreadable)
                         made.isEmpty() -> context.getString(R.string.objects_nothing_chosen)
@@ -669,7 +673,7 @@ internal fun MaskToolbar(
                     // ⚠ Frame → photo, the same crossing a stroke makes.
                     onTapMask(nodeId, frame.x + u * frame.w, frame.y + v * frame.h) { note ->
                         tapping = false
-                        tapNote = note
+                        tapNote = note?.ifBlank { null }
                     }
                 }
             },
@@ -1028,13 +1032,13 @@ internal fun MaskToolbar(
                             // be working — `pickMask` removes the op with no
                             // model call at all.
                             if (t.id in picked) {
-                                onPickMask?.invoke(nodeId, t.id) { pickNote = it }
+                                onPickMask?.invoke(nodeId, t.id) { pickNote = it?.ifBlank { null } }
                             } else {
                                 warmAtPick = com.abrah.nightmare.segment.Parser.isWarm(photoBmp)
                                 picking = true
                                 onPickMask?.invoke(nodeId, t.id) { note ->
                                     picking = false
-                                    pickNote = note
+                                    pickNote = note?.ifBlank { null }
                                 }
                             }
                         },
@@ -1209,10 +1213,12 @@ internal fun MaskToolbar(
                     if ((canTap || hasAuto) && stored.ops.isNotEmpty()) {
                         val cutSaved = stringResource(R.string.cutout_saved)
                         val cutEmpty = stringResource(R.string.cutout_empty)
+                        val cutFailed = stringResource(R.string.save_failed)
+                        val failure = com.abrah.nightmare.ui.LocalFailure.current
                         com.abrah.nightmare.ui.StudioTextButton(
                             onClick = {
                                 objectScope.launch {
-                                    val msg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                    val done = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                                         runCatching {
                                             val resolved = com.abrah.nightmare.MaskTaps.resolve(
                                                 ringed(stored),
@@ -1229,9 +1235,12 @@ internal fun MaskToolbar(
                                                 com.abrah.nightmare.ImageSaver.saveBitmap(context, cut, "nightmare-cutout-" + System.currentTimeMillis())
                                                 cutSaved
                                             }
-                                        }.getOrElse { it.message ?: it.javaClass.simpleName }
+                                        }
                                     }
-                                    android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                    done.onFailure { failure?.failed?.invoke("save", cutFailed.format(it.message ?: it.javaClass.simpleName), it) }.onSuccess { msg ->
+                                        failure?.worked?.invoke("save")
+                                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             },
                             modifier = Modifier.padding(bottom = 4.dp),
@@ -1306,7 +1315,10 @@ internal fun MaskToolbar(
                             com.abrah.nightmare.MaskDefaults.set(context, com.abrah.nightmare.AddObjects.ENABLE, v)
                         },
                     )
-                    objectNote?.let { Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    objectNote?.let {
+                        if (objectBroke) com.abrah.nightmare.ui.ErrorNotice(it, reportable = true)
+                        else Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     if (objectsOn) {
                         // ⚠ No per-object rows any more: an object is moved,
                         // turned and removed on its own LAYER, above.

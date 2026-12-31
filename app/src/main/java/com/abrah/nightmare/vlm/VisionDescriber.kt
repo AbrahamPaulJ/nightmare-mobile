@@ -117,9 +117,14 @@ object VisionDescriber : DescribeModel {
      *   "reading the picture failed (1)", while a text-only Enhance on the same model works): once more with the encoder
      *   on the CPU, the language model staying where it loaded. ⭐ The same when the encoder did not LOAD on the NPU (the owner,
      *   2026-12-24), for a file that is there ([fileOk]); the shipped model loads it for Enhance too, so that needs no [picture].
+     * ⭐ And one step for a process that CRASHED on two sessions ([crashed]; TG-099, a HONOR with an 8 Gen 3): once on one session. ⚠ Not when
+     *   Android ended it for memory: the second load would be taken as well.
      */
-    internal fun nextRoute(route: Route, error: String?, picture: Boolean, fileOk: Boolean, pinned: Boolean, big: Boolean = false): Route? = when {
+    internal fun nextRoute(
+        route: Route, error: String?, picture: Boolean, fileOk: Boolean, pinned: Boolean, big: Boolean = false, crashed: Boolean = false,
+    ): Route? = when {
         error == null -> null
+        error == PROCESS_ENDED -> if (crashed && route.devices == TWO_SESSIONS && fileOk && !pinned && !big) route.copy(devices = "HTP0") else null
         error.startsWith(LOAD_FAILED) ->
             if (fileOk && !pinned && !big) fallbackDevices(route.devices)?.let { route.copy(devices = it) } else null
         error.startsWith(PICTURE_FAILED) && picture && route.visionNpu && route.devices != "none" -> route.copy(visionNpu = false)
@@ -556,7 +561,10 @@ object VisionDescriber : DescribeModel {
         // ⚠ Still loaded from the answer before: its memory is taken already, and asking for it again stopped the checkpoint for nothing,
         // or refused a second Describe during a render for want of memory it did not need.
         val ctxTokens = PromptSources.ctxFor(ask, if (picture) IMAGE_TOKENS else 0)
-        if (!stillLoaded(ctx, loadKey(source, projector, first, ctxTokens))) freeMemoryFor(ctx, PromptSources.needFree(source, projector, ctxTokens, PromptSources.splits(source, devices), ask.keep), chat = n < 0)
+        val need = if (stillLoaded(ctx, loadKey(source, projector, first, ctxTokens))) null
+        else PromptSources.needFree(source, projector, ctxTokens, PromptSources.splits(source, devices), ask.keep)
+        val log = PromptModelLog.start(ctx, source, projector, ctxTokens, ask.keep, need)
+        try { need?.let { freeMemoryFor(ctx, it, chat = n < 0) } } catch (e: Busy) { throw log.onto(e) }
         var route = first
         var npuError: String? = null
         // ⚠ Only a model that IS there: a missing or cut-short file fails on every route, and the phone would then
@@ -564,6 +572,8 @@ object VisionDescriber : DescribeModel {
         val fileOk = modelOverride?.let { File(it).isFile } ?: source.whole()
         val pinned = devicesOverride != null
         while (true) {
+            val since = System.currentTimeMillis()
+            vlmPid = 0
             try {
                 val key = loadKey(source, projector, route, ctxTokens)
                 loaded?.let { if (it.second != key) loaded = null }
@@ -574,32 +584,48 @@ object VisionDescriber : DescribeModel {
                 if (route.devices != first.devices) prefs.putString(PromptSources.prefKey(KEY_DEVICES, source), route.devices)
                 if (first.visionNpu && !route.visionNpu) prefs.putBoolean(PromptSources.prefKey(KEY_VISION_CPU, source), true)
                 prefs.apply()
+                log.tried(route, picture, System.currentTimeMillis() - since, null, emptyList())
+                lastLog.set(if (n < 0) 1 else 0, log.text())
                 return answer
             } catch (e: IOException) {
                 val msg = e.message.orEmpty()
+                log.tried(route, picture, System.currentTimeMillis() - since, e, PromptModelLog.engineLines(vlmPid, since))
                 // ⭐ The CPU could not read it either: say both, the engine's own words first.
-                if (npuError != null && !route.visionNpu && readerFailed(msg)) throw IOException(bothFailed(npuError, msg), e)
+                if (npuError != null && !route.visionNpu && readerFailed(msg)) throw log.onto(IOException(bothFailed(npuError, msg), e))
                 val big = source.kind.big
-                val next = nextRoute(route, msg, picture, fileOk, pinned, big)
+                val next = nextRoute(route, msg, picture, fileOk, pinned, big, crashed = (e as? VlmEnded)?.exit?.crashed == true)
                 if (next == null) {
                     // ⭐ An 8B or 9B that did not load on two sessions, or whose process was killed: remembered, so the next
                     // call passes over it ([PromptSources.usable]) instead of trying it again or walking it down to the CPU.
                     if (remembersBigFailure(msg, big, route == first, fileOk, pinned)) {
                         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                             .putString(PromptSources.prefKey(KEY_DEVICES, source), "none").apply()
-                        throw DidNotLoad(source.kind, msg, e)
+                        throw log.onto(DidNotLoad(source.kind, msg, e))
                     }
-                    throw e
+                    throw log.onto(e)
                 }
                 if (next.visionNpu != route.visionNpu) npuError = msg
                 // ⚠ The sessions are read once per process ([VlmService]), and a session whose graph failed is not
                 // trusted with the next try: a fresh `:vlm` process either way.
                 Log.w(TAG, "failed on $route ($msg): ending the process, then $next")
-                endProcess(ctx)
+                // ⚠ One that ended by itself is gone: asking for it would start a new one only to end it.
+                if (processes(ctx).isNotEmpty()) endProcess(ctx)
                 route = next
             }
         }
     }
+
+    /** The `:vlm` process the question under way went to; 0 = not known. ⚠ Android's list no longer has it once it is gone. */
+    @Volatile
+    private var vlmPid = 0
+
+    private val lastLog = java.util.concurrent.atomic.AtomicReferenceArray<String?>(2)
+
+    /** ⭐ The log of the last answer that came, the [chat]'s or the others': for an answer that came and was of no use. */
+    internal fun lastLog(chat: Boolean): String? = lastLog.get(if (chat) 1 else 0)
+
+    /** ⚠ Before a new Describe, Enhance or swap: one that fails before it asks must not show the log of the one before. */
+    internal fun forgetLog() = lastLog.set(0, null)
 
     /** ⭐ The `:vlm` process that answered last, and what it has loaded ([loadKey]). It keeps that until it ends ([VlmService.IDLE_MS]). */
     @Volatile
@@ -814,6 +840,7 @@ object VisionDescriber : DescribeModel {
     private fun call(ctx: Context, n: Int, req: Bundle, onPart: (String) -> Unit): String {
         val thread = HandlerThread("vlm-client").apply { start() }
         val done = CountDownLatch(1)
+        val since = System.currentTimeMillis()
         var result: String? = null
         var error: String? = null
         val replies = Messenger(object : Handler(thread.looper) {
@@ -833,6 +860,7 @@ object VisionDescriber : DescribeModel {
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
                 if (asks.isCancelled(n) || givenUp.get()) return
+                vlmPid = processes(ctx).firstOrNull() ?: 0
                 runCatching {
                     engine.set(Messenger(service))
                     Messenger(service).send(Message.obtain(null, VlmService.MSG_DESCRIBE).apply { data = req; replyTo = replies })
@@ -869,7 +897,7 @@ object VisionDescriber : DescribeModel {
             runCatching { ctx.unbindService(conn) }
             thread.quitSafely()
         }
-        error?.let { throw IOException(it) }
+        error?.let { throw if (it == PROCESS_ENDED) VlmEnded(VlmExit.of(ctx, vlmPid, since)) else IOException(it) }
         return result.orEmpty()
     }
 }

@@ -242,6 +242,7 @@ internal fun FullscreenImage(
     val frameScope = rememberCoroutineScope()
     val frameCtx = androidx.compose.ui.platform.LocalContext.current
     val frameSaved = androidx.compose.ui.res.stringResource(R.string.clip_frame_saved)
+    val frameFailure = com.abrah.nightmare.ui.LocalFailure.current
     val frameFailed = androidx.compose.ui.res.stringResource(R.string.clip_frame_failed)
     // ⚠⚠ BACK CLOSES THE VIEWER. Without this the system back went to the
     // activity, which has no back stack -- so the one gesture every Android user
@@ -500,10 +501,13 @@ internal fun FullscreenImage(
                         {
                             val at = clipHandle.positionMs
                             frameScope.launch {
-                                val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    runCatching { com.abrah.nightmare.ui.saveClipFrame(frameCtx, path, at) }.isSuccess
+                                val done = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    runCatching { com.abrah.nightmare.ui.saveClipFrame(frameCtx, path, at) }
                                 }
-                                android.widget.Toast.makeText(frameCtx, if (ok) frameSaved else frameFailed, android.widget.Toast.LENGTH_SHORT).show()
+                                done.onFailure { frameFailure?.failed?.invoke("save", frameFailed, it) }.onSuccess {
+                                    frameFailure?.worked?.invoke("save")
+                                    android.widget.Toast.makeText(frameCtx, frameSaved, android.widget.Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }
                     },
@@ -677,6 +681,9 @@ internal class ViewerBands(hidden: androidx.compose.runtime.MutableState<Boolean
     var left by androidx.compose.runtime.mutableIntStateOf(0)
     var right by androidx.compose.runtime.mutableIntStateOf(0)
 
+    /** Sideways: what failed here, along the top edge; 0 when nothing did. */
+    var notice by androidx.compose.runtime.mutableIntStateOf(0)
+
     /** ⭐ GitHub #157: every button and pill hidden, the picture alone ([ViewerChrome]). */
     var hidden by hidden
 }
@@ -729,16 +736,19 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChrome(
 ) {
     com.abrah.nightmare.ui.ViewerBarsAway()
     if (!viewerSideways()) {
-        if (!bands.hidden) Row(
-            Modifier
-                .align(Alignment.TopCenter)
-                .viewerBand(bands, top = true)
-                .statusBarsPadding()
+        if (!bands.hidden) Column(
+            Modifier.align(Alignment.TopCenter).viewerBand(bands, top = true).statusBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
                 // ⚠ `docs/UI.md` §7.2 — an inset is not padding.
-                .padding(top = 32.dp, end = 8.dp, bottom = 8.dp, start = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) { actions() }
+                Modifier.padding(top = 32.dp, end = 8.dp, bottom = 8.dp, start = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) { actions() }
+            // ⭐ What failed here (a save, a share, an upscale), under the buttons that did it; the picture makes room.
+            com.abrah.nightmare.ui.FailureNotice(Modifier.padding(horizontal = 16.dp))
+        }
         ViewerCorner(bands, onBack, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 4.dp, bottom = 8.dp))
         if (!bands.hidden) Column(
             Modifier
@@ -760,6 +770,10 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChrome(
         return
     }
     val room = bands.room()
+    // ⭐ As upright; here between the two columns, along the top edge.
+    if (!bands.hidden) androidx.compose.foundation.layout.Box(
+        Modifier.align(Alignment.TopCenter).padding(start = room.start, end = room.end).onSizeChanged { bands.notice = it.height },
+    ) { com.abrah.nightmare.ui.FailureNotice(Modifier.statusBarsPadding().padding(8.dp)) }
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     Column(
         Modifier
@@ -888,7 +902,7 @@ internal fun ViewerBands.room(): ViewerRoom {
     val below = bars.getBottom(LocalDensity.current)
     return with(LocalDensity.current) {
         if (sideways) ViewerRoom(
-            top = VIEWER_SIDE + above.toDp(),
+            top = if (notice == 0) VIEWER_SIDE + above.toDp() else notice.toDp(),
             bottom = if (bottom == 0) VIEWER_SIDE + below.toDp() else bottom.toDp(),
             start = maxOf(VIEWER_CHROME, left.toDp() + VIEWER_SIDE),
             end = maxOf(VIEWER_CHROME.takeIf { right == 0 } ?: 0.dp, right.toDp() + VIEWER_SIDE),

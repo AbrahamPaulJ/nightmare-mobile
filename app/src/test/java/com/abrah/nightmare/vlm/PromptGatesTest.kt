@@ -171,6 +171,58 @@ class PromptGatesTest {
         }
     }
 
+    /** ⭐⭐ (Abraham, 2026-12-31: "Why error but no log share?") Describe, Enhance and the swap each fail with a log, and none has the person's words. */
+    @Test
+    fun everyFailureOfThePromptModelHasALog() {
+        app.getSharedPreferences("vlm", 0).edit().clear().commit()
+        encoder(); engine(); projector()
+        val vm = HarnessViewModel(app)
+        val photo = File(app.cacheDir, "failed-photo.png").apply {
+            outputStream().use { android.graphics.Bitmap.createBitmap(12, 8, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        var why: Exception? = PromptModelLog(listOf("prompt model: X")).onto(java.io.IOException("the engine's words"))
+        vd.stub = { _, _ -> why?.let { throw it } ?: "a knight in armour" }
+        try {
+            vm.editCanvas { com.abrah.nightmare.canvas.CanvasState(com.abrah.nightmare.canvas.RECIPES.first { it.id == "inpaint" }.build()) }
+            val prompt = vm.canvas.workflow.graph.nodes.first { it.type == "core.prompt" }.id
+            vm.editCanvas { it.setParams(prompt, mapOf("prompt" to "replace her with a knight")) }
+            fun wait(ask: ((String?) -> Unit) -> Unit): String? {
+                var out: String? = null; var came = false
+                ask { out = it; came = true }
+                repeat(4_000) { if (!came) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(5) } }
+                assertTrue(came)
+                return out
+            }
+            fun way(kind: String, start: ((String?) -> Unit) -> Unit) = kind to start
+            val ways = mapOf(
+                "Enhance" to way(com.abrah.nightmare.canvas.ENHANCE) { d -> vm.enhancePrompt(prompt, "prompt", 5, null, d) },
+                "Describe" to way(com.abrah.nightmare.canvas.DESCRIBE) { d -> vm.describePicture(photo.path, DescribeMode.VLM_PROSE, null, d) },
+            )
+            for ((name, way) in ways) {
+                val (of, ask) = way
+                assertEquals(null, wait(ask))
+                val f = vm.failure!!
+                assertEquals(name, of, f.of)
+                assertTrue(f.text, "the engine's words" in f.text)
+                for (s in listOf("asked by: $name", "prompt model: X", "free memory at the end", "the engine's words")) assertTrue("$name: $s in\n${f.log}", s in f.log!!)
+                assertFalse(f.log, "knight" in f.log!!)
+                // ⭐ It works afterwards: the notice goes.
+                val before = why
+                why = null
+                assertEquals("a knight in armour", wait(ask)?.lowercase()?.trimEnd('.'))
+                assertEquals(null, vm.failure)
+                why = before
+            }
+            // A picked model that did not load says it in the popup, or here, with the log either way.
+            vm.promptModelFailed(PromptSources.Kind.QWEN3_8B, "THE LOG") {}
+            assertEquals("THE LOG", (vm.missingModel as? HarnessViewModel.MissingModel.Describe)?.failedLog ?: vm.failure?.log)
+        } finally {
+            vd.stub = null
+            vm.viewModelScope.cancel()
+            app.getSharedPreferences("vlm", 0).edit().clear().commit()
+        }
+    }
+
     /** ⚠ Cancel while the picture is still read: nothing was asked yet, so nothing is, and the next question is not held up. */
     @Test
     fun aCancelWhileThePictureIsReadAsksNothing() {
