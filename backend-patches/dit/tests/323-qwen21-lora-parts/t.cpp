@@ -1,5 +1,6 @@
 // dit/323: one Qwen Image 2.1 block with random weights, its MLP's gate and projection as one weight or apart, and a LoRA of either kind.
-// usage: t <joined|apart model> <joined|apart|none LoRA> <weight type> <dir>; NM_LORA_FUSED=0 and NM_QWEN21_FUSED=0 as in the engine
+// both: one of each at once; stacked: the same two as ONE joined LoRA, which needs no 323.
+// usage: t <joined|apart model> <joined|apart|both|stacked|none LoRA> <weight type> <dir>; NM_LORA_FUSED=0 and NM_QWEN21_FUSED=0 as in the engine
 #include <cstdio>
 #include <random>
 #include "ggml-alloc.h"
@@ -54,7 +55,21 @@ int main(int, char** argv) {
         put("gate_layer.weight.lora_down", K, R, down); put("gate_layer.weight.lora_up", R, I, ug); alpha("gate_layer.weight", ag);
         put("proj.weight.lora_down", K, r2, down2); put("proj.weight.lora_up", r2, I, up); alpha("proj.weight", ap);
     }
+    std::vector<std::shared_ptr<LoraModel>> loras{lora};
+    const V d2 = normal(43, K * R, .1f), g2 = normal(44, R * I, .1f), p2 = normal(45, R * I, .1f);
+    if (kind == "both") {
+        put("gate_up.weight.lora_down", K, R, down); put("gate_up.weight.lora_up", R, 2 * I, cat(ug, up)); alpha("gate_up.weight", ag);
+    } else if (kind == "stacked") {
+        const V u1 = cat(ug, up), u2 = cat(g2, p2); V u;
+        for (int64_t row = 0; row < 2 * I; ++row) { u.insert(u.end(), u1.begin() + row * R, u1.begin() + (row + 1) * R); u.insert(u.end(), u2.begin() + row * R, u2.begin() + (row + 1) * R); }
+        put("gate_up.weight.lora_down", K, 2 * R, cat(down, d2)); put("gate_up.weight.lora_up", 2 * R, 2 * I, u); alpha("gate_up.weight", 2 * ag);
+    }
     if (kind != "none") { put("out.weight.lora_down", I, R, normal(7, I * R, .1f)); put("out.weight.lora_up", R, K, normal(8, R * K, .1f)); alpha("out.weight", ag); }
+    if (kind == "both") {  // put and alpha write into `lora`
+        lora = std::make_shared<LoraModel>("t2", cpu, cpu, nullptr, 0, VERSION_QWEN_IMAGE_2_1); lora->multiplier = 0.7f; loras.push_back(lora);
+        put("gate_layer.weight.lora_down", K, R, d2); put("gate_layer.weight.lora_up", R, I, g2); alpha("gate_layer.weight", ag);
+        put("proj.weight.lora_down", K, R, d2); put("proj.weight.lora_up", R, I, p2); alpha("proj.weight", ag);
+    }
     ggml_backend_alloc_ctx_tensors(pc, cpu);
     for (auto& [t, v] : values) {
         std::vector<uint8_t> raw(ggml_nbytes(t));
@@ -71,7 +86,7 @@ int main(int, char** argv) {
     std::set<std::string> names; for (auto& w : weights) names.insert(w.first);
     GGMLRunnerContext ctx;
     ctx.backend = cpu; ctx.ggml_ctx = gc; ctx.flash_attn_enabled = true;
-    if (kind != "none") { lora->preprocess_lora_tensors(names); ctx.weight_adapter = std::make_shared<MultiLoraAdapter>(std::vector<std::shared_ptr<LoraModel>>{lora}); }
+    if (kind != "none") { for (auto& l : loras) l->preprocess_lora_tensors(names); ctx.weight_adapter = std::make_shared<MultiLoraAdapter>(loras); }
     Qwen::QwenImage21Layout layout; layout.segments = {{0, 16, 0, -1}, {16, M, 0, 0}}; layout.prefix_length = 16;
     ggml_tensor* one = ggml_new_tensor_1d(gc, GGML_TYPE_F32, 1); ggml_set_name(one, "ggml_runner_build_in_tensor:one");  // the engine's casts look it up
     ggml_tensor* out;
@@ -93,5 +108,6 @@ int main(int, char** argv) {
     }
     V v(ggml_nelements(out)); ggml_backend_tensor_get(out, v.data(), 0, ggml_nbytes(out));
     FILE* f = fopen(argv[4], "wb"); fwrite(v.data(), 4, v.size(), f); fclose(f);
-    printf("used %zu of %zu, concat %d, linears with their LoRA in one op %d, swiglu %d\n", lora->applied_lora_tensors.size(), lora->lora_tensors.size(), concat, plain, swiglu);
+    size_t used = 0, all = 0; for (auto& l : loras) { used += l->applied_lora_tensors.size(); all += l->lora_tensors.size(); }
+    printf("used %zu of %zu, concat %d, linears with their LoRA in one op %d, swiglu %d\n", used, all, concat, plain, swiglu);
 }

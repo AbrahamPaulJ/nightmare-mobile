@@ -16,13 +16,24 @@ for wt in ("f32", "f16", "q8", "q4"):
             home, other = lora, "joined" if lora == "apart" else "apart"; name = f"{wt} {lora} LoRA{' two ranks' if ranks else ''} on the {other} model:"
             none = run("new", home, "none", wt)[0]; good = run("new", home, lora, wt, **ranks)
             for way, env in (("one op", {}), ("separate", SLOW)):
-                got = run("new", other, lora, wt, **ranks, **env); e = rel(got[0], good[0], none); used = got[2].split(",")[0].split()
-                say(e < 1e-3 and used[1] == used[3] and (way != "one op" or "concat 0" in got[2]), name, way, "off by %.1e of the LoRA's effect;" % e, got[2])
+                # each way against the same way on the LoRA's own kind of model: on q8 and q4 the two ways themselves differ, and did before 323
+                same = run("old" if old else "new", home, lora, wt, **ranks, **env)
+                if env: print("    ", wt, lora, "LoRA on its own kind, separate against one op: %.1e of the effect" % rel(same[0], good[0], none))
+                got = run("new", other, lora, wt, **ranks, **env); e = rel(got[0], same[0], none); used = got[2].split(",")[0].split()
+                cross = rel(got[0], good[0], none)
+                say(e < 1e-3 and used[1] == used[3] and (way != "one op" or "concat 0" in got[2]) and (wt[0] == "q" or cross < 1e-3), name, way, "off by %.1e of the LoRA's effect;" % e, got[2])
             m = [run("new", x, lora, wt, MERGED="1", **ranks)[0] for x in (home, other)]
             say(rel(m[1], m[0]) < 1e-6, name, "merged weights off by %.1e" % rel(m[1], m[0]))
             if old:
                 o = run("old", other, lora, wt, **ranks); e = rel(o[0], good[0], none); say(e > .1, name, "WITHOUT 323 off by %.2f of the effect;" % e, o[2])
                 a, b = run("old", home, lora, wt, **ranks), good; say(a[1] == b[1], f"{wt} {lora} LoRA on its own kind: byte for byte as without 323")
+    # two at once, one of each kind, against the same two stacked into one joined LoRA on the joined model
+    none = run("new", "joined", "none", wt)[0]
+    for way, env in (("one op", {}), ("separate", SLOW)):
+        want = run("old" if old else "new", "joined", "stacked", wt, **env)[0]
+        for model in ("joined", "apart"):
+            got = run("new", model, "both", wt, **env); e = rel(got[0], want, none); used = got[2].split(",")[0].split()
+            say(e < 1e-3 and used[1] == used[3] and (way != "one op" or "concat 0" in got[2]), wt, f"a joined and an apart LoRA at once on the {model} model:", way, "off by %.1e of their effect;" % e, got[2])
 if old:
     for wt in ("f32", "q4", "q8"):
         for model in ("joined", "apart"):
