@@ -116,7 +116,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-kept-prefix
-          path: build/test_kept_prefix
+          path: |
+            build/test_kept_prefix
+            build/bench_write
           if-no-files-found: error
 
   same-text:
@@ -143,11 +145,18 @@ jobs:
           LIBS=$(dirname "$(find "$PWD/b" -name libllama.so | head -1)")
           g++ -std=c++17 -O2 -Inightmare/engines/vlm -Illama.cpp/include -Illama.cpp/ggml/include nightmare/engines/vlm/test_kept_prefix.cpp \
             -o test_kept_prefix -L"$LIBS" -Wl,-rpath,"$LIBS" -lllama -lggml -lggml-base
+          CPU=$(basename "$(find "$PWD/b" -name 'libggml-cpu*.so' | head -1)")
+          g++ -std=c++17 -O2 -Illama.cpp/include -Illama.cpp/ggml/include nightmare/engines/vlm/bench_write.cpp \
+            -o bench_write -L"$LIBS" -Wl,-rpath,"$LIBS" -lllama -lggml -lggml-base -l:"$CPU"
       - name: The model
         run: curl -fL --retry 5 -o model.gguf "$MODEL" && ls -l model.gguf && free -m
       - name: Kept against whole
         run: |
           mkdir prompts && python3 nightmare/engines/vlm/test_prompts.py prompts
+          if [ "${{ matrix.chat }}" = p ]; then
+            LOG=log.txt GGML_SCHED_DEBUG=2 ./bench_write model.gguf prompts/p1.txt today,n=12,t=4,tb=4 t=1,tb=4,n=12 t=2,tb=4,pool=50,n=12 t=4,tb=4,pool=0,prio=1,n=12 kv=f16,t=4,tb=4,n=12 ctx=8192,ub=256,t=4,tb=4,n=12,app=1 today,n=12,t=4,tb=4
+            grep -c 'TOKEN' log.txt; grep 'SPLIT' log.txt | tail -3
+          fi
           set -o pipefail
           THREADS=$(nproc) ./test_kept_prefix model.gguf $(ls prompts/${{ matrix.chat }}*.txt | sort -V) 2>&1 | tee said.txt
       - name: Say it

@@ -30,5 +30,9 @@ set_target_properties(nmvlm PROPERTIES CXX_VISIBILITY_PRESET hidden)
 add_executable(test_kept_prefix test_kept_prefix.cpp)
 target_link_libraries(test_kept_prefix PRIVATE llama ggml log)
 target_compile_features(test_kept_prefix PRIVATE cxx_std_17)
+# How fast it writes, setting by setting. Not part of the engine either.
+add_executable(bench_write bench_write.cpp)
+target_link_libraries(bench_write PRIVATE llama ggml log)
+target_compile_features(bench_write PRIVATE cxx_std_17)
 
 target_link_options(nmvlm PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)
