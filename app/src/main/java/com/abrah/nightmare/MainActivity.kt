@@ -1255,8 +1255,8 @@ fun HarnessScreen(
                 }
             }
         }
-        return
     }
+    if (vm.libraryOpen) return
 
     if (vm.showCanvas) {
         sidebar()
