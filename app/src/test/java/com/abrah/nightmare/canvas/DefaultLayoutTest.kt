@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -295,6 +296,65 @@ class DefaultLayoutTest {
         val button = rule.onNodeWithText(text(R.string.wan_match_picture).substringBefore("%1\$s"), substring = true).fetchSemanticsNode()
         shoot("video-shape-w411")
         assertTrue("${note.boundsInRoot} ${button.boundsInRoot}", button.positionInRoot.x >= note.positionInRoot.x + note.size.width)
+    }
+
+    /** ⭐ The names of the picture boxes stand on one line at every size of the page: "ControlNet" was "ControlNe / t" in two columns. */
+    private fun boxNames(names: List<Int>, workflow: () -> Workflow, picture: String? = null) {
+        val app = rule.activity.applicationContext
+        val before = com.abrah.nightmare.SelectedModel.id
+        com.abrah.nightmare.SelectedModel.set(app, "anima_turbo_1_2b")
+        val flow = try { workflow() } finally { com.abrah.nightmare.SelectedModel.set(app, before) }
+        show(flow, picture = true)
+        rule.runOnIdle { state = state.setParam("image", "uri", "/p.png").let { it.copy(previews = it.previews + ("image" to ("p" to 1f))) } }
+        val broken = mutableListOf<String>()
+        for (z in zoomSteps(true)) {
+            rule.runOnIdle { zoom = z }
+            rule.waitForIdle()
+            toText(text(names.last()))
+            for (id in names) {
+                val nodes = rule.onAllNodesWithText(text(id), useUnmergedTree = true).fetchSemanticsNodes()
+                assertTrue("$z: no ${text(id)}", nodes.isNotEmpty())
+                for (n in nodes) {
+                    val lines = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                    n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(lines)
+                    if (lines[0].lineCount != 1) broken += "$z ${text(id)}: ${lines[0].lineCount} lines"
+                }
+            }
+            if (z == DefaultZoom.TWO80 && picture != null) shoot(picture)
+        }
+        assertEquals(emptyList<String>(), broken)
+    }
+
+    private val photoBoxes = listOf(R.string.crop, R.string.cn_label)
+    private val inpaintBoxes = listOf(R.string.crop, R.string.inspector_mask, R.string.draw_title, R.string.cn_label)
+
+    @Test fun boxNames384() = boxNames(photoBoxes, ::img2imgWorkflow, "columns-w384-box-names-80")
+    @Test @Config(qualifiers = "w360dp-h780dp-xhdpi") fun boxNames360() = boxNames(photoBoxes, ::img2imgWorkflow)
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun boxNames320() = boxNames(photoBoxes, ::img2imgWorkflow)
+    @Test fun boxNamesInpaint384() = boxNames(inpaintBoxes, ::inpaintWorkflow)
+    @Test @Config(qualifiers = "ru-w360dp-h780dp-xhdpi") fun boxNamesInpaintRussian() = boxNames(inpaintBoxes, ::inpaintWorkflow, "columns-w360-box-names-ru-80")
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun boxNamesInpaint320() = boxNames(inpaintBoxes, ::inpaintWorkflow)
+
+    /** ⭐ …and every name a box can have, in the five languages, down to a box of 40 dp: one line, drawn inside its box. */
+    @Test fun everyBoxName() {
+        val names = listOf("en", "ru", "zh", "ja", "ko").flatMap { l ->
+            val c = rule.activity.createConfigurationContext(android.content.res.Configuration(rule.activity.resources.configuration).apply { setLocale(java.util.Locale(l)) })
+            (inpaintBoxes + listOf(R.string.ip_label, R.string.inspector_reference, R.string.references_title, R.string.driving_tab)).map { c.getString(it) } + (c.getString(R.string.inspector_reference) + " 1")
+        }.distinct()
+        var wide by mutableStateOf(100)
+        rule.setContent { NightmareTheme(darkTheme = true) { androidx.compose.foundation.layout.Column { names.forEach { n -> Box(Modifier.width(wide.dp)) { TileName(n) } } } } }
+        for (w in listOf(100, 60, 40)) {
+            rule.runOnIdle { wide = w }
+            rule.waitForIdle()
+            for (n in names) {
+                val node = rule.onNodeWithText(n).fetchSemanticsNode()
+                val lines = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                node.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(lines)
+                val words = n.split(' ', '-').size
+                assertTrue("$n at $w dp: ${lines[0].lineCount} lines", lines[0].lineCount <= words)
+                assertTrue("$n at $w dp: ${node.boundsInRoot}", node.boundsInRoot.right <= w * rule.density.density + 1f)
+            }
+        }
     }
 
     @Test fun columnsPhoto384() = columns(img2imgWorkflow(), "w384-photo")
