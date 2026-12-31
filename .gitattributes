@@ -1,2 +1,3 @@
 # Patches carry the line endings of the files they change (ggml here is partly CRLF).
 *.patch -text
+tests/* -crlf

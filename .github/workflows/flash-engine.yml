@@ -6,7 +6,7 @@ name: flash-engine
 
 on:
   push:
-    branches: [flash-ci]
+    branches: [flash-ci, flash-ci-011]
   workflow_dispatch:
     inputs:
       audiocpp_ref:
@@ -144,3 +144,45 @@ jobs:
           name: flash-engine
           path: out/
           retention-days: 14
+
+  # Our own kernels (the decoder's convolution, SIN, the gated delta net's convolution, CONCAT, PAD, COS, and the matmul after
+  # them) on the Hexagon simulator, for each chip generation, each with a control that must be caught.
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [v73, v75, v79]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ci }
+      - name: audio.cpp with the patches, and its ssm-silu-ops.c before 009
+        run: |
+          set -euo pipefail
+          git clone -q --filter=blob:none https://github.com/0xShug0/audio.cpp.git audio.cpp
+          git -C audio.cpp checkout -q "$AC_REF"
+          for p in ci/patches/*.patch; do
+            case "$p" in */009-*) cp audio.cpp/external/ggml/src/ggml-hexagon/htp/ssm-silu-ops.c "$RUNNER_TEMP/ssm-before-009.c";; esac
+            git -C audio.cpp apply "$GITHUB_WORKSPACE/$p"
+          done
+      - name: The Hexagon SDK
+        run: |
+          set -euo pipefail
+          docker create --name hexsdk ghcr.io/snapdragon-toolchain/arm64-android:$HEX_TAG
+          mkdir -p "$RUNNER_TEMP/hexsdk"
+          docker cp hexsdk:/opt/hexagon - | tar -x -C "$RUNNER_TEMP/hexsdk" --no-same-permissions --no-same-owner
+          chmod -R u+rwX "$RUNNER_TEMP/hexsdk"
+          MARK=$(find "$RUNNER_TEMP/hexsdk" -maxdepth 3 -name setup_sdk_env.source | sort -V | tail -1)
+          echo "HEXAGON_SDK=$(dirname "$MARK")" >> "$GITHUB_ENV"
+      - name: Simulate
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/lib"
+          for l in ncurses tinfo; do
+            N=$(ldconfig -p | grep -o "/.*lib$l\.so\.6" | head -1 || true)
+            if [ -z "$N" ]; then sudo apt-get install -y -q lib${l}6 >/dev/null; N=$(ldconfig -p | grep -o "/.*lib$l\.so\.6" | head -1); fi
+            ln -sf "$N" "$RUNNER_TEMP/lib/lib$l.so.5"
+          done
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/lib:${LD_LIBRARY_PATH:-}"
+          OLD_SSM="$RUNNER_TEMP/ssm-before-009.c" bash ci/tests/run.sh ${{ matrix.arch }} audio.cpp

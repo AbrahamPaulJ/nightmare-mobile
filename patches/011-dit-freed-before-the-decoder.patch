@@ -1,0 +1,121 @@
+diff --git a/src/models/ace_music/session.cpp b/src/models/ace_music/session.cpp
+index 7d3c516..68263a7 100644
+--- a/src/models/ace_music/session.cpp
++++ b/src/models/ace_music/session.cpp
+@@ -511,9 +511,47 @@ private:
+         };
+         // ⭐ Patch 003: the window step, run after each music token (the original schedule) or replayed after the LM
+         // is gone (sequential_modules, offline): the same windows in the same order, so the same song.
++        // ⭐ Patch 011: a window's two halves apart. No DiT window reads decoded audio, only the latents before it, so offline
++        // every window is rendered first, the DiT is freed, and then all are decoded in the same order: the same song, and the
++        // two are never on the NPU together (1.98 GB mapped before; a real 8 Gen 2 refused at 1.92).
++        struct Rendered {
++            std::vector<float> latent;
++            int64_t start = 0, stable_end = 0;
++            bool final = false, flush = false;
++        };
++        std::vector<Rendered> rendered;
++        const bool apart = sequential_ && !streaming;
++        const auto decode_window = [&](const Rendered & w) {
++            if (w.flush) {
++                publish(std::move(pending), true);
++                pending.clear();
++                return;
++            }
++            if (!decoder_) { decoder_ = make_decoder_(); log_memory("decoder loaded"); }
++            const auto stable_samples = static_cast<size_t>((w.stable_end * 1920 - committed) * 2);
++            const auto fade = pending.size() / 2;
++            size_t offset = 0;
++            std::vector<float> next_pending;
++            decoder_->decode(w.latent, committed - w.start * 1920, [&](const std::vector<float> & piece) {
++                auto pcm = piece;
++                for (size_t i = 0; i < pcm.size() / 2 && offset / 2 + i < fade; ++i) {
++                    const auto frame = offset / 2 + i;
++                    const auto weight = fade == 1 ? 0.0F : static_cast<float>(frame) / static_cast<float>(fade - 1);
++                    for (size_t channel = 0; channel < 2; ++channel)
++                        pcm[2 * i + channel] = (1 - weight) * pending[2 * frame + channel] + weight * pcm[2 * i + channel];
++                }
++                const auto count = std::min(pcm.size(), offset < stable_samples ? stable_samples - offset : size_t{0});
++                publish({pcm.begin(), pcm.begin() + count}, w.final && offset + count == stable_samples);
++                next_pending.insert(next_pending.end(), pcm.begin() + count, pcm.end());
++                offset += pcm.size();
++            });
++            pending = std::move(next_pending);
++            committed = w.stable_end * 1920;
++            log_memory("window decoded");
++        };
+         const auto on_codes = [&](bool final) {
+             if (!dit_) { dit_ = make_dit_(); log_memory("dit loaded"); }
+-            if (!decoder_) { decoder_ = make_decoder_(); log_memory("decoder loaded"); }
++            if (!apart && !decoder_) { decoder_ = make_decoder_(); log_memory("decoder loaded"); }
+             const auto previous = static_cast<int64_t>(retained.size() / 128);
+             const auto overlap = std::min<int64_t>(previous, 256);
+             const auto start = previous - overlap;
+@@ -521,8 +559,9 @@ private:
+                 return;
+             if (static_cast<int64_t>(codes.size()) == previous) {
+                 if (final) {
+-                    publish(std::move(pending), true);
+-                    pending.clear();
++                    Rendered w;
++                    w.flush = true;
++                    if (apart) rendered.push_back(std::move(w)); else decode_window(w);
+                 }
+                 return;
+             }
+@@ -534,32 +573,16 @@ private:
+             window.seed = seed;
+             window.steps = steps;
+             window.solver = solver;
+-            const auto latent = render_latents(*dit_, text, silence_, window);
+-            const auto stable_end = final ? end : end - 256;
+-            const auto stable_samples = static_cast<size_t>((stable_end * 1920 - committed) * 2);
+-            const auto fade = pending.size() / 2;
+-            size_t offset = 0;
+-            std::vector<float> next_pending;
+-            decoder_->decode(latent, committed - start * 1920, [&](const std::vector<float> & piece) {
+-                auto pcm = piece;
+-                for (size_t i = 0; i < pcm.size() / 2 && offset / 2 + i < fade; ++i) {
+-                    const auto frame = offset / 2 + i;
+-                    const auto weight = fade == 1 ? 0.0F : static_cast<float>(frame) / static_cast<float>(fade - 1);
+-                    for (size_t channel = 0; channel < 2; ++channel)
+-                        pcm[2 * i + channel] = (1 - weight) * pending[2 * frame + channel] + weight * pcm[2 * i + channel];
+-                }
+-                const auto count = std::min(pcm.size(), offset < stable_samples ? stable_samples - offset : size_t{0});
+-                publish({pcm.begin(), pcm.begin() + count}, final && offset + count == stable_samples);
+-                next_pending.insert(next_pending.end(), pcm.begin() + count, pcm.end());
+-                offset += pcm.size();
+-            });
+-            pending = std::move(next_pending);
+-            committed = stable_end * 1920;
++            Rendered w;
++            w.latent = render_latents(*dit_, text, silence_, window);
++            w.start = start;
++            w.stable_end = final ? end : end - 256;
++            w.final = final;
+             retained.resize(static_cast<size_t>(start * 128));
+-            retained.insert(retained.end(), latent.begin(), latent.end());
+-            log_memory("window decoded");
++            retained.insert(retained.end(), w.latent.begin(), w.latent.end());
++            if (apart) { rendered.push_back(std::move(w)); log_memory("window rendered"); } else decode_window(w);
+         };
+-        if (sequential_ && !streaming) {
++        if (apart) {
+             std::vector<int32_t> all;
+             bool final_is_code = false;
+             sample_stage(prefix, "music", uint64_t(seed) + 1, depth, maximum, [&](int32_t id, bool final) {
+@@ -585,8 +608,13 @@ private:
+             if (!final_is_code)
+                 on_codes(true);
+             dit_.reset();
++            log_memory("dit freed");
++            for (auto & w : rendered) {
++                decode_window(w);
++                w = Rendered{};
++            }
+             decoder_.reset();
+-            log_memory("dit and decoder freed");
++            log_memory("decoder freed");
+         } else {
+             sample_stage(prefix, "music", uint64_t(seed) + 1, depth, maximum, [&](int32_t id, bool final) {
+                 if (id >= music_first_ && id <= music_last_)

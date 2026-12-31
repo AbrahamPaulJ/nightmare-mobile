@@ -49,3 +49,8 @@ ACE Music V1 Flash Community License (https://acemusic.ai).
   it open, the `dlclose` of `libcdsprpc.so` among them: the teardown that ends acestep.cpp's `ace-synth` with exit 139 on a
   v81 phone. With `GGML_HEXAGON_PROFILE` set the CLI still returns normally, so 006's table prints. The `audio_out=` line
   is flushed as soon as the WAV is in place, so a caller can tell a finished song from one cut short.
+- `011-dit-freed-before-the-decoder.patch`: with `sequential_modules` (offline), every window's latents are rendered first, the DiT
+  is freed, and then all windows are decoded in the same order. No window reads decoded audio, so the song is the same; the DiT and the
+  decoder are no longer in NPU memory together (1.98 GB mapped before, more than some Hexagon v73 phones give one process).
+
+`tests/run.sh` runs the Hexagon kernels of 004, 005, 007 and 009 on the simulator for v73, v75 and v79, each beside a control that must fail.
