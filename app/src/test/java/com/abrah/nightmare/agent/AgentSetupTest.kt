@@ -164,4 +164,18 @@ class AgentSetupTest {
         setup(model = "m2", instructions = "Answer in rhyme")
         assertFalse("other instructions", "a grey owl" in say("a black cat"))
     }
+
+    /** ⭐ A "yes" is held against the answer that stood right before it, for the upscale the chat offers. */
+    @Test
+    fun theSessionKnowsTheAnswerAMessageIsAbout() {
+        setup()
+        answers = "200 OK" to """{"choices":[{"message":{"role":"assistant","content":"Here is your cow. Shall I upscale it?"}}]}"""
+        say("a cow")
+        assertEquals(null, session.offered)
+        answers = "200 OK" to """{"choices":[{"message":{"role":"assistant","content":"Done."}}]}"""
+        say("yes")
+        assertEquals("Here is your cow. Shall I upscale it?", session.offered)
+        say("thanks")
+        assertEquals("Done.", session.offered)
+    }
 }

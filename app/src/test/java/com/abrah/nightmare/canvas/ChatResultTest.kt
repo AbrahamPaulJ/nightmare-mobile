@@ -144,12 +144,13 @@ class ChatResultTest {
     private fun running(name: String) {
         later()
         items = answered.dropLast(1)
-        log = RunLogState(lines = listOf(RunLine("generate", "rendering")), now = "Text to image", model = "MOSS-Image SFT, 4-step model", step = 2 to 5, startedAtMs = 1L)
+        log = RunLogState(lines = listOf(RunLine("generate", "rendering")), now = "Text to image", model = "MOSS-Image SFT (4-step model)", step = 2 to 5, startedAtMs = 1L)
         status = RunStatus(RunStatus.Kind.COUNTED, "Step 2/4 · 49%", "2/4 · 49%", 0.49f)
         shows(LIVE)
         show()
         // ⭐ The picture forming, which the Chat's own frame never had.
         rule.onNodeWithContentDescription(text(R.string.run_forming_cd)).assertExists()
+        rule.onNodeWithText("MOSS-Image SFT (4-step)", substring = true).assertExists()
         shoot(name)
     }
 

@@ -180,7 +180,7 @@ data class RunLogState(
     val running: Boolean get() = startedAtMs > 0L
 
     /** ⭐ What works now, in the Chat's words: the stage, else the model, else the node. */
-    val atWork: String? get() = now?.let { stage?.replaceFirstChar { c -> c.uppercaseChar() } ?: model ?: it }
+    val atWork: String? get() = now?.let { stage?.replaceFirstChar { c -> c.uppercaseChar() } ?: model?.replace(STEP_MODEL, "step") ?: it }
 
     /**
      * ⭐ The count is not the picture's: the person drawn once without the pose, and measured ([com.abrah.nightmare.OwnBody]). The label
@@ -258,6 +258,9 @@ data class RunLogState(
 
     val idle: Boolean get() = !running && lines.isEmpty() && totalMs == null
 }
+
+/** ⭐ "(4-step model)" is "(4-step)" on the run's one narrow line; the name at the top keeps the word. */
+private val STEP_MODEL = Regex("""(?<=\d-)step model\b""")
 
 /** `1.2s` / `24.3s` / `1m04s` — short enough to sit in a status line. */
 fun formatMs(ms: Long): String = when {

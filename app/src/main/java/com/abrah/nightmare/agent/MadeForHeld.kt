@@ -22,6 +22,24 @@ internal fun numbersIn(text: String): Set<Double> =
  */
 internal fun speaksOfEnlarging(text: String): Boolean = ENLARGE.containsMatchIn(text)
 
+/** ⭐ The chat's answer the person's next message is about: the last one since they wrote; null when there was none. */
+internal fun answerBefore(items: List<ChatItem>): String? =
+    items.takeLastWhile { it !is ChatItem.User }.filterIsInstance<ChatItem.Assistant>().lastOrNull()?.text
+
+/** ⭐ A short yes and nothing else ("yes please", "да, давай", "はい、お願いします"), in the app's languages. ⚠ One word more, and it is a message of its own. */
+internal fun saysYes(text: String): Boolean {
+    val words = text.lowercase().split(NOT_A_LETTER).filter { it.isNotEmpty() }
+    return words.size in 1..4 && words.all { it in YES || it in WITH_YES } && (words.any { it in YES } || words.joinToString(" ") in setOf("do it", "go ahead"))
+}
+
+private val NOT_A_LETTER = Regex("""[^\p{L}\p{M}]+""")
+private val WITH_YES = setOf("do", "it", "go", "ahead", "thanks", "thank", "you", "спасибо", "谢谢", "ありがとう")
+private val YES = setOf(
+    "yes", "yeah", "yep", "yup", "sure", "ok", "okay", "please", "да", "ага", "конечно", "давай", "давайте", "хорошо", "ок", "пожалуйста",
+    "是", "是的", "好", "好的", "好啊", "好呀", "可以", "行", "要", "嗯", "对", "当然", "请", "はい", "うん", "ええ", "お願い", "お願いします", "おねがいします", "ぜひ",
+    "네", "넵", "예", "응", "어", "그래", "그래요", "좋아", "좋아요", "해줘", "해주세요", "부탁해", "부탁해요", "부탁합니다", "부탁드립니다",
+)
+
 private val ENLARGE = Regex(
     """up-?\s?(scal|siz|res)|enlarg|bigger|larger|magnif|sharper|hi(gh(er)?)?[\s-]?(res|def|qual)|r[eé]sol|risol|aufl[öo]s|\bu?hd\b|(?<![\d\p{L}])\d ?k\b""" +
         """|(?<![\d\p{L}])[2-8] ?[x×х](?!\s?\d)|(?<!\d )(?<![\d\p{L}])[x×х] ?[2-8](?!\d)|\b(double|twice|triple|quadruple)\b""" +

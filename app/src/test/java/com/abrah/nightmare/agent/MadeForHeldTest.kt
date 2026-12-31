@@ -25,6 +25,7 @@ class MadeForHeldTest {
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
     private val vm = HarnessViewModel(app)
     private var said: String? = ""
+    private var offered: String? = null
     private val tools = AgentTools(
         app,
         ApiCore(app, com.abrah.nightmare.HarnessOps(app, object : com.abrah.nightmare.HarnessOps.Sink {
@@ -33,6 +34,7 @@ class MadeForHeldTest {
         // ⚠ Identity: the test IS the main thread.
         VmCanvasHost(vm) { it() },
         said = { said },
+        offered = { offered },
     )
 
     private fun opened(model: String, flow: String = "txt2img"): String {
@@ -191,5 +193,39 @@ class MadeForHeldTest {
         val upscale = RECIPES.first { it.id == "upscale" }.build().graph
         assertTrue("the control: the Upscale flow enlarges", on(upscale))
         assertTrue(on(MediaOutputNode.forChat(upscale, asked = false, types)))
+    }
+
+    /** ⭐ "Shall I upscale it?", "yes": that is asking for it. A yes to anything else is not. */
+    @Test
+    fun aYesToTheChatsOwnOfferIsAskingForIt() {
+        fun taken(message: String, before: String?): Boolean {
+            opened("z_image_turbo")
+            offered = before
+            val held = set(message, """{"params":{"${output().id}":{"auto_upscale":"true"}}}""").has("note")
+            assertEquals(!held, MediaOutputNode.autoUpscales(output()))
+            return !held
+        }
+        assertTrue(taken("yes", "Here is your cow. Shall I upscale it?"))
+        assertTrue(taken("Да, давай", "Увеличить картинку?"))
+        assertFalse("another offer", taken("yes", "Shall I add a dog?"))
+        assertFalse("no offer", taken("yes", null))
+        assertFalse("not a yes", taken("no", "Shall I upscale it?"))
+        assertFalse("a request of its own", taken("yes, and add a dog", "Shall I upscale it?"))
+        offered = null
+    }
+
+    @Test
+    fun aShortYesInTheAppsLanguages() {
+        for (s in listOf("yes", "Yes please!", "ok", "Sure, go ahead", "do it", "да", "Да, пожалуйста.", "好的", "可以，谢谢", "はい、お願いします", "うん", "네", "네, 부탁해요")) assertTrue(s, saysYes(s))
+        for (s in listOf("", "no", "no thanks", "do not", "thanks", "it", "yes but smaller", "нет", "不要", "いいえ", "아니요", "yes yes yes yes yes")) assertFalse(s, saysYes(s))
+    }
+
+    /** ⭐ "Right before" is the chat's last answer since the person wrote, over its time and its picture; never an older one. */
+    @Test
+    fun theAnswerBeforeIsTheLastOneOnly() {
+        val offer = listOf(ChatItem.User("a cow"), ChatItem.Assistant("Working on it."), ChatItem.Assistant("Upscale it?"), ChatItem.Took(9_000, null, 0, 0, "log"))
+        assertEquals("Upscale it?", answerBefore(offer))
+        assertNull(answerBefore(offer + ChatItem.User("no") + ChatItem.Took(9_000, null, 0, 0, "log")))
+        assertNull(answerBefore(emptyList()))
     }
 }

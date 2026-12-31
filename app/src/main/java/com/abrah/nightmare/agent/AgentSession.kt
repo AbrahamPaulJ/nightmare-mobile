@@ -74,6 +74,8 @@ class AgentSession(
     private var agent: Agent? = null
     /** The person's newest message, their own words only: a picture's description has numbers too. */
     @Volatile private var said = ""
+    /** The chat's answer it is about ([answerBefore]). */
+    @Volatile internal var offered: String? = null
     /** The client of the chat's newest [Agent], for [stop]. */
     @Volatile private var llm: ChatModel? = null
     private var job: Job? = null
@@ -111,6 +113,8 @@ class AgentSession(
         val head = logHead()
         // ⭐ The start choice travels with the chat's FIRST message, where the model reads it once.
         val first = items.none { it is ChatItem.User }
+        // ⚠ Before their message stands in the list.
+        offered = answerBefore(items)
         items += ChatItem.User(t)
         said = t
         picture?.let { items += ChatItem.Picture(it) }
@@ -129,7 +133,7 @@ class AgentSession(
                     val onPhone = config.provider == Provider.PHONE
                     val a = agent ?: Agent(
                         namedAtWork(meter.of(client().also { llm = it })),
-                        meter.of(AgentTools(ctx, core, host, ::ask, attachments = { attachments.toMap() }, stopped = { stopping }, said = { said.takeIf { onPhone } })),
+                        meter.of(AgentTools(ctx, core, host, ::ask, attachments = { attachments.toMap() }, stopped = { stopping }, said = { said.takeIf { onPhone } }, offered = { offered })),
                         AgentTools.systemPrompt(language(), config.instructions),
                         words = { english, said -> said(english, said).orEmpty() },
                     ).also { agent = it }
