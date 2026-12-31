@@ -423,6 +423,13 @@ class DitGpuTest {
         assertEquals("a 512 edit with a second picture", "1.25", budget(key(512, 512, "image", "reference"), 3 * gb))
         assertEquals("with a third", "2.0", budget(key(512, 512, "image", "reference", "reference_3"), 3 * gb))
         assertEquals("a large picture", "2.0", budget(key(1280, 1280), 3 * gb))
+        // ⚠ What only the launch knows: the file's size, and whether the GPU had room.
+        val launch = BackendProcess.launchRequest(ctx, klein, Res(1024, 1024), gpu = true)
+        fun started(r: DitMemoryPlan.Request) = DitMemoryPlan.launch(small.memoryBudget, r, DitMemoryPlan.Device.of(s21, 3 * gb)).budget
+        assertEquals("the control: an 8-bit import", "1.25", started(launch.copy(ditBytes = 4_300_629_440L)))
+        assertEquals("a 16-bit import keeps the chip's rule", DitMemoryPlan.launch(null, launch.copy(ditBytes = 7_750_000_000L), DitMemoryPlan.Device.of(s21, 3 * gb)).budget,
+            started(launch.copy(ditBytes = 7_750_000_000L)))
+        assertEquals("on the CPU after all", "2.0", started(launch.copy(ditBytes = 7_750_000_000L, gpu = false)))
         fun asked(spec: ModelSpec) = DitMemoryPlan.keyBudget(DitMemoryPlan.Request(spec, width = 512, height = 512, gpu = true), DitMemoryPlan.Device.of(s21))
         val import = klein.copy(files = emptyList(), builds = emptyList())
         assertEquals("an imported 4B", "1.25", asked(import))
