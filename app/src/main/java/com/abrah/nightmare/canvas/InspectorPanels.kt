@@ -378,10 +378,7 @@ internal fun InpaintEditors(
     // "dont use up all this height"). Beside pictures the empty ones share one column, so the row grows no taller for them.
     val (empty, filled) = tiles.partition { it.thumb == null && it.empty }
     val openTile: (EditorTile) -> Unit = { tile -> tile.onTap?.invoke() ?: run { open = tabs.indexOf(tile) } }
-    // ⭐ One size for the names beside each other; empty boxes on lines of their own have theirs.
-    val shown = tiles.map { it.label }
-    val rowNames = remember(shown) { NameSizes() }
-    val lineNames = remember(shown) { NameSizes() }
+    val lineNames = remember(empty.map { it.label }) { NameSizes() }
     val emptyLines: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             empty.chunked(2).forEach { two ->
@@ -397,6 +394,8 @@ internal fun InpaintEditors(
     // the empty ones take a picture's own share, name above a plus; where even that is too narrow they go below.
     val lines = filled.size <= empty.size || wide >= 80.dp * filled.size + 12.dp * filled.size + 120.dp
     val beside = lines || (wide - 12.dp * filled.size) / (filled.size + 1) >= 78.dp
+    // ⭐ One size for the names beside each other. ⚠ By who stands in the row now: one that left it must not hold the others small.
+    val rowNames = remember(filled.map { it.label }, if (beside) empty.map { it.label } else null) { NameSizes() }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         filled.forEach { tile ->
             Column(

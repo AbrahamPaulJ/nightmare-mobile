@@ -307,7 +307,8 @@ class DefaultLayoutTest {
         show(flow, picture = true)
         rule.runOnIdle { state = state.setParam("image", "uri", "/p.png").let { it.copy(previews = it.previews + ("image" to ("p" to 1f))) } }
         val broken = mutableListOf<String>()
-        for (z in zoomSteps(true)) {
+        // ⚠ Back to the full size at the end: nothing of the narrow steps may stay.
+        for (z in zoomSteps(true) + DefaultZoom.NORMAL) {
             rule.runOnIdle { zoom = z }
             rule.waitForIdle()
             toText(text(names.last()))
