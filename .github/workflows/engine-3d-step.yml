@@ -7,7 +7,7 @@ env: { PORT: 6b9d57f, NDK: 29.0.14206865, TAG: v0.7, W: "https://huggingface.co/
 jobs:
   sim:
     runs-on: ubuntu-latest
-    if: "!contains(github.event.head_commit.message, 'processor only') && !contains(github.event.head_commit.message, 'no simulator')"
+    if: "!contains(github.event.head_commit.message, 'processor only') && !contains(github.event.head_commit.message, 'no simulator') && !contains(github.event.head_commit.message, 'phone only')"
     timeout-minutes: 90
     strategy: { fail-fast: false, matrix: { arch: [v73, v79] } }
     steps:
@@ -47,7 +47,7 @@ jobs:
           grep -q "qkrtest: PASS" x/qkr.txt
   values:
     runs-on: ubuntu-24.04-arm
-    if: "!contains(github.event.head_commit.message, 'simulator only')"
+    if: "!contains(github.event.head_commit.message, 'simulator only') && !contains(github.event.head_commit.message, 'phone only')"
     timeout-minutes: 120
     steps:
       - name: Room

@@ -44,6 +44,121 @@ index 0000000..0426ddc
 +        }
 +    }
 +}
+diff --git a/include/run_report.h b/include/run_report.h
+new file mode 100644
+index 0000000..9f6ab5f
+--- /dev/null
++++ b/include/run_report.h
+@@ -0,0 +1,109 @@
++// run_report.h: what a program that starts this one reads from stdout, and noise that is the same on every device.
++// Lines begin with "@3d ". Off unless --progress is given; --ask waits for the line "go" on stdin before a stage loads its file.
++#pragma once
++#include <atomic>
++#include <chrono>
++#include <cmath>
++#include <condition_variable>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <mutex>
++#include <random>
++#include <string>
++#include <thread>
++
++namespace trellis {
++
++// std::normal_distribution is not the same everywhere: libstdc++ and libc++ hand out each pair in the opposite order, so one seed
++// made two different objects. This is the polar method in libstdc++'s order, with the arithmetic in double.
++struct SameNormal {
++    bool has = false; float saved = 0;
++    static float unit(std::mt19937& g) {
++        const float u = (float) g() / 4294967296.0f;
++        return u >= 1.0f ? std::nextafter(1.0f, 0.0f) : u;
++    }
++    float operator()(std::mt19937& g) {
++        if (has) { has = false; return saved; }
++        float x, y, r;
++        do { x = 2.0f * unit(g) - 1.0f; y = 2.0f * unit(g) - 1.0f; r = x * x + y * y; } while (r > 1.0f || r == 0.0f);
++        const double m = std::sqrt(-2.0 * std::log((double) r) / (double) r);
++        saved = (float) (x * m); has = true;
++        return (float) (y * m);
++    }
++};
++
++class RunReport {
++public:
++    static constexpr int STAGES = 8;
++    bool on = false, ask = false;
++
++    void start() {
++        if (!on) return;
++        say("@3d start version=1 stages=" + std::to_string(STAGES));
++        alive_ = std::thread([this] {
++            std::unique_lock<std::mutex> l(m_);
++            while (!over_) {
++                const auto due = last_ + std::chrono::seconds(20);
++                if (cv_.wait_until(l, due) == std::cv_status::timeout && !over_ && std::chrono::steady_clock::now() >= last_ + std::chrono::seconds(20))
++                    put("@3d alive");
++            }
++        });
++    }
++    // A stage is about to load its file. need_mb: what it takes, for the asker's own check.
++    void stage(int k, const char* name, int need_mb, int steps) {
++        if (!on) return;
++        end();
++        k_ = k;
++        say("@3d stage " + std::to_string(k) + "/" + std::to_string(STAGES) + " " + name + " need=" + std::to_string(need_mb) + " steps=" + std::to_string(steps));
++        if (ask) wait_for_go();
++        t_ = std::chrono::steady_clock::now();
++    }
++    void step(int i, int n) { if (on && k_ && i > 0) say("@3d step " + std::to_string(i) + "/" + std::to_string(n) + " seconds=" + std::to_string(since(t_))); }
++    void end() {
++        if (on && k_) say("@3d end " + std::to_string(k_) + "/" + std::to_string(STAGES) + " seconds=" + std::to_string(since(t_)));
++        k_ = 0;
++    }
++    void done(long long triangles, long long bytes, int seconds, const std::string& file) {
++        if (!on) return;
++        end(); stop();
++        say("@3d done triangles=" + std::to_string(triangles) + " bytes=" + std::to_string(bytes) + " seconds=" + std::to_string(seconds) + " file=" + file);
++    }
++    // word: memory, files, picture, empty, npu, internal
++    void error(const char* word, std::string why) {
++        if (!on || said_error_) return;
++        said_error_ = true; stop();
++        for (char& c : why) if (c == '\n' || c == '\r') c = ' ';
++        say(std::string("@3d error ") + word + " " + why);
++    }
++    static const char* word_for(const std::string& why) {
++        auto has = [&](const char* s) { return why.find(s) != std::string::npos; };
++        if (has("bad_alloc") || has("alloc") || has("out of memory")) return "memory";
++        if (has("open gguf") || has("short read") || has("missing tensor")) return "files";
++        if (has("backend")) return "npu";
++        return "internal";
++    }
++    void stop() {
++        { std::lock_guard<std::mutex> l(m_); over_ = true; }
++        cv_.notify_all();
++        if (alive_.joinable()) alive_.join();
++    }
++    ~RunReport() { stop(); }
++
++private:
++    static int since(std::chrono::steady_clock::time_point t) { return (int) std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count(); }
++    void put(const std::string& s) { const std::string l = s + "\n"; fwrite(l.data(), 1, l.size(), stdout); fflush(stdout); last_ = std::chrono::steady_clock::now(); }
++    void say(const std::string& s) { std::lock_guard<std::mutex> l(m_); put(s); }
++    void wait_for_go() {
++        char b[64];
++        while (fgets(b, sizeof b, stdin)) { b[strcspn(b, "\r\n")] = 0; if (!strcmp(b, "go")) return; if (!strcmp(b, "no")) break; }
++        fflush(stdout); std::_Exit(3);   // the asker is gone or said no
++    }
++    std::mutex m_; std::condition_variable cv_; std::thread alive_;
++    std::chrono::steady_clock::time_point last_ = std::chrono::steady_clock::now(), t_ = last_;
++    bool over_ = false, said_error_ = false; int k_ = 0;
++};
++inline RunReport g_report;
++
++}  // namespace trellis
 diff --git a/src/dit.cpp b/src/dit.cpp
 index 9f6e52c..83f32c8 100644
 --- a/src/dit.cpp
@@ -175,10 +290,15 @@ index 9f6e52c..83f32c8 100644
      h = layernorm(c, h, p.final_ln_eps);
      keep("prefinal", h);
 diff --git a/src/flow_runner.cpp b/src/flow_runner.cpp
-index 440e83e..075560d 100644
+index 440e83e..ebd112f 100644
 --- a/src/flow_runner.cpp
 +++ b/src/flow_runner.cpp
-@@ -6,6 +6,7 @@
+@@ -1,3 +1,4 @@
++#include "run_report.h"
+ #include "flow_runner.h"
+ #include "trellis_model.h"
+ #include "trellis_debug.h"
+@@ -6,6 +7,7 @@
  #include "ggml-backend.h"
  #include "ggml-alloc.h"
  
@@ -186,7 +306,7 @@ index 440e83e..075560d 100644
  #include <chrono>
  #include <cmath>
  #include <cstdlib>
-@@ -54,9 +55,13 @@ DitRunner::DitRunner(const Model& m, const DiTParams& p, int N, int n_cond,
+@@ -54,9 +56,13 @@ DitRunner::DitRunner(const Model& m, const DiTParams& p, int N, int n_cond,
          if (p_.proj_ch <= 0) throw std::runtime_error("DitRunner: proj mode needs proj_ch");
          gproj_ = ggml_new_tensor_2d(ctx_, GGML_TYPE_F32, p_.proj_ch, N_); ggml_set_input(gproj_);
      }
@@ -203,7 +323,7 @@ index 440e83e..075560d 100644
      {
          ScopedTimer _t("dit.build_graph");
          gout_ = build_dit_dense(ctx_, m_, p_, gh0_, gtf_, gcond_, gproj_, gcos_, gsin_, dbg_nan_ ? &inter_ : nullptr);
-@@ -78,7 +83,11 @@ DitRunner::DitRunner(const Model& m, const DiTParams& p, int N, int n_cond,
+@@ -78,7 +84,11 @@ DitRunner::DitRunner(const Model& m, const DiTParams& p, int N, int n_cond,
      if (getenv("TRELLIS_DBG_ALLOC"))
          fprintf(stderr, "      [dit-alloc] N=%d nodes=%d buffer = %.2f GB\n",
                  N_, ggml_graph_n_nodes(g_), exec_->buffer_size() / 1e9);
@@ -216,7 +336,7 @@ index 440e83e..075560d 100644
  }
  
  DitRunner::~DitRunner() {
-@@ -98,11 +107,28 @@ std::vector<float> DitRunner::forward(const std::vector<float>& xt, float t_scal
+@@ -98,11 +108,28 @@ std::vector<float> DitRunner::forward(const std::vector<float>& xt, float t_scal
          else        ggml_backend_tensor_memset(gproj_, 0, 0, nb);
      }
      ggml_backend_tensor_set(gcos_, rcos_.data(), 0, rcos_.size() * 4);   // re-upload (buffers reused across runs)
@@ -246,6 +366,257 @@ index 440e83e..075560d 100644
      size_t out_bad = 0; for (float x : outv) if (!std::isfinite(x)) out_bad++;
      // Dump the per-layer breakdown for the FIRST forward whose OUTPUT goes NaN (the failing low-t
      // step), not just the very first forward (which is clean) — that's where to look for the cause.
+@@ -273,6 +300,7 @@ static std::vector<float> euler_loop(std::vector<float> sample, const SamplerPar
+     // except where the guidance interval drops a forward, so it settles after step 2.
+     const bool tty = stdout_is_tty();
+     auto progress = [&](int done) {
++        g_report.step(done, sp.steps);
+         const double el = std::chrono::duration<double>(std::chrono::steady_clock::now() - tflow0).count();
+         char bar[21];
+         const int fill = sp.steps ? done * 20 / sp.steps : 20;
+diff --git a/src/trellis_args.cpp b/src/trellis_args.cpp
+index 77dc558..e77f71c 100644
+--- a/src/trellis_args.cpp
++++ b/src/trellis_args.cpp
+@@ -1,3 +1,4 @@
++#include "run_report.h"
+ #include "trellis_args.h"
+ 
+ #include <cerrno>
+@@ -252,6 +253,8 @@ void print_usage(const char* argv0, bool server) {
+         "      --atlas PX          UV atlas size, 256..8192 (default 2048 @1024 / 1024 @512)\n"
+         "      --tex-res N         texture PBR resolution 512/1024 (default: auto — drops\n"
+         "                          a dense res-1024 decode to a clean res-512 PBR volume)\n"
++        "      --progress          print @3d lines for the program that started this one\n"
++        "      --ask               with --progress: wait for \"go\" on stdin before each stage\n"
+         "      --webp on|off       encode GLB textures as WebP (default: on when built with\n"
+         "                          WebP support; off = PNG)\n"
+         "      --normal-map on|off bake a tangent-space normal map from the dense remeshed\n"
+@@ -392,6 +395,8 @@ bool parse_args(int argc, char** argv, TrellisParams& p) {
+                                                   std::string error;
+                                                   if (!parse_atlas_arg(v, p, error)) { fprintf(stderr, "[trellis] %s\n", error.c_str()); return false; } }
+         else if (a == "--tex-res")              { const char* v = need(a.c_str()); if (!v) return false; p.tex_res = atoi(v); }
++        else if (a == "--progress")             { g_report.on = true; }
++        else if (a == "--ask")                  { g_report.ask = true; }
+         else if (a == "--webp")                 { const char* v = need(a.c_str()); if (!v) return false;
+                                                   p.webp = (std::strcmp(v,"off")==0 || std::strcmp(v,"0")==0 || std::strcmp(v,"false")==0) ? 0
+                                                          : (std::strcmp(v,"on")==0 || std::strcmp(v,"1")==0 || std::strcmp(v,"true")==0) ? 1 : -1; }
+diff --git a/src/trellis_cli.cpp b/src/trellis_cli.cpp
+index bd31aa7..b5965b8 100644
+--- a/src/trellis_cli.cpp
++++ b/src/trellis_cli.cpp
+@@ -17,6 +17,7 @@
+ #include "direct3d_dit.h"
+ #include "gguf.h"   // flow_model_resolution: read a flow's config without loading its weights
+ #include "ss_decoder.h"
++#include "run_report.h"
+ #include "shape_decoder.h"
+ #include "dual_grid.h"
+ #include "mesh_glb.h"
+@@ -200,6 +201,7 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+ 
+     printf("[7/7] write %s\n", outglb.c_str());
+     bool textured = false;
++    long long tris = mesh.F();
+     if (!pbr6.empty()) {
+         const bool boxuv = !cfg.xatlas;
+         const int T = cfg.tex >= 0 ? cfg.tex : (cascade ? 2048 : 1024);
+@@ -455,11 +457,12 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+                                         bm.faces.data(), (int64_t)bm.faces.size()/3, bm.base.data(), bm.mr.data(), bm.T,
+                                         /*double_sided=*/rm.F() == 0, run_seed,
+                                         cfg.copyright.empty() ? nullptr : cfg.copyright.c_str(),
+-                                        /*use_webp=*/cfg.webp != 0,
++                                        /*use_webp=*/trellis::g_report.on ? cfg.webp > 0 : cfg.webp != 0,   // PNG opens in every 3D program
+                                         bm.nrm.empty() ? nullptr : bm.nrm.data(),
+                                         bm.tangents.empty() ? nullptr : bm.tangents.data());
++            tris = (long long)bm.faces.size() / 3;
+             std::string tex = outglb.substr(0, outglb.find_last_of('.')) + "_base.png";
+-            stbi_write_png(tex.c_str(), bm.T, bm.T, 4, bm.base.data(), bm.T*4);
++            if (!trellis::g_report.on) stbi_write_png(tex.c_str(), bm.T, bm.T, 4, bm.base.data(), bm.T*4);
+             if (!bm.nrm.empty()) {
+                 std::string ntex = outglb.substr(0, outglb.find_last_of('.')) + "_normal.png";
+                 stbi_write_png(ntex.c_str(), bm.T, bm.T, 4, bm.nrm.data(), bm.T*4);
+@@ -486,6 +489,13 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+         trellis::write_glb(outglb.c_str(), mesh.verts.data(), mesh.V(), mesh.faces.data(), mesh.F(),
+                            colors.empty() ? nullptr : colors.data(), run_seed,
+                            cfg.copyright.empty() ? nullptr : cfg.copyright.c_str());
++    if (trellis::g_report.on) {   // no .ply beside it; the file must really be there
++        FILE* gf = fopen(outglb.c_str(), "rb"); long long gb = 0;
++        if (gf) { fseek(gf, 0, SEEK_END); gb = (long long)ftell(gf); fclose(gf); }
++        if (gb < 100) { trellis::g_report.error("internal", "the 3D file was not written"); return 1; }
++        trellis::g_report.done(tris, gb, (int)(now() - t0), outglb);
++        return 0;
++    }
+     std::string ply = outglb.substr(0, outglb.find_last_of('.')) + ".ply";
+     trellis::write_ply(ply.c_str(), mesh.verts.data(), mesh.V(), mesh.faces.data(), mesh.F(), colors.empty() ? nullptr : colors.data());
+     printf("done in %.1fs -> %s (+ %s)\n", now() - t0, outglb.c_str(), ply.c_str());
+@@ -503,7 +513,7 @@ static int texture_arbitrary_mesh(trellis::Mesh mesh, int geom_res, const trelli
+     const int gpu = cfg.gpu;
+     const bool F32 = cfg.f32;
+     std::mt19937 rng(run_seed);
+-    std::normal_distribution<float> randn(0.f, 1.f);
++    trellis::SameNormal randn;
+     auto noise = [&](size_t n) { vector<float> v(n); for (auto& x : v) x = randn(rng); return v; };
+ 
+     {
+@@ -675,7 +685,7 @@ static int run_direct3d_pipeline(const trellis::TrellisParams& cfg,
+     } else {
+         printf("[d3d 2/4] generate Stage-1 coarse mesh via TRELLIS.2 res-512\n");
+         std::mt19937 rng(run_seed);
+-        std::normal_distribution<float> randn(0.f, 1.f);
++        trellis::SameNormal randn;
+         auto noise = [&](size_t n) { vector<float> v(n); for (auto& x : v) x = randn(rng); return v; };
+ 
+         vector<float> chw = trellis::normalize_cutout(rgb_cutout, rgb_sz, 512);
+@@ -955,7 +965,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+     // swallows stage progress when piped (e.g. under Lemonade) if the process crashes.
+     setvbuf(stdout, nullptr, _IONBF, 0);
+     uint32_t run_seed = cfg.seed;
+-    if (run_seed == 0) {
++    if (run_seed == 0 && !trellis::g_report.on) {
+         std::random_device rd;
+         run_seed = (uint32_t(rd()) << 16) ^ uint32_t(rd()) ^
+                    uint32_t(std::chrono::high_resolution_clock::now().time_since_epoch().count());
+@@ -1054,9 +1064,12 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+                    " --fov if the object's perspective is noticeably wider or flatter)\n");
+     }
+ 
+-    std::mt19937 rng(run_seed); std::normal_distribution<float> randn(0.f, 1.f);
++    std::mt19937 rng(run_seed); trellis::SameNormal randn;
+     auto noise = [&](size_t n){ vector<float> v(n); for (auto& x : v) x = randn(rng); return v; };
+     double t0 = now();
++    // MB each stage takes while its file is loaded (8-bit, 512, measured on one phone with one object, rounded up).
++    static const int stage_need[9] = {0, 1500, 1900, 1000, 1600, 2300, 1600, 2800, 1300};
++    trellis::g_report.start();
+ 
+     // Standalone arbitrary-mesh texturing mode (--texture-mesh).
+     if (!cfg.texture_mesh.empty()) {
+@@ -1198,6 +1211,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+     }
+     bm.free(); bm_loaded = false;
+ 
++    if (trellis::g_report.on && (vd[0].cut_sz <= 0 || vd[0].cutout.empty())) { trellis::g_report.error("picture", "the picture cannot be opened"); return 1; }
+     // --dump-bg: write the bg-removal cutout next to the output; --bg-only: stop here.
+     // View 0 keeps the historical <out>_cutout.png; view i > 0 writes <out>_cutout_v<i>.png.
+     if (cfg.dump_bg || cfg.bg_only) {
+@@ -1227,6 +1241,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+     printf("[2/6] DINOv3 conditioning%s\n", V > 1 ? (" (" + std::to_string(V) + " views)").c_str() : "");
+     // full token stream per view: 5 global + (S/16)^2 patches. The normalized pixel tensors are
+     // per view and dropped as soon as that view is encoded.
++    trellis::g_report.stage(1, "look", stage_need[1], 0);
+     { trellis::Model m = trellis::Model::load(M + "/dinov3.gguf", gpu);
+       try {
+           for (int v = 0; v < V; ++v) {
+@@ -1352,6 +1367,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+     } else {
+     printf("[3/6] sparse-structure flow + decode\n");
+     {
++        trellis::g_report.stage(2, "form", stage_need[2], cfg.steps > 0 ? cfg.steps : 12);
+         trellis::Model m = trellis::Model::load(M + FP + "ss_flow.gguf", gpu);
+         trellis::DiTParams p; p.in_ch = 8; p.out_ch = 8; p.d_cond = 1024; p.cast_f32 = F32;
+         p.proj_ch = proj_ch_of(m); p.proj_mode = p.proj_ch > 0;
+@@ -1381,6 +1397,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+         const std::string saved_backend = trellis::g_backend;
+         const bool ss_dec_on_cpu = backend_is_htp(requested_backend);
+         if (ss_dec_on_cpu) trellis::g_backend = "CPU";
++        trellis::g_report.stage(3, "form_decode", stage_need[3], 0);
+         trellis::Model d = trellis::Model::load(M + "/ss_dec.gguf", ss_dec_on_cpu ? -1 : gpu);
+         trellis::g_backend = saved_backend;
+         vector<float> logits = trellis::ss_decode(d, zdec); d.free();
+@@ -1388,7 +1405,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+     }
+     if (cfg.voxply) { FILE*f=fopen("out/myvox.ply","wb"); fprintf(f,"ply\nformat binary_little_endian 1.0\nelement vertex %zu\nproperty float x\nproperty float y\nproperty float z\nelement face 0\nproperty list uchar int vertex_indices\nend_header\n",coords.size()); for(auto&c:coords){float p[3]={(c[0]+0.5f)/32-0.5f,(c[1]+0.5f)/32-0.5f,(c[2]+0.5f)/32-0.5f}; fwrite(p,4,3,f);} fclose(f); }
+     printf("      active voxels @res32 = %d\n", (int)coords.size());
+-    if (coords.empty()) { fprintf(stderr, "no voxels produced\n"); return 1; }
++    if (coords.empty()) { fprintf(stderr, "no voxels produced\n"); trellis::g_report.error("empty", "no object came out of the picture"); return 1; }
+     }   // !refine
+ 
+     bool do_tex = cfg.texture;
+@@ -1505,6 +1522,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+     } else {
+         printf("[4/7] shape SLAT flow (512)\n");
+         shc = coords;
++        trellis::g_report.stage(4, "shape", stage_need[4], cfg.steps > 0 ? cfg.steps : 12);
+         slat_norm = shape_flow(M + FP + "shape_flow_512.gguf", coords, cs512,
+                                /*grid_res=*/32, /*S=*/512, /*naf_out=*/512);
+     }
+@@ -1527,6 +1545,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+     trellis::Mesh mesh;
+     trellis::ShapeOut so;
+     {
++        trellis::g_report.stage(5, "shape_decode", stage_need[5], 0);
+         trellis::Model m = trellis::Model::load(M + "/shape_dec.gguf", gpu);
+         so = trellis::shape_decode(m, slat_dn, shc, RES); m.free();
+         printf("      decoded voxels @res%d = %d\n", so.res, (int)so.coords.size());
+@@ -1617,6 +1636,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+             const int tnaf = tex_lr ? 256 : 1024;
+             vector<float> texlat;
+ 
++            trellis::g_report.stage(6, "colour", stage_need[6], cfg.steps > 0 ? cfg.steps : 12);
+             trellis::Model m = trellis::Model::load(tflow, gpu);
+             trellis::DiTParams p; p.in_ch = 64; p.out_ch = 32; p.d_cond = 1024; p.cast_f32 = F32;
+             p.proj_ch = proj_ch_of(m); p.proj_mode = p.proj_ch > 0;
+@@ -1644,6 +1664,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+             }
+             delete run; m.free();
+             for (int n = 0; n < tN; ++n) for (int c = 0; c < 32; ++c) texlat[(size_t)c + 32*n] = texlat[(size_t)c + 32*n]*TEX_STD[c] + TEX_MEAN[c];
++            trellis::g_report.stage(7, "colour_decode", stage_need[7], 0);
+             trellis::Model decoder = trellis::Model::load(M + "/tex_dec.gguf", gpu);
+             vector<float> pbr = trellis::tex_decode(decoder, texlat, tcoords, tsubs); decoder.free();
+             vector<float> decoded((size_t)Mv * 6);
+@@ -1685,6 +1706,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+         }
+     }
+ 
++    trellis::g_report.stage(8, "mesh", stage_need[8], 0);
+     return export_textured_mesh(mesh, so.res, *pbr_coords, pbr6, pbr_res,
+                                 dual_pbr6.empty() ? nullptr : &so.coords,
+                                 dual_pbr6.empty() ? nullptr : &dual_pbr6,
+diff --git a/src/trellis_cli_main.cpp b/src/trellis_cli_main.cpp
+index 57ad391..c19aea1 100644
+--- a/src/trellis_cli_main.cpp
++++ b/src/trellis_cli_main.cpp
+@@ -1,6 +1,7 @@
+ // Thin CLI entry point: parse args, then run the shared trellis_run() pipeline.
+ #include "trellis_args.h"
+ #include "trellis_run.h"
++#include "run_report.h"
+ #include <cstdio>
+ #include <exception>
+ 
+@@ -28,7 +29,7 @@ int main(int argc, char** argv) {
+     trellis::TrellisParams p;
+     if (!trellis::parse_args(argc, argv, p)) {
+         trellis::print_usage(argv[0], /*server=*/false);
+-        return p.help ? 0 : 1;
++        return p.help ? 0 : trellis::g_report.on ? 2 : 1;
+     }
+     {
+         std::vector<trellis::ViewSpec> views;
+@@ -36,7 +37,7 @@ int main(int argc, char** argv) {
+         if (!trellis::resolve_views(p, views, error)) {
+             fprintf(stderr, "[trellis] %s\n", error.c_str());
+             if (p.image.empty() && p.views.empty()) trellis::print_usage(argv[0], /*server=*/false);
+-            return 1;
++            return trellis::g_report.on ? 2 : 1;
+         }
+     }
+ 
+@@ -44,9 +45,13 @@ int main(int argc, char** argv) {
+     // trellis-server already reports these to the client; the CLI used to abort() through an
+     // uncaught throw, which turns an "out of memory on Vulkan0 ..." message into a core dump.
+     try {
+-        return trellis_run(p);
++        const int r = trellis_run(p);
++        if (r) trellis::g_report.error("internal", "the run ended early, the log says why");
++        trellis::g_report.stop();
++        return r;
+     } catch (const std::exception& e) {
+         fprintf(stderr, "[trellis] failed: %s\n", e.what());
++        trellis::g_report.error(trellis::RunReport::word_for(e.what()), e.what());
+         return 1;
+     }
+ }
 diff --git a/src/trellis_model.cpp b/src/trellis_model.cpp
 index c4e82c2..13760c5 100644
 --- a/src/trellis_model.cpp
