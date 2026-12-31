@@ -481,6 +481,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             "music_where" -> musicWhere()
             "music_engine_sideload" -> musicEngineSideload(arg)
             "music_engine_start" -> musicEngineStart()
+            "vlm_engine_before" -> textEngineBefore()
             "music_install" -> musicInstall()
             "music_install_xl" -> musicInstallXl()
             "music_install_yue" -> musicInstallYue()
@@ -4561,6 +4562,24 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             } catch (x: Exception) {
                 say("music_engine_sideload FAILED for ${f.name}. ${x.message}", bad = true)
             }
+        }
+    }
+
+    /**
+     * `vlm_engine_before`: text engine 4 from `vlm-engine-4.zip` in the app's external files folder, as a phone that just updated the app has it.
+     * The next answer with a network brings the new one ([com.abrah.nightmare.vlm.VlmEngine.update]).
+     */
+    private suspend fun textEngineBefore() {
+        val e = com.abrah.nightmare.vlm.VlmEngine
+        val f = java.io.File(ctx.getExternalFilesDir(null), e.BEFORE.url.substringAfterLast('/'))
+        if (!f.isFile) return say("vlm_engine_before: no ${f.name}", bad = true)
+        try {
+            // ⚠ The process keeps the library it has open.
+            com.abrah.nightmare.vlm.VisionDescriber.release(ctx)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { e.installBefore(ctx, f) }
+            say("vlm_engine_before: ${e.named(ctx)}, installed ${e.isInstalled(ctx)}")
+        } catch (x: java.io.IOException) {
+            say("vlm_engine_before FAILED for ${f.name}. ${x.message}", bad = true)
         }
     }
 
