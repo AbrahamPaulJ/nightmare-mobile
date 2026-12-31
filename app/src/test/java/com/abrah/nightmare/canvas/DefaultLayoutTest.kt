@@ -347,6 +347,30 @@ class DefaultLayoutTest {
     @Test @Config(qualifiers = "ru-w384dp-h832dp-xhdpi") fun boxNamesInpaintRussian384() = boxNames(inpaintBoxes, ::inpaintWorkflow)
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun boxNamesInpaint320() = boxNames(inpaintBoxes, ::inpaintWorkflow)
 
+    /** How much smaller than its style [name] is drawn: 1 is the full size. */
+    private fun drawnSize(name: String): Float = rule.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().layoutInfo.coordinates.let { c ->
+        (c.localToRoot(androidx.compose.ui.geometry.Offset(0f, c.size.height.toFloat())).y - c.localToRoot(androidx.compose.ui.geometry.Offset.Zero).y) / c.size.height
+    }
+
+    /** ⭐ A name too long for its share makes the row small; with less room its box goes below, and the names that stay are full size again. */
+    @Test fun aNameThatLeftTheRowHoldsNoneSmall() {
+        val node = inpaintWorkflow().graph.nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }
+        val long = "Pictureboxwithalongname"
+        val filled = listOf("Crop", "Mask").map { EditorTile(it, androidx.compose.ui.graphics.ImageBitmap(8, 8)) {} }
+        var wide by mutableStateOf(290)
+        rule.setContent { NightmareTheme(darkTheme = true) { Box(Modifier.width(wide.dp)) {
+            InpaintEditors(node, null, null, null, {}, {}, {}, paints = false, pair = filled, control = EditorTile(long, null, empty = true, onTap = {}) {})
+        } } }
+        fun top(name: String) = rule.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+        rule.waitForIdle()
+        assertEquals("beside", top("Crop"), top(long), 1f)
+        assertTrue("${drawnSize("Crop")}", drawnSize("Crop") < 0.9f)
+        rule.runOnIdle { wide = 240 }
+        rule.waitForIdle()
+        assertTrue("below", top(long) > top("Crop") + 40f)
+        for (n in listOf("Crop", "Mask")) assertEquals(n, 1f, drawnSize(n), 0.01f)
+    }
+
     /** ⭐ …and every name a box can have, in the five languages, down to a box of 40 dp: one line, drawn inside its box. */
     @Test fun everyBoxName() {
         val rows = mutableListOf<List<String>>()
@@ -379,9 +403,7 @@ class DefaultLayoutTest {
         for (r in rows) for (w in listOf(40, 60, 120)) {
             rule.runOnIdle { row = r; wide = w }
             rule.waitForIdle()
-            val sizes = r.map { n -> rule.onNodeWithText(n).fetchSemanticsNode().layoutInfo.coordinates.let { c ->
-                (c.localToRoot(androidx.compose.ui.geometry.Offset(0f, c.size.height.toFloat())).y - c.localToRoot(androidx.compose.ui.geometry.Offset.Zero).y) / c.size.height
-            } }
+            val sizes = r.map { drawnSize(it) }
             assertTrue("$r at $w dp: $sizes", sizes.max() - sizes.min() < 0.01f && (w < 120 || sizes.min() > 0.99f))
         }
     }
