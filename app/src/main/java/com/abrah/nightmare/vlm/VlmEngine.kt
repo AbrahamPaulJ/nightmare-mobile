@@ -32,13 +32,13 @@ object VlmEngine {
     const val MAIN = "libnmvlm.so"
 
     /**
-     * ⭐ Engine 6: llama.cpp b13851 (`328e4c9`), CI 52924077824. The Chat's model writes about 1.4 times as fast as with engine 5 and reads its prompt more than
-     * twice as fast (S25 Ultra, 2026-12-31); the CPU sleeps meanwhile. The tag is the version stamp. A phone on engine 5 or 4 goes on with it, and gets
+     * ⭐ Engine 6: llama.cpp b13851 (`328e4c9`), CI 52940532662. The Chat's model writes about 1.4 times as fast as with engine 5 and reads its prompt a third
+     * faster (S25 Ultra, 2026-12-31), at the same exactness: llama.cpp's own 8-bit default is off (`docs/ENGINE-PERF.md` §12). The CPU sleeps meanwhile. The tag is the version stamp. A phone on engine 5 or 4 goes on with it, and gets
      * this one by itself before its next answer ([update]).
      */
     const val URL = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/vlm-engine-6/vlm-engine-6.zip"
-    const val BYTES = 9_071_660L
-    private const val SHA256 = "0ccc36299d1932ec8491ac0c6be810438d943b0806b0899a78c287ba35c17487"
+    const val BYTES = 9_071_704L
+    private const val SHA256 = "fc987d9444aef5160b3fec0f3bd6a19084d60d00050250f9982b889bba61970b"
 
     private fun pack(url: String, bytes: Long, sha256: String, files: List<Triple<String, Long, String>>, older: List<MusicEngine.Pack> = emptyList()) = MusicEngine.Pack(
         "picture-to-prompt engine", url, bytes, sha256, files, build = "", folder = "vlm-engine", stampName = ".vlm-engine", jni = { it },
@@ -82,7 +82,7 @@ object VlmEngine {
      * ⭐ Fetched, checked, unpacked and replaced as the music engines are ([MusicEngine]): one way for all of them.
      */
     internal val PACK: MusicEngine.Pack = pack(URL, BYTES, SHA256, older = listOf(FIVE, BEFORE), files = listOf(
-        Triple(MAIN, 6_926_896L, "5419013efd64d5a0c3cbd42f46374be63e9ce37f5b27d0fb58d8ff1674fdd0f5"),
+        Triple(MAIN, 6_926_928L, "d3331b898abeac15452c677db31db1742dba1bec4d68834239fd750c7a4f2207"),
         Triple("libggml-htp-v73.so", 2_050_024L, "9f7ee390aa554db92234389797448a1d93dceec8b74c3d76252cbd8902889852"),
         Triple("libggml-htp-v75.so", 2_054_440L, "a4daa2c39e9094cd82c7fb3ce1b08089221ed0e0bd66172ffef0692b4dec61a2"),
         Triple("libggml-htp-v79.so", 2_050_504L, "da5a799b62f0d990dd4e27922b223ceda6b324e97a3071d49d9876622e3a08b2"),
