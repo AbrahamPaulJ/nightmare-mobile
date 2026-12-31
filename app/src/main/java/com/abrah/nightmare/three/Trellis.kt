@@ -45,11 +45,11 @@ object Trellis {
 
     /**
      * ⭐ Pure: where it is offered. An NPU it is built for, on v73 the 8 Gen 2 and the 8s chips by name, and a phone of the 12 GB class.
-     * ⚠ An unknown chip is refused, as Flash's is ([com.abrah.nightmare.music.MusicModel.flashRuns]): the processor needs hours.
+     * ⭐ An unknown chip is offered it, as every flow is ([DeviceProbe.Caps.known]): its flow and this card give one answer.
      * ⚠ The memory line is a guess on the safe side: a stage took up to 2.4 GB on a processor, and no phone has run them all yet. RAM 0 is unknown, not small.
      */
     fun offeredOn(caps: DeviceProbe.Caps): Boolean =
-        caps.known && caps.qualcomm && caps.arch in ARCHS && (caps.arch != 73 || caps.gen2 || caps.sChip) &&
+        !caps.known || caps.qualcomm && caps.arch in ARCHS && (caps.arch != 73 || caps.gen2 || caps.sChip) &&
             (caps.ramBytes == 0L || caps.ramBytes >= Prefs.RAM_12GB_CLASS_BYTES)
 
     /** ⭐ Pure: offered, and not run on a real one yet: every chip but the 8 Elite. */
