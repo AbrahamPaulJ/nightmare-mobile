@@ -945,7 +945,7 @@ fun HarnessScreen(
     // ⚠ The sheet handles Back itself (its Dialog's dismiss), so the gesture never leaves the app.
     // ⭐ A failed download or import has its own box on Models ([HarnessViewModel.modelError]): not said twice there.
     val here = com.abrah.nightmare.ui.LocalFailure.current
-    val saidThere = vm.libraryTab == com.abrah.nightmare.ui.LibraryTab.MODELS && vm.modelError != null && here?.now?.of == HarnessViewModel.MODELS
+    val saidThere = vm.libraryTab == com.abrah.nightmare.ui.LibraryTab.MODELS && vm.modelError != null && here?.now?.of == com.abrah.nightmare.ui.Failure.MODELS
     if (vm.libraryOpen) androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.ui.LocalFailure provides here.takeUnless { saidThere }) {
         com.abrah.nightmare.ui.PullDownSheet(onDismiss = vm::closeLibrary, onMenu = { drawerOpen = true }, overlay = sidebar, listToBar = true) {
             // ⭐⭐ Asked AT the first Download, not at launch: that is the

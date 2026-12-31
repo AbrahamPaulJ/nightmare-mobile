@@ -15596,6 +15596,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun notWired(op: String, step: String) = say("$op. Not wired yet ($step)", bad = true)
 
     private companion object {
+        const val MODELS = com.abrah.nightmare.ui.Failure.MODELS
+
         /** ⭐ What a mode of a model brings ([MossModes]): these two and nothing else. */
         val MODE_KNOBS = listOf("steps", "cfg")
 

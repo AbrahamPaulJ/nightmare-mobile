@@ -127,7 +127,12 @@ fun ErrorNotice(
 }
 
 /** ⭐ The newest failure that no screen shows by itself ([com.abrah.nightmare.HarnessViewModel.failed]). [of]: the action; [log]: its own report, else the general one. */
-class Failure(val of: String, val text: String, val log: String? = null)
+class Failure(val of: String, val text: String, val log: String? = null) {
+    companion object {
+        /** [of] a download or an import, which Models says in its own box too. */
+        const val MODELS = "models"
+    }
+}
 
 /** The [Failure] [now], and its ✕. */
 class FailureNow(
