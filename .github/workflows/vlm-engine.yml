@@ -113,7 +113,7 @@ jobs:
           test "$(git -C llama.cpp rev-parse HEAD)" = "${{ inputs.llama_sha }}"
           cmake -S llama.cpp -B b -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DLLAMA_BUILD_COMMON=OFF -DLLAMA_BUILD_TESTS=OFF \
             -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=OFF
-          cmake --build b -j "$(nproc)"
+          cmake --build b --target llama -j "$(nproc)"
           LIBS=$(dirname "$(find "$PWD/b" -name libllama.so | head -1)")
           g++ -std=c++17 -O2 -Inightmare/engines/vlm -Illama.cpp/include -Illama.cpp/ggml/include nightmare/engines/vlm/test_kept_prefix.cpp \
             -o test_kept_prefix -L"$LIBS" -Wl,-rpath,"$LIBS" -lllama -lggml -lggml-base
