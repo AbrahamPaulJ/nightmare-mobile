@@ -2,23 +2,13 @@
 # text: Gemma 2 2B's last layer but one. draw: the picture the engine is held against. emu16: input, weight and result of each product in 16-bit float, with
 # dit/320's scales; emu16old: without its division by token (must break). k8, k4: the INT8 route with a Q8_0 or Q4_0
 # file; k8dit: Gemma in 32 bit; k8nr: the noise refiner in 16 bit; k4turn: Q4_0 turned too.
-# <part>30: 30 steps and not 6; half30: guidance on the first half of them only. onepass: how far one pass is off with only some of it rounded, every time on the same input.
+# <part>30: 30 steps and not 6; <part>30p2 to p4: another prompt, with an s: another seed; half30: guidance on the first half of them only. onepass: how far one pass is off with only some of it rounded, every time on the same input.
 # range, big: the largest value every linear layer takes and gives over other seeds, a long prompt and 1024x1024 (the matrix unit ends at 65504).
-import json, os, sys, time, collections
+import json, os, re, sys, time, collections
 import numpy as np, torch
 from safetensors import safe_open
-what, W = sys.argv[1:3]; long30 = sys.argv[-1].endswith('30') or what.endswith('30'); what = what[:-2] if what.endswith('30') else what; torch.set_grad_enabled(False); peak = collections.defaultdict(lambda: [0., 0., 0., 0.]); F = torch.nn.functional; TOP = 65504.
-def f16(x): return x.half().float()
-# the INT8 matrix unit as dit/115 uses it: a scale for every token, and for every weight row, over each 2048 inputs; Q8_0 is turned by a 32-wide Hadamard matrix first
-def i8(x, w=2048): return torch.cat([(g / s).round().clamp(-127, 127) * s for g in x.split(w, -1) for s in [g.abs().amax(-1, keepdim=True).clamp_min(1e-30) / 127]], -1)
-def block(w, bits):  # Q8_0 and Q4_0: a scale for 32 weights
-    b = w.reshape(w.shape[0], -1, 32)
-    if bits == 8: s = b.abs().amax(-1, keepdim=True).clamp_min(1e-30) / 127; return ((b / s).round() * s).reshape(w.shape)
-    m = b.gather(-1, b.abs().argmax(-1, keepdim=True)); s = m / -8; s = torch.where(s == 0, torch.ones_like(s), s); return ((b / s + 8.5).floor().clamp(0, 15).sub(8) * s).reshape(w.shape)
-H = torch.ones(1, 1)
-for _ in range(5): H = torch.cat([torch.cat([H, H], 1), torch.cat([H, -H], 1)], 0)
-H = H * torch.tensor([(-1.) ** sum((n >> i) & (n >> (i + 1)) & 1 for i in range(4)) for n in range(32)])[:, None] / 32 ** .5  # the signs of Rudin and Shapiro
-def turn(x): return (x.reshape(*x.shape[:-1], -1, 32) @ H).reshape(x.shape) if x.shape[-1] % 32 == 0 else x
+what, W = sys.argv[1:3]; cut = lambda a: re.match(r'(.*?)(30)?(?:p(\d)(s)?)?$', a).groups(); long30, PROMPT, OTHER = cut(sys.argv[3] if what == 'text' else what)[1:]; what = cut(what)[0]; torch.set_grad_enabled(False); peak = collections.defaultdict(lambda: [0., 0., 0., 0.]); F = torch.nn.functional; TOP = 65504.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from rounding import f16, i8, block, turn, switchable, TABLE
 KIND = {'k8': (8, True), 'k8dit': (8, True), 'k8nr': (8, True), 'k4': (4, False), 'k4turn': (4, True)}
 def share(n):  # dit/320, and w2's 1/128 in the other blocks
     if '.to_out.0' in n: return 1 / 16
@@ -52,7 +42,7 @@ def told(title):
         s = share(n); t = 'noise_refiner' in n and 'linear_2' in n; left[n] = max(v[2:]) if t else max(v[:2]) * s
     n = max(left, key=left.get); print('  %s: with the scales of dit/320 the largest is %.0f (%s), %.0f times under 65504; without them %d of %d layers are over' % (title, left[n], n, TOP / left[n], sum(max(v[:2]) > TOP for v in peak.values()), len(peak)))
     json.dump(peak, open('%s/range-%s.json' % (W, what), 'w'))
-P = json.load(open(W + '/prompts.json')); KEYS = [k for k in P if k in ('p', 'n', 'long')]
+P = json.load(open(W + '/prompts.json')); KEYS = [k for k in P if k in ('p', 'n', 'long', 'p2', 'p3', 'p4')]
 if what == 'text':
     import sentencepiece
     from transformers import Gemma2Config, Gemma2Model
@@ -72,7 +62,7 @@ if what == 'text':
         return out
     watch(m); out = read(); np.savez(W + '/text.npz', **out); told('Gemma 2 2B')
     for h in mine: h.remove()  # not the library's own: they are how it hands out the hidden states
-    what = sys.argv[3].removesuffix('30')
+    what = cut(sys.argv[3])[0]
     if what == 'emu16' or what in KIND and what != 'k8dit':  # in place: there is no room for two of them
         rounded(m); o = read(); np.savez('%s/text-%s.npz' % (W, what), **o)
         for k in KEYS:
@@ -90,8 +80,8 @@ else:
     t = np.load(W + ('/text-%s.npz' % what if os.path.exists('%s/text-%s.npz' % (W, what)) else '/text.npz')); e = {k: torch.tensor(t[k])[None] for k in t.files}
     vae = AutoencoderKL.from_pretrained('Alpha-VLLM/Lumina-Image-2.0', subfolder='vae', torch_dtype=torch.float32)
     def go(x, sg, k): return -m(x, torch.tensor([1 - sg]), e[k], torch.ones(1, e[k].shape[1], dtype=torch.bool), return_dict=False)[0]
-    def picture(name, seed=P['seed'], side=64, k='p', cfg=4., until=0.):
-        x = torch.randn((1, 16, side, side), generator=torch.Generator('cpu').manual_seed(seed)); S = P['sigmas30' if long30 else 'sigmas']; name += '-30' if long30 else ''; t0 = time.time()
+    def picture(name, seed=P['seed'] + (1 if OTHER else 0), side=64, k='p' + (PROMPT if PROMPT and PROMPT != '1' else ''), cfg=4., until=0.):
+        x = torch.randn((1, 16, side, side), generator=torch.Generator('cpu').manual_seed(seed)); S = P['sigmas30' if long30 else 'sigmas']; name += ('-30' if long30 else '') + ('-p' + PROMPT if PROMPT else '') + ('-seed' if OTHER else ''); t0 = time.time()
         for i in range(len(S) - 1):
             v = go(x, S[i], k)
             if not torch.isfinite(v).all(): print('%s: BROKEN, no number left at step %d' % (name, i + 1), flush=True); open('%s/%s.broken' % (W, name), 'w').close(); return
@@ -100,22 +90,8 @@ else:
         y = vae.decode(x / vae.config.scaling_factor + vae.config.shift_factor).sample[0].clamp(-1, 1)
         Image.fromarray(((y + 1) * 127.5).round().byte().permute(1, 2, 0).numpy()).save('%s/%s.png' % (W, name)); print(name, '%.0f s' % (time.time() - t0), flush=True)
     def onepass():
-        L = {n: l for n, l in m.named_modules() if isinstance(l, torch.nn.Linear)}; use = {}; ffn = lambda n: 'feed_forward' in n; att = lambda n: '.attn.' in n
-        def make(n, l):
-            s, token, even = share(n), 'noise_refiner' in n and 'linear_2' in n, l.weight.shape[1] % 32 == 0
-            def f(x):
-                k = use.get(n)
-                if k is None: return F.linear(x, l.weight, l.bias)
-                bits, turned, which = k; w = l.weight; r = x.pow(2).mean(-1, keepdim=True).add(1e-20).sqrt() if token else None; x = x / r if token else x * s
-                if bits == 16: y = f16(F.linear(f16(x), f16(w)))
-                else:
-                    turned = turned and even
-                    if 'w' in which: w = block(w, bits) if even else w; w = i8(turn(w) if turned else w)
-                    elif turned: w = turn(w)
-                    x = turn(x) if turned else x; y = F.linear(i8(x) if 'x' in which else x, w)
-                y = y if token else y / s; return y if l.bias is None else y + l.bias
-            return f
-        for n, l in L.items(): l.forward = make(n, l)
+        L, use = switchable(m, share, lambda n: 'noise_refiner' in n and 'linear_2' in n); ffn = lambda n: 'feed_forward' in n; att = lambda n: '.attn.' in n
+        GUIDED = ('16 bit, all', 'Q8_0, all', 'Q4_0, all', 'Q4_0, turned')
         first = lambda n: n.startswith(('layers.0.', 'layers.1.', 'layers.2.', 'layers.3.')); last = lambda n: n.startswith(('layers.22.', 'layers.23.', 'layers.24.', 'layers.25.')); rest = lambda n: not (ffn(n) or att(n))
         A = (8, True, 'wx'); every = lambda n: True
         T = [('16 bit, all', every, (16, 0, '')), ('Q8_0, all', every, A), ('  its inputs only', every, (8, True, 'x')), ('  its weights only', every, (8, True, 'w')), ('  attention only', att, A), ('  FFN only', ffn, A),
@@ -126,7 +102,9 @@ else:
             use.clear(); v = go(x, S[i], 'p'); u = go(x, S[i], 'n')
             if i in (0, 2, 4):
                 for name, pick, k in T:
-                    use.clear(); use.update({n: k for n in L if pick(n)}); d = go(x, S[i], 'p'); sums[name].append(100 * ((d - v).pow(2).sum() / v.pow(2).sum()).sqrt().item()); print('sigma %.3f  %-34s %6.2f %%' % (S[i], name, sums[name][-1]), flush=True)
+                    use.clear(); use.update({n: k for n in L if pick(n)}); d = go(x, S[i], 'p'); 
+                    if name in GUIDED: e2 = go(x, S[i], 'n'); G, Q = u + 4 * (v - u), e2 + 4 * (d - e2); sums.setdefault(name + ', guided', []).append(100 * ((Q - G).pow(2).sum() / G.pow(2).sum()).sqrt().item())
+                    sums[name].append(100 * ((d - v).pow(2).sum() / v.pow(2).sum()).sqrt().item()); print('sigma %.3f  %-34s %6.2f %%' % (S[i], name, sums[name][-1]), flush=True)
             x = x + (S[i + 1] - S[i]) * (u + 4 * (v - u))
         print('## one pass, how far its answer is off in % of its size, at the three sigmas')
         for name, v in sums.items(): print('  %-34s' % name, '  '.join('%6.2f' % a for a in v))

@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [probe, cfg, q8, q4, onepass, draw30, k830, k430, emu1630, half30]
+        part: [yardstick, q8, q4, onepass, draw30p1s, draw30p2, k830p2, draw30p2s, draw30p3, k830p3, draw30p3s, draw30p4, k830p4, draw30p4s]
     steps:
       - uses: actions/checkout@v4
       - name: The engine's tree, both lists
