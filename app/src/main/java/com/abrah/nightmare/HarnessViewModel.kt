@@ -14306,6 +14306,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // sampler doing nothing.
             rememberRanFlow(r, ran.copy(graph = BatchParams.released(graph)), fixed, beside)
             (r.outputs[terminal]?.previewImage())?.let { img ->
+                // ⚠ The same picture again (a value given twice comes from the cache at once) is a picture of the batch too:
+                // [keepResult] takes it for a second tap while the first is still being written, and the batch said "Could not save: 1 / 3".
+                while (img.id in keeping) kotlinx.coroutines.delay(20)
                 keepResult(
                     img.id,
                     flow = ran.copy(graph = graph),
