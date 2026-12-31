@@ -1452,7 +1452,7 @@ internal fun NodeInspectorBody(
                     fontSize = if (beside) RESULT_TITLE else 20.sp,
                     modifier = Modifier.align(Alignment.CenterVertically).renameOnDoubleTap(
                         nodeId, stringResource(R.string.rename_node_action),
-                    ) { renaming = TextFieldValue(nodeId, TextRange(0, nodeId.length)) },
+                    ) { renaming = TextFieldValue(nodeId, TextRange(0, nodeId.length)) }.nameLine(),
                 )
                 // ⚠ The type id (`core.image`) in Advanced only: the Default view is for people who
                 // never see the graph, and the id meant nothing there (the user, 2026-10-11).

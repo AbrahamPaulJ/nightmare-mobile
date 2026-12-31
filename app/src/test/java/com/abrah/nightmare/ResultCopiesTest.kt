@@ -246,6 +246,7 @@ class ResultCopiesTest {
         fun imported(name: String?) = store.keep(bitmap(), null, flow("model" to a.id), NODE_TYPES, "9", name, "a cat")
         assertEquals("a name nobody has here", null, vm.modelBehind(imported("otherMix")))
         assertEquals(b.id, vm.modelBehind(imported(b.label))?.id)
+        assertEquals("a model renamed since", MossModes.FULL, vm.modelBehind(imported("MOSS-Image SFT (Full model, 50 steps)"))?.id)
         val little = Workflow(MediaOutputNode.upscaleGraph("/x.png", "sharp", 2), emptyMap())
         assertEquals("an enlarged copy of an older version", null, vm.modelBehind(store.keep(bitmap(), "img_oldbig", little, NODE_TYPES, null, a.label, null)))
         assertEquals(a.id, vm.modelBehind(store.keep(bitmap(), "img_newbig", little, NODE_TYPES, "3", a.label, "a cat"))?.id)

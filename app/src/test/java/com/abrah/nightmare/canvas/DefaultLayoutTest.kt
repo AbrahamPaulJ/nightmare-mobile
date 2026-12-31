@@ -12,9 +12,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
@@ -394,6 +397,26 @@ class DefaultLayoutTest {
             rule.waitForIdle()
             val sizes = r.map { drawnSize(it) }
             assertTrue("$r at $w dp: $sizes", sizes.max() - sizes.min() < 0.01f && (w < 94 || sizes.min() > 0.99f))
+        }
+    }
+
+    /** ⭐ The two columns' names stand on one line, with an icon button beside one of them or not (Abraham, 1.6.501). */
+    @Test fun theColumnsNamesStandOnOneLine() {
+        val flow = defaultWorkflow()
+        show(flow)
+        val names = listOf("prompt", "generate").map { localizedNodeName(flow.graph.byId.getValue(it), NODE_TYPES, rule.activity).primary }
+        for (z in listOf(DefaultZoom.TWO80, DefaultZoom.TWO50)) {
+            rule.runOnIdle { zoom = z }
+            rule.waitForIdle()
+            val seen = rule.onRoot().captureToImage().toPixelMap()
+            val at = names.map { rule.onAllNodesWithText(it, useUnmergedTree = true).fetchSemanticsNodes().first() }
+            val top = at[1].positionInRoot.y.toInt()
+            /** ⚠ The lowest ink of a name, both have a letter that goes under the line: after a new size the node's own place was the old one's. */
+            fun foot(i: Int): Int {
+                val x = at[i].positionInRoot.x.toInt()
+                return (top - 6 until top + at[1].size.height + 6).last { y -> (x until x + at[i].size.width).any { seen[it, y].luminance() > 0.12f } }
+            }
+            assertEquals("$z $names", foot(0).toFloat(), foot(1).toFloat(), 2f)
         }
     }
 

@@ -57,6 +57,11 @@ object VisionDescriber : DescribeModel {
 
     override val bytes: Long get() = FILES.bytes + VlmEngine.BYTES
 
+    /** ⭐ What this download still needs: the engine alone when its files are here ([PhoneChat.missing]'s rule). */
+    internal fun missing(context: Context): DescribeModel = if (FILES.isInstalled(context)) VlmEngineModel else this
+
+    override fun fetchBytes(context: Context): Long = missing(context).bytes
+
     /**
      * ⭐ Where it is offered: cores with i8mm (the engine is built for them, as llama.cpp's Snapdragon preset is) and
      * 10 GB of RAM or an unknown amount. ⚠ An 8 GB phone holds the ~4 GB model only with nothing else loaded, and
@@ -287,13 +292,19 @@ object VisionDescriber : DescribeModel {
     override var installed: Boolean = false
         private set
 
+    /** ⭐ Its own files, whole, with the engine or without: the last [refresh]'s. */
+    @Volatile
+    internal var filesHere: Boolean = false
+        private set
+
     override fun refresh(context: Context) {
         checkContext = context.applicationContext
+        filesHere = FILES.isInstalled(context)
         installed = isInstalled(context)
     }
 
     override fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
-        val total = bytes
+        val total = fetchBytes(context)
         VlmEngine.install(context, { p -> onProgress(ModelInstaller.Progress(p.phase, p.done, total)) }, isCancelled)
         FILES.install(context, context.getString(labelRes), { p ->
             onProgress(ModelInstaller.Progress(p.phase, VlmEngine.BYTES + p.done, total))

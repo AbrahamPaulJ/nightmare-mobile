@@ -48,6 +48,8 @@ object PhoneChat : DescribeModel {
     /** ⭐ What the popup asks for: the engine alone (5.5 MB) when the model is here ([VisionDescriber.missingFor]). */
     internal fun missing(context: Context): DescribeModel = if (filesHere(context)) VlmEngineModel else this
 
+    override fun fetchBytes(context: Context): Long = missing(context).bytes
+
     @Volatile
     override var installed: Boolean = false
         private set
@@ -64,7 +66,7 @@ object PhoneChat : DescribeModel {
             ?: if (FILES.dir(context).exists() && VisionDescriber.sources(context).isEmpty()) VlmEngine.bytesOnDisk(context) else 0L
 
     override fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
-        val total = bytes
+        val total = fetchBytes(context)
         // ⚠ An earlier start's engine is not somebody else's.
         val hadEngine = VlmEngine.isInstalled(context) && !FILES.dir(context).exists()
         FILES.dir(context).mkdirs()

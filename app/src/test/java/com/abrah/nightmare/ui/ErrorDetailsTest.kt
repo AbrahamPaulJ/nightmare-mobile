@@ -48,7 +48,7 @@ class ErrorDetailsTest {
     fun aFinishedRunIsAFullLogAndAFailedOneAnError() {
         val asked = mutableListOf<String?>()
         val bad = androidx.compose.runtime.mutableStateOf(false)
-        val kept = androidx.compose.runtime.mutableStateOf<String?>("THE FAILED RUN")
+        val kept = androidx.compose.runtime.mutableStateOf<String?>("THE FAILED RUN: generate: failed")
         rule.setContent {
             CompositionLocalProvider(LocalErrorReport provides { m -> asked += m; "BODY" }) {
                 com.abrah.nightmare.canvas.TestBar(
@@ -66,7 +66,7 @@ class ErrorDetailsTest {
         bad.value = true
         rule.onNodeWithText("Failed").performClick()
         rule.onNodeWithText("Error details").assertIsDisplayed()
-        rule.onNodeWithText("THE FAILED RUN").assertIsDisplayed()
+        rule.onNodeWithText("THE FAILED RUN: generate: failed").assertIsDisplayed()
         rule.onNodeWithText("Share").performClick()
         assertEquals("nightmare-error", shared())
         assertEquals(listOf<String?>(null), asked)
@@ -75,6 +75,37 @@ class ErrorDetailsTest {
         rule.onNodeWithText("Failed").performClick()
         rule.onNodeWithText("BODY").assertIsDisplayed()
         assertEquals(listOf(null, "generate: failed"), asked)
+    }
+
+    /** ⭐ One share after a failure, the bar's; Diagnose is in its window, and a Run refused since has its own report. */
+    @Test
+    fun aFailedRunHasOneShare() {
+        val blank = "generate: $BLANK_PICTURE_MARK"
+        val error = androidx.compose.runtime.mutableStateOf(blank)
+        val status = androidx.compose.runtime.mutableStateOf<com.abrah.nightmare.canvas.RunStatus?>(
+            com.abrah.nightmare.canvas.RunStatus(com.abrah.nightmare.canvas.RunStatus.Kind.FAILED, "Failed", "Failed"),
+        )
+        var diagnosed = 0
+        rule.setContent {
+            CompositionLocalProvider(LocalErrorReport provides { m -> "NOW $m" }, LocalBlankDiagnose provides { diagnosed++ }) {
+                com.abrah.nightmare.canvas.TestBar(emptyList(), error = error.value, failedLog = { "KEPT $blank" }, status = status.value)
+            }
+        }
+        rule.onNodeWithContentDescription("Error details").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Share log").assertIsDisplayed()
+        rule.onNodeWithContentDescription("close").assertIsDisplayed()
+        rule.onNodeWithText("Log").performClick()
+        rule.onNodeWithText("KEPT $blank").assertIsDisplayed()
+        rule.onNodeWithText("Diagnose").performClick()
+        assertEquals(1, diagnosed)
+        error.value = "not on this phone"
+        rule.onNodeWithText("Log").performClick()
+        rule.onNodeWithText("NOW not on this phone").assertIsDisplayed()
+        rule.onNodeWithText("Diagnose").assertDoesNotExist()
+        rule.onNodeWithText("Share").performClick()
+        // ⚠ No status, so no Log on the bar: the box has its own again.
+        status.value = null
+        rule.onNodeWithContentDescription("Error details").assertIsDisplayed()
     }
 
     /** The kind in the name of the file the tap wrote ([com.abrah.nightmare.Share.report]). */

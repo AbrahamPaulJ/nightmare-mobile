@@ -271,8 +271,28 @@ internal fun EmptyFrame(spot: ResultSpot) {
             Modifier.testTag("empty-frame").aspectRatio(w.toFloat() / h, matchHeightConstraintsFirst = true).clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, MaterialTheme.colorScheme.outline, shape),
             contentAlignment = Alignment.Center,
-        ) { Text("$w x $h", style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+        ) {
+            Text(
+                "$w x $h", Modifier.padding(4.dp).wholeInside(), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
     }
+}
+
+/**
+ * ⭐ A short text whole inside its box at any shape ("512 x" was all of 512 x 2048 in a narrow one): lines broken between its words first,
+ * and smaller letters only where that is not enough. In a low box one line in smaller letters is larger than two in still smaller ones.
+ */
+private fun Modifier.wholeInside(): Modifier = layout { m, c ->
+    fun fit(wide: Int, high: Int) = minOf(1f, c.maxWidth.toFloat() / wide.coerceAtLeast(1), c.maxHeight.toFloat() / high.coerceAtLeast(1))
+    val line = m.maxIntrinsicWidth(Constraints.Infinity)
+    val broken = maxOf(m.minIntrinsicWidth(Constraints.Infinity), minOf(line, c.maxWidth))
+    val p = m.measure(Constraints(maxWidth = if (fit(line, m.minIntrinsicHeight(line)) >= fit(broken, m.minIntrinsicHeight(broken))) line else broken))
+    val fit = fit(p.width, p.height)
+    val w = c.constrainWidth(p.width)
+    val h = c.constrainHeight(p.height)
+    layout(w, h) { p.placeWithLayer((w - p.width) / 2, (h - p.height) / 2) { scaleX = fit; scaleY = fit } }
 }
 
 /** ⭐ A prompt box's most lines; as many as its column has room for where it is stretched ([PromptRoom]). */

@@ -538,6 +538,7 @@ fun CanvasScreen(
             onDismissMessage = { onEdit { s -> s.copy(message = null) } },
             // ⚠ The Chat's own card says what goes on.
             status = runStatus.takeIf { mainView != com.abrah.nightmare.MainView.AGENT },
+            startedAtMs = runLog.startedAtMs,
             keptCount = runLog.keptCount.takeIf { mainView != com.abrah.nightmare.MainView.AGENT && !runLog.running } ?: 0,
             onCloseStatus = onCloseRunLog,
             failedLog = failedLog,

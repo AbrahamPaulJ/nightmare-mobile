@@ -105,8 +105,8 @@ class CoveredCanvasTest {
         val again = framesThatChange()
         println("COVERED $view material3=$material3 of $FRAMES: open $open, under a sheet $under, open again $again")
         assertEquals("$view under a sheet", 0, under)
-        // ⭐ Advanced has nothing of its own that moves: the bar's line changes when the status does, and no clock ticks on it (2026-12-30).
-        if (view == MainView.GRAPH) return assertEquals("$view draws no frame between two steps", 0, open + again)
+        // ⭐ In Advanced the bar's clock alone moves (TG-098): ten times a second in the first minute, never every frame.
+        if (view == MainView.GRAPH) return assertTrue("$view between two steps: $open, $again of $FRAMES", open in 10..FRAMES / 3 && again in 10..FRAMES / 3)
         assertTrue("$view moves during a run: $open", open >= 10)
         assertTrue("$view moves again: $again of $open", again >= open - 5)
     }

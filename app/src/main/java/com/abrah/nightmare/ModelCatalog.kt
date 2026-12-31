@@ -2106,7 +2106,7 @@ object ModelCatalog {
         // build). S25, INT8, 1024x1024: 480 s, about 2.5 GB of memory left free (2026-12-28, `docs/MOSS.md` §4c). ⚠ Measured on v79 alone.
         // ⚠ Not on the 8 Gen 1: its pack has the speed-up LoRA in the slot of the weights ([ModelSpec.buildFor]).
         *(if (!MossModes.OFFERS_FULL) emptyArray() else arrayOf(dit(
-            MossModes.FULL, "MOSS-Image SFT (Full model, 50 steps)", Family.MOSS, KREA2, steps = 50, cfg = 3.0,
+            MossModes.FULL, "MOSS-Image SFT (Full model, 25 to 50 steps)", Family.MOSS, KREA2, steps = 50, cfg = 3.0,
             ownDitParts = true,
             minArch = DIT_V73_MIN_ARCH,
             partsFrom = "moss_image",

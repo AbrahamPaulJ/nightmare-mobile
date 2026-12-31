@@ -250,14 +250,7 @@ fun RunFrame(
                         word, Modifier.weight(1f).padding(end = 4.dp),
                     )
                     if (log.running && log.startedAtMs > 0L) {
-                        // ⚠ The place of "59m59s" from the start: the clock grew from "9.9s" to "10.0s" to "1m04s", and the label beside it moved.
-                        val clock = MeasureTextStyle.copy(fontSize = 13.sp)
-                        val place = rememberTextMeasurer().measure("00m00s", clock, softWrap = false, maxLines = 1).size.width
-                        Text(
-                            formatMs(now - log.startedAtMs), style = clock, color = Color.White.copy(alpha = 0.8f), maxLines = 1, softWrap = false,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                            modifier = Modifier.widthIn(min = with(LocalDensity.current) { place.toDp() }),
-                        )
+                        RunClock(now - log.startedAtMs, Color.White.copy(alpha = 0.8f))
                     }
                 }
                 // ⭐ A song being made can be heard before it is finished (live preview); nothing otherwise.
@@ -306,6 +299,38 @@ fun RunFrame(
             },
         )
     }
+}
+
+/** The letters of [RunClock]. */
+private val ClockLetters = MeasureTextStyle.copy(fontSize = 13.sp)
+
+/** ⚠ The place of "59m59s" from the start: the clock grew from "9.9s" to "10.0s" to "1m04s", and what stood beside it moved. */
+@Composable
+internal fun clockWidth(): androidx.compose.ui.unit.Dp {
+    val place = rememberTextMeasurer().measure("00m00s", ClockLetters, softWrap = false, maxLines = 1).size.width
+    return with(LocalDensity.current) { place.toDp() }
+}
+
+/** ⭐ How long a run has gone, in [RunFrame] and in the bar ([RunBar]). */
+@Composable
+internal fun RunClock(ms: Long, color: Color) = Text(
+    formatMs(ms), style = ClockLetters, color = color, maxLines = 1, softWrap = false,
+    textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.widthIn(min = clockWidth()),
+)
+
+/** ⭐ …which counts by itself, from [startedAtMs]: nothing around it is drawn again. ⚠ Still under Robolectric and under a sheet, as [RunFrame]. */
+@Composable
+internal fun RunClockFrom(startedAtMs: Long, color: Color) {
+    var now by remember(startedAtMs) { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
+    if (ANIMATED && !com.abrah.nightmare.ui.LocalCovered.current) LaunchedEffect(startedAtMs) {
+        while (true) {
+            now = android.os.SystemClock.elapsedRealtime()
+            // ⚠ Past a minute its text changes once a second ([formatMs]), so it draws no oftener.
+            val ms = (now - startedAtMs).coerceAtLeast(0L)
+            kotlinx.coroutines.delay(if (ms < 60_000) 100L else 1_000L - ms % 1_000L)
+        }
+    }
+    RunClock((now - startedAtMs).coerceAtLeast(0L), color)
 }
 
 /** ⭐ The slim run line under a picture forming: the node at work, the step and the clock. ⚠ No bar: the page has one, at the bottom (Abraham, 2026-12-31). */

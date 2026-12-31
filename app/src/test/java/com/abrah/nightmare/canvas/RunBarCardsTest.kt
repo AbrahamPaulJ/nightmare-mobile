@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -37,12 +39,12 @@ internal val S25_CAPS = DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true,
 @androidx.compose.runtime.Composable
 internal fun TestBar(
     seeds: List<SeedState>, cards: RunCards? = null, busy: Boolean = false, graph: Boolean = false, sweeps: List<ArmedSweep> = emptyList(),
-    onToggleSeed: (SeedState) -> Unit = {}, status: RunStatus? = null, error: String? = null, failedLog: suspend () -> String? = { null }, onCloseStatus: () -> Unit = {}, shows: BarShows? = null,
+    onToggleSeed: (SeedState) -> Unit = {}, status: RunStatus? = null, startedAtMs: Long = 0L, error: String? = null, failedLog: suspend () -> String? = { null }, onCloseStatus: () -> Unit = {}, shows: BarShows? = null,
 ) = RunBar(
     state = CanvasState(defaultWorkflow()).withView(null), busy = busy, onRun = {}, onCancelRun = {}, onBatch = {}, onAdd = {}, onBack = {},
     onToggleZoomLock = {}, onTogglePanLock = {}, onSelectAll = {}, onDeleteSelected = {}, onClearSelection = {},
     seeds = seeds, onToggleSeed = onToggleSeed, armedSweeps = sweeps, graphControls = graph, cards = cards, shows = shows,
-    status = status, runError = error, failedLog = failedLog, onCloseStatus = onCloseStatus,
+    status = status, startedAtMs = startedAtMs, runError = error, failedLog = failedLog, onCloseStatus = onCloseStatus,
 )
 
 private val load = com.abrah.nightmare.ui.ShellLoad("MOSS-Image", com.abrah.nightmare.ui.LoadState.LOADED, "5.1", "11.4", "35", listOf("52", "48", "50"))
@@ -146,6 +148,44 @@ class RunBarStatusScreenshotTest {
 
     @Test fun inLight() = shoot("run-bar-status-light", dark = false)
 
+    /** ⭐ TG-098: the run's own time beside what goes on, at 9.9 s and at 1 min 23 s, loading too. Where it is narrow the time left goes. */
+    private fun clock(name: String, font: Float = 1f) {
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(3))
+        val now = android.os.SystemClock.elapsedRealtime()
+        drawGolden(filePath = goldenPath(this, name)) {
+            InApp(font = font) {
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val seed = listOf(SeedState(null, nodeId = "a"))
+                fun of(d: Doing, f: Float) = runStatus(listOf(d), f, ctx)
+                TestBar(seed, status = of(Doing.Loading("MOSS-Image Turbo (8 steps)"), 0.06f), startedAtMs = now - 9_900, busy = true, shows = nothing)
+                TestBar(seed, status = of(Doing.Counted(3, 8, leftMs = 40_000), 0.33f), startedAtMs = now - 83_000, busy = true, shows = nothing)
+                TestBar(seed, status = of(Doing.Counted(3, 8, Doing.Counted.What.FACE, 1 to 2, leftMs = 9_000), 0.7f), startedAtMs = now - 83_000, busy = true, shows = everything)
+                TestBar(seed, status = of(Doing.Stage(ctx.getString(com.abrah.nightmare.R.string.run_decoding)), 0.97f), startedAtMs = now - 83_000, busy = true, shows = nothing)
+                TestBar(seed, status = of(Doing.Finished(83_000), 1f), startedAtMs = now - 83_000, shows = nothing)
+            }
+        }
+    }
+
+    /** ⭐ A failed run: the red box with its ✕ alone, one share, the bar's. */
+    private fun failed(name: String, font: Float = 1f) = drawGolden(filePath = goldenPath(this, name)) {
+        InApp(font = font) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            TestBar(
+                listOf(SeedState(null, nodeId = "a")), status = runStatus(listOf(Doing.Failed(Doing.Failed.Why.MEMORY)), null, ctx),
+                error = "generate: the engine stopped, the phone was short of memory. Close other apps and press Run again", shows = nothing,
+            )
+        }
+    }
+
+    @Test fun failedAt384() = failed("run-bar-failed-w384")
+    @Test @Config(qualifiers = "ru-w320dp-h860dp-xxhdpi") fun failedInRussian() = failed("run-bar-failed-ru-w320", 1.3f)
+
+    @Test fun clockAt384() = clock("run-bar-clock-w384")
+    @Test @Config(qualifiers = "w320dp-h760dp-xxhdpi") fun clockAt320() = clock("run-bar-clock-w320")
+    @Test @Config(qualifiers = "ru-w320dp-h860dp-xxhdpi") fun clockInRussian() = clock("run-bar-clock-ru-w320")
+    @Test @Config(qualifiers = "ja-w320dp-h860dp-xxhdpi") fun clockInJapanese() = clock("run-bar-clock-ja-w320")
+    @Test @Config(qualifiers = "w320dp-h1500dp-xxhdpi") fun clockInLargeLetters() = clock("run-bar-clock-w320-font200", 2f)
+
     /** ⭐ "Finish now" beside Cancel; under it where both words do not fit. */
     private fun finishing(name: String, font: Float) {
         com.abrah.nightmare.FinishNow.frame(offered = true)
@@ -186,6 +226,27 @@ class RunBarCardsTest {
         rule.onNodeWithText("CPU").performClick()
         assertEquals(RunOn.CPU, picked)
         rule.onNodeWithText("Run ${moss.label} on").assertDoesNotExist()
+    }
+
+    /** ⭐ TG-098: the clock is there from the start to the end of a run, nothing moves while it grows, and the count stays where it is narrow. */
+    @Test @Config(qualifiers = "w320dp-h760dp-xxhdpi")
+    fun theBarHasTheRunsTime() {
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(3))
+        val now = android.os.SystemClock.elapsedRealtime()
+        var began by androidx.compose.runtime.mutableLongStateOf(now - 9_900)
+        var busy by androidx.compose.runtime.mutableStateOf(true)
+        var told by androidx.compose.runtime.mutableStateOf(RunStatus(RunStatus.Kind.COUNTED, "Step 3/8 · 33% · about 40 s left", "3/8 · 33%", 0.33f))
+        rule.setContent { NightmareTheme { TestBar(listOf(SeedState(null, nodeId = "a")), busy = busy, status = told, startedAtMs = began) } }
+        val short = rule.onNodeWithText("9.9s", useUnmergedTree = true).getBoundsInRoot()
+        val count = rule.onNodeWithText("3/8", substring = true, useUnmergedTree = true).getBoundsInRoot()
+        rule.runOnIdle { began = now - 83_000 }
+        val long = rule.onNodeWithText("1m23s", useUnmergedTree = true).getBoundsInRoot()
+        assertEquals(short.left.value to short.right.value, long.left.value to long.right.value)
+        assertEquals(count, rule.onNodeWithText("3/8", substring = true, useUnmergedTree = true).getBoundsInRoot())
+        rule.runOnIdle { told = RunStatus(RunStatus.Kind.LOADING, "Loading the model", "Loading", 0.02f) }
+        rule.onNodeWithText("1m23s", useUnmergedTree = true).assertIsDisplayed()
+        rule.runOnIdle { told = RunStatus(RunStatus.Kind.FINISHED, "Done in 1 min 23 s", "Done"); busy = false }
+        rule.onNodeWithText("1m23s", useUnmergedTree = true).assertDoesNotExist()
     }
 
     /** ⚠ As on the Models page, no Run on change while the app works. */
