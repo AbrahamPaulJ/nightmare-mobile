@@ -278,6 +278,7 @@ struct Options {
   // 16 bit imitated on a GPU that has only 32: these kinds of values are rounded as a half number would be, "all" for every kind, "-kind" to leave one out.
   // in, time, mod, norm, qkv, att, mlp, gated, sum, last, scale; zero: scales under the smallest normal half become 0, as on a GPU without the tiny ones.
   std::string round;
+  bool sum32 = false;  // 16-bit values whose products are added up in 32 bit
   bool lift = false;  // no row scale of the 8-bit weights under the smallest normal half
   bool Half(const std::string& kind) const {
     const std::string all = "," + round + ",";
@@ -311,7 +312,7 @@ double MillionScores(const md::GpuInfo& g, const Options& o) {  // the biggest a
 class Gpu {
  public:
   Gpu(md::cl::Environment* env, const Options& o) : env_(env), o_(o), info_(env->GetDevicePtr()->GetInfo()) {
-    create_.precision = o.F32() ? md::CalculationsPrecision::kF32 : md::CalculationsPrecision::kF16;
+    create_.precision = o.F32() ? md::CalculationsPrecision::kF32 : o.sum32 ? md::CalculationsPrecision::kF32F16 : md::CalculationsPrecision::kF16;
     create_.storage_type = md::cl::GetFastestStorageType(info_);
     create_.hints.Add(md::ModelHints::kFastTuning);
     if (!o.i8conv) create_.hints.Add(md::ModelHints::kDisallow8bitConvs);
@@ -916,6 +917,7 @@ int main(int argc, char** argv) {
     else if (k == "seconds") g_max_seconds = atof(v.c_str());
     else if (k == "sets") o.sets = atoi(v.c_str());
     else if (k == "round") o.round = v;
+    else if (k == "sum32") o.sum32 = v != "0";
     else if (k == "lift") o.lift = v != "0";
     else if (k == "parts") o.parts = atoi(v.c_str());
     else if (k == "stop") o.stop = atoi(v.c_str());
@@ -985,7 +987,7 @@ int main(int argc, char** argv) {
   }
   if (o.att_heads) Say("attention cut to %d heads and %d tokens a job", o.att_heads, o.att_q ? o.att_q : o.tokens);
   Say("%s: %d tokens (%dx%d picture), %s, %d blocks with %d separate weight sets, %s, %s priority%s", argv[1], o.tokens,
-      side * 16, side * 16, o.type.c_str(), o.blocks, o.sets, (o.chunk ? "layers cut at " + std::to_string(o.chunk) + " tokens" : std::string("layers whole")).c_str(), o.low ? "low" : "normal", o.i8conv ? "" : ", no int8 kernels");
+      side * 16, side * 16, o.type.c_str(), o.blocks, o.sets, (o.chunk ? "layers cut at " + std::to_string(o.chunk) + " tokens" : std::string("layers whole")).c_str(), o.low ? "low" : "normal", (std::string(o.i8conv ? "" : ", no int8 kernels") + (o.sum32 ? ", sums in 32 bit" : "") + (o.lift ? ", tiny scales lifted" : "")).c_str());
 
   if (proof) {
     for (int n : {o.tokens, 1}) {  // the time's layers see one token, and one token takes another kernel
