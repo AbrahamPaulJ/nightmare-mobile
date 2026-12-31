@@ -193,9 +193,12 @@ internal object PromptSources {
      * ⭐ Memory a call needs free before it loads, or the checkpoint goes out first ([VisionDescriber.unloadFor]): the files
      * it loads plus 1 GiB (context, compute, the projector's work), never below the 5 GiB the shipped model was measured with.
      */
-    fun needFree(s: Source, withProjector: Boolean, ctxTokens: Int = CTX, split: Boolean = false): Long =
+    fun needFree(s: Source, withProjector: Boolean, ctxTokens: Int = CTX, split: Boolean = false, keep: Boolean = false): Long =
         maxOf(MIN_FREE, s.modelBytes + (if (withProjector) s.mmprojBytes else 0L) + (1L shl 30)) +
-            (ctxTokens - CTX) * s.kind.kvBytes + (if (split) SPLIT_BYTES else 0L)
+            (ctxTokens - CTX) * s.kind.kvBytes + (if (split) SPLIT_BYTES else 0L) + (if (keep) KEPT_BYTES else 0L)
+
+    /** ⭐ What engine 5 keeps of the Chat's beginning, so it is not read again: at most four states of about 50 MB (`engines/vlm/kept_prefix.h`). */
+    private const val KEPT_BYTES = 200L shl 20
 
     /** ⭐ A second working buffer, the CPU's, when a model is split: the NPU's measured 446 MiB (`docs/FLORENCE.md` §6), rounded up. */
     private const val SPLIT_BYTES = 512L shl 20

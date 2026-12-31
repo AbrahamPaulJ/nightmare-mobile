@@ -369,6 +369,8 @@ class PromptSourcesTest {
     @Test
     fun aLargerContextAsksForMoreMemory() {
         assertEquals(PromptSources.needFree(shipped, true), PromptSources.needFree(shipped, true, PromptSources.CTX))
+        // ⭐ …and what the engine keeps of the Chat's beginning.
+        assertEquals(200L shl 20, PromptSources.needFree(shipped, true, keep = true) - PromptSources.needFree(shipped, true))
         // 4096 tokens of 147,456 bytes each.
         assertEquals(603_979_776L, PromptSources.needFree(shipped, true, 2 * PromptSources.CTX) - PromptSources.needFree(shipped, true))
     }
