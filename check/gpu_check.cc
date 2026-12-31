@@ -3,6 +3,8 @@
 //
 //   gpu_check speed tokens=1024|4096 type=int8|fp16 [blocks=28] [sets=N] [passes=5] [piece=16] [prio=low] [i8conv=1] [profile=1]
 //   gpu_check check tokens=256 type=int8|fp16|fp32|int8f32 [blocks=2]
+//   gpu_check real model=<anima .safetensors> in=<folder> type=.. [gelu=tanh] [watch=1] [save=<file>]
+//     one whole step of the real model: <folder> holds latent, timestep, text and output of the ggml engine as .f32
 #ifdef __ANDROID__
 #include <sys/system_properties.h>
 #endif
@@ -46,6 +48,7 @@
 #include "ml_drift/common/task/weights_conversion.h"
 #include "ml_drift/common/task/weights_layout.h"
 #include "ml_drift/common/tensor.h"
+#include "ml_drift/samples/check/weights_file.h"
 
 namespace md = ml_drift;
 using md::Axis;
@@ -175,10 +178,19 @@ RawWeights MakeRaw(const std::string& seed, int out, int in) {
   return w;
 }
 
+WeightsFile* g_file = nullptr;  // the real weights, or none
+std::vector<float> RealWeights(const std::string& name, const std::vector<long>& shape) {
+  std::vector<float> v;
+  const std::string bad = g_file->Read(AnimaName(name), shape, &v);
+  if (!bad.empty()) Stop("weights", bad);
+  return v;
+}
+
 struct Rope {
   std::vector<float> c, s;  // tokens x 64
 };
-Rope MakeRope(int tokens) {
+// Anima stretches the height's and the width's circle by 4 (4^(42/40) on the base); the made-up runs do not need it.
+Rope MakeRope(int tokens, double stretch = 1) {
   const int side = static_cast<int>(std::lround(std::sqrt(static_cast<double>(tokens))));
   const int dims[3] = {44, 42, 42};
   Rope r;
@@ -189,7 +201,7 @@ Rope MakeRope(int tokens) {
     int j = 0;
     for (int a = 0; a < 3; ++a)
       for (int k = 0; k < dims[a] / 2; ++k, ++j) {
-        const double ang = pos[a] / std::pow(10000.0, 2.0 * k / dims[a]);
+        const double ang = pos[a] / std::pow(a ? 10000.0 * stretch : 10000.0, 2.0 * k / dims[a]);
         r.c[t * 64 + j] = static_cast<float>(std::cos(ang));
         r.s[t * 64 + j] = static_cast<float>(std::sin(ang));
       }
@@ -205,9 +217,48 @@ Inputs MakeInputs(int tokens) {
           Noise("t", kDim, 1.7f), Noise("temb", 3 * kDim, 0.5f)};
 }
 std::vector<float> NormGamma(const std::string& name) {
+  if (g_file) return RealWeights(name, {kHead});
   std::vector<float> g = Noise(name, kHead, 0.3f);
   for (float& v : g) v += 1.0f;
   return g;
+}
+
+std::vector<float> ReadFloats(const std::string& path, size_t n) {
+  FILE* f = fopen(path.c_str(), "rb");
+  if (!f) Stop("input", "cannot open " + path);
+  std::vector<float> v(n + 1);
+  const size_t got = fread(v.data(), 4, n + 1, f);
+  fclose(f);
+  if (got != n) Stop("input", path + " has another size");
+  v.resize(n);
+  return v;
+}
+// 16 channels of height x width to one row of 68 a patch: channel by channel, 2 x 2 points each, the 17th channel is zero.
+std::vector<float> Patches(const std::vector<float>& z, int side) {
+  std::vector<float> x(static_cast<size_t>(side) * side * 68, 0.0f);
+  const int w = 2 * side;
+  for (int c = 0; c < 16; ++c)
+    for (int y = 0; y < w; ++y)
+      for (int i = 0; i < w; ++i) x[(static_cast<size_t>(y / 2) * side + i / 2) * 68 + c * 4 + (y % 2) * 2 + i % 2] = z[(static_cast<size_t>(c) * w + y) * w + i];
+  return x;
+}
+// And back, where the model gives point by point, 16 channels each.
+std::vector<float> Unpatch(const std::vector<float>& x, int side) {
+  std::vector<float> z(x.size());
+  const int w = 2 * side;
+  for (int c = 0; c < 16; ++c)
+    for (int y = 0; y < w; ++y)
+      for (int i = 0; i < w; ++i) z[(static_cast<size_t>(c) * w + y) * w + i] = x[(static_cast<size_t>(y / 2) * side + i / 2) * 64 + ((y % 2) * 2 + i % 2) * 16 + c];
+  return z;
+}
+std::vector<float> TimeWave(float t) {
+  std::vector<float> v(kDim);
+  for (int j = 0; j < kDim / 2; ++j) {
+    const double a = t * std::exp(-std::log(10000.0) * j / (kDim / 2));
+    v[j] = static_cast<float>(std::cos(a));
+    v[j + kDim / 2] = static_cast<float>(std::sin(a));
+  }
+  return v;
 }
 
 // ---------------------------------------------------------------- the graph on the GPU
@@ -219,6 +270,8 @@ struct Options {
   int att_heads = 0, att_q = 0;  // heads and query tokens of one attention job; 0 leaves it to the engine
   std::string type = "int8";
   bool head = true, low = true, i8conv = true, profile = true, check = false;
+  bool real = false, tanh = false, watch = false;
+  std::string model, in, save;
   bool Int8() const { return type.rfind("int8", 0) == 0; }           // int8f32: int8 weights with the rest in 32 bit
   bool F32() const { return type.size() > 2 && type.compare(type.size() - 2, 2, "32") == 0; }
 };
@@ -254,11 +307,22 @@ class Gpu {
   void Load(const Inputs& in, const Rope& rope) {
     auto t0 = Clock::now();
     const int n = o_.tokens;
-    TH x = Input(BHWC(1, 1, n, kDim), in.x), text = Input(BHWC(1, 1, kTextTokens, kText), in.text);
-    TH t = Input(BHWC(1, 1, 1, kDim), in.t), temb = Input(BHWC(1, 1, 1, 3 * kDim), in.temb);
+    TH x = Input(BHWC(1, 1, n, o_.real ? 68 : kDim), in.x), text = Input(BHWC(1, 1, kTextTokens, kText), in.text);
+    TH t = Input(BHWC(1, 1, 1, kDim), in.t), temb;
     cos_ = Input(BHWC(1, 1, n, kHead / 2), rope.c);
     sin_ = Input(BHWC(1, 1, n, kHead / 2), rope.s);
-    const std::vector<md::ValueId> ids = {x.id, text.id, t.id, temb.id, cos_.id, sin_.id};
+    std::vector<md::ValueId> ids = {x.id, text.id, t.id, cos_.id, sin_.id};
+    if (o_.real) {  // here x is the picture's patches and t the plain wave of the time
+      x = Watch("patches in", Linear("x_embedder.proj.1", x, kDim));
+      temb = Watch("time", Linear("t_embedder.1.linear_2", b_.SiLU(Linear("t_embedder.1.linear_1", t, kDim)), 3 * kDim));
+      md::Tensor<md::Linear, DataType::kFloat32> g;
+      g.shape = md::Linear(kDim);
+      g.data = RealWeights("t_embedding_norm", {kDim});
+      t = b_.RMSNormalization(t, 1e-6f, &g);
+    } else {
+      temb = Input(BHWC(1, 1, 1, 3 * kDim), in.temb);
+      ids.push_back(temb.id);
+    }
     TH act = b_.SiLU(t);
     for (int i = 0; i < o_.blocks; ++i) {
       const std::string p = "set" + std::to_string(i % o_.sets) + ".";
@@ -268,15 +332,24 @@ class Gpu {
       h = AdaNorm(p + "ada_cross", x, act, temb, &gate);
       x = b_.Add(x, b_.Multiplication(Attention(p + "cross", h, text, false), gate));
       h = AdaNorm(p + "ada_mlp", x, act, temb, &gate);
-      h = Linear(p + "fc2", b_.MakeGelu(Linear(p + "fc1", h, kMlp)), kDim);
-      x = b_.Add(x, b_.Multiplication(h, gate));
+      h = Linear(p + "fc2", Gelu(Watch("inside the MLP", Linear(p + "fc1", h, kMlp))), kDim);
+      x = Watch("after a block", b_.Add(x, b_.Multiplication(h, gate)));
+    }
+    if (o_.real) {
+      TH m = Linear("final_layer.adaln_modulation.2", Linear("final_layer.adaln_modulation.1", act, kLora), 2 * kDim);
+      m = b_.Add(m, b_.Split(temb, Axis::kChannels, std::vector<int>{2 * kDim, kDim})[0]);
+      std::vector<TH> v = b_.Split(m, Axis::kChannels, std::vector<int>{kDim, kDim});  // shift, scale
+      x = b_.Add(b_.Multiplication(PlainNorm(x), b_.Add(v[1], 1.0f)), v[0]);
+      x = Linear("final_layer.linear", x, 64);
     }
     out_ = x;
+    std::vector<md::ValueId> outs = {out_.id};
+    for (const auto& w : watched_) outs.push_back(w.second.id);
     host_.clear();
     const double weights_ms = Ms(t0);
     t0 = Clock::now();
     md::GpuModel model;
-    MUST(b_.GetGpuModel(ids, {out_.id}, &model));
+    MUST(b_.GetGpuModel(ids, outs, &model));
     std::string route;
     for (const auto& node : model.nodes) {
       names_.push_back(node.name);
@@ -355,13 +428,33 @@ class Gpu {
     for (size_t i = 0; i < v.size() && i < static_cast<size_t>(o_.top); ++i) Say("  %7.1f ms %4.1f%%  %s", v[i].first, 100 * v[i].first / sum, v[i].second.c_str());
   }
 
-  std::vector<float> Output() {
-    md::TensorFloat32 r;
-    MUST(ctx_.GetOutputTensor(out_.id, env_->queue(), &r));
-    return std::move(r.data);
+  std::vector<float> Output() { return Value(out_); }
+  // The largest number each kind of layer gives: 16-bit numbers end at 65504.
+  void Ranges() {
+    std::map<std::string, std::pair<float, std::string>> most;
+    std::map<std::string, int> seen;
+    for (const auto& w : watched_) {
+      float m = 0;
+      for (float v : Value(w.second)) m = std::isfinite(v) ? std::max(m, std::fabs(v)) : INFINITY;
+      const std::string where = std::to_string(seen[w.first]++);
+      if (m >= most[w.first].first) most[w.first] = {m, where};
+    }
+    for (const auto& m : most) Say("largest number %s: %.1f (number %s of %d)", m.first.c_str(), m.second.first, m.second.second.c_str(), seen[m.first]);
   }
 
  private:
+  std::vector<float> Value(const TH& h) {
+    md::TensorFloat32 r;
+    MUST(ctx_.GetOutputTensor(h.id, env_->queue(), &r));
+    return std::move(r.data);
+  }
+  TH Watch(const std::string& kind, const TH& x) {
+    if (o_.watch) watched_.push_back({kind, x});
+    return x;
+  }
+  TH Gelu(const TH& x) { return o_.tanh ? b_.MakeGeluTanh(x) : b_.MakeGelu(x); }
+  // The model's rounding covers the blocks; the few layers around them stay whole.
+  bool Rounded(const std::string& name) const { return o_.Int8() && (!o_.real || name.rfind("set", 0) == 0); }
   TH Input(const BHWC& s, const std::vector<float>& v) {
     TH h = b_.AddTensor(s, type_);
     md::TensorFloat32 t;
@@ -392,13 +485,22 @@ class Gpu {
   // In a speed run every set gets memory of its own on the GPU but the same numbers, so they are made only once.
   // In a check run every layer has its own numbers.
   const Host& HostWeights(const std::string& name, int out, int in) {
-    const std::string key = o_.check ? name : std::to_string(out) + "x" + std::to_string(in);
+    const bool own = o_.check || o_.real;
+    const std::string key = own ? name : std::to_string(out) + "x" + std::to_string(in);
     auto it = host_.find(key);
     if (it != host_.end()) return it->second;
-    if (o_.check) host_.clear();
-    RawWeights raw = MakeRaw(key, out, in);
+    if (own) host_.clear();
+    RawWeights raw;
+    std::vector<float> whole;
+    if (o_.real) {
+      whole = RealWeights(name, {out, in});
+      raw.shape = OHWI(out, 1, 1, in);
+      if (Rounded(name)) RoundRows(whole, out, &raw.q, &raw.scale);
+    } else {
+      raw = MakeRaw(key, out, in);
+    }
     Host h;
-    if (o_.Int8()) {
+    if (Rounded(name)) {
       md::Tensor<OHWI, DataType::kInt8> w;
       w.shape = raw.shape;
       w.data = std::move(raw.q);
@@ -412,8 +514,9 @@ class Gpu {
     } else {
       md::Tensor<OHWI, DataType::kFloat32> w;
       w.shape = raw.shape;
-      w.data.resize(raw.q.size());
-      for (int o = 0; o < out; ++o)
+      w.data = std::move(whole);
+      w.data.resize(static_cast<size_t>(out) * in);
+      for (int o = 0; !o_.real && o < out; ++o)
         for (int i = 0; i < in; ++i) w.data[static_cast<size_t>(o) * in + i] = raw.q[static_cast<size_t>(o) * in + i] * raw.scale[o];
       h.desc = b_.GetFullyConnectedWeightsDesc(type_, raw.shape);
       auto d = md::GetTensorDescriptorsForWeightsLayout(w, h.desc);
@@ -439,7 +542,7 @@ class Gpu {
       const Host& h = HostWeights(name, out, in);
       const OHWI shape(out, 1, 1, in);
       GpuModelBuilder::Weights w;
-      if (o_.Int8()) {
+      if (Rounded(name)) {
         TH data = External(h.w), scale = External(h.scale), sum = External(h.sum);
         w = md::CreateExternalWeights(data, h.desc, shape, OHWI(out, 1, 1, 1), &scale, nullptr, &sum);
       } else {
@@ -447,20 +550,22 @@ class Gpu {
       }
       it = weights_.emplace(name, w).first;
     }
-    if (o_.Int8()) return b_.FullyConnectedInt8ExternalWeights(x, it->second, nullptr);
+    if (Rounded(name)) return b_.FullyConnectedInt8ExternalWeights(x, it->second, nullptr);
     return Get(b_.FullyConnectedExternalWeights(x, it->second), "FullyConnectedExternalWeights");
   }
 
   TH AdaNorm(const std::string& p, const TH& x, const TH& act, const TH& temb, TH* gate) {
     TH m = b_.Add(Linear(p + ".2", Linear(p + ".1", act, kLora), 3 * kDim), temb);
     std::vector<TH> v = b_.Split(m, Axis::kChannels, std::vector<int>{kDim, kDim, kDim});  // shift, scale, gate
+    *gate = Watch("gate", v[2]);
+    return b_.Add(b_.Multiplication(PlainNorm(x), b_.Add(v[1], 1.0f)), v[0]);
+  }
+  TH PlainNorm(const TH& x) {
     md::Tensor<md::Linear, DataType::kFloat32> one, zero;
     one.shape = zero.shape = md::Linear(kDim);
     one.data.assign(kDim, 1.0f);
     zero.data.assign(kDim, 0.0f);
-    TH n = b_.LayerNormalization(x, one, zero, 1e-6f);
-    *gate = v[2];
-    return b_.Add(b_.Multiplication(n, b_.Add(v[1], 1.0f)), v[0]);
+    return b_.LayerNormalization(x, one, zero, 1e-6f);
   }
   TH Heads(const TH& x) {  // (1, 1, tokens, 2048) to (1, 16, tokens, 128)
     const int n = x.tensor_desc.GetBHWCShape().w;
@@ -469,7 +574,7 @@ class Gpu {
   TH QkNorm(const std::string& name, const TH& x) {
     md::Tensor<md::Linear, DataType::kFloat32> g;
     g.shape = md::Linear(kHead);
-    g.data = NormGamma(o_.check ? name : "gamma");
+    g.data = NormGamma(o_.check || o_.real ? name : "gamma");
     return b_.RMSNormalization(x, 1e-6f, &g);
   }
   TH Rotate(const TH& x) {
@@ -497,14 +602,14 @@ class Gpu {
     return all.size() == 1 ? all[0] : b_.Concat(all, Axis::kHeight);
   }
   TH Attention(const std::string& p, const TH& x, const TH& context, bool rope) {
-    TH q = QkNorm(p + ".qn", Heads(Linear(p + ".q", x, kDim)));
-    TH k = QkNorm(p + ".kn", Heads(Linear(p + ".k", context, kDim)));
-    TH v = Heads(Linear(p + ".v", context, kDim));
+    TH q = QkNorm(p + ".qn", Heads(Watch("query", Linear(p + ".q", x, kDim))));
+    TH k = QkNorm(p + ".kn", Heads(Watch("key", Linear(p + ".k", context, kDim))));
+    TH v = Heads(Watch("value", Linear(p + ".v", context, kDim)));
     if (rope) q = Rotate(q), k = Rotate(k);
     q = b_.Multiplication(q, 1.0f / std::sqrt(static_cast<float>(kHead)));
     TH a = Scores(q, b_.Transpose(k, BHWC(0, 1, 3, 2)), v);
     a = b_.Reshape(b_.Transpose(a, BHWC(0, 2, 1, 3)), BHWC(1, 1, x.tensor_desc.GetBHWCShape().w, kDim));
-    return Linear(p + ".o", a, kDim);
+    return Watch("attention out", Linear(p + ".o", a, kDim));
   }
 
   md::cl::Environment* env_;
@@ -521,6 +626,7 @@ class Gpu {
   uint64_t external_ = 0;
   int jobs_ = 4;
   TH cos_, sin_, out_;
+  std::vector<std::pair<std::string, TH>> watched_;
 };
 
 // ---------------------------------------------------------------- the same block on the CPU, in 32 bit
@@ -685,6 +791,8 @@ int main(int argc, char** argv) {
     return 1;
   }
   o.check = std::string(argv[1]) == "check";
+  o.real = std::string(argv[1]) == "real";
+  if (o.real) o.passes = 0, o.profile = false;
   if (o.check) o.tokens = 256, o.blocks = 2, o.passes = 1, o.profile = false;
   for (int i = 2; i < argc; ++i) {
     const std::string a = argv[i];
@@ -693,6 +801,11 @@ int main(int argc, char** argv) {
     if (k == "tokens") o.tokens = atoi(v.c_str());
     else if (k == "type" && (v == "int8" || v == "fp16" || v == "fp32" || v == "int8f32")) o.type = v;
     else if (k == "blocks") o.blocks = atoi(v.c_str());
+    else if (k == "model") o.model = v;
+    else if (k == "in") o.in = v;
+    else if (k == "save") o.save = v;
+    else if (k == "gelu") o.tanh = v == "tanh";
+    else if (k == "watch") o.watch = v != "0";
     else if (k == "top") o.top = atoi(v.c_str());
     else if (k == "head") o.head = v != "0";
     else if (k == "chunk") o.chunk = atoi(v.c_str());
@@ -719,14 +832,15 @@ int main(int argc, char** argv) {
   // free, sets are shared in int8 too. That changes the memory and hardly the time, and the text says how many there were.
   const bool asked = o.sets > 0;
   if (!asked) o.sets = o.Int8() ? o.blocks : std::min(o.blocks, 6);
-  o.sets = o.check ? o.blocks : std::min(o.sets, o.blocks);
+  if (o.real) o.blocks = 28;
+  o.sets = o.check || o.real ? o.blocks : std::min(o.sets, o.blocks);
   const long free0 = ProcMb("/proc/meminfo", "MemAvailable:");
   const int set_mb = o.F32() && !o.Int8() ? 270 : o.Int8() ? 68 : 135;
   // Everything but the weights: 480 MB at most on the S25 with one head a job, and room for the scores where a job has more.
   const long rest = 700 + (o.tokens > 1024 ? 500 : 0);
   const long room = (free0 - kFloorMb - rest) / set_mb;
-  if (room < (o.check ? o.sets : asked ? o.sets : 2)) {
-    Say("NOT RUN: %ld MB of memory are free, this part needs about %ld MB", free0, kFloorMb + rest + set_mb * (o.check || asked ? o.sets : 2L));
+  if (room < (o.check || o.real ? o.sets : asked ? o.sets : 2)) {
+    Say("NOT RUN: %ld MB of memory are free, this part needs about %ld MB", free0, kFloorMb + rest + set_mb * (o.check || o.real || asked ? o.sets : 2L));
     return 5;
   }
   if (o.sets > room) o.sets = static_cast<int>(room);
@@ -757,8 +871,32 @@ int main(int argc, char** argv) {
   Say("%s: %d tokens (%dx%d picture), %s, %d blocks with %d separate weight sets, %s, %s priority%s", argv[1], o.tokens,
       side * 16, side * 16, o.type.c_str(), o.blocks, o.sets, (o.chunk ? "layers cut at " + std::to_string(o.chunk) + " tokens" : std::string("layers whole")).c_str(), o.low ? "low" : "normal", o.i8conv ? "" : ", no int8 kernels");
 
-  const Inputs in = MakeInputs(o.tokens);
-  const Rope rope = MakeRope(o.tokens);
+  WeightsFile file;
+  Inputs in;
+  std::vector<float> latent, wanted;
+  if (o.real) {
+    const std::string bad = file.Open(o.model);
+    if (!bad.empty()) Stop("weights", bad);
+    g_file = &file;
+    const size_t points = static_cast<size_t>(o.tokens) * 64;
+    latent = ReadFloats(o.in + "/latent.f32", points);
+    const float time = ReadFloats(o.in + "/timestep.f32", 1)[0];
+    wanted = ReadFloats(o.in + "/output.f32", points);
+    in.x = Patches(latent, side);
+    in.text = ReadFloats(o.in + "/text.f32", static_cast<size_t>(kTextTokens) * kText);
+    in.t = TimeWave(time);
+    Say("the real model, %zu tensors; time %.4f", file.Count(), time);
+  } else {
+    in = MakeInputs(o.tokens);
+  }
+  const Rope rope = MakeRope(o.tokens, o.real ? std::pow(4.0, 42.0 / 40) : 1);
+  if (o.real) {  // the engine's own table: [cos, -sin, sin, cos] for every pair
+    const std::vector<float> r = ReadFloats(o.in + "/rope.f32", static_cast<size_t>(o.tokens) * 256);
+    float off = 0;
+    for (size_t i = 0; i < rope.c.size(); ++i) off = std::max({off, std::fabs(rope.c[i] - r[4 * i]), std::fabs(rope.s[i] - r[4 * i + 2])});
+    Say("positions: at most %.1e away from the engine's", off);
+    if (off > 1e-3f) Stop("positions", "not the engine's");
+  }
   Gpu gpu(&env, o);
   gpu.Load(in, rope);
   g_working = true;
@@ -773,8 +911,20 @@ int main(int argc, char** argv) {
     std::sort(t.begin(), t.end());
     Say("one pass: %.0f ms (median of %zu:%s)", t[t.size() / 2], t.size(), all.c_str());
   }
-  const Vec got = gpu.Output();
+  Vec got = gpu.Output();
   Looks(got);
+  if (o.real) {
+    got = Unpatch(got, side);
+    const Vec none(got.size(), 0.0f);
+    Vec turned = got;  // a control: one point to the side must score badly
+    std::rotate(turned.begin(), turned.begin() + 1, turned.end());
+    Say("the whole step against the ggml engine: %.1f dB; control, one point to the side: %.1f dB", SnrDb(wanted, got, none), SnrDb(wanted, turned, none));
+    if (o.watch) gpu.Ranges();
+    if (!o.save.empty()) {
+      FILE* f = fopen(o.save.c_str(), "wb");
+      if (!f || fwrite(got.data(), 4, got.size(), f) != got.size() || fclose(f) != 0) Stop("save", "cannot write " + o.save);
+    }
+  }
   if (o.profile && LeftMs() > 2 * first) gpu.Profile();
   Say("memory: %ld MB less free at the lowest point, %ld MB peak in the program itself", free0 - g_min_free.load(),
       ProcMb("/proc/self/status", "VmHWM:"));

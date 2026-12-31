@@ -1,0 +1,96 @@
+# One whole step of the real Anima on ML Drift's OpenCL code, on a software device, against the ggml engine's numbers for the same step.
+# The weights stay on the machine: only numbers of one step are kept.
+name: gpu-step
+on:
+  workflow_dispatch:
+  push:
+    branches: [gpu-check]
+    paths: ["check/**", ".github/workflows/gpu-step.yml"]
+permissions:
+  contents: read
+  actions: read
+env:
+  MLD: 0a90993b6d9eb877bd99530e235a2b91c802dcb5
+  ANIMA: https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files
+jobs:
+  reference:
+    # The engine of the picture test, 512 x 512, one step, in 16 bit and with the blocks' weights rounded to 8 bit.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: main, path: main }
+      - uses: actions/cache/restore@v4
+        with: { path: "${{ runner.temp }}/sd-cli", key: "anima-int8-sd-cli-${{ hashFiles('anima/patch_engine.py', 'main/backend-patches/dit/series') }}", fail-on-cache-miss: true }
+      - name: One step a picture
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP"; cd "$T"; chmod +x sd-cli
+          curl -sfL --retry 5 -o dit.safetensors "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors"
+          curl -sfL --retry 5 -o vae.safetensors "$ANIMA/vae/qwen_image_vae.safetensors"
+          curl -sfL --retry 5 -o llm.gguf https://huggingface.co/mradermacher/Qwen3-0.6B-Base-GGUF/resolve/main/Qwen3-0.6B-Base.Q8_0.gguf
+          python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
+          for k in f16 w8; do
+            python3 "$GITHUB_WORKSPACE/anima/weights.py" dit.safetensors d.safetensors $k
+            n=0; while IFS='|' read -r seed p; do
+              n=$((n+1)); export NM_TAP="$T/out/$k/$n"; mkdir -p "$NM_TAP"
+              ./sd-cli --diffusion-model d.safetensors --vae vae.safetensors --llm llm.gguf -p "masterpiece, best quality, score_7, safe, $p" --cfg-scale 1 --steps 1 \
+                --sampling-method euler --seed $seed -W 512 -H 512 -o "$T/$k$n.png" < /dev/null 2>&1 | tr "\r" "\n" | tee run.log | grep -E "TAP|ERROR|completed" || { tail -40 run.log; exit 1; }
+            done <<'P'
+          11|1girl, silver hair, blue eyes, school uniform, waving at the viewer with one open hand, cherry blossoms, close-up portrait
+          22|a wooden shop sign that says "NIGHT CAFE", rainy street at night, neon reflections, no humans
+          P
+          done; find out -name '*.f32' -size +0 | wc -l
+      - uses: actions/upload-artifact@v4
+        with: { name: reference, path: "${{ runner.temp }}/out", if-no-files-found: error, retention-days: 14 }
+  step:
+    needs: reference
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: reference, path: ref }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "kind-f16-1", path: ref1024, run-id: 52908421800, github-token: "${{ github.token }}" }
+      - name: ML Drift at the pinned commit
+        run: |
+          set -euo pipefail
+          git init -q mld; cd mld; git fetch -q --depth 1 https://github.com/google-ai-edge/ml-drift "$MLD"; git checkout -q FETCH_HEAD
+          sudo apt-get update -q; sudo apt-get install -yq ninja-build ccache clang pocl-opencl-icd ocl-icd-opencl-dev clinfo
+          cp -r ../check ml_drift/samples/check; echo 'add_subdirectory(samples/check)' >> ml_drift/CMakeLists.txt
+          sed -i 's/CL_DEVICE_TYPE_GPU/CL_DEVICE_TYPE_ALL/' ml_drift/cl/cl_device.cc  # as in gpu-check.yml
+          sed -i '/^bool GpuInfo::SupportsImageBuffer/,/^}/s/return opencl_info.cl_version >= OpenClVersion::kCl1_2;/return false;/' ml_drift/common/gpu_info.cc
+          sed -i '/{"intel", GpuVendor::kIntel},/d' ml_drift/common/gpu_info.cc
+          test "$(git diff --name-only | wc -l)" = 3
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "gpu-check-host-step-${{ github.sha }}", restore-keys: gpu-check-host- }
+      - name: Build
+        run: |
+          set -euo pipefail
+          cd mld/ml_drift; cmake --preset host-release-cl -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMLD_BUILD_SAMPLES=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -B ../build/host > cmake.log 2>&1 || { tail -30 cmake.log; exit 1; }
+          cd ../build/host; ninja gpu_check > b.log 2>&1 || { grep -E 'error' -A4 b.log | head -60; exit 1; }
+      - name: The step
+        run: |
+          curl -sfL --retry 5 -o "$RUNNER_TEMP/dit.safetensors" "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors"; free -m; df -h . | tail -1
+          F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); R=0; B=$(find ref1024 -type d -name tap1 | head -1); mkdir -p got
+          one() { echo "=== $*"; "$F" real model="$RUNNER_TEMP/dit.safetensors" prio=normal seconds=3000 "$@" || { echo "exit $?"; R=1; }; }
+          one tokens=1024 type=fp32 gelu=tanh in=ref/f16/1 save=got/fp32-1.f32
+          one tokens=1024 type=fp32 gelu=tanh in=ref/f16/2 save=got/fp32-2.f32
+          one tokens=1024 type=fp32 in=ref/f16/1
+          one tokens=1024 type=int8f32 gelu=tanh in=ref/w8/1 save=got/int8-1.f32
+          one tokens=1024 type=int8f32 gelu=tanh in=ref/w8/2 watch=1 save=got/int8-2.f32
+          one tokens=1024 type=int8f32 gelu=tanh in=ref/f16/1
+          one tokens=4096 type=int8f32 gelu=tanh job=200 in="$B" save=got/int8-1024.f32
+          python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
+          python3 - <<'P'
+          import numpy as np
+          r = lambda p: np.fromfile(p, '<f4').astype('f8'); db = lambda a, b: 10 * np.log10((a * a).sum() / ((a - b) ** 2).sum())
+          for n in '12':
+              print(f'=== picture {n}: the engine itself, 8-bit weights against 16 bit: {db(r(f"ref/f16/{n}/output.f32"), r(f"ref/w8/{n}/output.f32")):.1f} dB; same latent and text: {(r(f"ref/f16/{n}/latent.f32") == r(f"ref/w8/{n}/latent.f32")).all()} {(r(f"ref/f16/{n}/text.f32") == r(f"ref/w8/{n}/text.f32")).all()}')
+          P
+          exit $R
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: got, path: got, retention-days: 14 }
