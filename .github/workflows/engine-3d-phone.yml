@@ -33,8 +33,8 @@ jobs:
           set -euo pipefail
           S="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"; yes | "$S" --licenses > /dev/null 2>&1 || true; "$S" "ndk;$NDK" > /dev/null || "$S" --channel=3 "ndk;$NDK" > /dev/null
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK" >> $GITHUB_ENV
-          docker create --name h ghcr.io/snapdragon-toolchain/arm64-android:$TAG > /dev/null; mkdir -p $RUNNER_TEMP/h
-          docker cp h:/opt/hexagon - | tar -x -C $RUNNER_TEMP/h --no-same-permissions --no-same-owner; docker rm h > /dev/null; chmod -R u+rwX $RUNNER_TEMP/h
+          docker create --name hexsdk ghcr.io/snapdragon-toolchain/arm64-android:$TAG > /dev/null; mkdir -p $RUNNER_TEMP/h
+          docker cp hexsdk:/opt/hexagon - | tar -x -C $RUNNER_TEMP/h --no-same-permissions --no-same-owner; docker rm hexsdk > /dev/null; chmod -R u+rwX $RUNNER_TEMP/h
           echo "HEXAGON_SDK_ROOT=$(dirname "$(find $RUNNER_TEMP/h -maxdepth 3 -name setup_sdk_env.source | sort -V | tail -1)")" >> $GITHUB_ENV
           sudo apt-get update -qq; sudo apt-get install -y -qq ninja-build > /dev/null
       - name: Build
