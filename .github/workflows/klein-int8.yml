@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       max-parallel: 8
-      matrix: { kind: [f16, w8a8, fp8-w8a8, fp8], pic: [1, 2, 3, 4] }
+      matrix: { kind: [f16, fp8-w8a8, w8a8, fp8], pic: [1, 2, 3, 4] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -77,6 +77,7 @@ jobs:
           44|A mountain lake at sunrise with a small red boat, mist over the water, a dense pine forest, very detailed landscape photo
           P
       - uses: actions/upload-artifact@v4
+        if: always()
         with: { name: "klein-${{ matrix.kind }}-${{ matrix.pic }}", path: "${{ runner.temp }}/out", if-no-files-found: error, retention-days: 14 }
   compare:
     needs: render

@@ -21,7 +21,7 @@ edit('src/model/diffusion/flux.hpp', [
         bool file  = false;
     };
     inline std::map<std::string, NmPlace>& nm_places() {
-        static std::map<std::string, NmPlace> all;
+        static auto& all = *new std::map<std::string, NmPlace>;  // never destroyed: it is printed at exit, after the statics are gone
         return all;
     }
     inline void nm_pass(ggml_tensor* dst, const ggml_tensor* a, int ith, int, void* at) {
