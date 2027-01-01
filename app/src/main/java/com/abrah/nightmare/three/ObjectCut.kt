@@ -49,7 +49,11 @@ object ObjectCut {
         return Cutout.matte(context, photo).also { SubjectMatte.put(context, photo, it) }
     }
 
-    /** ⭐ The object's share of the photo under which a second look pays ([closer]). */
+    /**
+     * ⭐ The object's share of the photo under which a second look pays ([closer]). Measured on the PC (2027-01-01) on four pictures, by the edge pixels that
+     * differ from the best cut, one look against two: at 0.30 of the photo 1,444 / 256, 1,099 / 401, 978 / 478 and 524 / 144, at 0.60 still 734 / 456 to
+     * 271 / 83. Never worse, but seen by eye only as a thin light rim that goes, so from about half the photo on one look is enough.
+     */
     internal const val CLOSER_UNDER = 0.45f
 
     /** The second look must hold this much of what the first one found, or the first one stands. */
