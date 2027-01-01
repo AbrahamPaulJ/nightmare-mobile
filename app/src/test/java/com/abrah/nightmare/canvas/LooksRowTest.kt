@@ -94,7 +94,9 @@ open class LooksRowTest {
     @Test @AlsoNarrow
     fun anEnlargedPictureWithNoOriginalSaysThatItStays() {
         show(LooksNav(0, 1, staysEnlarged = true), mapOf(MediaOutputNode.UPSCALE to "false"))
-        rule.onNode(hasText(ctx.getString(R.string.post_stays_enlarged))).performScrollTo().assertExists()
+        rule.onNode(hasText(ctx.getString(R.string.post_stays_enlarged))).assertExists()
+        rule.onNode(hasText(ctx.getString(R.string.post_colour_title))).performScrollTo()
+        rule.waitForIdle()
         capture("looks-stays-enlarged")
     }
 
