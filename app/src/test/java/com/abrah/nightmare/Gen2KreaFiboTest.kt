@@ -296,6 +296,11 @@ class Gen2KreaFiboTest {
         for (c in s8 + gen2) assertEquals(c.soc, Res(1280, 960), ModelCatalog.ditLargest(2048, 1536, ModelCatalog.gen2LargestMeasured("ideogram_46_dev", c)!!))
         for (c in otherV73.filterNot { it.sChip } + caps("SM8650", 75)) assertNull(c.soc, ModelCatalog.gen2LargestMeasured("ideogram_46_dev", c))
         assertNull("an edit has no limit of its own", ModelCatalog.gen2EditMaxPixels("ideogram_46_dev", gen2))
+        // ⭐ Krea 2 on the 8 Elite: 2048x2048 under 4 GiB was 8 MB short (S25, 2027-01-01). A chip between the two keeps the engine's words.
+        val (area, under) = ModelCatalog.largestMeasured(krea.id, caps("SM8750", 79))!!
+        assertEquals(Res(1792, 1792), sizeThatFits(2048, 2048, area, "4", under, refusal(4104.0, 4096.0)))
+        assertEquals("the 8 Gen 2's own", most to 2.0, ModelCatalog.largestMeasured(krea.id, gen2))
+        assertNull(ModelCatalog.largestMeasured(krea.id, caps("SM8650", 75)))
     }
 
     /** ⭐ The whole way: Run ends with that sentence alone, and the engine's words are in what the report takes. */

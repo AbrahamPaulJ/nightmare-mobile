@@ -284,6 +284,11 @@ object ModelCatalog {
             else -> null
         }
 
+    /** ⭐ …and the budget it rendered under: [gen2LargestMeasured] at the 8 Gen 2's 2.0 GiB, or Krea 2 on v79 and newer at 4 ([DitMemoryPlan.KREA_LARGE_BUDGET] is for what lies over it). */
+    fun largestMeasured(modelId: String, caps: DeviceProbe.Caps = DeviceProbe.caps()): Pair<Int, Double>? =
+        gen2LargestMeasured(modelId, caps)?.let { it to 2.0 }
+            ?: (1792 * 1792 to 4.0).takeIf { caps.known && caps.arch >= DIT_MIN_ARCH && modelId in setOf(KREA2_TURBO, KREA2_EDIT, KREA2_IDENTITY) }
+
     /** ⭐ [gen2EditMaxPixels] for [node] as it is wired: null while it reads no picture. An area, not a side: memory grows with the pixels. */
     fun editMaxPixels(node: Node): Int? = gen2EditMaxPixels(node.params["model"].orEmpty())
         ?.takeIf { node.type in INPAINT_TYPES || (listOf("image", "reference") + SdSampler.EXTRA_REFS).any { node.inputs[it] != null } }
