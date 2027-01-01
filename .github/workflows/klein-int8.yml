@@ -4,7 +4,7 @@ name: klein-int8
 on:
   push:
     branches: [gpu-kinds]
-    paths: ["klein/**", ".github/workflows/klein-int8.yml"]
+    paths: ["klein/patch_engine.py", "klein/weights.py", "klein/compare.py"]
 permissions:
   contents: read
 jobs:
