@@ -184,7 +184,7 @@ index 6084ad5..453b3fe 100644
  void nm_w8a8_keep_scale(uint8_t * scales, const float * w_scale, uint32_t w_scale_ct_stride, uint32_t n_ct, uint32_t k);
  void nm_w8a8_ex_to_tiles(unsigned int n, unsigned int i, const struct nm_w8a8_tiles_job * st);
 diff --git a/src/ggml-hexagon/htp/matmul-w8a8.c b/src/ggml-hexagon/htp/matmul-w8a8.c
-index 6d0e407..f41934c 100644
+index 6d0e407..a0e3887 100644
 --- a/src/ggml-hexagon/htp/matmul-w8a8.c
 +++ b/src/ggml-hexagon/htp/matmul-w8a8.c
 @@ -386,6 +386,35 @@ uint32_t nm_w8a8_keep_push(struct htp_context * ctx, bool store, uint8_t * wt, s
@@ -202,7 +202,7 @@ index 6d0e407..f41934c 100644
 +    free(ctx->i8_once_base);
 +    ctx->i8_once_base = memalign(128, need);
 +    if (ctx->i8_once_base) {
-+        void * room = memalign(128, HTP_MM_W8A8_ONCE_ROOM);
++        void * volatile room = memalign(128, HTP_MM_W8A8_ONCE_ROOM);  // volatile: a block only compared and freed may be compiled away
 +        if (!room) {
 +            free(ctx->i8_once_base);
 +            ctx->i8_once_base = NULL;
