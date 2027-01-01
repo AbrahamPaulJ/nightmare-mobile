@@ -166,6 +166,29 @@ class ObjectBrushTest {
         } finally { ObjectBrush.inBuild = false }
     }
 
+    /** ⭐ The painter comes with the 3D pack, and the switch is shown by that alone. ⚠ A pack without it, or one not on the phone, is no painter. */
+    @Test
+    fun thePainterIsStartedFromThePackThatHasIt() {
+        fun pack(vararg names: String) = com.abrah.nightmare.music.MusicEngine.Pack(
+            "3D engine", "https://example.org/solid-1.zip", 9L, "", names.map { Triple(it, 3L, "") }, "1", "solid-test", ".solid", { "lib3d_$it.so" },
+        )
+        val with = pack(SolidEngine.PROGRAM, SolidEngine.PAINTER)
+        val without = pack(SolidEngine.PROGRAM)
+        assertTrue(SolidEngine.paints(with))
+        assertTrue(!SolidEngine.paints(without) && !SolidEngine.paints(null))
+        assertEquals("the build's own switch", SolidEngine.paints(SolidEngine.PACK), ObjectBrush.inBuild)
+        val dir = with.dir(app)
+        try {
+            assertEquals("not on the phone yet", null, SolidEngine.painter(app, dir, with))
+            dir.mkdirs()
+            with.files.forEach { with.file(app, it.first).writeText("abc") }
+            with.stamp(app).writeText(with.url)
+            assertTrue(SolidEngine.painter(app, dir, with) != null)
+            assertEquals("installed, and no painter in it", null, SolidEngine.painter(app, dir, without))
+            assertEquals(listOf(com.abrah.nightmare.HexAnima.LINKER, java.io.File(dir, "lib3d_painter.so").absolutePath), SolidEngine.starting(app, with, SolidEngine.PAINTER))
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test
     fun theViewsComeInAnOrderThatCanBeLaidOn() {
         assertEquals("front", views.first().name)
