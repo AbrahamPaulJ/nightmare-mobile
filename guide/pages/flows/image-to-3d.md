@@ -65,7 +65,8 @@ The info button on a result shows its triangles, its seed and the time it took.
 Small things such as eyes, buttons and trims can be blurred or missing on the finished 3D model. Turn on **Repaint with Klein 4B** under **Post-processing** on the output, and FLUX.2 Klein 4B
 paints it from five sides, and the app lays that paint onto it.
 
-- It is part of the next Run. To repaint the 3D model you have, set its **Seed** to the number in its info first: with a random seed, Run makes a new one.
+- With a finished 3D model on the output it starts at once and repaints that one. Turn it off to see the unpainted model again.
+- If you changed the picture, the seed or another setting of **Image to 3D** since, it waits for the next Run. So it does after the app was closed.
 - You see the 3D model before the repainting starts. If you cancel, or if a step fails, you keep it.
 - A view that comes out wrong is painted again, up to twice. If it is still wrong, that side keeps its old colours.
 - Klein 4B is a download of its own (6.7 GB on an 8 Elite, see [Models](../models/index.md)).
