@@ -45,7 +45,7 @@ class AsksTest {
         val timers = LinkedHashSet<Runnable>()
         val worker = ArrayDeque<Runnable>()
         var ended = 0
-        val idle = IdleExit({ timers += it }, { timers -= it }, { worker += it }) { ended++ }
+        val idle = IdleExit({ timers += it }, { timers -= it }, { worker += it }, 95_000, { 0L }) { ended++ }
         fun ninetySeconds() { val due = timers.toList(); timers.clear(); due.forEach { it.run() } }
         fun work() { while (worker.isNotEmpty()) worker.removeFirst().run() }
 
@@ -68,6 +68,35 @@ class AsksTest {
         ninetySeconds()
         work()
         assertEquals("idle, it ends", 1, ended)
+    }
+
+    /**
+     * ⭐⭐ Android froze the process after an answer, and the question that woke it found the timer long run out: it fired first, and the
+     * process went with the question (the Chat on an S25, 2027-01-02). A late timer waits once more; one on time still ends it.
+     */
+    @Test
+    fun aTimerThatRanOutInAFrozenProcessDoesNotEndItUnderTheQuestionThatWokeIt() {
+        val timers = LinkedHashSet<Runnable>()
+        var clock = 1_000L
+        var ended = 0
+        val idle = IdleExit({ timers += it }, { timers -= it }, { it.run() }, 95_000, { clock }) { ended++ }
+        fun fires() { val due = timers.toList(); timers.clear(); due.forEach { it.run() } }
+
+        idle.asked()
+        idle.answered()
+        clock += 105_000
+        fires()
+        assertEquals("ended as it woke", 0, ended)
+        idle.asked()
+        assertEquals("no timer under a question", 0, timers.size)
+        idle.answered()
+        // Woken by something else: it waits its time again, and then it ends.
+        clock += 500_000
+        fires()
+        assertEquals(0, ended)
+        clock += 90_000
+        fires()
+        assertEquals(1, ended)
     }
 
     @Test

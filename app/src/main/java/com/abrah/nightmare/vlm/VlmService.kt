@@ -72,6 +72,8 @@ class VlmService : Service() {
         /** `arg1`: the question it is for, its [K_ASK]. */
         const val MSG_STOP = 5
         const val MSG_EXIT = 6
+        /** ⭐ The question's turn has come: until then an end of the process is not about it ([VisionDescriber]). */
+        const val MSG_TAKEN = 7
 
         const val K_ENGINE_DIR = "engine"
         const val K_DEVICES = "devices"
@@ -118,7 +120,7 @@ class VlmService : Service() {
         @Volatile private var loadedKey: String? = null
         @Volatile private var inited = false
 
-        private val idle = IdleExit({ main.postDelayed(it, IDLE_MS) }, { main.removeCallbacks(it) }, worker) {
+        private val idle = IdleExit({ main.postDelayed(it, IDLE_MS) }, { main.removeCallbacks(it) }, worker, IDLE_MS + 5_000, android.os.SystemClock::uptimeMillis) {
             Log.i(TAG, "idle, ending the process")
             exitNow()
         }
@@ -126,6 +128,7 @@ class VlmService : Service() {
         private fun describe(ask: Int, d: Bundle, reply: Messenger?) {
             val t0 = System.nanoTime()
             val since = System.currentTimeMillis()
+            send(reply, MSG_TAKEN, "")
             try {
                 // ⚠ Given up while it waited its turn: the model is not loaded for it.
                 if (asks.isCancelled(ask)) return send(reply, MSG_FAIL, "cancelled")

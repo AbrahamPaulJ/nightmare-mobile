@@ -147,10 +147,17 @@ object VisionDescriber : DescribeModel {
     private const val PREFS = "vlm"
     private const val KEY_DEVICES = "devices"
     private const val KEY_VISION_CPU = "vision_cpu"
+    private const val KEY_NOT_LOADED = "not_loaded"
 
-    /** ⭐ The NPU sessions [s] loaded on here, per model ([PromptSources.prefKey], TG-009). "none" for a big one = it did not load. */
+    /** ⭐ The NPU sessions [s] loaded on here, per model ([PromptSources.prefKey], TG-009). */
     private fun learnedDevices(ctx: Context, s: PromptSources.Source): String? =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PromptSources.prefKey(KEY_DEVICES, s), null)
+            // ⚠ Up to 1.6.501 "none" was a big model's mark for "did not load", also after an idle end that was none: it counts no longer.
+            .takeUnless { s.kind.big && it == "none" }
+
+    /** ⭐ A big model that did not load here ([remembersBigFailure]). */
+    private fun notLoaded(ctx: Context, s: PromptSources.Source): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(PromptSources.prefKey(KEY_NOT_LOADED, s), false)
 
     /** ⭐ This phone's NPU could not read a picture once and the CPU could ([nextRoute]): the encoder stays on the CPU. */
     private fun learnedVisionCpu(ctx: Context, s: PromptSources.Source): Boolean =
@@ -159,7 +166,8 @@ object VisionDescriber : DescribeModel {
     /** ⭐ Back to the chip's own choice for [s] alone. */
     internal fun forgetDevices(ctx: Context, s: PromptSources.Source) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .remove(PromptSources.prefKey(KEY_DEVICES, s)).remove(PromptSources.prefKey(KEY_VISION_CPU, s)).apply()
+            .remove(PromptSources.prefKey(KEY_DEVICES, s)).remove(PromptSources.prefKey(KEY_VISION_CPU, s))
+            .remove(PromptSources.prefKey(KEY_NOT_LOADED, s)).apply()
     }
 
     /**
@@ -169,7 +177,7 @@ object VisionDescriber : DescribeModel {
     fun forgetDevices(ctx: Context) {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val edit = prefs.edit()
-        prefs.all.keys.filter { k -> listOf(KEY_DEVICES, KEY_VISION_CPU).any { k == it || k.startsWith("$it:") } }.forEach { edit.remove(it) }
+        prefs.all.keys.filter { k -> listOf(KEY_DEVICES, KEY_VISION_CPU, KEY_NOT_LOADED).any { k == it || k.startsWith("$it:") } }.forEach { edit.remove(it) }
         edit.apply()
     }
 
@@ -265,7 +273,7 @@ object VisionDescriber : DescribeModel {
             twoSessions = devices == TWO_SESSIONS,
             oneSession = devices == "HTP0",
             ramBytes = caps?.ramBytes ?: 0L,
-            failedHere = { learnedDevices(ctx, it) == "none" },
+            failedHere = { notLoaded(ctx, it) },
         )
     }
 
@@ -566,8 +574,8 @@ object VisionDescriber : DescribeModel {
         // ⚠ Still loaded from the answer before: its memory is taken already, and asking for it again stopped the checkpoint for nothing,
         // or refused a second Describe during a render for want of memory it did not need.
         val ctxTokens = PromptSources.ctxFor(ask, if (picture) IMAGE_TOKENS else 0)
-        val need = if (stillLoaded(ctx, loadKey(source, projector, first, ctxTokens))) null
-        else PromptSources.needFree(source, projector, ctxTokens, PromptSources.splits(source, devices), ask.keep)
+        val room = PromptSources.needFree(source, projector, ctxTokens, PromptSources.splits(source, devices), ask.keep)
+        val need = if (stillLoaded(ctx, loadKey(source, projector, first, ctxTokens))) null else room
         val log = PromptModelLog.start(ctx, source, projector, ctxTokens, ask.keep, need)
         try { need?.let { freeMemoryFor(ctx, it, chat = n < 0) } } catch (e: Busy) { throw log.onto(e) }
         var route = first
@@ -576,6 +584,7 @@ object VisionDescriber : DescribeModel {
         // remember the CPU for a fault of the file. ⚠ The chosen source's files (TG-009), not the shipped pair's.
         val fileOk = modelOverride?.let { File(it).isFile } ?: source.whole()
         val pinned = devicesOverride != null
+        var askedAgain = false
         while (true) {
             val since = System.currentTimeMillis()
             vlmPid = 0
@@ -595,6 +604,19 @@ object VisionDescriber : DescribeModel {
             } catch (e: IOException) {
                 val msg = e.message.orEmpty()
                 log.tried(route, picture, System.currentTimeMillis() - since, e, PromptModelLog.engineLines(vlmPid, since))
+                // ⭐⭐ The process ended before this question's turn came (its idle time was up): asked once more, and no word on the route or the
+                // model. ⚠ Loaded anew, so its memory is asked for as for a first question.
+                if (e is VlmEnded && !e.taken && !askedAgain) {
+                    askedAgain = true
+                    Log.w(TAG, "the process ended before it took the question: asked once more")
+                    loaded = null
+                    // ⚠ Android gives the ended process's 4 to 5 GB back over a moment: looked at once, a checkpoint was stopped for nothing.
+                    val by = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+                    while (freeNow(ctx) < room && !asks.isCancelled(n) && System.nanoTime() < by) Thread.sleep(50)
+                    if (asks.isCancelled(n)) throw java.util.concurrent.CancellationException("cancelled")
+                    try { freeMemoryFor(ctx, room, chat = n < 0) } catch (b: Busy) { throw log.onto(b) }
+                    continue
+                }
                 // ⭐ The CPU could not read it either: say both, the engine's own words first.
                 if (npuError != null && !route.visionNpu && readerFailed(msg)) throw log.onto(IOException(bothFailed(npuError, msg), e))
                 val big = source.kind.big
@@ -602,9 +624,10 @@ object VisionDescriber : DescribeModel {
                 if (next == null) {
                     // ⭐ An 8B or 9B that did not load on two sessions, or whose process was killed: remembered, so the next
                     // call passes over it ([PromptSources.usable]) instead of trying it again or walking it down to the CPU.
-                    if (remembersBigFailure(msg, big, route == first, fileOk, pinned)) {
+                    // ⚠ One that ended before the question's turn says nothing about the model.
+                    if ((e as? VlmEnded)?.taken != false && remembersBigFailure(msg, big, route == first, fileOk, pinned)) {
                         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                            .putString(PromptSources.prefKey(KEY_DEVICES, source), "none").apply()
+                            .putBoolean(PromptSources.prefKey(KEY_NOT_LOADED, source), true).apply()
                         throw log.onto(DidNotLoad(source.kind, msg, e))
                     }
                     throw log.onto(e)
@@ -644,7 +667,7 @@ object VisionDescriber : DescribeModel {
     private fun stillLoaded(ctx: Context, key: String): Boolean = loaded?.let { (pid, k) -> k == key && pid in processes(ctx) } == true
 
     /**
-     * ⭐ Whether a big model's [error] is remembered as "did not load here" (`devices:<key>` = `none`), so the next call
+     * ⭐ Whether a big model's [error] is remembered as "did not load here" ([KEY_NOT_LOADED]), so the next call
      * passes over it. Not only the engine's own refusal: on a 12 GB phone the likelier end of a 5 GB model is the
      * low-memory killer taking the `:vlm` process ([PROCESS_ENDED]), or no memory left for the context ([CONTEXT_FAILED]).
      * Without them every Enhance tap loaded the 9B again and was killed again. Those two only on the [firstRoute]; never
@@ -751,6 +774,9 @@ object VisionDescriber : DescribeModel {
         return PromptSources.stripThink(raw)
     }
 
+    private fun freeNow(ctx: Context): Long =
+        (ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.let { am -> ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.availMem } ?: Long.MAX_VALUE
+
     /**
      * ⚠ The checkpoint out when memory is short: a loaded DiT (6 to 10 GB) and this ~4 GB model do not fit together on
      * a 12 GB phone, and the low-memory killer takes whichever it likes. The next render relaunches it (2 to 5 s).
@@ -849,8 +875,11 @@ object VisionDescriber : DescribeModel {
         val since = System.currentTimeMillis()
         var result: String? = null
         var error: String? = null
+        // ⭐ Any word from the process: the question was at work in it.
+        val taken = java.util.concurrent.atomic.AtomicBoolean()
         val replies = Messenger(object : Handler(thread.looper) {
             override fun handleMessage(msg: Message) {
+                taken.set(true)
                 val text = msg.data?.getString(VlmService.K_TEXT).orEmpty()
                 when (msg.what) {
                     VlmService.MSG_PART -> onPart(text)
@@ -903,7 +932,7 @@ object VisionDescriber : DescribeModel {
             runCatching { ctx.unbindService(conn) }
             thread.quitSafely()
         }
-        error?.let { throw if (it == PROCESS_ENDED) VlmEnded(VlmExit.of(ctx, vlmPid, since)) else IOException(it) }
+        error?.let { throw if (it == PROCESS_ENDED) VlmEnded(VlmExit.of(ctx, vlmPid, since), taken.get()) else IOException(it) }
         return result.orEmpty()
     }
 }
