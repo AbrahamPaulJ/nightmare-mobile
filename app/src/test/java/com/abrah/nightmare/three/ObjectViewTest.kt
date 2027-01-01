@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.dp
+import com.abrah.nightmare.FastIdle
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -36,8 +37,11 @@ import org.robolectric.annotation.GraphicsMode
 /** ⚠ No OpenGL here: what is drawn by it is looked at on the PC and on phones. This is the rest: the still picture, the touches, no crash. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi")
+@Config(qualifiers = "w411dp-h891dp-420dpi")
 class ObjectViewTest {
+    @get:Rule(order = FastIdle.OUTER)
+    val fastIdle = FastIdle()
+
     @get:Rule val rule = createComposeRule()
     @get:Rule val folder = TemporaryFolder()
 
