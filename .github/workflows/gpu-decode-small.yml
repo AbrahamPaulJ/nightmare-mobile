@@ -1,0 +1,43 @@
+# The small decoder in plain C++ against its own published code in PyTorch, on the finished latents of run RUN. Built for the oldest 64-bit phones. No picture is uploaded.
+name: gpu-decode-small
+on:
+  push:
+    branches: [gpu-ready]
+    paths: ["check/picture.h", "check/decode.cc", "check/weights_file.h", ".github/workflows/gpu-decode-small.yml"]
+permissions:
+  contents: read
+  actions: read
+env:
+  RUN: "52933268734"
+  TAEHV: fa579a9a726b0a55951998d73e309bfdf0abd342
+jobs:
+  decode:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-24.04-arm, ubuntu-24.04] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: engine, path: ref, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 -o taehv.py "https://raw.githubusercontent.com/madebyollin/taehv/$TAEHV/taehv.py"; curl -fsSL --retry 5 -o taew2_1.safetensors "https://raw.githubusercontent.com/madebyollin/taehv/$TAEHV/safetensors/taew2_1.safetensors"
+          M=; [ "$(uname -m)" = aarch64 ] && M=-march=armv8-a
+          clang++ -O2 $M -std=c++17 -Wall -pthread -o decode check/decode.cc; clang++ -O1 -g -fsanitize=address,undefined -std=c++17 -pthread -o careful check/decode.cc
+          python3 -m venv "$RUNNER_TEMP/v"; . "$RUNNER_TEMP/v/bin/activate"; pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q numpy pillow safetensors tqdm
+          for n in 512-1 1024-1 1024-2; do ./decode taew2_1.safetensors ref/$n/final.f32 $n.png $n.f32; done
+          head -c 65536 ref/512-1/final.f32 > tiny.f32; ./careful taew2_1.safetensors tiny.f32 tiny.png tiny.f32.out
+          ! ./decode taew2_1.safetensors taehv.py x.png || exit 1; ! ./decode taehv.py tiny.f32 x.png || exit 1
+          cat > c.py <<'P'
+          import numpy as np, torch
+          from PIL import Image
+          from taehv import TAEHV
+          torch.set_grad_enabled(False); t = TAEHV('taew2_1.safetensors').float()
+          db = lambda a, b: 10 * np.log10(1 / max(((a.astype('f8') - b.astype('f8')) ** 2).mean(), 1e-30))
+          for n, lat in (('512-1', 'ref/512-1/final.f32'), ('1024-1', 'ref/1024-1/final.f32'), ('1024-2', 'ref/1024-2/final.f32'), ('tiny', 'tiny.f32')):
+              z = np.fromfile(lat, 'f4'); k = int((z.size // 16) ** .5); want = t.decode_video(torch.from_numpy(z).reshape(1, 1, 16, k, k), parallel=False, show_progress_bar=False)[0, -1].clamp(0, 1).permute(1, 2, 0).numpy()
+              got = np.fromfile('tiny.f32.out' if n == 'tiny' else n + '.f32', 'f4').reshape(want.shape); png = np.asarray(Image.open(n + '.png'))
+              print(f'=== {n}: {db(want, got):.1f} dB to the published code, largest difference {np.abs(want - got).max():.1e}; control, one point to the side {db(want, np.roll(want, 1, 1)):.1f} dB')
+              assert png.shape == want.shape and np.abs(got * 255 - png).max() <= .5001 and np.abs(want - got).max() < 1e-3 and db(want, got) > 80
+          P
+          python c.py
