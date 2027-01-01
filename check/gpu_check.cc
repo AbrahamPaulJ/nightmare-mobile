@@ -533,11 +533,13 @@ class Kernels {
     const size_t now = env_->program_cache()->GetProgramCount();
     Say("kernels: %zu from the file, %zu built", had_, now - had_);
     if (now == had_) return;
+    const auto t0 = Clock::now();
     std::vector<uint8_t> list;
     if (!env_->program_cache()->GetSerializedCache(*env_->GetDevicePtr(), &list).ok()) {
       Say("kernels: the driver does not hand them out, nothing is kept");
       return;
     }
+    const double out = Ms(t0) / 1000;
     list.insert(list.begin(), key_.begin(), key_.end());
     const uint64_t head[2] = {list.size(), Hash64(list.data(), list.size())};
     const std::string part = path_ + ".part";
@@ -546,7 +548,7 @@ class Kernels {
               fflush(f) == 0 && fsync(fileno(f)) == 0;
     if (f) ok = fclose(f) == 0 && ok;
     if (ok && rename(part.c_str(), path_.c_str()) == 0) {
-      Say("kernels: written, %.1f MB", list.size() / 1e6);
+      Say("kernels: written, %.1f MB; %.1f s, %.1f of them until the driver had handed them out", list.size() / 1e6, Ms(t0) / 1000, out);
     } else {
       unlink(part.c_str());
       Say("kernels: cannot write %s, nothing is kept", path_.c_str());
