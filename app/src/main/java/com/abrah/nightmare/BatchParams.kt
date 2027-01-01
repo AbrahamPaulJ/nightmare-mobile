@@ -23,19 +23,23 @@ object BatchParams {
     /** ⚠ A `:` cannot appear in a widget name, so this can never shadow one. */
     const val PREFIX = "batch:"
 
-    /**
-     * ⚠⚠ Ten per axis, and it is a hard cap rather than advice. At the measured
-     * ~11.5 s sample, ten is two minutes; the grid below is what makes that
-     * matter.
-     */
+    /** ⚠⚠ Ten values per knob, a hard cap; the seed's count goes to [MAX_RUNS] ([mostOf]). */
     const val MAX_PER_AXIS = 10
 
-    /**
-     * ⚠⚠ TWO axes, so a grid is at most 10x10 = 100 renders — about 20 minutes
-     * and ~150 MB of kept results. That is the user's chosen ceiling and it is
-     * deliberately shown as an estimate before anything starts, not enforced
-     * downward: the person spending the time gets to see the number.
-     */
+    /** ⭐ The most runs of one batch, two knobs multiplied out (GitHub #245, Abraham 2027-01-02). */
+    const val MAX_RUNS = 100
+
+    /** ⭐ How many values [param] takes by itself. */
+    fun mostOf(param: String): Int = if (isCount(param)) MAX_RUNS else MAX_PER_AXIS
+
+    /** ⭐ ...and beside [others], the runs the other armed knob makes: no more than [MAX_RUNS] in all. */
+    fun mostOf(param: String, others: Int): Int = minOf(mostOf(param), MAX_RUNS / others.coerceAtLeast(1))
+
+    /** ⭐ A count as its slider stops: each up to 20, then fives, and always [most] itself. */
+    fun snappedCount(n: Int, most: Int): Int =
+        (if (n >= most) most else if (n <= 20) n else n / 5 * 5).coerceIn(MIN_PER_AXIS, most.coerceAtLeast(MIN_PER_AXIS))
+
+    /** ⚠⚠ TWO axes, and [MAX_RUNS] of them multiplied out. A long one asks for its tick first ([BatchHeat]). */
     const val MAX_AXES = 2
 
     /**
@@ -91,12 +95,12 @@ object BatchParams {
             // ⚠ 0.05 across 0..1: twentieths. Finer than that is below what a
             // denoise visibly changes, and 0..1 by 0.01 is 101 renders.
             "denoise" -> Sweep(0.0, 1.0, 0.05, false)
-            // ⚠⚠ **1..10 is a COUNT here, not the seeds themselves.** A seed
+            // ⚠⚠ **1..100 is a COUNT here, not the seeds themselves.** A seed
             // has no magnitude, so the slider's numbers never meant anything;
             // what the user is choosing is HOW MANY. [BatchSpec.rollSeeds]
-            // replaces these ten values with ten random seeds when the sweep
-            // starts, so a second sweep is not the same ten pictures.
-            SEED -> Sweep(1.0, 10.0, 1.0, true)
+            // replaces these values with as many random seeds when the sweep
+            // starts, so a second sweep is not the same pictures.
+            SEED -> Sweep(1.0, MAX_RUNS.toDouble(), 1.0, true)
             else -> {
                 val lo = widgetMin ?: 0.0
                 val hi = widgetMax ?: 1.0
@@ -221,10 +225,10 @@ object BatchParams {
      */
     fun valuesOf(param: String, spec: String): List<String> {
         val out = if (isRange(param)) BatchValues.parse(spec) else split(param, spec)
-        // ⚠ Outside [MIN_PER_AXIS]..[MAX_PER_AXIS] is "not a sweep", not a
+        // ⚠ Outside [MIN_PER_AXIS]..[mostOf] is "not a sweep", not a
         // clamped one: silently running two when nine were asked for is worse
         // than refusing and saying why.
-        return if (out.size !in MIN_PER_AXIS..MAX_PER_AXIS) emptyList() else out
+        return if (out.size !in MIN_PER_AXIS..mostOf(param)) emptyList() else out
     }
 
     /** ⭐ ...as [node] renders them, for the run, its count and the armed row alike ([HexMossKnobs.swept]). */
@@ -253,8 +257,8 @@ object BatchParams {
                 "not a list or a range. Try 1, 2, 3 or 1..20 by 2"
             values.size == 1 && !timed -> "one value is not a batch. Pick at least $MIN_PER_AXIS"
             values.isEmpty() -> "pick at least $MIN_PER_AXIS"
-            values.size > MAX_PER_AXIS ->
-                "${values.size} values. At most $MAX_PER_AXIS per knob" +
+            values.size > mostOf(param) ->
+                "${values.size} values. At most ${mostOf(param)} per knob" +
                     (if (isRange(param)) ", so widen the step" else "")
             alreadyArmed >= MAX_AXES ->
                 "$MAX_AXES knobs can be batched at once. Clear one first"

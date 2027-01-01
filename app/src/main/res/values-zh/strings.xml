@@ -1004,6 +1004,7 @@
     <string name="mask_objects_not_found">此图片中未找到%1$s，请绘制要重绘的区域</string>
     <string name="batch_nothing_to_sweep_values">没有可批量处理的内容，请检查取值</string>
     <string name="batch_nothing_to_collect">没有可收集的内容，此流程不会生成最终图片</string>
+    <string name="batch_most">一次批量最多 %1$d 次运行。请减少取值，或清除另一项设置的批量。</string>
     <string name="batch_two_endings">存在两个结尾（%1$s），批量只能有一个</string>
     <string name="models_named_not_installed">尚未安装 %1$s</string>
     <string name="models_named_incomplete">%1$s 不完整：缺少 %2$s</string>
@@ -1780,7 +1781,6 @@
     <string name="palette_node_animate">肖像动画</string>
     <string name="palette_about_animate">让照片中的人脸像所选视频中的人脸一样运动（LivePortrait）</string>
     <!-- review fixes (2026-10-22): canvas, inspector, ui -->
-    <string name="inspector_sweep_count">数量：%1$d</string>
     <string name="inspector_sweep_seeds">%1$d 次运行，每次使用新的随机种子</string>
     <string name="inspector_sweep_prompts_note">每行一个提示词，最多 %1$d 个。</string>
     <string name="inspector_sweep_prompts">%1$d 次运行，每个提示词一次</string>

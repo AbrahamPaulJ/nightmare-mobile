@@ -259,6 +259,7 @@ class MainActivity : LanguageActivity() {
                         com.abrah.nightmare.ui.LocalFailure provides com.abrah.nightmare.ui.FailureNow(vm.failure, vm::failed, vm::worked, vm::dismissFailure),
                         com.abrah.nightmare.ui.LocalBlankDiagnose provides vm::diagnoseBlank,
                         com.abrah.nightmare.ui.LocalUseEnabled provides vm.canUse,
+                        com.abrah.nightmare.LocalBatchRoom provides vm.batchRoom,
                     ) {
                         // ⚠ The camera hole and, while swiped in, the buttons sit at a SIDE when sideways. Zero in portrait.
                         androidx.compose.foundation.layout.Box(
@@ -589,6 +590,7 @@ fun HarnessScreen(
         }
         vm.missingModel?.let { m -> MissingModelDialog(m, vm) }
         vm.timeAsks?.let { t -> com.abrah.nightmare.canvas.TimeAsksAgain(vm.canvas.workflow.graph.byId[t.nodeId], vm.nodeTypes, vm::dismissTimeAsks) { vm.runTimeTicked(t.nodeId, it) } }
+        vm.batchAsks?.let { b -> com.abrah.nightmare.canvas.TimeAsksAgain(vm.canvas.workflow.graph.byId[b.nodeId], vm.nodeTypes, vm::dismissTimeAsks, b.param) { vm.runTimeTicked(b.nodeId, it, b.param) } }
         // ⭐ Saved #8051: the face editor a Results picture asked for, once its model landed ([HarnessViewModel.askFaceModel]).
         vm.faceEditReady?.let { r ->
             com.abrah.nightmare.ui.FaceEditFor(r, vm::resultImage, vm::faceEditResult, vm::toast) { vm.faceEditShown() }

@@ -164,7 +164,8 @@ data class BatchSpec(val axes: List<BatchAxis> = emptyList()) {
  */
 object BatchValues {
 
-    const val MAX_VALUES = 64
+    /** ⚠ Never under [BatchParams.MAX_RUNS]: a longer list reads as no list at all, without a word. */
+    const val MAX_VALUES = BatchParams.MAX_RUNS
 
     fun parse(text: String): List<String> {
         val t = text.trim()

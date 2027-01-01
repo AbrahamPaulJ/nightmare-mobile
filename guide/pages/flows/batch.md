@@ -11,7 +11,7 @@ side by side.
 2. Beside **Seed**, **Steps**, **CFG**, **Denoise** or **Scheduler** there is a small
    **bars icon** (Seed, CFG and Scheduler are under **Scheduler, seed and CFG**: tap it to open it).
    Tap the icon: a **Batch** window opens for that setting.
-3. Choose what to try, from 2 to 10 values:
+3. Choose what to try, from 2 to 10 values (**Seed** goes up to 100 pictures):
 
     | setting | what you choose |
     |---|---|
@@ -34,13 +34,22 @@ other setting stay as they are. The pictures are labelled `prompt 1`, `prompt 2`
 one other setting, such as 5 prompts × 2 seeds = 10 pictures.
 
 Set **two** settings and the batch runs every combination, a grid such as 3 CFG values ×
-4 step counts = 12 pictures.
+4 step counts = 12 pictures. A batch makes 100 pictures at most, both settings together.
 
 While it runs, the bar shows `batch 3 of 12`. **Stop after this one** finishes the current
 picture and stops. What you change in the flow meanwhile is for the next Run.
 
 Every batch you set is listed on the bottom bar with a **✕** that clears it, and **Reset node**
 clears the batches on that node.
+
+## Long batches
+
+- When a batch is expected to take **20 minutes or more**, its window turns red and asks for a tick: a phone that works this
+  long gets hot, and heat wears the battery. The time is the one a picture took on your phone with the same model and size.
+  Before the first one, the slowest models ask from 2 pictures and the others above 10; SD 1.5 does not ask.
+- When the battery reaches the temperature set in **Pause at** (Settings, Performance), any batch waits before the next picture
+  until it is 5 °C cooler, and then goes on.
+- It stops by itself when the phone has less than 1 GB free.
 
 ## Pictures for a set time
 
@@ -55,7 +64,7 @@ which picture it is, the time gone and the time left, and **Stop after this one*
 - With another setting batched too, such as three CFG values, the pictures go through them again and again.
 - It stops by itself when the phone has less than 1 GB free.
 
-This is for pictures; a video's seed is batched by number.
+This is for pictures; a video's seed is batched by number, up to 100 clips.
 
 ## Where the pictures go
 

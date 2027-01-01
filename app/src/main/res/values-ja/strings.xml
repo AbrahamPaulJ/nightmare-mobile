@@ -1018,6 +1018,7 @@
 <string name="mask_objects_not_found">この画像に %1$s は見つかりませんでした。描き直す範囲を塗ってください</string>
 <string name="batch_nothing_to_sweep_values">バッチ処理するものがありません。値を確認してください</string>
 <string name="batch_nothing_to_collect">集めるものがありません。このグラフは最終画像を作りません</string>
+<string name="batch_most">1 回のバッチは最大 %1$d 回の実行です。値を減らすか、もう一方の設定のバッチを解除してください。</string>
 <string name="batch_two_endings">終端が2つあります（%1$s）。バッチには1つ必要です</string>
 <string name="models_named_not_installed">%1$s はインストールされていません</string>
 <string name="models_named_incomplete">%1$s は不完全です：%2$s がありません</string>
@@ -1794,7 +1795,6 @@
 <string name="palette_node_animate">ポートレートをアニメーション</string>
 <string name="palette_about_animate">選んだ動画の顔の動きに合わせて顔写真を動かします (LivePortrait)</string>
 <!-- review fixes (2026-10-22): canvas, inspector, ui -->
-<string name="inspector_sweep_count">個数：%1$d</string>
 <string name="inspector_sweep_seeds">%1$d 回実行し、それぞれ新しいランダムシードを使います</string>
 <string name="inspector_sweep_prompts_note">1 行に 1 つのプロンプト、最大 %1$d 個。</string>
 <string name="inspector_sweep_prompts">%1$d 回の実行、プロンプトごとに 1 回</string>

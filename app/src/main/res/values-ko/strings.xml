@@ -1003,6 +1003,7 @@
     <string name="mask_objects_not_found">이 그림에서 %1$s을(를) 찾지 못했습니다. 다시 그릴 영역을 칠하세요</string>
     <string name="batch_nothing_to_sweep_values">배치로 돌릴 것이 없습니다. 값을 확인하세요</string>
     <string name="batch_nothing_to_collect">모을 것이 없습니다. 이 그래프는 최종 그림을 만들지 않습니다</string>
+    <string name="batch_most">배치 한 번은 최대 %1$d회 실행입니다. 값을 줄이거나 다른 설정의 배치를 해제하세요.</string>
     <string name="batch_two_endings">끝이 두 개입니다(%1$s). 배치에는 하나여야 합니다</string>
     <string name="models_named_not_installed">%1$s이(가) 설치되어 있지 않습니다</string>
     <string name="models_named_incomplete">%1$s이(가) 불완전합니다: %2$s 없음</string>
@@ -1776,7 +1777,6 @@
     <string name="flow_animate_about">고른 비디오 속 얼굴처럼 움직이는 얼굴 사진.</string>
     <string name="palette_node_animate">인물 애니메이션</string>
     <string name="palette_about_animate">고른 비디오 속 얼굴처럼 움직이는 얼굴 사진 (LivePortrait)</string>
-    <string name="inspector_sweep_count">개수: %1$d</string>
     <string name="inspector_sweep_seeds">%1$d회 실행, 각각 새 무작위 시드</string>
     <string name="inspector_sweep_prompts_note">한 줄에 프롬프트 하나, 최대 %1$d개.</string>
     <string name="inspector_sweep_prompts">%1$d회 실행, 프롬프트마다 하나씩</string>

@@ -67,8 +67,8 @@ object BatteryHeat {
     }
 
     /**
-     * ⭐ Between two pictures of a timed run ([TimedRun]): waits while the battery is at [Prefs.heatPauseAt], until it is 5 °C cooler or
-     * [over]. [onPaused]: the reading as it waits, null when it goes on. ⚠ Always, whatever the video's switch says (Abraham, 2026-12-31).
+     * ⭐ Between two runs of a batch, by count or by time: waits while the battery is at [Prefs.heatPauseAt], until it is 5 °C cooler or
+     * [over]. [onPaused]: the reading as it waits, null when it goes on. ⚠ Always, whatever the video's switch says (Abraham, 2026-12-31; every batch since 2027-01-02).
      */
     suspend fun coolDown(
         over: () -> Boolean, onPaused: (Double?) -> Unit, pauseAt: Double = Prefs.heatPauseAt.toDouble(), pollMs: Long = POLL_MS, read: () -> Double?,

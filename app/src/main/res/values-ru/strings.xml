@@ -1025,6 +1025,7 @@
     <string name="mask_objects_not_found">на изображении не найдено: %1$s. Закрасьте область для перерисовки</string>
     <string name="batch_nothing_to_sweep_values">для серии нет значений: проверьте их</string>
     <string name="batch_nothing_to_collect">нечего собирать: граф не создаёт финального изображения</string>
+    <string name="batch_most">В серии не больше %1$d запусков. Выберите меньше значений или отключите серию другой настройки.</string>
     <string name="batch_two_endings">два выхода (%1$s): для серии нужен один</string>
     <string name="models_named_not_installed">%1$s не установлена</string>
     <string name="models_named_incomplete">%1$s установлена не полностью: отсутствует %2$s</string>
@@ -1813,7 +1814,6 @@
     <string name="palette_node_animate">Оживить портрет</string>
     <string name="palette_about_animate">лицо на фото двигается как лицо в выбранном видео (LivePortrait)</string>
     <!-- review fixes (2026-10-22): canvas, inspector, ui -->
-    <string name="inspector_sweep_count">Сколько: %1$d</string>
     <string name="inspector_sweep_seeds">Запусков: %1$d, у каждого новый случайный сид</string>
     <string name="inspector_sweep_prompts_note">Один промпт на строку, до %1$d.</string>
     <string name="inspector_sweep_prompts">Запусков: %1$d, по одному на каждый промпт</string>
