@@ -941,6 +941,7 @@
     <string name="upscale_failed">업스케일 실패. %1$s</string>
     <string name="upscale_kept">업스케일했습니다. 새 결과로 보관됨</string>
     <string name="info_time_upscale">시간 · 업스케일</string>
+    <string name="info_time_repaint">시간 · 다시 칠하기</string>
     <string name="info_time_ultrafix">시간 · UltraFix</string>
     <string name="info_node">노드</string>
     <string name="info_fixed_prompt">고정 프롬프트</string>

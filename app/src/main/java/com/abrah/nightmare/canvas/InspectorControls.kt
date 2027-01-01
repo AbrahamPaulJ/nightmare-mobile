@@ -212,6 +212,7 @@ internal val OUTPUT_POST = setOf(
     com.abrah.nightmare.MediaOutputNode.UPSCALE, com.abrah.nightmare.MediaOutputNode.UPSCALER, com.abrah.nightmare.MediaOutputNode.SCALE, com.abrah.nightmare.MediaOutputNode.CREATIVITY,
     com.abrah.nightmare.MediaOutputNode.AUTO_COLOR, com.abrah.nightmare.MediaOutputNode.ADJUST,
     com.abrah.nightmare.MediaOutputNode.BRIGHTNESS, com.abrah.nightmare.MediaOutputNode.CONTRAST, com.abrah.nightmare.MediaOutputNode.SATURATION, com.abrah.nightmare.MediaOutputNode.WARMTH,
+    com.abrah.nightmare.three.ObjectNode.REPAINT,
 )
 
 /** ⭐ The Output switches drawn as cards ([OutputPostCard]), in the knob order. */

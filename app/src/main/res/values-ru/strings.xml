@@ -960,6 +960,7 @@
     <string name="upscale_failed">не удалось увеличить: %1$s</string>
     <string name="upscale_kept">Увеличено: сохранено как новый результат</string>
     <string name="info_time_upscale">Время · увеличение</string>
+    <string name="info_time_repaint">Время · перекраска</string>
     <string name="info_time_ultrafix">Время · UltraFix</string>
     <string name="info_node">Узел</string>
     <string name="info_fixed_prompt">Постоянный промпт</string>

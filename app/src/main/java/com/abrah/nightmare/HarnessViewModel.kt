@@ -4681,7 +4681,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return false
         }
         // ⭐ …and with Repaint on, Klein 4B and the face finder: asked before the object is made, never minutes into it.
-        if (graph.nodes.any { com.abrah.nightmare.three.ObjectNode.repaints(it, caps) }) {
+        if (graph.nodes.any { com.abrah.nightmare.three.ObjectNode.repaints(graph, it, caps) }) {
             val klein = com.abrah.nightmare.three.ObjectBrush.spec
             missingModel = when {
                 !klein.installed(ctx) -> MissingModel.Checkpoint(klein.id, klein, substitute = false)
@@ -12655,10 +12655,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 SnapRef.TAKES -> out += w.name.knobLabel(getApplication()) to text(if (v == SnapRef.STYLE) R.string.snapref_takes_style else R.string.snapref_takes_character)
-                // ⭐ What was painted, not what was asked for.
-                com.abrah.nightmare.three.ObjectNode.REPAINT -> ranOn[com.abrah.nightmare.three.ObjectNode.paintedMark(s.id)]?.split('/')?.takeIf { it.size == 2 }?.let { (n, of) ->
-                    out += text(R.string.info_repainted) to text(R.string.info_repainted_views, n, of)
-                }
                 else -> when (val r = InfoKnobs.row(w, v, p, facts)) {
                     InfoKnobs.Row.Omit -> null
                     // ⭐ A switch in words, in the person's language: never "true" or "false".
@@ -12680,6 +12676,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 out += text(R.string.info_finished_early) to text(R.string.info_finished_step, at, of)
             }
         }
+        // ⭐ The Output's repainting of a 3D object: what was painted, not what was asked for.
+        if (s.type == com.abrah.nightmare.three.ObjectNode.name) g.nodes.filter { it.type == MediaOutputNode.name && it.inputs["media"]?.node == s.id }
+            .firstNotNullOfOrNull { ranOn[com.abrah.nightmare.three.ObjectNode.paintedMark(it.id)] }?.split('/')?.takeIf { it.size == 2 }?.let { (n, of) ->
+                out += text(R.string.info_repainted) to text(R.string.info_repainted_views, n, of)
+            }
         // ⚠ A video node has no `model` knob (the node IS the model), so the loop above never named it.
         ranOn[PoseWords.mark(s.id)]?.let { out += text(R.string.info_words_added) to it }
         if (samplers.size == 1 && type?.widgets.orEmpty().none { it.name == "model" }) modelOf(s, types)?.let { out += text(R.string.knob_model) to it }
@@ -12748,6 +12749,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ A clip is passed through untouched, its Upscale box dimmed, whatever the box says ([MediaOutputNode.UPSCALE]).
         MediaOutputNode.autoUpscales(n) && !MediaOutputNode.takesVideo(g, n, nodeTypes) ->
             text(R.string.info_time_upscale).takeIf { ms >= PASS_THROUGH_MS }
+        n.params[com.abrah.nightmare.three.ObjectNode.REPAINT] == "true" && MediaOutputNode.takesObject(g, n) ->
+            text(R.string.info_time_repaint).takeIf { ms >= PASS_THROUGH_MS }
         // ⭐ The retired Upscale node, in a flow kept before the Output enlarged: the same work.
         n.type == UpscaleNode.name -> text(R.string.info_time_upscale).takeIf { ms >= PASS_THROUGH_MS }
         n.id == ULTRAFIX_NODE && n.type == "core.image" && g.nodes.size == 1 -> text(R.string.info_time_ultrafix)
@@ -14184,7 +14187,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (part?.inpaintFix == true) nodeRanOn[InpaintFix.mark(n.id)] = "true" else nodeRanOn.remove(InpaintFix.mark(n.id))
             if (part?.plainBody == true) nodeRanOn[OwnBody.mark(n.id)] = "true" else nodeRanOn.remove(OwnBody.mark(n.id))
             val painted = com.abrah.nightmare.three.ObjectNode.paintedMark(n.id)
-            RunFacts.snapshot().parts.lastOrNull()?.painted?.takeIf { n.type == com.abrah.nightmare.three.ObjectNode.name }?.let { nodeRanOn[painted] = it } ?: nodeRanOn.remove(painted)
+            RunFacts.snapshot().parts.lastOrNull()?.painted?.takeIf { n.type == MediaOutputNode.name }?.let { nodeRanOn[painted] = it } ?: nodeRanOn.remove(painted)
             RunFacts.takeFixesLeft().let { if (sampler) fixesLeft[n.id] = it.joinToString(",") }
             val notes = com.abrah.nightmare.canvas.ResultNotes.mark(n.id)
             noted.remove(n.id)?.let { nodeRanOn[notes] = it.joinToString("\n") } ?: nodeRanOn.remove(notes)

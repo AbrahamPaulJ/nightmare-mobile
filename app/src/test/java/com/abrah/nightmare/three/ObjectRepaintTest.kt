@@ -48,9 +48,9 @@ import org.robolectric.Shadows.shadowOf
 class ObjectRepaintTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val elite = DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11_500_000_000L)
-    private fun node(on: Boolean) = Node("object", ObjectNode.name, mapOf(ObjectNode.REPAINT to "$on"))
+    private fun node(on: Boolean) = Node("output", MediaOutputNode.name, mapOf(ObjectNode.REPAINT to "$on"))
     private fun flow(on: Boolean): Workflow = imageTo3dWorkflow().let { w ->
-        w.copy(graph = Graph(w.graph.nodes.map { if (it.id == "object") it.copy(params = it.params + (ObjectNode.REPAINT to "$on")) else it }))
+        w.copy(graph = Graph(w.graph.nodes.map { if (it.id == "output") it.copy(params = it.params + (ObjectNode.REPAINT to "$on")) else it }))
     }
 
     @Before fun here() { DeviceProbe.measuredForTest(elite); ObjectBrush.inBuild = true }
@@ -64,6 +64,30 @@ class ObjectRepaintTest {
         assertTrue(hiddenKnob(node(true), ObjectNode.REPAINT)); assertFalse(ObjectNode.repaints(node(true)))
         DeviceProbe.measuredForTest(elite); ObjectBrush.inBuild = false
         assertTrue(hiddenKnob(node(true), ObjectNode.REPAINT)); assertFalse(ObjectNode.repaints(node(true)))
+        ObjectBrush.inBuild = true
+        val g = flow(true).graph
+        assertTrue(ObjectNode.repaints(g, g.byId["output"]!!))
+        assertFalse("an Output of pictures", ObjectNode.repaints(Graph(listOf(node(true))), node(true)))
+        assertFalse("off at the start", ObjectNode.repaints(imageTo3dWorkflow().graph.byId["output"]!!))
+        fun told(w: Workflow) = com.abrah.nightmare.HexMossKnobs.offered(w.graph, w.graph.byId["output"]!!, MediaOutputNode.widgets).map { it.name }
+        assertTrue(ObjectNode.REPAINT in told(flow(false)))
+        assertFalse("nor told to the API there", ObjectNode.REPAINT in told(com.abrah.nightmare.canvas.removeBgWorkflow(false)))
+        assertFalse("a switch kept on the other card does nothing", ObjectNode.repaints(Node("object", ObjectNode.name, mapOf(ObjectNode.REPAINT to "true"))))
+    }
+
+    /** ⭐ What the repainting reads is kept beside the object, so the Output can paint it in a later Run. Without it the object stays as it is. */
+    @Test
+    fun theOutputHandsTheObjectOnWhenItCannotPaint() = runBlocking<Unit> {
+        val glb = File(app.cacheDir, "solid_7_1_coloured.glb").apply { writeBytes(SmallGlb.bytes()) }
+        assertEquals(File(app.cacheDir, "solid_7_1_coloured.png"), ObjectNode.cutOf(glb))
+        val plain = Value.Object(glb.path, 2, 8, 8, "p")
+        val said = mutableListOf<String>()
+        val host = WholeRenderHost()
+        fun ctx() = NodeCtx(host, com.abrah.nightmare.ImageStore(), app, onProgress = {}, note = { said += it })
+        assertEquals(plain, MediaOutputNode.run(ctx(), node(false), mapOf("media" to plain)))
+        assertTrue("switched off it says nothing", said.isEmpty())
+        assertEquals(plain, MediaOutputNode.run(ctx(), node(true), mapOf("media" to plain)))
+        assertEquals("Klein 4B is not here: the person is told once", 1, said.size)
     }
 
     /** ⭐ All of it is asked for before minutes go into the object. */
@@ -103,10 +127,15 @@ class ObjectRepaintTest {
         val plain = Value.Object("/x/solid_7_1.glb", 2, 768, 768, "p"); val painted = plain.copy(path = "/x/solid_7_1_painted.glb")
         val type = object : NodeType by ObjectNode {
             override val inputs = emptyList<com.abrah.nightmare.Port>()
-            override suspend fun runPorts(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Map<String, Value> { ctx.onSoFar(plain); return mapOf("object" to painted) }
+            override suspend fun runPorts(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Map<String, Value> = mapOf("object" to plain)
+        }
+        val out = object : NodeType by MediaOutputNode {
+            override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value { assertEquals(plain, inputs["media"]); return painted }
+            override suspend fun runPorts(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Map<String, Value> = mapOf("media" to run(ctx, node, inputs))
         }
         val seen = mutableListOf<Value>()
-        Executor(WholeRenderHost(), types = mapOf(ObjectNode.name to type)).run(Graph(listOf(node(true))), onValue = { _, v -> seen += v })
+        Executor(WholeRenderHost(), types = mapOf(ObjectNode.name to type, MediaOutputNode.name to out)).run(
+            Graph(listOf(Node("object", ObjectNode.name), node(true).copy(inputs = com.abrah.nightmare.sources("media" to "object")))), onValue = { _, v -> seen += v })
         assertEquals(listOf<Value>(plain, painted), seen)
     }
 
@@ -150,7 +179,7 @@ class ObjectRepaintTest {
                 vm.openWorkflow(flow(true))
                 RunFacts.begin(vm.canvas.workflow.graph)
                 RunFacts.add(RunFacts.Part("FLUX.2 Klein 4B", painted = painted))
-                vm.noteNodeRun(NodeRun("object", ObjectNode.name, Outcome.RAN, 1000, "seed 7"))
+                vm.noteNodeRun(NodeRun("output", MediaOutputNode.name, Outcome.RAN, 1000, ""))
                 val glb = File(app.cacheDir, "o_$painted".replace('/', '_') + ".glb").apply { writeBytes(SmallGlb.bytes()) }
                 val id = vm.ops.images.put(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(painted.hashCode() or 0xFF000000.toInt()) })
                 vm.keepLanded(mapOf("output" to Value.Object(glb.path, 2, 8, 8, id)), vm.canvas.workflow)
