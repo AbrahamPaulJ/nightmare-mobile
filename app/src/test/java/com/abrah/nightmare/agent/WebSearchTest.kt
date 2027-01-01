@@ -130,6 +130,13 @@ class WebSearchTest {
         assertTrue(WebSearch.search("x", WebSearch.WebProvider.SERPER, "k") { """{"searchParameters":{"q":"x"}}""" }.hits.isEmpty())
     }
 
+    /** ⚠ An address goes to the model whole, so one without end is left out. */
+    @Test
+    fun aHitWithAnEndlessAddressIsLeftOut() {
+        val body = """{"results":[{"title":"long","url":"https://a.b/${"x".repeat(5_000)}","content":"c"},{"title":"short","url":"https://a.b","content":"c"}]}"""
+        assertEquals(listOf("short"), WebSearch.search("q", WebSearch.WebProvider.TAVILY, "k") { body }.hits.map { it.title })
+    }
+
     /** ⚠ A connection quotes a header it refuses, key and all. */
     @Test
     fun aKeyThatCannotBeSentIsNotSent() {

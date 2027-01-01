@@ -177,11 +177,13 @@ class AgentSetupTest {
         fun told(id: String, json: String) = JSONObject().put("role", "tool").put("tool_call_id", id).put("content", json)
         val words = ChatLog.searched(org.json.JSONArray()
             .put(asked("1", "web_search", """{"query":"the query"}""")).put(told("1", """{"engine":"Tavily","results":[{"title":"the title","url":"https://a.b","snippet":"the snippet"}]}"""))
-            .put(asked("2", "search_loras", """{"query":"pixel art"}""")).put(told("2", """{"family":"SDXL","hits":[{"source":"civitai","name":"Pixel Thing","versions":[{"trigger":["pxl style"]}]}]}"""))
+            .put(asked("2", "search_loras", """{"query":"pixel art"}""")).put(told("2", """{"family":"SDXL","hits":[{"source":"huggingface","id":"someone/pixel-thing","name":"Pixel Thing","versions":[{"id":"12345","trigger":["pxl style"]}]}]}"""))
             .put(asked("3", "civitai_settings", """{"query":"some model"}""")).put(told("3", """{"example_prompts":["a knight in rain"]}"""))
             .put(asked("4", "list_models", "{}")).put(told("4", """{"models":[{"id":"absolutereality"}]}"""))
+            .put(asked("6", "civitai_settings", """{"query":"other model"}""")).put(told("6", """{"error":"\"Found Name\" has no versions"}"""))
+            .put(asked("7", "web_search", "{}")).put(told("7", """{"error":"Tavily answered HTTP 500"}"""))
             .put(asked("5", "web_search", "not json")).put(told("5", "")))
-        assertEquals(setOf("the query", "the title", "https://a.b", "the snippet", "pixel art", "Pixel Thing", "pxl style", "some model", "a knight in rain"), words.toSet())
+        assertEquals(setOf("the query", "the title", "https://a.b", "the snippet", "pixel art", "Pixel Thing", "pxl style", "some model", "a knight in rain", "someone/pixel-thing", "other model", "\"Found Name\" has no versions"), words.toSet())
         assertTrue(ChatLog.searched(null).isEmpty())
     }
 

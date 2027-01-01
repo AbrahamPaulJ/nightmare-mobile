@@ -61,6 +61,9 @@ object WebSearch {
     /** How many results go back to the model. */
     const val MAX_HITS = 8
 
+    /** A hit with a longer address is left out: all of it would go to the model. */
+    private const val MAX_URL = 2_000
+
     /** The longest answer that is read, in characters; eight results are a few thousand. */
     const val MAX_CHARS = 1_000_000
 
@@ -156,7 +159,7 @@ object WebSearch {
         val read = (0 until all.length()).mapNotNull { all.optJSONObject(it) }.map(make)
             // ⚠ Some mark the matches with HTML (`<strong>`): plain text for the model.
             .map { Hit(clean(it.title).ifBlank { it.url.trim() }.take(200), it.url.trim(), clean(it.snippet).take(400)) }
-            .filter { it.url.startsWith("http") }
+            .filter { it.url.startsWith("http") && it.url.length <= MAX_URL }
         if (read.isEmpty() && all.length() > 0) throw Unreadable("no address in \"$list\"")
         return read.take(MAX_HITS)
     }
@@ -217,8 +220,11 @@ object WebSearch {
             // ⚠⚠ The key goes to the service's own address and no other, as CivitAI's does ([com.abrah.nightmare.LoraSources.resolve]).
             c.instanceFollowRedirects = false
             for ((k, v) in call.headers) c.setRequestProperty(k, v)
+            c.doOutput = call.body != null
+            c.connect()
+            // ⚠ Stopped while the name was looked up, where there is nothing yet to cut: neither the key nor the words go out after it.
+            if (under.given) throw WebSearchError(LlmClient.STOPPED)
             if (call.body != null) {
-                c.doOutput = true
                 c.outputStream.use { it.write(call.body.toByteArray(Charsets.UTF_8)) }
             }
             val code = c.responseCode

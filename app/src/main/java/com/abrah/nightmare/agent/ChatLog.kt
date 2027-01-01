@@ -134,8 +134,8 @@ internal object ChatLog {
 
     /** The tools that send words to a site and bring strangers' text back. */
     private val SEARCHES = setOf("web_search", "search_loras", "civitai_settings")
-    /** ⚠ The app's own words in their answers. An "error" has the search in it at most, and that is taken from the call. */
-    private val OURS = setOf("engine", "note", "error", "source", "family", "base", "base_model", "id")
+    /** The app's own words in their answers. ⚠ Not "error": CivitAI's names the checkpoint it found. */
+    private val OURS = setOf("engine", "note", "source", "family", "base", "base_model")
 
     /** ⭐⭐ Pure: what the Chat searched for and what it found, in [history]: no log and no report carries a word of it. */
     fun searched(history: org.json.JSONArray?): List<String> {
@@ -144,20 +144,22 @@ internal object ChatLog {
             when (v) {
                 is JSONObject -> v.keys().forEach { texts(v.opt(it), it) }
                 is org.json.JSONArray -> for (i in 0 until v.length()) texts(v.opt(i), name)
-                is String -> if (name !in OURS) out += v
+                // ⚠ An "id" is CivitAI's number, or a Hugging Face repository: a name.
+                is String -> if (name !in OURS && !(name == "id" && v.all(Char::isDigit))) out += v
             }
         }
-        fun read(json: String) = texts(runCatching { JSONObject(json) }.getOrNull())
-        val ids = mutableSetOf<String>()
+        fun read(json: String, web: Boolean = false) = texts(runCatching { JSONObject(json) }.getOrNull()?.apply { if (web) remove("error") })
+        /** By a call's id: it was the web search, whose errors are the app's own ([WebSearchError]) and are the reason a log gives. */
+        val ids = mutableMapOf<String, Boolean>()
         for (i in 0 until (history?.length() ?: 0)) {
             val m = history?.optJSONObject(i) ?: continue
             val calls = m.optJSONArray("tool_calls")
             for (c in 0 until (calls?.length() ?: 0)) {
                 val call = calls?.optJSONObject(c) ?: continue
                 val f = call.optJSONObject("function") ?: continue
-                if (f.optString("name") in SEARCHES) { ids += call.optString("id"); read(f.optString("arguments")) }
+                if (f.optString("name") in SEARCHES) { ids[call.optString("id")] = f.optString("name") == "web_search"; read(f.optString("arguments")) }
             }
-            if (m.optString("role") == "tool" && m.optString("tool_call_id") in ids) read(m.optString("content"))
+            if (m.optString("role") == "tool") ids[m.optString("tool_call_id")]?.let { read(m.optString("content"), web = it) }
         }
         return out
     }
