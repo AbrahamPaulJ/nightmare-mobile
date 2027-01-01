@@ -6820,6 +6820,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         ?: if (QwenDecode.staleLaunch(BackendProcess.launchedNpuDecode)) "Qwen's decode failed on the NPU. Relaunching with it on the CPU"
         // ⭐ An imported embedding did nothing until the engine happened to start again, and a deleted one went on working.
         else if (BackendProcess.embeddingsStale(ctx, target.model)) "the embeddings changed since the engine started. Relaunching with them"
+        else if (DitMemoryPlan.kreaLargeStale(target.memoryBudget, BackendProcess.launchedDitBudget, ErrorReport.availableRamBytes())) "there is memory for this size now. Relaunching with it"
         else null
 
     /** Up to 45 s for the launched backend to answer; false when it did not, or exited. */

@@ -1441,10 +1441,11 @@ object BackendProcess {
                 // stopped gets its seconds, before anything is decided by that reading. ⚠ Not where the diagnostic budget file decides. Asked as the NPU's: so
                 // short of memory the GPU route has no room either.
                 val least = if (!dit || readDitMaxVramOverride(context) != null) null else DitMemoryPlan.leastNeeded(ditReq.copy(gpu = false), atFirst)
-                val ditDevice = if (least == null) atFirst else {
-                    val total = least + DitMemoryPlan.LEAST_FLOOR
-                    if (atFirst.availBytes in 1 until total) PictureModels.releaseAll()
-                    atFirst.copy(availBytes = DitMemoryPlan.settledFree(total, atFirst.availBytes, ErrorReport::availableRamBytes, { job?.isActive == false }))
+                // ⭐ A large Krea 2 picture waits the same way, but is never refused here: short of it, it runs at 4 ([DitMemoryPlan.kreaLargeNeed]).
+                val waitFor = least?.let { it + DitMemoryPlan.LEAST_FLOOR } ?: if (!dit || readDitMaxVramOverride(context) != null) null else DitMemoryPlan.kreaLargeNeed(budget, ditReq)
+                val ditDevice = if (waitFor == null) atFirst else {
+                    if (atFirst.availBytes in 1 until waitFor) PictureModels.releaseAll()
+                    atFirst.copy(availBytes = DitMemoryPlan.settledFree(waitFor, atFirst.availBytes, ErrorReport::availableRamBytes, { job?.isActive == false }))
                 }
                 if (least != null && spec != null) com.abrah.nightmare.music.MusicModel.ramRefusal(spec.label, least, ditDevice.availBytes, DitMemoryPlan.LEAST_FLOOR)
                     ?.let { return@withContext Start.Failed(if (job?.isActive == false) "cancelled" else it) }
