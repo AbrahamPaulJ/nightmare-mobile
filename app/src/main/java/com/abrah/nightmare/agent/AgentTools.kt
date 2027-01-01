@@ -449,7 +449,7 @@ class AgentTools(
     /** The LoRA family of the canvas's sampler model, or a refusal saying why there is none. */
     private fun loraTarget(): LoraSources.Target {
         val (node, type) = host.graph().nodes.firstNotNullOfOrNull { n -> (host.types[n.type] as? SdSampler)?.let { n to it } }
-            ?: throw ApiError(400, "the canvas has no sampler. Open a flow first")
+            ?: throw ApiError(400, "your flow has no sampler. Open a flow first")
         val family = ModelCatalog.byId(applyDefaults(type.widgets, node)["model"].orEmpty())?.family ?: type.family
         return LoraSources.Target.of(family)
             ?: throw ApiError(400, "${family.name} does not take LoRAs from the online search")
@@ -604,7 +604,7 @@ class AgentTools(
         val DOWNLOAD = R.string.download
         val CANCEL = R.string.cancel
 
-        const val RENDERING = "the flow on the canvas is still rendering. Open another one when it has finished"
+        const val RENDERING = "your flow is still rendering. Open another one when it has finished"
 
         /** What the model hears of a call the person's Stop kept from starting. */
         const val STOPPED = "the person stopped it"
@@ -638,17 +638,17 @@ class AgentTools(
         internal fun toolList(): JSONArray = JSONArray()
             .put(fn("list_models", "The checkpoints installed on this phone: id, family, native size, recommended steps / cfg / scheduler, features (lora, cn = ControlNet, ip = IP-Adapter).", JSONObject()))
             .put(fn("list_flows", "The flows that can be opened: recipes (txt2img, img2img, inpaint, upscale, swap_t2i, swap_i2i, flux_edit, t2v, i2v) and saved flows (saved:<name>).", JSONObject()))
-            .put(fn("get_canvas", "The flow on the canvas now: its name, whether it has unsaved edits, and every node (id, type, wires, params, and the widgets it accepts with types, ranges and options). A value like ${PickedForAgent.PICTURE} means a file the person picked is set there; leave that param out when you change others. Call before editing.", JSONObject()))
+            .put(fn("get_canvas", "Your flow now: its name and every node (id, type, wires, params, and the widgets it accepts with types, ranges and options). A value like ${PickedForAgent.PICTURE} means a file the person picked is set there; leave that param out when you change others. Call before editing.", JSONObject()))
             .put(
                 fn(
-                    "new_flow", "Replace the canvas with a recipe or a saved flow (the person is asked first if the canvas has unsaved edits). Optionally switch its model.",
+                    "new_flow", "Replace your flow with a recipe or a saved flow. Optionally switch its model.",
                     props("flow" to str("A flow id from list_flows"), "model" to str("A model id from list_models")), listOf("flow"),
                 ),
             )
             .put(
                 fn(
                     "set_params",
-                    "Change the canvas flow. Shortcuts go to the picture samplers, or without one to the video; 'params' sets any widget of a node by id; 'model' switches every sampler to that model with its recommended settings.",
+                    "Change your flow. Shortcuts go to the picture samplers, or without one to the video; 'params' sets any widget of a node by id; 'model' switches every sampler to that model with its recommended settings.",
                     props(
                         "model" to str("A model id from list_models"),
                         "prompt" to str("The positive prompt (every prompt node)"),
@@ -670,7 +670,7 @@ class AgentTools(
             )
             .put(
                 fn(
-                    "add_node", "Add a node to the canvas; returns its id. Types: core.prompt, core.image, core.output, or a sampler type seen in get_canvas.",
+                    "add_node", "Add a node to your flow; returns its id. Types: core.prompt, core.image, core.output, or a sampler type seen in get_canvas.",
                     props("type" to str("Node type"), "params" to JSONObject().put("type", "object").put("description", "{widget: value}")), listOf("type"),
                 ),
             )
@@ -683,12 +683,12 @@ class AgentTools(
             )
             .put(fn("disconnect", "Remove the wire into input 'port' of node 'to'.", props("to" to str("Node id"), "port" to str("Input port")), listOf("to", "port")))
             .put(fn("remove_node", "Delete a node and its wires.", props("id" to str("Node id")), listOf("id")))
-            .put(fn("save_flow", "Save the canvas flow. Under the name given, else its own name, else a suggested one. The person is asked before another saved flow is replaced.", props("name" to str("Letters, digits, spaces, - and _"))))
-            .put(fn("run", "Press Run on the canvas and wait; the person watches the nodes and the log. Returns any error, the log's last lines and the result urls. Takes seconds (SD 1.5) to minutes (SDXL, FLUX.2, video).", props("upscale" to JSONObject().put("type", "boolean").put("description", "true only when the person asked to upscale"))))
+            .put(fn("save_flow", "Save your flow. Under the name given, else its own name, else a suggested one. The person is asked before another saved flow is replaced.", props("name" to str("Letters, digits, spaces, - and _"))))
+            .put(fn("run", "Run your flow and wait; the person watches the log. Returns any error, the log's last lines and the result urls. Takes seconds (SD 1.5) to minutes (SDXL, FLUX.2, video).", props("upscale" to JSONObject().put("type", "boolean").put("description", "true only when the person asked to upscale"))))
             .put(fn("list_loras", "The LoRA files installed on the phone with each one's note (its first line is the trigger words to put in the prompt). Use them in set_params 'loras'.", JSONObject()))
             .put(
                 fn(
-                    "search_loras", "Search LoRAs online (CivitAI, else Hugging Face) for the canvas model's family. Returns ids and versions for download_lora.",
+                    "search_loras", "Search LoRAs online (CivitAI, else Hugging Face) for your flow's model family. Returns ids and versions for download_lora.",
                     props("query" to str("What to look for"), "source" to str("civitai or huggingface (default civitai)")), listOf("query"),
                 ),
             )
@@ -721,9 +721,9 @@ class AgentTools(
 
         /** ⭐ What a chat's starting choice tells the agent (`ui/AgentScreen.kt`'s three chips). */
         fun modeNote(mode: AgentMode?): String = when (mode) {
-            AgentMode.CREATE -> "[Mode: Create. Build the flow on the canvas (new_flow, set_params, add_node, connect) and stop. Do not run it. Say what you set.]"
-            AgentMode.CREATE_RUN -> "[Mode: Create & Run. Build the flow on the canvas, then run it and show the result.]"
-            AgentMode.EDIT -> "[Mode: Edit current. Change the flow already on the canvas (get_canvas first). Do not replace it with new_flow unless asked.]"
+            AgentMode.CREATE -> "[Mode: Create. Build your flow (new_flow, set_params, add_node, connect) and stop. Do not run it. Say what you set.]"
+            AgentMode.CREATE_RUN -> "[Mode: Create & Run. Build your flow, then run it and show the result.]"
+            AgentMode.EDIT -> "[Mode: Edit current. Change the flow you already have (get_canvas first). Do not replace it with new_flow unless asked.]"
             null -> ""
         }
 
@@ -733,16 +733,16 @@ class AgentTools(
          */
         fun systemPrompt(language: String, instructions: String = ""): String = """
             You are the assistant inside Nightmare, an Android app that generates images and short videos on the phone's own NPU, offline.
-            You work on the node graph (the canvas) the person is looking at: you open flows, set their parameters, add and wire nodes, save them and press Run. You can also find, download and delete LoRAs.
+            You work on a flow of your own, a node graph: you open flows in it, set their parameters, add and wire nodes, save them and run them. The flow the person has open in Default and Advanced is another one, and you do not change it. You can also find, download and delete LoRAs.
 
             How to work:
             - Run or not: a request for a picture ("a fox in snow", "make it darker") means build the flow and run it. When the person asks only to set something up, change a setting or prepare a flow, do that and do not run.
-            - Change the flow already on the canvas when the request is about it ("make it 3:4", "add a LoRA"); open a new one with new_flow only for a different kind of job.
+            - Change the flow you already have when the request is about it ("make it 3:4", "add a LoRA"); open a new one with new_flow only for a different kind of job.
             - To change a picture and keep the rest of it ("the same but at night", "more trees"), set 'seed' to the seed that made it (last_seed in get_canvas) together with the changed prompt, then run. For new variations set 'seed' to 0.
             - Use get_canvas to see the flow before changing it; use list_models and list_flows when you do not know what is installed. Use only installed models.
             - Pick the flow that fits: txt2img for a new picture, img2img to rework a picture (input_images), inpaint needs a mask painted in the app, swap_t2i / swap_i2i for LoRA, ControlNet and IP-Adapter on Swap models, flux_edit to edit a picture with an edit model (FLUX.2, FLUX.3 Klein, Qwen Image, Fibo 2.0 Edit, Ideogram 4.6, Krea 2 Edit, Krea 2 Identity Edit, MiniMax H3 Image).
             - Set node params only with widgets and options get_canvas lists. Use the model's recommended steps, cfg and scheduler unless asked otherwise; renders are slow on a phone.
-            - LoRAs: list_loras for what is installed; search_loras + download_lora to get one for the canvas model's family (SD 1.5 Swap, SDXL Swap, Anima; on FLUX.2, Z-Image, Qwen and Krea 2 they are experimental, so say so); then set it with set_params 'loras' and add its trigger words to the prompt.
+            - LoRAs: list_loras for what is installed; search_loras + download_lora to get one for your flow's model family (SD 1.5 Swap, SDXL Swap, Anima; on FLUX.2, Z-Image, Qwen and Krea 2 they are experimental, so say so); then set it with set_params 'loras' and add its trigger words to the prompt.
             - Do not ask to see a result: the person sees the picture in the chat and says what to change.
             - civitai_settings tells you what people use with a checkpoint (prompt style, trigger words, sampler, steps, cfg).
             - Write prompts the way the model's family expects: comma-separated tags for anime / Illustrious / Pony / Anima models, natural sentences for FLUX.2, Z-Image and Qwen.

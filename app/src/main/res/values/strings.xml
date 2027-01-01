@@ -1456,13 +1456,9 @@
     <string name="agent_openrouter_credits">OpenRouter: this key has run out of credits for this model. Add credits at openrouter.ai/settings/credits, or pick a free model (its name ends in :free).</string>
     <string name="agent_not_ready">The chat is not set up yet: add your API key and a model in ⚙ (Chat setup).</string>
     <string name="llm_slow">reached %1$s, but no answer came in %2$d min. Try a smaller model</string>
-    <string name="agent_ask_replace">A saved flow “%1$s” already exists. Replace it with the flow on the canvas?</string>
-    <string name="agent_ask_unsaved_named">“%1$s” has unsaved changes. Save it before opening “%2$s”?</string>
-    <string name="agent_ask_unsaved">The flow on the canvas has unsaved changes. Save it before opening “%1$s”?</string>
+    <string name="agent_ask_replace">A saved flow “%1$s” already exists. Replace it with the Chat’s flow?</string>
     <string name="agent_ask_download">Download “%1$s” (%2$d MB) onto the phone?</string>
     <string name="agent_ask_delete_lora">Delete the LoRA “%1$s” from the phone?</string>
-    <string name="agent_save_first">Save first</string>
-    <string name="agent_discard">Discard</string>
     <string name="agent_replace">Replace</string>
     <string name="agent_no_describe">no describe models installed</string>
     <string name="agent_empty_answer">the model sent an empty answer. Send your message again, or choose another model in the setup</string>
@@ -1563,6 +1559,8 @@
     <string name="drawer_current_flow">Current flow</string>
     <string name="drawer_model">Model</string>
     <string name="drawer_save_flow">Save flow</string>
+    <string name="send_flow_to_chat">Send flow to Chat</string>
+    <string name="send_flow_chat_busy">The Chat is still working. Send the flow when it has finished</string>
     <string name="drawer_about">Device</string>
     <string name="load_idle">Idle</string>
     <string name="load_loading">Loading</string>

@@ -206,6 +206,35 @@ class ChatOwnFlowTest {
         assertNull(vm.missingModel)
     }
 
+    /** ⭐ "Send flow to Chat" gives a copy, "Open flow" on a picture of the Chat opens what made it in Default; each leaves the other side's flow alone. */
+    @Test
+    fun aFlowGoesFromOneSideToTheOther() {
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        type("a lighthouse")
+        vm.sendFlowToChat()
+        assertEquals(MainView.AGENT, vm.canvasView)
+        assertEquals("a lighthouse", prompt(vm.chatDesk.canvas).second)
+        type("a harbour")
+        assertEquals("a copy", "a lighthouse", prompt(vm.chatDesk.canvas).second)
+
+        val bitmap = android.graphics.Bitmap.createBitmap(32, 16, android.graphics.Bitmap.Config.ARGB_8888)
+        val file = File(app.cacheDir, "chat-own.png").apply { outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+        com.abrah.nightmare.canvas.ResultsStore(File(app.filesDir, "results")).keep(bitmap, "img_chat", vm.chatDesk.canvas.workflow, NODE_TYPES, "1", "m", "a lighthouse")
+        try {
+            vm.refreshResults()
+            until { vm.isKept("img_chat") }
+            call("set_params", """{"prompt":"a red fox"}""")
+            vm.openChatFlow(com.abrah.nightmare.agent.ChatItem.Picture(file.path, image = "img_chat"))
+            until { vm.canvasView == MainView.NODES }
+            assertEquals("the flow that made it", "a lighthouse", prompt(vm.canvas).second)
+            until { vm.canvas.previews.values.any { it.first == "img_chat" } }
+            assertEquals("the Chat's stays", "a red fox", prompt(vm.chatDesk.canvas).second)
+        } finally { File(app.filesDir, "results").deleteRecursively() }
+        // ⭐ What was open there is kept as its draft.
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        assertEquals("a harbour", prompt(vm.canvas).second)
+    }
+
     @Test
     fun theTwoAreTwo() {
         assertSame(vm.openDesk.canvas, vm.canvas)

@@ -1420,13 +1420,9 @@
     <string name="agent_openrouter_credits">OpenRouter：此密钥的额度不足以使用这个模型。请在 openrouter.ai/settings/credits 充值，或选择免费模型（名称以 :free 结尾）。</string>
     <string name="agent_not_ready">对话尚未设置：请在 ⚙（对话设置）中添加 API 密钥和模型。</string>
     <string name="llm_slow">已连接到 %1$s，但 %2$d 分钟内没有收到回答。请试试更小的模型</string>
-    <string name="agent_ask_replace">已有名为“%1$s”的已保存流程。用画布上的流程替换它吗？</string>
-    <string name="agent_ask_unsaved_named">“%1$s”有未保存的编辑。打开“%2$s”前要保存吗？</string>
-    <string name="agent_ask_unsaved">画布上的流程有未保存的编辑。打开“%1$s”前要保存吗？</string>
+    <string name="agent_ask_replace">已有名为“%1$s”的已保存流程。用对话的流程替换它吗？</string>
     <string name="agent_ask_download">将“%1$s”（%2$d MB）下载到手机吗？</string>
     <string name="agent_ask_delete_lora">从手机中删除 LoRA“%1$s”吗？</string>
-    <string name="agent_save_first">先保存</string>
-    <string name="agent_discard">放弃</string>
     <string name="agent_replace">替换</string>
     <string name="agent_no_describe">未安装描述图片的模型</string>
     <string name="agent_empty_answer">模型返回了空回答。请重新发送消息，或在设置中选择其他模型</string>
@@ -1525,6 +1521,8 @@
     <string name="drawer_current_flow">当前流程</string>
     <string name="drawer_model">模型</string>
     <string name="drawer_save_flow">保存流程</string>
+    <string name="send_flow_to_chat">将流程发送到对话</string>
+    <string name="send_flow_chat_busy">对话仍在工作，完成后再发送流程</string>
     <string name="drawer_about">设备</string>
     <string name="load_idle">空闲</string>
     <string name="load_loading">加载中</string>

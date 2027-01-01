@@ -92,7 +92,7 @@ class ChatResultTest {
                         detailsOfNode = { listOf("Seed" to "7") },
                         chatPictures = ChatPictures(
                             use = { p, act -> done += "back ${p.image}"; act(p.image!!) }, drop = { done += "drop ${it.image}" }, remove = { done += "remove $it" },
-                            details = { listOf("Seed" to "8") }, seed = { "8" },
+                            details = { listOf("Seed" to "8") }, seed = { "8" }, openFlow = { done += "flow ${it.image}" },
                         ),
                         agentContent = { m, frames ->
                             com.abrah.nightmare.ui.PanelCard(m.padding(horizontal = com.abrah.nightmare.ui.SCREEN_GUTTER).padding(top = 8.dp)) {
@@ -176,6 +176,8 @@ class ChatResultTest {
         assertEquals(words.flatMap { listOf("back first", "$it first") }, said())
         rule.onNodeWithContentDescription(text(R.string.chat_picture_upscale_gone)).performClick()
         assertEquals("dimmed, and it says why", listOf(text(R.string.chat_picture_upscale_gone)), said())
+        press(R.string.open_flow)
+        assertEquals(listOf("flow first"), said())
         press(R.string.picture_cd_clear_picture)
         rule.onNodeWithText(text(R.string.chat_picture_clear_body)).assertExists()
         rule.onNodeWithText(text(R.string.picture_clear)).performClick()

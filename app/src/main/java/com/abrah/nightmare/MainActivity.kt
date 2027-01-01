@@ -943,6 +943,7 @@ fun HarnessScreen(
             flowName = vm.activeFlow.name ?: vm.openedResultName ?: stringResource(R.string.drawer_unsaved_flow),
             flowDirty = vm.activeFlow.dirty,
             onSaveFlow = { vm.closeLibrary(); vm.setCanvasVisible(true); saveRequest++ },
+            onSendToChat = { vm.closeLibrary(); vm.setCanvasVisible(true); vm.sendFlowToChat() }.takeIf { !vm.hideChat },
             load = vm.load?.let { shellLoadOf(it, vm.modelLabel, androidx.compose.ui.platform.LocalContext.current.resources) },
             onSettings = { vm.closeLibrary(); openLater { vm.setCanvasVisible(false) } },
             onAbout = { vm.setDeviceInfoVisible(true) },

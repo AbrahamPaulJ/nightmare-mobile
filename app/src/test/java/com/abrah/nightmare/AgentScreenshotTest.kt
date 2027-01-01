@@ -105,7 +105,7 @@ class AgentScreenshotTest {
                     ChatItem.User("a lighthouse on a cliff at sunset"),
                     ChatItem.Tool("list_models", "", true),
                     ChatItem.Tool("new_flow", "txt2img · absolutereality", true),
-                    ChatItem.Ask(1, "The flow on the canvas has unsaved changes. Save it before opening txt2img?", listOf("Save first", "Discard", "Cancel"), answer = 0),
+                    ChatItem.Ask(1, "A saved flow “lighthouse” already exists. Replace it with the Chat’s flow?", listOf("Replace", "Cancel"), answer = 0),
                     ChatItem.Tool("set_params", "“a lighthouse on a cliff at sunset” · steps 20", true),
                     ChatItem.Assistant("## Your flow is ready\nI set up **Text to image** on *AbsoluteReality*:\n- 20 steps, CFG 7.5\n- seed `random`\n\nRunning it now."),
                     ChatItem.Tool("run", "", true),

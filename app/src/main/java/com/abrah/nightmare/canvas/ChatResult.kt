@@ -32,6 +32,8 @@ class ChatPictures(
     val remove: (String) -> Unit,
     val details: (ChatItem.Picture) -> List<Pair<String, String>>,
     val seed: (ChatItem.Picture) -> String?,
+    /** ⭐ The flow that made it, opened in Default. */
+    val openFlow: (ChatItem.Picture) -> Unit,
 )
 
 /** ⭐ The Output that still shows [p], or a look on it. Null: the canvas has moved on. */
@@ -93,7 +95,7 @@ internal fun ChatResult(
                 MediaOutputNode.autoUpscales(node) && enlarged -> stringResource(R.string.output_auto_upscale_on)
                 else -> null
             },
-            onShowInfo = { use { onInfo(on) } },
+            onShowInfo = { use { onInfo(on) } }, onOpenFlow = { old.openFlow(p) },
             compareWith = on?.let { compareFor(state, types, it, looks, imageFor) },
             looks = on?.let { n -> looks?.let { looksNav(it, n, imageFor) } },
         )

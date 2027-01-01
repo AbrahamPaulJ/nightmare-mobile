@@ -1447,13 +1447,9 @@
     <string name="agent_openrouter_credits">OpenRouter: на этом ключе закончились средства для этой модели. Пополните баланс на openrouter.ai/settings/credits или выберите бесплатную модель (её имя оканчивается на :free).</string>
     <string name="agent_not_ready">Чат ещё не настроен: добавьте ключ API и модель в ⚙ (настройка чата).</string>
     <string name="llm_slow">%1$s: подключиться удалось, но за %2$d мин. ответа не было. Попробуйте модель поменьше</string>
-    <string name="agent_ask_replace">Сохранённая схема «%1$s» уже есть. Заменить её схемой с холста?</string>
-    <string name="agent_ask_unsaved_named">В схеме «%1$s» есть несохранённые изменения. Сохранить её перед открытием «%2$s»?</string>
-    <string name="agent_ask_unsaved">В схеме на холсте есть несохранённые изменения. Сохранить её перед открытием «%1$s»?</string>
+    <string name="agent_ask_replace">Сохранённая схема «%1$s» уже есть. Заменить её схемой чата?</string>
     <string name="agent_ask_download">Скачать «%1$s» (%2$d МБ) на телефон?</string>
     <string name="agent_ask_delete_lora">Удалить LoRA «%1$s» с телефона?</string>
-    <string name="agent_save_first">Сначала сохранить</string>
-    <string name="agent_discard">Не сохранять</string>
     <string name="agent_replace">Заменить</string>
     <string name="agent_no_describe">модели для описания не установлены</string>
     <string name="agent_empty_answer">модель прислала пустой ответ. Отправьте сообщение ещё раз или выберите другую модель в настройке</string>
@@ -1558,6 +1554,8 @@
     <string name="drawer_current_flow">Текущая схема</string>
     <string name="drawer_model">Модель</string>
     <string name="drawer_save_flow">Сохранить схему</string>
+    <string name="send_flow_to_chat">Отправить схему в чат</string>
+    <string name="send_flow_chat_busy">Чат ещё работает. Отправьте схему, когда он закончит</string>
     <string name="drawer_about">Устройство</string>
     <string name="load_idle">Ожидает</string>
     <string name="load_loading">Загрузка</string>

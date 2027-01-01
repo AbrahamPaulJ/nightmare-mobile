@@ -3888,7 +3888,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ What the Chat's icons do on a picture no Output shows any more ([com.abrah.nightmare.canvas.ChatResult]). */
     val chatPictures = com.abrah.nightmare.canvas.ChatPictures(use = { p, act -> on(chatDesk) { useChatPicture(p, act) } }, drop = { p -> on(chatDesk) { dropChatPicture(p) } },
         remove = { agent.remove(it) }, details = { p -> on(chatDesk) { detailsOf(p.node.orEmpty(), p.image, p.clip) } },
-        seed = { p -> on(chatDesk) { p.image?.let { seedOf(flowBehind(it, p.node).graph, p.node.orEmpty(), p.node, it) } } })
+        seed = { p -> on(chatDesk) { p.image?.let { seedOf(flowBehind(it, p.node).graph, p.node.orEmpty(), p.node, it) } } }, openFlow = ::openChatFlow)
 
     /**
      * ⭐ [p]'s pixels back in the store under its own id, from the Chat's file, then [act] on it. ⚠ A picture whose flow this session has
@@ -3913,6 +3913,43 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⭐ The bin on such a picture: out of the Chat, and autosave's copy out of Results, as [clearOutput] has it. */
+    /**
+     * ⭐ "Open flow" on a picture of the Chat: the flow that made it, in Default, with the picture on its Output (Abraham, 2027-01-01). The flow that
+     * was open there is kept as its draft ([guardedOpen]); the Chat's own is not touched.
+     */
+    fun openChatFlow(p: com.abrah.nightmare.agent.ChatItem.Picture): Unit = on(chatDesk) {
+        useChatPicture(p) { id -> on(openDesk) { openFlowBehind(id, p.clip) } }
+    }
+
+    private fun openFlowBehind(id: String, clip: String?) {
+        if (renderingNow) return toast(text(R.string.flow_busy_rendering))
+        val made = ranFlows[id] ?: return
+        // ⭐ In Results too: the one way a flow opens from there.
+        val item = kept.firstOrNull { it.imageId == id }
+        if (item != null) openResultFlow(item.id)
+        else {
+            val name = made.graph.nodes.firstOrNull { it.type == "core.prompt" }?.params?.get("text")?.take(24)?.trim()?.ifBlank { null } ?: text(R.string.agent_title)
+            guardedOpen(name) {
+                openWorkflow(made.copy(positions = com.abrah.nightmare.canvas.layoutAtRecipeOrigin(made.positions)), null)
+                openedResultName = name
+                val out = canvas.workflow.graph.nodes.firstOrNull { it.type == MediaOutputNode.name }
+                val bmp = ops.images.get(id)
+                if (out != null && bmp != null) canvas = canvas.copy(
+                    previews = canvas.previews + (out.id to (id to bmp.width.toFloat() / bmp.height.coerceAtLeast(1))),
+                    videos = if (clip != null) canvas.videos + (out.id to clip) else canvas.videos,
+                )
+            }
+        }
+        showView(MainView.NODES)
+    }
+
+    /** ⭐ "Send flow to Chat": the Chat gets a copy of the open flow for its own, and shows. ⚠ Not under a turn or a Run of its own. */
+    fun sendFlowToChat() {
+        if (agent.busy || rendersOn(chatDesk)) return toast(text(R.string.send_flow_chat_busy))
+        openForAgent(openDesk.canvas.workflow, openDesk.recipeId)
+        showView(MainView.AGENT)
+    }
+
     private fun dropChatPicture(p: com.abrah.nightmare.agent.ChatItem.Picture) {
         val id = p.image ?: return
         kept.filter { it.auto && !it.favourite && it.id !in fromResults && it.imageId == id }.map { it.id }.takeIf { it.isNotEmpty() }?.let(::dropResults)

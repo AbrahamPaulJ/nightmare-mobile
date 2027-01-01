@@ -30,7 +30,7 @@ class ShellDrawerScreenshotTest {
                     ShellDrawer(
                         open = true, onClose = {}, version = "0.0.0",
                         onModels = {}, onFlows = {}, onResults = {},
-                        flowName = flow, flowDirty = dirty, onSaveFlow = {},
+                        flowName = flow, flowDirty = dirty, onSaveFlow = {}, onSendToChat = {},
                         load = load, onSettings = {}, onAbout = {},
                     )
                 }

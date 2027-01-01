@@ -73,6 +73,7 @@ internal fun NodeResultPreview(
     onUpscale: (() -> Unit)?,
     upscaleDisabledReason: String?,
     onShowInfo: (() -> Unit)?,
+    onOpenFlow: (() -> Unit)? = null,
     compareWith: CompareWith? = null,
     looks: LooksNav? = null,
     /** ⭐ What the bin's question says where it does not empty a node ([ChatResult]). */
@@ -85,9 +86,10 @@ internal fun NodeResultPreview(
     // ⭐ A Face edit node draws it UNDER its picture and without the bin (the user, 2026-10-21): the
     // picture is the page there, and Run makes it again.
     val actions: @Composable (Boolean) -> Unit = { resting -> if (onSaveImage != null) {
-        Row(
+        // ⚠ Nine icons in the Chat's narrower panel do not fit one line at 320dp: the last goes under, never cut off.
+        androidx.compose.foundation.layout.FlowRow(
             Modifier.layoutId(PagePart.ICONS),
-            verticalAlignment = Alignment.CenterVertically,
+            itemVerticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             PictureActions(
@@ -121,6 +123,7 @@ internal fun NodeResultPreview(
                 onUpscale = onUpscale,
                 upscaleDisabledReason = upscaleDisabledReason,
                 onInfo = onShowInfo,
+                onOpenFlow = onOpenFlow,
                 resting = resting,
             )
         }

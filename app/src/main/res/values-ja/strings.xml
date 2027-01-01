@@ -1434,13 +1434,9 @@
 <string name="agent_openrouter_credits">OpenRouter：このキーはこのモデルのクレジットを使い切りました。openrouter.ai/settings/credits でクレジットを追加するか、無料モデル（名前に :free が付きます）を選んでください。</string>
 <string name="agent_not_ready">チャットはまだ設定されていません：⚙（チャット設定）で API キーとモデルを追加してください。</string>
 <string name="llm_slow">%1$s には接続できましたが、%2$d 分以内に応答がありませんでした。もっと小さいモデルを試してください</string>
-<string name="agent_ask_replace">「%1$s」という保存済みのフローがすでにあります。キャンバスのフローで置き換えますか？</string>
-<string name="agent_ask_unsaved_named">「%1$s」には未保存の編集があります。「%2$s」を開く前に保存しますか？</string>
-<string name="agent_ask_unsaved">キャンバス上のフローには未保存の編集があります。「%1$s」を開く前に保存しますか？</string>
+<string name="agent_ask_replace">「%1$s」という保存済みのフローがすでにあります。チャットのフローで置き換えますか？</string>
 <string name="agent_ask_download">「%1$s」（%2$d MB）をスマートフォンにダウンロードしますか？</string>
 <string name="agent_ask_delete_lora">LoRA「%1$s」をスマートフォンから削除しますか？</string>
-<string name="agent_save_first">先に保存</string>
-<string name="agent_discard">破棄</string>
 <string name="agent_replace">置き換える</string>
 <string name="agent_no_describe">画像を説明するモデルが未インストールです</string>
 <string name="agent_empty_answer">モデルの応答が空でした。もう一度メッセージを送るか、設定で別のモデルを選んでください</string>
@@ -1539,6 +1535,8 @@
 <string name="drawer_current_flow">現在のフロー</string>
 <string name="drawer_model">モデル</string>
 <string name="drawer_save_flow">フローを保存</string>
+<string name="send_flow_to_chat">フローをチャットに送る</string>
+<string name="send_flow_chat_busy">チャットがまだ作業中です。終わってからフローを送ってください</string>
 <string name="drawer_about">デバイス</string>
 <string name="load_idle">待機中</string>
 <string name="load_loading">読み込み中</string>

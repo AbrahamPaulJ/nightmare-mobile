@@ -106,6 +106,8 @@ fun ShellDrawer(
     flowName: String,
     flowDirty: Boolean,
     onSaveFlow: () -> Unit,
+    /** ⭐ A copy of the open flow for the Chat. Null where the Chat is hidden. */
+    onSendToChat: (() -> Unit)? = null,
     load: ShellLoad?,
     onSettings: () -> Unit,
     onAbout: () -> Unit,
@@ -187,14 +189,22 @@ fun ShellDrawer(
                             )
                             if (flowDirty) StateBadge(stringResource(R.string.shell_unsaved), MaterialTheme.studio.warning)
                         }
-                        StudioTextButton(
-                            onClick = go(onSaveFlow),
-                            modifier = Modifier.fillMaxWidth(),
-                            border = BorderStroke(1.5.dp, MaterialTheme.studio.accentText),
-                        ) {
-                            Icon(SaveIcon, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.drawer_save_flow))
+                        // ⚠ Beside Save, not under it: the whole sidebar shows without a scroll.
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            StudioTextButton(
+                                onClick = go(onSaveFlow),
+                                modifier = Modifier.weight(1f),
+                                border = BorderStroke(1.5.dp, MaterialTheme.studio.accentText),
+                            ) {
+                                Icon(SaveIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.drawer_save_flow))
+                            }
+                            onSendToChat?.let { send ->
+                                HintIconButton(onClick = go(send), hint = stringResource(R.string.send_flow_to_chat), modifier = Modifier.size(32.dp)) {
+                                    Icon(AgentIcon, contentDescription = null, tint = MaterialTheme.studio.accentText, modifier = Modifier.size(22.dp))
+                                }
+                            }
                         }
                     }
                     if (load != null) {

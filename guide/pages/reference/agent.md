@@ -46,7 +46,7 @@ The first time, the agent shows its setup (the ⚙ brings it back):
 ## Starting a chat
 
 Just say what you want. Ask for a picture ("a watercolour fox in snow") and the agent builds the
-flow and runs it. You see the picture forming in the chat, and the line under it names the model at work. Ask about the flow on the canvas
+flow and runs it. You see the picture forming in the chat, and the line under it names the model at work. Ask about that flow
 ("make it 3:4 and darker", "add a pixel-art LoRA") and it changes that flow. Say "set up" or
 "don't run" and it builds the flow and stops, so you can check it and press Run yourself. Ask for the same picture with one
 thing changed and it keeps the seed. A message you have not sent yet stays in the box while you look at another view.
@@ -59,7 +59,7 @@ thing changed and it keeps the seed. A message you have not sent yet stays in th
 
 | it can | how |
 |---|---|
-| open a flow, or change the one on the canvas | any setting of any node, the model, the prompt; it can add, wire and remove nodes |
+| open a flow, or change the one it has | any setting of any node, the model, the prompt; it can add, wire and remove nodes |
 | save the flow and press Run | exactly as you would. The result lands on the output node and in **Results**; a clip or a song has an **Open to play** button in the chat |
 | find and download LoRAs | searches CivitAI (or Hugging Face) for your model's family, downloads one and uses it with its trigger words |
 | delete a LoRA | asks you first |
@@ -70,8 +70,9 @@ Its answers are formatted (headings, lists, code); the tools it used fold into o
 answer. Tap to see them. Every message has a copy button. The bar with **Run** is not shown in the
 Chat. If you started a run in another view, its bar with **Cancel** is there until it ends.
 
-Before it replaces a flow with **unsaved changes**, it asks: **Save first**, **Discard** or
-**Cancel**. **Stop** ends its turn, answers any question with Cancel and stops a render in
+The Chat works on **a flow of its own**: what you have open in Default and Advanced stays as it is. While the Chat draws, the bar there
+says so, with **Cancel**; one picture is made at a time. To go on with your flow in the Chat, open the sidebar (☰) and tap the
+chat icon beside **Save flow**: it gets a copy. **Stop** ends its turn, answers any question with Cancel and stops a render in
 flight. The bin clears the chat.
 
 Scroll up to re-read and the chat stays put: replies that arrive meanwhile show as a
@@ -80,10 +81,10 @@ Scroll up to re-read and the chat stays put: replies that arrive meanwhile show 
 ### The finished picture
 
 It has the same icons as on the output in your flow: delete, keep, share, use in another flow, star, download, upscale
-and Info. Tap it for full screen.
+and Info, and **Open flow** at the end: the flow that made the picture opens in Default. Tap it for full screen.
 
 **A picture is enlarged only when you ask for it**, for example with "make a poster and upscale it", or "yes" when the chat
-offers it. That holds even if **Auto upscale** is on in the open flow, and the flow keeps its switch. The Upscale flow
+offers it. That holds even if **Auto upscale** is on in its flow, and the flow keeps its switch. The Upscale flow
 always enlarges, since that is all it does.
 
 ### How long it took

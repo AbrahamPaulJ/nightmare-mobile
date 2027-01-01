@@ -45,7 +45,7 @@ class ShellDrawerFitsTest {
                     ShellDrawer(
                         open = true, onClose = {}, version = "1.6.493",
                         onModels = {}, onFlows = {}, onResults = {},
-                        flowName = "unsaved flow", flowDirty = true, onSaveFlow = {},
+                        flowName = "unsaved flow", flowDirty = true, onSaveFlow = {}, onSendToChat = {},
                         load = ShellLoad("Anima Turbo 1.2b", LoadState.IDLE, "3.8", "11.7", "33", listOf("40", "40", "39")),
                         onSettings = {}, onAbout = {},
                     )

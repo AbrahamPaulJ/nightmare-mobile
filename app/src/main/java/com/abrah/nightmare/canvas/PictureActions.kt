@@ -122,6 +122,8 @@ fun PictureActions(
      * ⚠ LAST, which is where Results puts it too.
      */
     onInfo: (() -> Unit)? = null,
+    /** ⭐ The flow that made it, as in Results, where it stands last too. Null on the canvas: that flow is open. */
+    onOpenFlow: (() -> Unit)? = null,
     /**
      * ⭐⭐ What the bin's confirm SAYS, when it does not empty the node.
      *
@@ -292,6 +294,11 @@ fun PictureActions(
                 contentDescription = null,
                 tint = tint,
             )
+        }
+    } }
+    onOpenFlow?.let { open -> rest {
+        HintIconButton(onClick = open, hint = stringResource(R.string.open_flow), modifier = small) {
+            Icon(com.abrah.nightmare.ui.ShareFlowIcon, contentDescription = null, tint = tint)
         }
     } }
 

@@ -18,7 +18,7 @@ controls around it.
 | 💾 (save) | Save this flow under a name. It is pre-filled with the flow it came from. |
 | 🖼 (results) | Opens [Results](../reference/results.md), every picture you kept, the same as Results in the sidebar |
 
-### Three views of one flow
+### Three views
 
 - **Default**: every step one under another: the prompt, the generate step and the output. The
   easy way in. Turn off **Default view top to bottom** in Settings to swipe between them instead.
@@ -26,8 +26,8 @@ controls around it.
 - **Chat**: ask for pictures in words; an AI model, with your own key or on the phone, builds and runs
   the flow. [Chat](../reference/agent.md) Not using it? **Hide chat view** in Settings.
 
-All three edit the same flow, and Run is at the bottom of each. The bottom
-bar (seed, Run, what is going on, and errors) is the same in all three. The first time you open the app
+Default and Advanced show the same flow, with the same bar at the bottom (seed, Run, what is going on, and errors).
+The Chat works on a flow of its own, so nothing it does changes yours. The first time you open the app
 it asks which one to start on; change it in **Settings → Appearance → Views**. A new install then
 asks which model to start with, the fastest or the highest quality, where your phone runs both.
 
@@ -76,7 +76,7 @@ another one from the sidebar replaces the sheet.
 | **Models** | Download, switch and delete models. [Models](../models/index.md) |
 | **Flows** | Ready-made flows (**Recommended**) and your own (**Saved**). [Flows](../flows/index.md) |
 | **Results** | Every picture and clip you have made, with the flow that made it. [Results](../reference/results.md) |
-| **Current flow** | The flow's name, **Unsaved** when it has changes that are not saved, and **Save flow**. Opening another model keeps them: each model's flow brings your last changes back the next time you open it (Settings → Appearance → Views, **Keep the edits of each flow**, turns this off). A saved flow opened from Flows is always the version you saved |
+| **Current flow** | The flow's name, **Unsaved** when it has changes that are not saved, **Save flow**, and the chat icon, which gives the Chat a copy of it. Opening another model keeps them: each model's flow brings your last changes back the next time you open it (Settings → Appearance → Views, **Keep the edits of each flow**, turns this off). A saved flow opened from Flows is always the version you saved |
 | **Model** | The model this flow uses and its state. **Idle**, **Loading** or **Loaded**: and the free memory |
 | **Settings** | [Settings](../reference/settings.md) |
 | **Device** | Your chip, the free memory and storage, and what runs on this phone. [Install](install.md#check-what-your-phone-can-run) |
