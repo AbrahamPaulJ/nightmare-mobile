@@ -268,6 +268,7 @@ std::vector<float> TimeWave(float t) {
 
 struct Options {
   std::string swap;  // with parts=: a file for the ready weights; every part keeps its kernels, all share one set of weight memory, and a step only copies
+  bool store = false;  // store=: the same file, but it stays, and the next start reads it instead of the model's weights
   int parts = 1;  // the blocks are loaded in this many parts, one after the other in every step, for a phone without room for all of them
   int stop = 0;   // end after this many of the steps
   int steps = 0;  // a whole picture: this many steps, each one's start checked against the engine's
@@ -313,54 +314,78 @@ double MillionScores(const md::GpuInfo& g, const Options& o) {  // the biggest a
 }
 
 // The weights of parts that are alike: one set of memory on the GPU, and the bytes of every part, in the GPU's own layout, in a file.
+// Without a key the file is gone with the program. With a key it stays: kMagic, the bytes, a table of them, and the table's place at the end. It is written
+// beside its name and gets the name when it is whole, so a program that was ended never leaves half a file under it. The key says for which model, GPU, driver
+// and way of calculating the bytes are good; any other key, and the file is made anew.
+constexpr char kMagic[] = "GPU rows 1\n\n\n\n\n";  // 15 letters and the zero
 class Swap {
  public:
-  Swap(md::cl::Environment* env, const std::string& path, int parts) : env_(env), path_(path), items_(parts) {
+  Swap(md::cl::Environment* env, const std::string& path, int parts, const std::string& key, long long bytes) : env_(env), path_(path), key_(key), items_(parts) {
+    if (!key_.empty() && Open()) return;
     struct statvfs v;
     const size_t cut = path.rfind('/');
-    if (statvfs(cut == std::string::npos ? "." : path.substr(0, cut).c_str(), &v) != 0 || static_cast<double>(v.f_bavail) * v.f_frsize < 6e9)
-      Stop("swap", "less than 6 GB of storage are free");
-    fd_ = open(path.c_str(), O_CREAT | O_TRUNC | O_RDWR, 0600);
-    if (fd_ < 0) Stop("swap", "cannot write " + path);
-    unlink(path.c_str());  // gone with the program, however it ends
+    const double need = bytes * 1.01 + 3e8;
+    if (statvfs(cut == std::string::npos ? "." : path.substr(0, cut).c_str(), &v) != 0) Stop("storage", "cannot tell how much is free");
+    if (const double free = static_cast<double>(v.f_bavail) * v.f_frsize; free < need)
+      Stop("storage", std::to_string(static_cast<long>(need / 1e6)) + " MB are needed, " + std::to_string(static_cast<long>(free / 1e6)) + " MB are free");
+    made_ = key_.empty() ? path : path + ".part";
+    fd_ = open(made_.c_str(), O_CREAT | O_TRUNC | O_RDWR, 0600);
+    if (fd_ < 0) Stop("swap", "cannot write " + made_);
+    if (key_.empty()) unlink(made_.c_str());  // gone with the program, however it ends
+    else Write(kMagic, sizeof kMagic);
   }
+  bool Ready() const { return ready_; }
   // While part `k` is loaded: its bytes go into the file and onto the GPU, into the memory the part before it used.
+  // From a stored file `d` is only the shape, and the bytes follow with In().
   md::cl::Tensor* Keep(int k, const std::string& name, const md::TensorDescriptor& d) {
     auto& t = gpu_[name];
-    const size_t bytes = d.GetData().size();
-    if (!t) {
+    const bool first = !t;
+    if (first) {
       t = std::make_unique<md::cl::Tensor>();
       MUST(t->CreateFromDescriptor(d, env_->context()));
       size_ += d.GetMemorySizeInBytes();
-    } else {
-      if (t->GetMemorySizeInBytes() != d.GetMemorySizeInBytes()) Stop("swap", name + " has another size in another part");
-      MUST(t->UploadDescriptorData(d, env_->queue()));
+    } else if (t->GetMemorySizeInBytes() != d.GetMemorySizeInBytes()) {
+      Stop("swap", name + " has another size in another part");
     }
-    MUST(env_->queue()->WaitForCompletion());
-    for (size_t done = 0; done < bytes;) {
-      const ssize_t n = pwrite(fd_, d.GetData().data() + done, bytes - done, end_ + done);
-      if (n <= 0) Stop("swap", "cannot write " + path_);
-      done += n;
-    }
-    Item i{t.get(), d, end_, bytes};
+    Item i{t.get(), d, 0, 0, 0};
     i.d.SetData({});
+    if (ready_) {
+      auto it = table_.find(Name(k, name));
+      if (it == table_.end() || it->second.bytes != d.GetMemorySizeInBytes()) Damaged("no right place for " + Name(k, name));
+      i.at = it->second.at, i.bytes = it->second.bytes, i.hash = it->second.hash;
+    } else {
+      if (!first) MUST(t->UploadDescriptorData(d, env_->queue()));
+      MUST(env_->queue()->WaitForCompletion());
+      i.at = end_, i.bytes = d.GetData().size(), i.hash = Hash64(d.GetData().data(), i.bytes);
+      Write(d.GetData().data(), i.bytes);
+      table_[Name(k, name)] = {i.at, i.bytes, i.hash};
+    }
     items_[k].push_back(std::move(i));
-    end_ += bytes;
     return t.get();
+  }
+  // Every part has been loaded once: the file is whole and gets its name.
+  void Finish() {
+    if (key_.empty() || ready_ || done_) return;
+    done_ = true;
+    std::string t = std::to_string(key_.size()) + "\n" + key_ + "\n";
+    for (const auto& e : table_) t += e.first + " " + std::to_string(e.second.at) + " " + std::to_string(e.second.bytes) + " " + std::to_string(e.second.hash) + "\n";
+    const uint64_t tail[3] = {static_cast<uint64_t>(end_), t.size(), Hash64(t.data(), t.size())};
+    Write(t.data(), t.size());
+    Write(tail, sizeof tail);
+    if (fsync(fd_) != 0 || rename(made_.c_str(), path_.c_str()) != 0) Stop("swap", "cannot finish " + path_);
+    Say("store: written, %.0f MB, %zu pieces", end_ / 1048576.0, table_.size());
   }
   // Part `k` onto the GPU. The file is dropped from the memory's cache first, so that the time holds for a phone that had to give it up.
   void In(int k) {
-    fsync(fd_);
+    if (!ready_) fsync(fd_);
     posix_fadvise(fd_, 0, 0, POSIX_FADV_DONTNEED);
     double read = 0, up = 0, mb = 0;
     for (Item& i : items_[k]) {
       auto t0 = Clock::now();
       std::vector<uint8_t> b(i.bytes);
-      for (size_t done = 0; done < b.size();) {
-        const ssize_t n = pread(fd_, b.data() + done, b.size() - done, i.at + done);
-        if (n <= 0) Stop("swap", path_ + " is cut short");
-        done += n;
-      }
+      if (!ReadAt(b.data(), b.size(), i.at)) Damaged("it is cut short");
+      if (ready_ && !i.seen && Hash64(b.data(), b.size()) != i.hash) Damaged("its numbers have changed");
+      i.seen = true;
       read += Ms(t0);
       t0 = Clock::now();
       mb += i.bytes / 1048576.0;
@@ -375,17 +400,97 @@ class Swap {
   double Mb() const { return size_ / 1048576.0; }
 
  private:
+  struct Place {
+    off_t at;
+    size_t bytes;
+    uint64_t hash;
+  };
   struct Item {
     md::cl::Tensor* t;
     md::TensorDescriptor d;
     off_t at;
     size_t bytes;
+    uint64_t hash;
+    bool seen = false;
   };
+  static std::string Name(int k, const std::string& name) { return std::to_string(k) + "/" + name; }
+  static uint64_t Hash64(const void* p, size_t n) {
+    const uint8_t* b = static_cast<const uint8_t*>(p);
+    uint64_t h = 0x9E3779B97F4A7C15ull ^ n;
+    for (; n >= 8; b += 8, n -= 8) {
+      uint64_t v;
+      memcpy(&v, b, 8);
+      h = (h ^ v) * 0xFF51AFD7ED558CCDull;
+      h ^= h >> 32;
+    }
+    for (; n; ++b, --n) h = (h ^ *b) * 1099511628211ull;
+    return h;
+  }
+  void Write(const void* p, size_t n) {
+    for (size_t done = 0; done < n;) {
+      const ssize_t k = pwrite(fd_, static_cast<const uint8_t*>(p) + done, n - done, end_ + done);
+      if (k <= 0) Stop("swap", "cannot write " + made_);
+      done += k;
+    }
+    end_ += n;
+  }
+  bool ReadAt(void* p, size_t n, off_t at) const {
+    for (size_t done = 0; done < n;) {
+      const ssize_t k = pread(fd_, static_cast<uint8_t*>(p) + done, n - done, at + done);
+      if (k <= 0) return false;
+      done += k;
+    }
+    return true;
+  }
+  // A stored file that went bad is taken away, and the next start makes it anew.
+  [[noreturn]] void Damaged(const std::string& why) {
+    if (!ready_) Stop("swap", path_ + ": " + why);
+    unlink(path_.c_str());
+    Say("STOPPED store: %s; it is removed, start again", why.c_str());
+    _exit(7);
+  }
+  // The stored file, if it is there and made for this key. One of ours that does not fit is removed; a file that is not ours is never touched.
+  bool Open() {
+    fd_ = open(path_.c_str(), O_RDONLY);
+    if (fd_ < 0) return false;
+    const off_t size = lseek(fd_, 0, SEEK_END);
+    char m[sizeof kMagic];
+    if (!ReadAt(m, sizeof m, 0) || memcmp(m, kMagic, sizeof m) != 0) Stop("store", path_ + " is there and is not a file of this program");
+    uint64_t tail[3];
+    std::string t, why = "it is not whole";
+    if (size > static_cast<off_t>(sizeof m + sizeof tail) && ReadAt(tail, sizeof tail, size - sizeof tail) && tail[1] < 1u << 24 &&
+        tail[0] + tail[1] + sizeof tail == static_cast<uint64_t>(size)) {
+      t.resize(tail[1]);
+      if (ReadAt(&t[0], t.size(), tail[0]) && Hash64(t.data(), t.size()) == tail[2]) {
+        const size_t line = t.find('\n') + 1, n = strtoull(t.c_str(), nullptr, 10);
+        why = "it was made for something else";
+        if (t.compare(line, n, key_) == 0 && n == key_.size()) {
+          for (size_t at = line + n + 1; at < t.size();) {
+            const size_t a = t.find(' ', at), e = t.find('\n', at);
+            char* p = &t[a];
+            const unsigned long long where = strtoull(p, &p, 10), bytes = strtoull(p, &p, 10), hash = strtoull(p, &p, 10);
+            table_[t.substr(at, a - at)] = {static_cast<off_t>(where), static_cast<size_t>(bytes), hash};
+            at = e + 1;
+          }
+          end_ = tail[0];
+          ready_ = true;
+          Say("store: used, %.0f MB, %zu pieces", end_ / 1048576.0, table_.size());
+          return true;
+        }
+      }
+    }
+    Say("store: made anew, %s", why.c_str());
+    close(fd_);
+    unlink(path_.c_str());
+    return false;
+  }
   md::cl::Environment* env_;
-  std::string path_;
+  std::string path_, key_, made_;
   std::vector<std::vector<Item>> items_;
   std::map<std::string, std::unique_ptr<md::cl::Tensor>> gpu_;
+  std::map<std::string, Place> table_;
   int fd_ = -1;
+  bool ready_ = false, done_ = false;
   off_t end_ = 0;
   size_t size_ = 0;
 };
@@ -666,6 +771,7 @@ class Gpu {
   // In a check run every layer has its own numbers.
   const Host& HostWeights(const std::string& name, int out, int in) {
     const bool own = o_.check || o_.real;
+    if (swap_ && swap_->Ready() && Rounded(name)) return Shape(out, in);
     const std::string key = own ? name : std::to_string(out) + "x" + std::to_string(in);
     auto it = host_.find(key);
     if (it != host_.end()) return it->second;
@@ -673,9 +779,14 @@ class Gpu {
     RawWeights raw;
     std::vector<float> whole;
     if (o_.real) {
-      whole = RealWeights(name, {out, in});
       raw.shape = OHWI(out, 1, 1, in);
-      if (Rounded(name)) RoundRows(whole, out, &raw.q, &raw.scale, o_.lift ? 6.2e-5f : 0.0f);
+      if (Rounded(name) && g_file->InRows(AnimaName(name))) {
+        const std::string bad = g_file->Rows(AnimaName(name), {out, in}, &raw.q, &raw.scale);
+        if (!bad.empty()) Stop("weights", bad);
+      } else {
+        whole = RealWeights(name, {out, in});
+        if (Rounded(name)) RoundRows(whole, out, &raw.q, &raw.scale, o_.lift ? kLeastScale : 0.0f);
+      }
     } else {
       raw = MakeRaw(key, out, in);
       if (name == "proof") {
@@ -683,6 +794,23 @@ class Gpu {
         for (int i = 0; i < out; ++i) raw.scale[i] = ProofScale(i);
       }
     }
+    return host_[key] = Lay(name, out, in, std::move(raw), std::move(whole));
+  }
+  // The same descriptions without any numbers, for weights that come from the stored file: made once a shape, from zeros.
+  const Host& Shape(int out, int in) {
+    const std::string key = std::to_string(out) + "x" + std::to_string(in);
+    auto it = shapes_.find(key);
+    if (it != shapes_.end()) return it->second;
+    RawWeights raw;
+    raw.shape = OHWI(out, 1, 1, in);
+    raw.q.assign(static_cast<size_t>(out) * in, 0);
+    raw.scale.assign(out, 1.0f);
+    Host h = Lay("set0.", out, in, std::move(raw), {});
+    for (md::TensorDescriptor* d : {&h.w, &h.scale, &h.sum}) d->SetData({});
+    return shapes_[key] = std::move(h);
+  }
+  // Weights in the order this GPU wants.
+  Host Lay(const std::string& name, int out, int in, RawWeights raw, std::vector<float> whole) {
     Host h;
     if (Rounded(name)) {
       md::Tensor<OHWI, DataType::kInt8> w;
@@ -711,7 +839,7 @@ class Gpu {
       if (d.size() != 1) Stop("weights", "the layout needs more than one tensor");
       h.w = std::move(d[0]);
     }
-    return host_[key] = std::move(h);
+    return h;
   }
   // A layer over many tokens in one job can hold the GPU longer than a frame, so it is cut into runs of `chunk` tokens.
   TH Linear(const std::string& name, const TH& x, int out) {
@@ -809,7 +937,7 @@ class Gpu {
   int from_ = 0;
   std::vector<std::unique_ptr<md::cl::Tensor>> tensors_;  // must outlive the context below
   md::cl::InferenceContext ctx_;
-  std::map<std::string, Host> host_;
+  std::map<std::string, Host> host_, shapes_;
   std::map<std::string, GpuModelBuilder::Weights> weights_;
   std::vector<std::string> names_;
   uint64_t external_ = 0;
@@ -1011,6 +1139,7 @@ int main(int argc, char** argv) {
     else if (k == "lift") o.lift = v != "0";
     else if (k == "parts") o.parts = atoi(v.c_str());
     else if (k == "swap") o.swap = v;
+    else if (k == "store") o.swap = v, o.store = true;
     else if (k == "stop") o.stop = atoi(v.c_str());
     else if (k == "floor") g_floor_mb = std::max(900L, atol(v.c_str()));
     else if (k == "passes") o.passes = atoi(v.c_str());
@@ -1040,7 +1169,7 @@ int main(int argc, char** argv) {
   const long rest = 700 + (o.tokens > 1024 ? 500 : 0);
   const long room = (free0 - g_floor_mb - rest) / set_mb;
   if (!o.swap.empty() && (o.parts < 2 || o.blocks % o.parts || !o.Int8())) {
-    Say("swap= needs parts= of the same size and 8-bit weights");
+    Say("swap= and store= need parts= of the same size and 8-bit weights");
     return 1;
   }
   if (o.parts < 1 || o.parts > o.blocks || (o.parts > 1 && (!o.real || o.steps < 1 || o.watch))) {
@@ -1124,7 +1253,20 @@ int main(int argc, char** argv) {
   Vec in_parts;
   std::unique_ptr<Swap> swap;  // before the parts that point into it
   std::vector<std::unique_ptr<Gpu>> kept;
-  if (!o.swap.empty()) swap = std::make_unique<Swap>(&env, o.swap, o.parts);
+  if (!o.swap.empty()) {
+    std::string key;
+    if (o.store) {
+      const auto& cl = env.GetDevicePtr()->GetInfo().opencl_info;
+      const std::string mark = file.Mark();
+      if (mark.empty()) Stop("weights", "the model cannot be read");
+      // `1` is this program's own way of laying the weights out: count it up when that changes, or ML Drift's pinned commit.
+      key = "1; ML Drift 0a90993b; model " + mark + "; " + cl.device_name + "; " + cl.opencl_c_version + "; " + cl.platform_version + "; " + cl.driver_version + "; parts " + std::to_string(o.parts) + ", " + o.type +
+            ", 8-bit kernels " + std::to_string(o.i8conv) + ", sum32 " + std::to_string(o.sum32) + ", lift " + std::to_string(o.lift) + ", round " + o.round;
+      for (char& c : key)
+        if (c == '\n') c = ' ';
+    }
+    swap = std::make_unique<Swap>(&env, o.swap, o.parts, key, file.RowBytes());
+  }
   // One step with the blocks in parts: each part is loaded, run and taken off the GPU before the next one.
   auto Step = [&](const Vec& patches, const Vec& wave) {
     double ms = 0;
@@ -1134,6 +1276,8 @@ int main(int argc, char** argv) {
       if (static_cast<int>(kept.size()) == k) {
         kept.push_back(std::make_unique<Gpu>(&env, o, swap.get(), k));
         kept[k]->Load(now, rope, o.blocks * k / o.parts, o.blocks * (k + 1) / o.parts);
+        if (swap->Ready()) swap->In(k);
+        else if (k + 1 == o.parts) swap->Finish();
         Say("swap: one set of weights on the GPU, %.0f MB", swap->Mb());
       } else {
         swap->In(k);
@@ -1160,6 +1304,7 @@ int main(int argc, char** argv) {
   g_working = true;
   const double first = whole ? whole->Pass() : Step(in.x, in.t);
   Say("first pass: %.0f ms", first);
+  if (o.real) Say("read from the model's file: %lld MB; the first answer after %.1f s", file.BytesRead() / 1000000, Ms(g_start) / 1000);
   std::vector<double> t;
   const auto t0 = Clock::now();
   for (int i = 0; whole && i < o.passes && (i == 0 || (Ms(t0) < 80000 && LeftMs() > 2.5 * first)); ++i) t.push_back(whole->Pass());

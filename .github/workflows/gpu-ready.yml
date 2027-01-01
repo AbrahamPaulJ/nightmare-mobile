@@ -1,0 +1,108 @@
+# The model as a neutral 8-bit file, and its weights kept between starts in this GPU's own order: the same numbers as rounding and loading anew, byte for byte?
+# Nothing of the model is uploaded.
+name: gpu-ready
+on:
+  push:
+    branches: [gpu-ready]
+    paths: ["check/**", "anima/neutral_check.py", ".github/workflows/gpu-ready.yml"]
+permissions:
+  contents: read
+  actions: read
+env:
+  MLD: 0a90993b6d9eb877bd99530e235a2b91c802dcb5
+  ANIMA: https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files
+  RUN: "52933268734"
+jobs:
+  ready:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: engine, path: ref, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - name: ML Drift at the pinned commit
+        run: |
+          set -euo pipefail
+          git init -q mld; cd mld; git fetch -q --depth 1 https://github.com/google-ai-edge/ml-drift "$MLD"; git checkout -q FETCH_HEAD
+          sudo apt-get update -q; sudo apt-get install -yq ninja-build ccache clang pocl-opencl-icd ocl-icd-opencl-dev clinfo
+          cp -r ../check ml_drift/samples/check; echo 'add_subdirectory(samples/check)' >> ml_drift/CMakeLists.txt
+          sed -i 's/CL_DEVICE_TYPE_GPU/CL_DEVICE_TYPE_ALL/' ml_drift/cl/cl_device.cc  # as in gpu-check.yml
+          sed -i '/^bool GpuInfo::SupportsImageBuffer/,/^}/s/return opencl_info.cl_version >= OpenClVersion::kCl1_2;/return false;/' ml_drift/common/gpu_info.cc
+          sed -i '/{"intel", GpuVendor::kIntel},/d' ml_drift/common/gpu_info.cc
+          test "$(git diff --name-only | wc -l)" = 3
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "gpu-check-host-ready-${{ github.sha }}", restore-keys: gpu-check-host- }
+      - name: Build
+        run: |
+          set -euo pipefail
+          cd mld/ml_drift; cmake --preset host-release-cl -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMLD_BUILD_SAMPLES=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -B ../build/host > cmake.log 2>&1 || { tail -30 cmake.log; exit 1; }
+          cd ../build/host; ninja gpu_check > b.log 2>&1 || { grep -E 'error' -A4 b.log | head -60; exit 1; }
+      - name: The neutral file
+        run: |
+          set -euo pipefail; cd "$RUNNER_TEMP"; df -h . | tail -1
+          curl -sfL --retry 5 -o dit.safetensors "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors"
+          g++ -O2 -std=c++17 -Wall -o neutral "$GITHUB_WORKSPACE/check/neutral.cc"
+          time ./neutral dit.safetensors n.safetensors; ./neutral dit.safetensors again.safetensors > /dev/null; cmp n.safetensors again.safetensors; rm again.safetensors
+          ls -l n.safetensors; sha256sum n.safetensors
+          ! ./neutral n.safetensors x.safetensors || exit 1   # one that is rounded already is refused
+          head -c 1000000 dit.safetensors > short; ! ./neutral short x.safetensors || exit 1; rm short
+          python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
+          python3 "$GITHUB_WORKSPACE/anima/neutral_check.py" dit.safetensors n.safetensors
+      - name: Today's way, the neutral file, and the stored weights
+        run: |
+          set -uo pipefail; T="$RUNNER_TEMP"; F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); mkdir -p got
+          go() { n=$1; shift; echo "=== $n"; "$F" real prio=normal seconds=2000 tokens=1024 type=int8f32 gelu=tanh sum=0.0625 lift=1 steps=10 parts=2 in=ref/512-1 save=got/$n.f32 "$@" > $n.txt 2>&1; r=$?; grep -vE '^output' $n.txt; echo "exit $r"; return $r; }
+          say() { grep -q "$2" $1.txt || { echo "MISSING in $1: $2"; exit 1; }; }
+          go today model=$T/dit.safetensors swap=$T/swap.bin stop=2 || exit 1
+          rm $T/dit.safetensors
+          go first model=$T/n.safetensors store=$T/ready.bin stop=2 || exit 1; say first 'store: written'
+          go second model=$T/n.safetensors store=$T/ready.bin stop=2 || exit 1; say second 'store: used'
+          cmp got/today.f32 got/first.f32 || exit 1; cmp got/today.f32 got/second.f32 || exit 1
+          m=$(sed -n 's/^read from the model.s file: \([0-9]*\) MB.*/\1/p' second.txt); [ "$m" -lt 100 ] || { echo "the second start read $m MB of the model"; exit 1; }
+          ls -l $T/ready.bin; [ ! -e $T/ready.bin.part ] || exit 1
+          # one number changed: told, taken away, and not used
+          python3 - "$T/ready.bin" <<'P'
+          import sys
+          f = open(sys.argv[1], 'r+b'); f.seek(700_000_000); b = f.read(1)[0]; f.seek(700_000_000); f.write(bytes([b ^ 1]))
+          P
+          go changed model=$T/n.safetensors store=$T/ready.bin stop=2; [ $? = 7 ] && [ ! -e $T/ready.bin ] || exit 1
+          # a file that is not ours is left alone
+          echo "somebody's file, longer than the sixteen first letters" > $T/other.bin; cp $T/other.bin $T/other.was
+          go other model=$T/n.safetensors store=$T/other.bin stop=1; [ $? = 2 ] && cmp $T/other.bin $T/other.was || exit 1
+          # written for one way of calculating, asked for another: made anew
+          go third model=$T/n.safetensors store=$T/ready.bin stop=1 || exit 1
+          go otherway model=$T/n.safetensors store=$T/ready.bin i8conv=0 stop=1 || exit 1; say otherway 'made for something else'; say otherway 'store: written'
+          # cut short: made anew, and right again
+          truncate -s -1000 $T/ready.bin
+          go cut model=$T/n.safetensors store=$T/ready.bin stop=2 || exit 1; say cut 'it is not whole'; cmp got/today.f32 got/cut.f32 || exit 1
+          ! cmp -s got/third.f32 got/today.f32 || { echo "the comparison cannot fail"; exit 1; }   # one step against two
+          echo "=== all as they should be"
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: ML Drift at the pinned commit
+        run: |
+          set -euo pipefail
+          git init -q mld; cd mld; git fetch -q --depth 1 https://github.com/google-ai-edge/ml-drift "$MLD"; git checkout -q FETCH_HEAD
+          sudo apt-get update -q; sudo apt-get install -yq ninja-build ccache
+          if [ -d ../check ]; then cp -r ../check ml_drift/samples/check; echo 'add_subdirectory(samples/check)' >> ml_drift/CMakeLists.txt; fi
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "gpu-check-${{ github.sha }}", restore-keys: gpu-check- }
+      - name: Configure
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"; echo "$ANDROID_NDK_HOME"; cmake --version
+          cd mld/ml_drift; cmake --preset android-arm64-release-static-cl -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build
+        run: |
+          set -euo pipefail
+          cd mld/build/android-release-static-cl
+          T=mld_samples_stable_diffusion_sd_gpu_opencl; if [ -d ../../ml_drift/samples/check ]; then T=gpu_check; fi
+          ninja "$T"; mkdir -p "$RUNNER_TEMP/out"; F=$(find . -type f -name "$T" -perm -u+x | head -1); ls -l "$F"
+          S=$(ls -d "${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"/toolchains/llvm/prebuilt/linux-x86_64/bin); "$S/llvm-strip" -o "$RUNNER_TEMP/out/$T" "$F"; "$S/llvm-readelf" -d "$RUNNER_TEMP/out/$T" | grep NEEDED
+          { echo "This app contains ML Drift, https://github.com/google-ai-edge/ml-drift, unchanged, and the libraries it is built on."; for f in ../../LICENSE ../../NOTICE _deps/*-src/LICENSE* _deps/*-src/NOTICE* _deps/*-src/COPYING*; do if [ -f "$f" ]; then printf '\n\n==== %s\n\n' "${f#../../}"; cat "$f"; fi; done; } > "$RUNNER_TEMP/out/licences.txt"; grep '^====' "$RUNNER_TEMP/out/licences.txt"
+          cp ../../LICENSE "$RUNNER_TEMP/out/ML-DRIFT-LICENSE.txt"; ls -l "$RUNNER_TEMP/out"; sha256sum "$RUNNER_TEMP/out/"*
+      - uses: actions/upload-artifact@v4
+        with: { name: gpu-check, path: "${{ runner.temp }}/out", retention-days: 30 }

@@ -1,4 +1,4 @@
-// Reads a .safetensors file one tensor at a time, as 32-bit floats, and rounds rows to 8 bit.
+// Reads a .safetensors file one tensor at a time, as 32-bit floats, and rounds rows to 8 bit; or reads the rows that neutral.cc has rounded before.
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -9,6 +9,9 @@
 #include <map>
 #include <string>
 #include <vector>
+
+// Phone GPUs take a half number under 6.1e-5 as 0, and with a row's scale the whole row.
+constexpr float kLeastScale = 6.2e-5f;
 
 class WeightsFile {
  public:
@@ -32,6 +35,7 @@ class WeightsFile {
     std::string h(n, 0);
     if (fread(&h[0], 1, n, f_) != n) return "the header is cut short";
     base_ = 8 + static_cast<long long>(n);
+    size_ = size;
     size_t at = h.find('{') + 1;
     for (;;) {
       const size_t a = h.find('"', at);
@@ -52,7 +56,7 @@ class WeightsFile {
       for (long long v : shape) count *= v;
       if (place.size() != 2) return "no place for " + name;
       e.from = place[0], e.to = place[1];
-      const int bytes = e.type == "F32" ? 4 : e.type == "BF16" || e.type == "F16" ? 2 : 0;
+      const int bytes = e.type == "F32" ? 4 : e.type == "BF16" || e.type == "F16" ? 2 : e.type == "I8" ? 1 : 0;
       if (!bytes) return name + " is " + e.type;
       if (e.from < 0 || e.to - e.from != count * bytes || base_ + e.to > size) return "the wrong size for " + name;
       all_[name] = e;
@@ -60,6 +64,56 @@ class WeightsFile {
     return all_.empty() ? "no tensors in it" : "";
   }
   size_t Count() const { return all_.size(); }
+  const std::map<std::string, Entry>& All() const { return all_; }
+  long long BytesRead() const { return read_; }
+  static std::string ScaleName(const std::string& weight) { return weight.substr(0, weight.rfind('.')) + ".scale"; }
+  // The bytes of the blocks' layers once they are rows of 8 bit.
+  long long RowBytes() const {
+    long long n = 0;
+    for (const auto& e : all_)
+      if (e.first.find("diffusion_model.blocks.") != std::string::npos && e.second.shape.size() == 2) n += static_cast<long long>(e.second.shape[0]) * e.second.shape[1];
+    return n;
+  }
+  // Which model this is: its length, its table and 256 places of it. Two models of one shape have the same length and table, so the numbers must speak.
+  std::string Mark() const {
+    uint64_t h = 1469598103934665603ull;
+    std::vector<uint8_t> b(4096);
+    for (int i = 0; i <= 256; ++i) {
+      const long long at = i == 256 ? 0 : base_ + (size_ - base_) / 256 * i;
+      if (fseeko(f_, at, SEEK_SET) != 0) return "";
+      const size_t n = fread(b.data(), 1, b.size(), f_);
+      for (size_t k = 0; k < n; ++k) h = (h ^ b[k]) * 1099511628211ull;
+    }
+    return std::to_string(size_) + "-" + std::to_string(h);
+  }
+  // The bytes as they lie in the file. An empty answer means it worked.
+  std::string Raw(const std::string& name, std::vector<uint8_t>* out) const {
+    auto it = all_.find(name);
+    if (it == all_.end()) return "no " + name + " in the file";
+    out->resize(it->second.to - it->second.from);
+    if (fseeko(f_, base_ + it->second.from, SEEK_SET) != 0 || fread(out->data(), 1, out->size(), f_) != out->size()) return name + " is cut short";
+    read_ += out->size();
+    return "";
+  }
+  bool InRows(const std::string& name) const {
+    auto it = all_.find(name);
+    return it != all_.end() && it->second.type == "I8";
+  }
+  // Rows that are rounded already, and their scales.
+  std::string Rows(const std::string& name, const std::vector<long>& shape, std::vector<int8_t>* q, std::vector<float>* scale) const {
+    auto it = all_.find(name);
+    if (it == all_.end() || it->second.type != "I8") return "no 8-bit " + name + " in the file";
+    if (it->second.shape != shape) return name + " has another shape";
+    std::string bad = Read(ScaleName(name), {shape[0]}, scale);
+    if (!bad.empty()) return bad;
+    for (float v : *scale)
+      if (!std::isfinite(v) || v < kLeastScale) return ScaleName(name) + " holds a scale that no GPU should get";
+    std::vector<uint8_t> raw;
+    if (!(bad = Raw(name, &raw)).empty()) return bad;
+    q->resize(raw.size());
+    memcpy(q->data(), raw.data(), raw.size());
+    return "";
+  }
   bool Has(const std::string& name) const { return all_.count(name) != 0; }
   // An empty answer means it worked.
   std::string Read(const std::string& name, const std::vector<long>& shape, std::vector<float>* out) const {
@@ -67,8 +121,10 @@ class WeightsFile {
     if (it == all_.end()) return "no " + name + " in the file";
     const Entry& e = it->second;
     if (e.shape != shape) return name + " has another shape";
-    std::vector<uint8_t> raw(e.to - e.from);
-    if (fseeko(f_, base_ + e.from, SEEK_SET) != 0 || fread(raw.data(), 1, raw.size(), f_) != raw.size()) return name + " is cut short";
+    if (e.type == "I8") return name + " is in 8 bit";
+    std::vector<uint8_t> raw;
+    const std::string bad = Raw(name, &raw);
+    if (!bad.empty()) return bad;
     if (e.type == "F32") {
       out->resize(raw.size() / 4);
       memcpy(out->data(), raw.data(), raw.size());
@@ -110,12 +166,12 @@ class WeightsFile {
     return v >> 15 ? -x : x;
   }
   FILE* f_ = nullptr;
-  long long base_ = 0;
+  long long base_ = 0, size_ = 0;
+  mutable long long read_ = 0;
   std::map<std::string, Entry> all_;
 };
 
-// One symmetric scale a row, whole numbers from -127 to 127. A scale under `least` is lifted to it, and its row uses fewer of the numbers:
-// phone GPUs take a half number under 6.1e-5 as 0, and the whole row with it.
+// One symmetric scale a row, whole numbers from -127 to 127. A scale under `least` is lifted to it, and its row uses fewer of the numbers.
 inline void RoundRows(const std::vector<float>& w, int rows, std::vector<int8_t>* q, std::vector<float>* scale, float least = 0) {
   const size_t n = w.size() / rows;
   q->resize(w.size());
