@@ -1,0 +1,122 @@
+diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
+index ec231ea..74f0f44 100644
+--- a/src/model/diffusion/anima.hpp
++++ b/src/model/diffusion/anima.hpp
+@@ -246,6 +246,36 @@ namespace Anima {
+         }
+     };
+ 
++    // nightmare (dit/327): the text is padded to 512 rows of zeros BEHIND the text adapter, and k and v have no bias term: an empty row's key and value are
++    // zero, with LoRAs too, so all it does is count in the softmax's sum. `rows` of them with a weight count for all, in front, where dit/270 puts a weight.
++    // ⚠ 192 keys at least: with fewer than three blocks of 64 the NPU's kernel runs on one thread. Only with NM_ANIMA_EMPTY_ROWS=1.
++    struct AnimaEmptyRows {
++        int64_t rows = 0;  // 0: all of them stay, as ever
++        float weight = 0.f;
++
++        ggml_tensor* attend(ggml_context* ctx, ggml_tensor* q, ggml_tensor* k, ggml_tensor* v, float scale) const {
++            auto out = ggml_flash_attn_ext(ctx, q, k, v, nullptr, scale, 0, 0);
++            ggml_flash_attn_ext_set_key_bias(out, (int32_t)rows, weight);
++            return out;
++        }
++        static AnimaEmptyRows of(GGMLRunnerContext* ctx, int64_t text, int64_t queries, int64_t head_dim, int64_t heads) {
++            static const bool on = [] {
++                const char* e = getenv("NM_ANIMA_EMPTY_ROWS");
++                return e != nullptr && atoi(e) != 0;
++            }();
++            const int64_t keys = std::max<int64_t>(192, GGML_PAD(text + 1, 64));
++            if (!on || !ctx->flash_attn_enabled || ctx->backend == nullptr || keys >= 512) {
++                return {};
++            }
++            AnimaEmptyRows r;
++            r.rows   = keys - text;
++            r.weight = std::log((float)(512 - text) / (float)r.rows);
++            auto q   = ggml_new_tensor_3d(ctx->ggml_ctx, GGML_TYPE_F32, head_dim, queries, heads);
++            auto kv  = ggml_new_tensor_3d(ctx->ggml_ctx, GGML_TYPE_F16, head_dim, keys, heads);
++            return ggml_backend_supports_op(ctx->backend, r.attend(ctx->ggml_ctx, q, kv, kv, 1.f / sqrtf((float)head_dim))) ? r : AnimaEmptyRows();
++        }
++    };
++
+     struct AnimaAttention : public GGMLBlock {
+     protected:
+         int64_t num_heads;
+@@ -411,7 +441,9 @@ namespace Anima {
+         // same ops in the run's first step and read from the cache in the others, where `text` may be null. `group`: the piece that makes them.
+         // `key` empty: nothing is kept, and nullptr where flash attention does not take these shapes. forward() comes here for dit/254 too: one of q, k
+         // and v that has no fused op (a LoRA can do that) is then made apart alone in both, and both give the same bytes.
+-        ggml_tensor* forward_text(GGMLRunnerContext* ctx, ggml_tensor* hidden_states, ggml_tensor* text, const std::string& key, const std::string& group) {
++        // `empty` (dit/327): the first rows of k are zeros that count for more than themselves.
++        ggml_tensor* forward_text(GGMLRunnerContext* ctx, ggml_tensor* hidden_states, ggml_tensor* text, const std::string& key, const std::string& group,
++                                  const AnimaEmptyRows& empty = {}) {
+             auto c           = ctx->ggml_ctx;
+             const auto heads = [&](const char* name, const char* norm_name, ggml_tensor* x) {
+                 auto t = std::dynamic_pointer_cast<Linear>(blocks[name])->forward(ctx, x);
+@@ -438,9 +470,11 @@ namespace Anima {
+                     v = ggml_cast(c, by_head(heads("v_proj", nullptr, text)), GGML_TYPE_F16);
+                 }
+             }
+-            ggml_tensor* out = attend_heads(ctx, q, k, v, head_dim, head_dim * num_heads);
++            ggml_tensor* out = attend_heads(ctx, q, k, v, head_dim, head_dim * num_heads, empty.rows == 0 ? FlashAttention() : [&](ggml_tensor* q, ggml_tensor* k, ggml_tensor* v, float scale) {
++                return empty.attend(c, q, k, v, scale);
++            });
+             if (out == nullptr) {  // no flash attention for these shapes here: nothing is kept
+-                GGML_ASSERT(!kept);
++                GGML_ASSERT(!kept && empty.rows == 0);
+                 return key.empty() ? nullptr : forward(ctx, hidden_states, text);
+             }
+             if (!kept && !key.empty()) {
+@@ -594,6 +628,7 @@ namespace Anima {
+     struct TransformerBlock : public GGMLBlock {
+     public:
+         std::string text_key, text_group;  // nightmare (dit/326): where this call's k and v of the text are kept; empty: they are not
++        AnimaEmptyRows empty_rows;          // nightmare (dit/327)
+ 
+         TransformerBlock(int64_t hidden_size,
+                          int64_t text_embed_dim,
+@@ -636,8 +671,8 @@ namespace Anima {
+             hidden_states         = gated_residual(ctx, hidden_states, h, gate1);
+ 
+             auto [normed2, gate2] = norm2->forward(ctx, hidden_states, embedded_timestep, temb);
+-            h                     = text_key.empty() ? attn2->forward(ctx, normed2, encoder_hidden_states, nullptr, nullptr)
+-                                                     : attn2->forward_text(ctx, normed2, encoder_hidden_states, text_key, text_group);
++            h                     = text_key.empty() && empty_rows.rows == 0 ? attn2->forward(ctx, normed2, encoder_hidden_states, nullptr, nullptr)
++                                                     : attn2->forward_text(ctx, normed2, encoder_hidden_states, text_key, text_group, empty_rows);
+             hidden_states         = gated_residual(ctx, hidden_states, h, gate2);
+ 
+             auto [normed3, gate3] = norm3->forward(ctx, hidden_states, embedded_timestep, temb);
+@@ -710,12 +745,13 @@ namespace Anima {
+         std::string text_key;  // nightmare (dit/326): this call's text (AnimaRunner::text_key), or empty
+ 
+         // Every block told where its k and v of the text are kept. True where all of them are there: the text itself is not needed then.
+-        bool find_text(GGMLRunnerContext* ctx, bool control) {
++        bool find_text(GGMLRunnerContext* ctx, bool control, const AnimaEmptyRows& empty) {
+             bool all        = !text_key.empty();
+             const auto tell = [&](const std::string& name, const std::shared_ptr<GGMLBlock>& at) {
+                 auto block        = std::dynamic_pointer_cast<TransformerBlock>(at);
+                 block->text_key   = text_key.empty() ? "" : text_key + "." + name;
+                 block->text_group = "anima." + name;
++                block->empty_rows = empty;
+                 all = all && ctx->load_cache_tensor(block->text_key + ".k") != nullptr && ctx->load_cache_tensor(block->text_key + ".v") != nullptr;
+             };
+             for (int i = 0; i < config.num_layers; i++) {
+@@ -813,7 +849,8 @@ namespace Anima {
+                 embedded_timestep = ggml_add(ctx->ggml_ctx, embedded_timestep, mode_embed);
+             }
+ 
+-            const bool text_kept = find_text(ctx, control != nullptr);  // nightmare (dit/326)
++            const AnimaEmptyRows empty = t5_ids != nullptr ? AnimaEmptyRows::of(ctx, t5_ids->ne[0], x->ne[1], config.head_dim, config.num_heads) : AnimaEmptyRows();
++            const bool text_kept = find_text(ctx, control != nullptr, empty);  // nightmare (dit/326)
+             if (!text_key.empty()) {
+                 LOG_DEBUG("%s: %s", text_key.c_str(), text_kept ? "the text taken from the step before" : "the text's k and v made");
+             }
+@@ -829,7 +866,10 @@ namespace Anima {
+                     w               = ggml_repeat_4d(ctx->ggml_ctx, w, adapted_context->ne[0], adapted_context->ne[1], adapted_context->ne[2], 1);
+                     adapted_context = ggml_mul(ctx->ggml_ctx, adapted_context, w);
+                 }
+-                if (adapted_context->ne[1] < 512) {
++                if (empty.rows != 0) {  // nightmare (dit/327)
++                    auto pad_ctx    = ggml_ext_zeros(ctx->ggml_ctx, adapted_context->ne[0], empty.rows, adapted_context->ne[2], 1);
++                    adapted_context = ggml_concat(ctx->ggml_ctx, pad_ctx, adapted_context, 1);
++                } else if (adapted_context->ne[1] < 512) {
+                     auto pad_ctx    = ggml_ext_zeros(ctx->ggml_ctx,
+                                                      adapted_context->ne[0],
+                                                      512 - adapted_context->ne[1],

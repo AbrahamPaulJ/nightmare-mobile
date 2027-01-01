@@ -1,0 +1,47 @@
+diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
+index e7bd403..7fabce7 100644
+--- a/src/model/diffusion/anima.hpp
++++ b/src/model/diffusion/anima.hpp
+@@ -269,6 +269,25 @@ namespace Anima {
+             blocks[this->out_proj_name] = std::make_shared<Linear>(inner_dim, query_dim, false);
+         }
+ 
++        // nightmare (dit/254): cross-attention's q, k and v in one op each, as self-attention's since dit/129: normed a head at a time, never
++        // roped, k and v in f16. Another rounding, so another version of the same picture. Only with NM_ANIMA_CROSS_FUSED=1.
++        static bool cross_fused(GGMLRunnerContext* ctx) {
++            static const bool on = [] {
++                const char* e = getenv("NM_ANIMA_CROSS_FUSED");
++                return e != nullptr && atoi(e) != 0;
++            }();
++            return on && ctx->flash_attn_enabled && ctx->backend != nullptr;
++        }
++        ggml_tensor* project_heads(GGMLRunnerContext* ctx, const char* name, ggml_tensor* x, const char* norm_name, ggml_type type) {
++            auto proj          = std::dynamic_pointer_cast<Linear>(blocks[name]);
++            auto norm          = norm_name != nullptr ? std::dynamic_pointer_cast<AnimaQKNorm>(blocks[norm_name]) : nullptr;
++            ggml_tensor* scale = norm != nullptr ? norm->weight(ctx) : nullptr;
++            return proj->forward_fused(ctx, x, [&](ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* lora) {
++                auto out = ggml_mul_mat_ex_heads(ctx->ggml_ctx, w, x, n_lora, down, up, lora, head_dim, scale, nullptr, norm != nullptr ? norm->epsilon() : 0.f, type);
++                return scale != nullptr ? ggml_mul_mat_ex_set_rope_pairs(out) : out;
++            });
++        }
++
+         ggml_tensor* forward(GGMLRunnerContext* ctx,
+                              ggml_tensor* hidden_states,
+                              ggml_tensor* encoder_hidden_states = nullptr,
+@@ -290,6 +309,16 @@ namespace Anima {
+             auto k_norm   = std::dynamic_pointer_cast<AnimaQKNorm>(blocks["k_norm"]);
+             auto out_proj = std::dynamic_pointer_cast<Linear>(blocks[out_proj_name]);
+ 
++            if (pe_q == nullptr && pe_k == nullptr && tap == nullptr && cross_fused(ctx)) {  // nightmare (dit/254)
++                auto q     = project_heads(ctx, "q_proj", hidden_states, "q_norm", GGML_TYPE_F32);
++                auto k     = q != nullptr ? project_heads(ctx, "k_proj", encoder_hidden_states, "k_norm", GGML_TYPE_F16) : nullptr;
++                auto v     = k != nullptr ? project_heads(ctx, "v_proj", encoder_hidden_states, nullptr, GGML_TYPE_F16) : nullptr;
++                auto fused = v != nullptr ? attend_heads(ctx, q, k, v, head_dim, head_dim * num_heads) : nullptr;
++                if (fused != nullptr) {
++                    return out_proj->forward(ctx, fused);
++                }
++            }
++
+             // nightmare (dit/129): self-attention's q, k and v in one op each, as MOSS's. NM_ANIMA_QKV_FUSED=0 builds them apart.
+             static const bool apart = [] {
+                 const char* e = getenv("NM_ANIMA_QKV_FUSED");

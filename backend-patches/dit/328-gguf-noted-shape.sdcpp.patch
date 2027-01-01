@@ -1,0 +1,48 @@
+--- a/src/model_io/gguf_io.cpp
++++ b/src/model_io/gguf_io.cpp
+@@ -39,6 +39,37 @@
+     return true;
+ }
+ 
++// Some converters store a narrow tensor in rows of 256 and keep its real shape, outermost first, under "comfy.gguf.orig_shape.<name>".
++// The bytes are the same in both shapes as long as a row of the real one is a whole number of blocks; if it is not, the tensor stays as stored.
++static void restore_noted_shape(const gguf_context* ctx, TensorStorage& tensor) {
++    const int64_t key = gguf_find_key(ctx, ("comfy.gguf.orig_shape." + tensor.name).c_str());
++    if (key < 0 || gguf_get_kv_type(ctx, key) != GGUF_TYPE_ARRAY || gguf_get_arr_type(ctx, key) != GGUF_TYPE_INT32) {
++        return;
++    }
++    const size_t n = gguf_get_arr_n(ctx, key);
++    if (n < 1 || n > SD_MAX_DIMS) {
++        return;
++    }
++    const int32_t* noted     = static_cast<const int32_t*>(gguf_get_arr_data(ctx, key));
++    int64_t left             = tensor.nelements();
++    int64_t shape[SD_MAX_DIMS] = {1, 1, 1, 1, 1};
++    for (size_t i = 0; i < n; i++) {
++        if (noted[i] <= 0 || left % noted[i] != 0) {
++            return;
++        }
++        left /= noted[i];
++        shape[n - 1 - i] = noted[i];
++    }
++    if (left != 1 || shape[0] % ggml_blck_size(tensor.type) != 0) {
++        return;
++    }
++    std::copy(shape, shape + SD_MAX_DIMS, tensor.ne);
++    tensor.n_dims = static_cast<int>(n);
++    while (tensor.n_dims > 1 && tensor.ne[tensor.n_dims - 1] == 1) {
++        tensor.n_dims--;
++    }
++}
++
+ bool read_gguf_file(const std::string& file_path,
+                     std::vector<TensorStorage>& tensor_storages,
+                     std::string* error) {
+@@ -87,6 +118,7 @@
+             set_error(error, "size mismatch for tensor '" + name + "'");
+             return false;
+         }
++        restore_noted_shape(ctx_gguf_, tensor_storage);
+ 
+         tensor_storages.push_back(tensor_storage);
+     }
