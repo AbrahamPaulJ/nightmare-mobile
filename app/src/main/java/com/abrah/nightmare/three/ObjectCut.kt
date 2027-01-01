@@ -32,15 +32,67 @@ object ObjectCut {
     fun of(context: Context, photo: Bitmap, freeEngine: () -> Unit = {}): Bitmap {
         val small = within(photo)
         val out = if (seeThrough(small)) small else {
-            val kept = SubjectMatte.cachedGrey(context, photo)
-            if (kept == null) {
-                if (!Cutout.isInstalled(context)) throw NeedsDownload(NeedsDownload.CUTOUT, "download ${Cutout.LABEL} first. In Models, Tools")
-                if (BackendProcess.launchedKey != null && !Cutout.hasRoom(context)) freeEngine()
-            }
-            Matte.cut(small, kept ?: Cutout.matte(context, photo).also { SubjectMatte.put(context, photo, it) })
+            val first = matteOf(context, photo, freeEngine)
+            // ⚠ The kept first look may outlive the remover: no download for the second one alone.
+            val near = if (Cutout.isInstalled(context)) closer(photo, first) { matteOf(context, it, freeEngine) } else null
+            near ?: Matte.cut(small, first)
         }
         check(holdsObject(pixels(out))) { "no object was found in the picture. Try one with a single object that stands out from its background" }
         return out
+    }
+
+    /** ⭐ [photo]'s grey matte: the kept one, else made now and kept, so another seed waits for neither look. */
+    private fun matteOf(context: Context, photo: Bitmap, freeEngine: () -> Unit): Bitmap {
+        SubjectMatte.cachedGrey(context, photo)?.let { return it }
+        if (!Cutout.isInstalled(context)) throw NeedsDownload(NeedsDownload.CUTOUT, "download ${Cutout.LABEL} first. In Models, Tools")
+        if (BackendProcess.launchedKey != null && !Cutout.hasRoom(context)) freeEngine()
+        return Cutout.matte(context, photo).also { SubjectMatte.put(context, photo, it) }
+    }
+
+    /** ⭐ The object's share of the photo under which a second look pays ([closer]). */
+    internal const val CLOSER_UNDER = 0.45f
+
+    /** The second look must hold this much of what the first one found, or the first one stands. */
+    private const val KEEPS = 0.7f
+
+    /**
+     * ⭐⭐ A second look at the object alone, cut from the photo's own pixels: the remover sees every picture at 512x512, so a small object
+     * came out with a pale rim and its narrow gaps closed. Null when it fills enough of the photo ([CLOSER_UNDER]), or when the
+     * second look lost part of it. ⚠ The program crops to the object anyway, so the smaller picture changes nothing else.
+     */
+    internal fun closer(photo: Bitmap, first: Bitmap, look: (Bitmap) -> Bitmap): Bitmap? {
+        val w = first.width
+        val h = first.height
+        val grey = pixels(first)
+        val box = boxOf(grey, w, h) ?: return null
+        if ((box[2] - box[0]).toFloat() * (box[3] - box[1]) / (w.toFloat() * h) >= CLOSER_UNDER) return null
+        val x0 = box[0] * photo.width / w
+        val y0 = box[1] * photo.height / h
+        val x1 = (box[2] * photo.width + w - 1) / w
+        val y1 = (box[3] * photo.height + h - 1) / h
+        val near = Bitmap.createBitmap(photo, x0, y0, x1 - x0, y1 - y0)
+        val second = look(near)
+        fun share(px: IntArray, of: Float) = px.count { (it and 0xFF) > SOLID } / of
+        // Both as shares of the box: the two mattes differ in size.
+        val had = share(grey, (box[2] - box[0]).toFloat() * (box[3] - box[1]))
+        if (share(pixels(second), second.width.toFloat() * second.height) < had * KEEPS) return null
+        return Matte.cut(within(near), second)
+    }
+
+    private const val SOLID = 127
+
+    /** ⚠ Pure: left, top, right, bottom (the last two past the end) of what is more than half there in the grey [px], with 6 % around it; null when nothing is. */
+    internal fun boxOf(px: IntArray, w: Int, h: Int): IntArray? {
+        var x0 = w; var y0 = h; var x1 = -1; var y1 = -1
+        for (y in 0 until h) for (x in 0 until w) if ((px[y * w + x] and 0xFF) > SOLID) {
+            if (x < x0) x0 = x
+            if (x > x1) x1 = x
+            if (y < y0) y0 = y
+            if (y > y1) y1 = y
+        }
+        if (x1 < 0) return null
+        val m = maxOf(x1 - x0, y1 - y0) * 6 / 100
+        return intArrayOf(maxOf(0, x0 - m), maxOf(0, y0 - m), minOf(w, x1 + m + 1), minOf(h, y1 + m + 1))
     }
 
     internal fun within(photo: Bitmap): Bitmap {
