@@ -51,7 +51,7 @@ jobs:
           "$L/aarch64-linux-android28-clang++" -std=c++17 -O2 -w -static -march=armv8-a -DGGML_MAX_NAME=160 -I"$SD/include" -I"$SD/src" -I"$SD" -I"$SD/ggml/include" -I"$SD/ggml/src" -I"$SD/thirdparty" anima/prompt.cpp nodl.o \
             -o out/prompt -Wl,--start-group $(find "$B" -name '*.a') -Wl,--end-group -lm 2> link.log || { grep -E 'error|undefined' link.log | head -40; exit 1; }
           "$L/aarch64-linux-android28-clang++" -std=c++17 -O2 -static -march=armv8-a -o out/neutral check/neutral.cc
-          "$L/llvm-strip" out/*; ls -l out; file out/*
+          cp out/prompt out/prompt-names; "$L/llvm-strip" out/prompt out/neutral; ls -l out; file out/*
       - uses: actions/upload-artifact@v4
         with: { name: words-phone, path: out, if-no-files-found: error, retention-days: 14 }
   words:
@@ -109,13 +109,16 @@ jobs:
           g++ -O2 -std=c++17 -Wall -Werror -o neutral check/neutral.cc && ./neutral $T/dit.safetensors $T/n2.safetensors && cmp $T/n.safetensors $T/n2.safetensors && rm $T/n2.safetensors || exit 1
           python3 anima/neutral_check.py $T/dit.safetensors $T/n.safetensors || R=1
           ./prompt $T/text.safetensors $T/llm.gguf own.st 512 11 4 "$Q$GIRL" | grep -vE '^\[|^$'; cmp own.st 512-1.st || R=1
-          phone/prompt $T/text.safetensors $T/llm.gguf old.st 512 11 4 "$Q$GIRL" | grep -vE '^\[|^$'; python3 anima/prompt_check.py ref/512-1 old.st || R=1
+          phone/prompt $T/text.safetensors $T/llm.gguf old.st 512 11 4 "$Q$GIRL" | grep -vE '^\[|^$'
+          [ -s old.st ] || { sudo apt-get install -yq gdb > /dev/null; gdb -batch -ex run -ex 'bt 25' -ex 'info registers' -ex 'x/6i $pc-12' -ex 'info threads' --args phone/prompt-names $T/text.safetensors $T/llm.gguf old.st 512 11 4 "$Q$GIRL" 2>&1 | grep -v '^\[New\|MB/s\|GB/s' | tail -90 | cut -c1-300; }
+          python3 anima/prompt_check.py ref/512-1 old.st || R=1
           sudo apt-get install -yq qemu-user-static > /dev/null
           echo "--- on a Cortex-A53, which has neither dot products nor half-precision sums"
           time qemu-aarch64-static -cpu cortex-a53 phone/prompt $T/text.safetensors $T/llm.gguf a53.st 512 11 4 "$Q$GIRL" | grep -vE '^\[|^$'; python3 anima/prompt_check.py ref/512-1 a53.st || R=1
           echo "--- control: the fast build must stop there"; qemu-aarch64-static -cpu cortex-a53 ./prompt $T/text.safetensors $T/llm.gguf x.st 512 11 4 "$Q$GIRL" > /dev/null 2>&1 && { echo "it did not"; R=1; }; rm -f x.st
           echo "=== the words for the pictures"; mkdir -p words
-          typed() { phone/prompt $T/text.safetensors $T/llm.gguf words/$1.st $2 $3 4 "$Q$4" | grep -vE '^\[|^$'; [ ${PIPESTATUS[0]} = 0 ] || exit 1; }
+          W=phone/prompt; [ -s old.st ] || { W=./prompt; echo "by the fast build, the phone's does not run"; }
+          typed() { $W $T/text.safetensors $T/llm.gguf words/$1.st $2 $3 4 "$Q$4" | grep -vE '^\[|^$'; [ ${PIPESTATUS[0]} = 0 ] || exit 1; }
           typed sign 1024 22 "$SIGN"; python3 anima/prompt_check.py ref/1024-2 words/sign.st || R=1
           typed knight 512 7 "1woman, adult, knight in silver armor, red cape, short black hair, standing in a castle courtyard, upper body, morning light"
           typed lake 512 5 "a quiet mountain lake at sunrise, pine trees, mist over the water, a small red boat, no humans"
