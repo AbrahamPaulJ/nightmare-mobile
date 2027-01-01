@@ -2299,6 +2299,12 @@
     <string name="knob_repaint_object">Перекрасить с Klein 4B</string>
     <string name="hint_repaint_object">FLUX.2 Klein 4B раскрашивает готовый объект с нескольких сторон. Занимает больше времени.</string>
     <string name="status_view">Раскраска\u00A0%1$d\u00A0из\u00A0%2$d</string>
+    <string name="solid_no_memory">Не хватило свободной памяти для 3D-объекта. Закройте другие приложения и запустите ещё раз</string>
+    <string name="solid_empty">Из этой картинки 3D-объект не получился. Возьмите картинку с одним предметом, который хорошо отделён от фона</string>
+    <string name="solid_npu_wrong">NPU этого телефона посчитал неверно, поэтому 3D-объект не получился. Дело не в картинке. Пожалуйста, отправьте журнал</string>
+    <string name="solid_files">Файл %1$s отсутствует или повреждён. Удалите модель в «Модели», 3D, и скачайте её снова</string>
+    <string name="solid_npu_stopped">NPU остановился во время создания 3D-объекта. Запустите ещё раз</string>
+    <string name="solid_stopped">3D-движок остановился. Пожалуйста, отправьте журнал</string>
     <string name="run_object_not_repainted">3D-объект не перекрашен: %1$s</string>
     <string name="run_object_repainted_part">Раскраска 3D-объекта остановилась: %1$s. Уже раскрашенное сохранено</string>
     <string name="info_repainted">Перекрашено с FLUX.2 Klein 4B</string>

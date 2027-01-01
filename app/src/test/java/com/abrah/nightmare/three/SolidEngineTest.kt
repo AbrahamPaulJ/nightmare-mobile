@@ -1,6 +1,9 @@
 package com.abrah.nightmare.three
 
+import com.abrah.nightmare.BackendProcess
 import com.abrah.nightmare.Ops
+import com.abrah.nightmare.R
+import com.abrah.nightmare.music.MusicNode
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStream
@@ -66,9 +69,9 @@ class SolidEngineTest {
         withTimeout(20_000) { withContext(Dispatchers.IO) { drive(program, room, silent, stuck) } }
     }
 
-    private suspend fun drive(program: Program, room: Long = 200, silent: Long = 60_000, stuck: Long = 60_000) = SolidEngine.drive(
+    private suspend fun drive(program: Program, room: Long = 200, silent: Long = 60_000, stuck: Long = 60_000, unit: Map<String, String> = emptyMap()) = SolidEngine.drive(
         { program }, out, { free.get() }, { log += it }, { p: Ops.Progress -> seen += Triple(p.phase, p.step, p.total) },
-        roomWaitMs = room, silentMs = silent, stuckMs = stuck, end = { it.destroy(); it.waitFor(5, TimeUnit.SECONDS) },
+        roomWaitMs = room, silentMs = silent, stuckMs = stuck, end = { it.destroy(); it.waitFor(5, TimeUnit.SECONDS) }, unit = unit, text = { "text $it" },
     )
 
     private fun failure(room: Long = 200, silent: Long = 60_000, stuck: Long = 60_000, program: Program): String =
@@ -189,7 +192,50 @@ class SolidEngineTest {
         val said = failure(program = Program { out.writeBytes("glTF".toByteArray()); say("@3d done triangles=5 bytes=8 seconds=9 file=x"); 0 })
         assertTrue(said, "4 of 8 bytes" in said)
         val none = failure(program = Program { out.writeBytes("glTF0123".toByteArray()); say("@3d done triangles=0 bytes=8 seconds=9 file=x"); 0 })
-        assertTrue(none, none.startsWith("no 3D object came out of this picture"))
+        assertEquals("text ${R.string.solid_empty}", none)
+    }
+
+    private fun Program.empty(vararg tests: String): Int {
+        tests.forEach { say("ggml-hex: HTP0 $it") }
+        say("@3d error empty no object came out of the picture"); return 1
+    }
+
+    /** ⭐ A phone whose NPU computed wrongly is not told to take another picture. */
+    @Test
+    fun anEmptyFormIsThePicturesFaultOnlyWhereTheNpuIsRight() {
+        assertEquals("text ${R.string.solid_empty}", failure(program = Program { empty("HMX self-test: ok, rel-err 0.0021") }))
+        assertEquals("text ${R.string.solid_npu_wrong}", failure(program = Program { empty("HMX self-test: FAILED (no answer)") }))
+    }
+
+    /** ⭐ The engine's word against the unit it was launched on ends the run before any stage, and the launch after it leaves that unit. */
+    @Test
+    fun aFailedSelfTestStartsItAgainOnAnotherUnit() = runBlocking {
+        val int8 = BackendProcess.matrixUnit(int8 = true)
+        val said = mutableListOf<Boolean>()
+        val launched = mutableListOf<Map<String, String>>()
+        val made = withTimeout(20_000) {
+            withContext(Dispatchers.IO) {
+                MusicNode.routed({ said += it.int8 }) { noUnit ->
+                    val unit = if (noUnit) BackendProcess.matrixUnit(int8 = false) else if (said.isEmpty()) emptyMap() else int8
+                    launched += unit
+                    drive(
+                        Program {
+                            when (launched.size) {
+                                1 -> say("ggml-hex: HTP0 HMX self-test: WRONG (zeros), rel-err 1.0000")
+                                2 -> say("ggml-hex: HTP0 HMX int8 self-test: WRONG, rel-err 0.5000")
+                                else -> say("ggml-hex: HTP0 HMX self-test: skipped (HMX off)")
+                            }
+                            if (launched.size < 3) Thread.sleep(60_000)
+                            out.writeBytes("glTF0123".toByteArray()); say("@3d done triangles=5 bytes=8 seconds=9 file=x"); 0
+                        },
+                        unit = unit,
+                    )
+                }
+            }
+        }
+        assertEquals(5, made.triangles)
+        assertEquals(listOf(false, true), said)
+        assertEquals(listOf(emptyMap(), int8, mapOf(BackendProcess.NO_HMX_KEY to "0")), launched)
     }
 
     @Test

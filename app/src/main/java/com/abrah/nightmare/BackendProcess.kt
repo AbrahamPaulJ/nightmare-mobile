@@ -225,8 +225,7 @@ object BackendProcess {
         spec.v73VideoInt8(caps) -> mapOf(W8A8_KEY to "1", W8A8_Q4_1_KEY to "1")  // Wan on the 8 Gen 2: the same, its Q4_1 weights too
         !spec.noHmxOn(caps) -> emptyMap()
         spec.i8HmxOn(caps) -> buildMap {
-            put(W8A8_KEY, "1")
-            putAll(I8_UNIT)
+            putAll(matrixUnit(int8 = true))
             // ⭐ Wan's 30 Q4_1 weights are 88 % of a step on HVX: 376 s of sampling without this, 27.5 with it (`docs/ENGINE-PERF.md` §6d).
             if (spec.family in Q4_1_IN_INT8) put(W8A8_Q4_1_KEY, "1")
             when {
@@ -236,20 +235,20 @@ object BackendProcess {
                 else -> put("NM_DIT_BACKEND", BlankDiagnosis.CPU_VAE)
             }
         }
-        else -> mapOf(NO_HMX_KEY to "0", "NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE)
+        else -> matrixUnit(int8 = false) + mapOf("NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE)
     }
 
+    /** ⭐ Pure: a launch that stays off the fp16 matrix unit: on the INT8 one alone, or on none. The one place that says how, for a model ([unitEnv]) and a program ([programHmxEnv]). */
+    internal fun matrixUnit(int8: Boolean): Map<String, String> = if (int8) mapOf(W8A8_KEY to "1") + I8_UNIT else mapOf(NO_HMX_KEY to "0")
+
     /**
-     * ⭐ Pure: the same half for a launch with NO model ([start]'s `upscalerOnly`), where an ESRGAN (Remacri, UltraSharp, an import) opens
-     * the DiT engine on the NPU by itself. ⚠ It got nothing until GitHub #220 was read (2026-12-24): on a chip whose fp16 matrix unit
+     * ⭐ Pure: the same half for a launch with NO model: an ESRGAN (Remacri, UltraSharp, an import) that opens the DiT engine on the NPU by
+     * itself ([start]'s `upscalerOnly`), and Image to 3D's program ([com.abrah.nightmare.three.SolidEngine]). ⚠ The upscaler got nothing until GitHub #220 was read (2026-12-24): on a chip whose fp16 matrix unit
      * returns zeros ([DeviceProbe.Caps.ditFp16Wrong], [DeviceProbe.hmxBad]) its convolutions ran on that unit. Now the INT8 one, as in a
      * DiT's process there, else none (`dit/221` then stores the weights plain). ⚠ Nothing below v73: the engine leaves HMX off there by itself.
      */
-    internal fun upscalerHmxEnv(caps: DeviceProbe.Caps): Map<String, String> = when {
-        !caps.qualcomm || !caps.ditNoHmx || caps.arch < ModelCatalog.DIT_V73_MIN_ARCH -> emptyMap()
-        caps.ditI8Hmx -> mapOf(W8A8_KEY to "1") + I8_UNIT
-        else -> mapOf(NO_HMX_KEY to "0")
-    }
+    internal fun programHmxEnv(caps: DeviceProbe.Caps): Map<String, String> =
+        if (!caps.qualcomm || !caps.ditNoHmx || caps.arch < ModelCatalog.DIT_V73_MIN_ARCH) emptyMap() else matrixUnit(caps.ditI8Hmx)
 
     /**
      * ⭐ Pure: what an upscale-only launch gets for the diffusion upscaler ([UpscalerSpec.diffusion], engine `dit/310`): a DiT, so the 8-bit
@@ -260,7 +259,7 @@ object BackendProcess {
      * other DiTs' op filter; on v75 none. That is how each drew the PC's picture on the S25 held to it (2026-12-30).
      */
     internal fun restorerEnv(caps: DeviceProbe.Caps, noFusion: Boolean): Map<String, String> =
-        upscalerHmxEnv(caps) + (if (caps.arch in 75..81 && !DeviceProbe.hmxI8Bad) mapOf(W8A8_KEY to "1") else emptyMap()) + mapOf("GGML_HEXAGON_OPFUSION" to if (noFusion || (caps.known && caps.arch < ModelCatalog.DIT_MIN_ARCH)) "0" else ANIMA_OPFUSION) +
+        programHmxEnv(caps) + (if (caps.arch in 75..81 && !DeviceProbe.hmxI8Bad) mapOf(W8A8_KEY to "1") else emptyMap()) + mapOf("GGML_HEXAGON_OPFUSION" to if (noFusion || (caps.known && caps.arch < ModelCatalog.DIT_MIN_ARCH)) "0" else ANIMA_OPFUSION) +
             (if (caps.qualcomm && caps.known && caps.arch < ModelCatalog.DIT_MIN_ARCH) mapOf("NM_RESTORE_MAX_VRAM" to "1") else emptyMap()) +
             (if (caps.qualcomm && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH) mapOf("GGML_HEXAGON_OPFILTER" to lowArchOpFilter(caps.arch, caps.ditI8Hmx)) else emptyMap())
 
@@ -1671,7 +1670,7 @@ object BackendProcess {
                         ).distinct().joinToString(":"),
                     )
                     put("DSP_LIBRARY_PATH", runtime.absolutePath)
-                    if (upscalerOnly) hmxCaps(context, DeviceProbe.caps()).let { c -> putAll(if (restorer) restorerEnv(c, HexFallback.noFusion(context)) else upscalerHmxEnv(c)) }
+                    if (upscalerOnly) hmxCaps(context, DeviceProbe.caps()).let { c -> putAll(if (restorer) restorerEnv(c, HexFallback.noFusion(context)) else programHmxEnv(c)) }
                     if (upscalerOnly && restorer) putAll(readDitEnvOverride(context))  // ⚠ Diagnostic, as in a DiT's launch below.
                     // ⭐⭐ ggml-hexagon asks FastRPC for its skel by bare name, so
                     // the runtime dir holding the skels AND the platform

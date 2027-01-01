@@ -2253,6 +2253,12 @@
     <string name="knob_repaint_object">用 Klein 4B 重新上色</string>
     <string name="hint_repaint_object">FLUX.2 Klein 4B 会从多个角度为做好的物体上色。需要更长时间。</string>
     <string name="status_view">上色\u00A0%1$d/%2$d</string>
+    <string name="solid_no_memory">空闲内存不足，无法生成 3D 物体。请关闭其他应用后重新运行</string>
+    <string name="solid_empty">这张图片没有生成 3D 物体。请换一张只有单个物体且与背景分明的图片</string>
+    <string name="solid_npu_wrong">这部手机的 NPU 计算有误，因此没有生成 3D 物体。这不是图片的问题。请分享日志</string>
+    <string name="solid_files">%1$s 的文件缺失或损坏。请在“模型”的 3D 中将其删除，然后重新下载</string>
+    <string name="solid_npu_stopped">生成 3D 物体时 NPU 停止了。请重新运行</string>
+    <string name="solid_stopped">3D 引擎已停止。请分享日志</string>
     <string name="run_object_not_repainted">3D 物体没有重新上色：%1$s</string>
     <string name="run_object_repainted_part">3D 物体的重新上色中断：%1$s。已上色的部分已保留</string>
     <string name="info_repainted">已用 FLUX.2 Klein 4B 重新上色</string>

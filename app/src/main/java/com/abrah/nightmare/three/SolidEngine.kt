@@ -3,6 +3,7 @@ package com.abrah.nightmare.three
 import android.content.Context
 import android.util.Log
 import com.abrah.nightmare.BackendProcess
+import com.abrah.nightmare.DeviceProbe
 import com.abrah.nightmare.HexAnima
 import com.abrah.nightmare.NeedsDownload
 import com.abrah.nightmare.Ops
@@ -112,7 +113,12 @@ object SolidEngine {
             )
             val dir = PACK?.dir(context) ?: work
             val dsp = listOf(dir.absolutePath, "/vendor/lib/rfsa/adsp", "/vendor/dsp/cdsp", "/system/lib/rfsa/adsp", "/dsp").joinToString(";")
-            val made = drive(
+            val say: (String) -> Unit = { Log.i(TAG, it); RunFacts.engineLine(it) }
+            // ⭐ Started again by the engine's own self-test, as a song is: on the INT8 unit where the fp16 one is wrong, on none where that is too.
+            val made = MusicNode.routed({ w -> say("[the self-test says ${w.verdict}: started again]"); if (w.remember) remember(context, w) }) { noUnit ->
+              val unit = if (noUnit) BackendProcess.matrixUnit(int8 = false) else BackendProcess.programHmxEnv(BackendProcess.hmxCaps(context, DeviceProbe.caps()))
+              if (unit.isNotEmpty()) say("[the matrix unit: $unit]")
+              drive(
                 start = {
                     ProcessBuilder(command + args).directory(work).redirectErrorStream(true).apply {
                         // ⚠ As the music engines' ([MusicNode]), each for the reason written there.
@@ -122,20 +128,29 @@ object SolidEngine {
                         environment()["GGML_HEXAGON_LIBHTP_DIR"] = dir.absolutePath
                         environment()["TRELLIS_THREADS"] = MusicNode.allowedCpus().coerceIn(1, 8).toString()
                         environment()["TMPDIR"] = work.absolutePath
+                        environment().putAll(unit)
                         environment().putAll(BackendProcess.readMusicEnvOverride(context))
                     }.start().also(::firstToGo)
                 },
                 out = out,
                 freeRam = { MusicNode.freeRam(context) },
-                log = { Log.i(TAG, it); RunFacts.engineLine(it) },
+                log = say,
                 onProgress = onProgress,
-            )
+                unit = unit,
+                text = { context.getString(it, Trellis.LABEL) },
+              )
+            }
             val kept = File(root, "solid_${seed}_${System.currentTimeMillis()}.glb")
             check(out.renameTo(kept)) { "the finished 3D object could not be moved: is the storage full?" }
             return Solid(kept, made.triangles, kept.length(), seed, made.seconds)
         } finally {
             work.deleteRecursively()
         }
+    }
+
+    /** ⭐ The phone's matrix unit computes wrongly, which the pictures learn too: the same test of the same unit, in an engine of the same source. */
+    private fun remember(context: Context, w: MusicNode.UnitWrong) {
+        if (w.int8) DeviceProbe.recordHmxI8SelfTest(context, w.verdict) else DeviceProbe.recordHmxSelfTest(context, w.verdict)
     }
 
     /** ⭐ [block] with the app kept alive as while an object is made: its repainting goes on with the screen off too. */
@@ -216,6 +231,10 @@ object SolidEngine {
         silentMs: Long = SILENT_MS,
         stuckMs: Long = STUCK_MS,
         end: (Process) -> Unit = { BackendProcess.end(it, graceMs = 2_000) },
+        /** ⭐ What [start] gave it for its matrix unit ([BackendProcess.programHmxEnv]): a self-test against that ends the run with [MusicNode.UnitWrong]. */
+        unit: Map<String, String> = emptyMap(),
+        /** ⭐ A string resource in the person's language, [Trellis.LABEL] its first argument. */
+        text: (Int) -> String,
     ): Made {
         val p = start()
         val lines = LinkedBlockingQueue<String>()
@@ -231,6 +250,7 @@ object SolidEngine {
         var low = freeRam()
         var done: SolidLine.Done? = null
         var error: SolidLine.Error? = null
+        var unitBad = false
         val silent = MusicNode.Silence(silentMs)
         val stuck = MusicNode.Silence(stuckMs)
         var heardAt = began
@@ -256,6 +276,8 @@ object SolidEngine {
                 if (line == null) continue
                 log(line)
                 tail.addLast(line); while (tail.size > 40) tail.removeFirst()
+                MusicNode.wrongUnit(line, int8 = BackendProcess.I8ONLY_KEY in unit)?.let { throw it }
+                if (failedSelfTest(line)) unitBad = true
                 val said = SolidLine.of(line)
                 if (said != null && said != SolidLine.Alive) movedAt = now
                 when (said) {
@@ -281,10 +303,10 @@ object SolidEngine {
             if (p.isAlive) end(p)
             log("[$PROGRAM exited ${runCatching { p.exitValue() }.getOrNull() ?: "?"}; lowest free memory ${low shr 20} MB]")
         }
-        error?.let { throw IllegalStateException(words(it)) }
+        error?.let { throw IllegalStateException(text(words(it, unitBad))) }
         val made = done ?: throw IllegalStateException(killedWords(low, stage, p.exitValue(), tail.toList()))
         // ⚠ A file with nothing in it is a whole file too.
-        if (made.triangles <= 0) throw IllegalStateException(words(SolidLine.Error("empty", "")))
+        if (made.triangles <= 0) throw IllegalStateException(text(words(SolidLine.Error("empty", ""), unitBad)))
         // ⚠ After "done" the file is whole, whatever the program does while closing ([MusicNode] kept no song of one that crashed there).
         check(out.length() == made.bytes && isGlb(out)) { "the 3D object was not written whole (${out.length()} of ${made.bytes} bytes): is the storage full?" }
         return Made(made.triangles, ((System.nanoTime() - began) / 1_000_000_000).toInt())
@@ -302,14 +324,19 @@ object SolidEngine {
 
     internal const val NO_ANSWER = "the 3D engine did not answer any more and was ended. Run it again; if it happens again, restart the phone"
 
-    /** ⚠ Pure: the program's own reason, in words that say what to do; the reason itself stays in it for the log. */
-    internal fun words(e: SolidLine.Error): String = when (e.word) {
-        "memory" -> "there was not enough free memory for the 3D object: close other apps and run it again"
-        "empty", "picture" -> "no 3D object came out of this picture. Try one with a single object that stands out from its background"
-        "files" -> "a file of ${Trellis.LABEL} is missing or damaged: delete it in Models, 3D, and download it again"
-        "npu" -> "the phone's NPU stopped while making the 3D object: run it again"
-        else -> "the 3D engine stopped"
-    } + if (e.reason.isEmpty()) "" else " (${e.reason})"
+    /** ⚠ Pure: what ended the program, in words that say what to do; its own reason is a line of the log. ⚠ [unitBad]: the NPU computes wrongly, so an empty form is not the picture's fault. */
+    internal fun words(e: SolidLine.Error, unitBad: Boolean): Int = when (e.word) {
+        "memory" -> R.string.solid_no_memory
+        "empty", "picture" -> if (unitBad) R.string.solid_npu_wrong else R.string.solid_empty
+        "files" -> R.string.solid_files
+        "npu" -> R.string.solid_npu_stopped
+        else -> R.string.solid_stopped
+    }
+
+    /** ⚠ Pure: a self-test that failed and ends no run ([MusicNode.wrongUnit]): it may have been the moment's memory. */
+    internal fun failedSelfTest(line: String): Boolean = BackendProcess.engineNpuLine(line)?.let { (kind, verdict) ->
+        kind == "hmx" && DeviceProbe.hmxSelfTestFailed(verdict) || kind == "hmx8" && DeviceProbe.hmxI8SelfTestFailed(verdict)
+    } == true
 
     /** ⚠ Pure: a program that ended without a word: Android took it for its memory, or it crashed. */
     internal fun killedWords(low: Long, stage: SolidLine.Stage?, exit: Int, lines: List<String>): String {

@@ -15,7 +15,7 @@ class Int8UnitTest {
     fun everyLaunchOnTheInt8UnitLeavesThe3dConvolutionsToTheCpu() {
         var asked = 0
         val envs = chips.flatMap { c ->
-            ModelCatalog.all.flatMap { m -> listOf(null, "/x/tiny").map { BackendProcess.hmxEnv(m, c, it) } } + BackendProcess.upscalerHmxEnv(c)
+            ModelCatalog.all.flatMap { m -> listOf(null, "/x/tiny").map { BackendProcess.hmxEnv(m, c, it) } } + BackendProcess.programHmxEnv(c)
         }
         for (e in envs) {
             assertEquals(e.toString(), e[BackendProcess.I8ONLY_KEY]?.let { "0" }, e[BackendProcess.CONV3D_I8_KEY])

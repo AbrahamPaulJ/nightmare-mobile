@@ -26,7 +26,7 @@ class Gh220UpscalerRouteTest {
     @Test
     fun aChipWithAWrongFp16UnitEnlargesOnTheInt8One() {
         for (soc in DeviceProbe.DIT_FP16_WRONG_SOCS.keys) {
-            assertEquals(soc, int8, BackendProcess.upscalerHmxEnv(caps(soc, 73, 4)))
+            assertEquals(soc, int8, BackendProcess.programHmxEnv(caps(soc, 73, 4)))
         }
     }
 
@@ -34,23 +34,23 @@ class Gh220UpscalerRouteTest {
     @Test
     fun whereInt8FailedTooTheMatrixUnitIsOff() {
         DeviceProbe.hmxI8BadForTest(true)
-        assertEquals(mapOf(BackendProcess.NO_HMX_KEY to "0"), BackendProcess.upscalerHmxEnv(caps("SM8735", 73)))
+        assertEquals(mapOf(BackendProcess.NO_HMX_KEY to "0"), BackendProcess.programHmxEnv(caps("SM8735", 73)))
     }
 
     /** ⭐ A chip no list names, once its own self-test said WRONG. */
     @Test
     fun aLearnedVerdictMovesTheUpscalerToo() {
         val gen2 = caps("SM8550", 73)
-        assertTrue(BackendProcess.upscalerHmxEnv(gen2).isEmpty())
+        assertTrue(BackendProcess.programHmxEnv(gen2).isEmpty())
         DeviceProbe.hmxBadForTest(true)
-        assertEquals(int8, BackendProcess.upscalerHmxEnv(gen2))
+        assertEquals(int8, BackendProcess.programHmxEnv(gen2))
     }
 
     /** ⚠ Every other phone launches as before: a right fp16 unit, v69 (HMX off in the engine itself), no Snapdragon. */
     @Test
     fun otherChipsAreUntouched() {
         for (c in listOf(caps("SM8750", 79), caps("SM8650", 75), caps("SM8550", 73), caps("SM8450", 69), caps("MT6989", 68).copy(qualcomm = false))) {
-            assertTrue(c.soc, BackendProcess.upscalerHmxEnv(c).isEmpty())
+            assertTrue(c.soc, BackendProcess.programHmxEnv(c).isEmpty())
         }
     }
 }

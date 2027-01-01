@@ -2267,6 +2267,12 @@
     <string name="knob_repaint_object">Klein 4B で塗り直す</string>
     <string name="hint_repaint_object">FLUX.2 Klein 4B が完成した物体を複数の方向から塗り直します。時間は長くなります。</string>
     <string name="status_view">塗り直し\u00A0%1$d/%2$d</string>
+    <string name="solid_no_memory">3Dオブジェクトを作るための空きメモリが足りませんでした。他のアプリを閉じて、もう一度実行してください</string>
+    <string name="solid_empty">この画像からは3Dオブジェクトができませんでした。背景からはっきり分かれた物が1つだけ写った画像を試してください</string>
+    <string name="solid_npu_wrong">この端末のNPUの計算が正しくないため、3Dオブジェクトができませんでした。画像が原因ではありません。ログを共有してください</string>
+    <string name="solid_files">%1$sのファイルがないか壊れています。「モデル」の3Dで削除して、もう一度ダウンロードしてください</string>
+    <string name="solid_npu_stopped">3Dオブジェクトの作成中にNPUが停止しました。もう一度実行してください</string>
+    <string name="solid_stopped">3Dエンジンが停止しました。ログを共有してください</string>
     <string name="run_object_not_repainted">3Dオブジェクトは塗り直されませんでした: %1$s</string>
     <string name="run_object_repainted_part">3Dオブジェクトの塗り直しが止まりました: %1$s。塗れた部分は残しています</string>
     <string name="info_repainted">FLUX.2 Klein 4B で塗り直し</string>
