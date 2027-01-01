@@ -46,7 +46,7 @@ clears the batches on that node.
 
 - When a batch is expected to take **20 minutes or more**, its window turns red and asks for a tick: a phone that works this
   long gets hot, and heat wears the battery. The time is the one a picture took on your phone with the same model and size.
-  Before the first one, the slowest models ask from 2 pictures and the others above 10; SD 1.5 does not ask.
+  Before the first one it is estimated from our own times on a Galaxy S25 Ultra; a model without one does not ask until then.
 - When the battery reaches the temperature set in **Pause at** (Settings, Performance), any batch waits before the next picture
   until it is 5 °C cooler, and then goes on.
 - It stops by itself when the phone has less than 1 GB free.

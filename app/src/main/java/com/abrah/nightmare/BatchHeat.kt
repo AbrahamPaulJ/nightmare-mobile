@@ -5,22 +5,37 @@ import kotlin.math.ceil
 
 /**
  * ⭐⭐ When a batch is long enough to want the "I have cooling" tick of a long time ([TimedRun.HOT]): expected to take [LONG_MS] or more
- * (GitHub #245, Abraham 2027-01-02). Expected by what one picture took on this phone with the same model, size and switches.
+ * (GitHub #245, Abraham 2027-01-02). Expected by what one picture took on this phone with the same model, size and switches; before the first one by the
+ * published time of that model ([PUBLISHED]), and with neither there is no tick.
  */
 object BatchHeat {
     const val LONG_MS = 20 * 60_000L
 
-    /** ⭐ With no time known yet, a model that is neither [HEAVY] nor SD 1.5 asks above this many. */
-    const val FREE = 10
+    /** One published time: [seconds] for a picture of [pixels] in [steps] steps, or for a clip of [length] seconds. */
+    private class Time(val seconds: Double, val steps: Int = 0, val pixels: Int = 1024 * 1024, val length: Double = 0.0)
 
     /**
-     * ⭐ With no time known yet these ask from two pictures on. ⚠ By measurement: about a minute a picture or more on the fastest phone timed,
-     * at least in one of the family's models (README's table, `guide/pages/features.md`). Anima, MOSS, FLUX.2 and Z-Image are under it.
+     * ⭐ README's table, a Galaxy S25 Ultra (Ideogram 4: `guide/pages/features.md`). ⚠ The app has no factor for a slower chip: there it
+     * is too low until the first picture. ⚠ A family that is not here has no published time with its steps.
      */
-    private val HEAVY = setOf(
-        Family.FLUX1, Family.FLUX3, Family.QWEN21, Family.KREA2, Family.KREA2_EDIT, Family.IDEOGRAM, Family.FIBO2, Family.H3IMAGE, Family.WAN,
+    private val PUBLISHED = mapOf(
+        Family.SD15 to Time(3.3, 20, 512 * 512), Family.SD15_SWAP to Time(3.3, 20, 512 * 512),
+        Family.SDXL to Time(25.0, 20), Family.SDXL_SWAP to Time(25.0, 20),
+        Family.FLUX2 to Time(21.0, 4), Family.IDEOGRAM46 to Time(28.0, 3), Family.IDEOGRAM to Time(60.0, 8, 768 * 768),
+        Family.ANIMA_DIT to Time(29.0, 10), Family.MOSS to Time(42.0, 8), Family.FIBO2 to Time(44.0, 4), Family.ZIMAGE to Time(53.0, 8),
+        Family.H3IMAGE to Time(58.0, 6), Family.QWEN21 to Time(60.0, 8), Family.FLUX3 to Time(78.0, 16),
+        Family.KREA2 to Time(89.0, 8), Family.KREA2_EDIT to Time(179.0, 8, 768 * 768),
     )
-    private val LIGHT = setOf(Family.SD15, Family.SD15_SWAP)
+    private val KLEIN_9B = Time(41.0, 4)
+    private val NITRO = Time(26.0, 1)
+    private val CLIPS = mapOf(
+        com.abrah.nightmare.npu.WanVideoNode.name to Time(163.0, pixels = 832 * 480, length = 5.0),
+        com.abrah.nightmare.npu.WanFunNode.name to Time(600.0, pixels = 832 * 480, length = 10.0),
+        com.abrah.nightmare.npu.WanA14Node.name to Time(540.0, pixels = 832 * 480, length = 2.0),
+        com.abrah.nightmare.npu.H3Node.name to Time(336.0, pixels = 384 * 384, length = 3.0),
+    )
+    /** Kandinsky, by the picture it is given. */
+    private val REDRAWN = Time(120.0, pixels = 704 * 704)
 
     private const val PREFS = "batch_times"
 
@@ -38,14 +53,31 @@ object BatchHeat {
 
     /** ⭐ From how many runs on a batch of [graph] asks; [Int.MAX_VALUE] = never. */
     fun hotFrom(context: Context, graph: Graph, types: Map<String, NodeType>): Int {
-        val samplers = samplers(graph).ifEmpty { return Int.MAX_VALUE }
-        expectedMs(context, graph, types)?.let { return ceil(LONG_MS / it.coerceAtLeast(1.0)).toInt().coerceAtLeast(BatchParams.MIN_PER_AXIS) }
-        val families = samplers.map { if (it.type in WAN_TYPES) Family.WAN else ModelCatalog.byId(modelOf(it, types))?.family }
-        return when {
-            families.any { it in HEAVY } || slowUpscale(context, graph) -> BatchParams.MIN_PER_AXIS
-            families.all { it in LIGHT } -> Int.MAX_VALUE
-            else -> FREE + 1
+        val ms = expectedMs(context, graph, types) ?: publishedMs(context, graph, types) ?: return Int.MAX_VALUE
+        return ceil(LONG_MS / ms.coerceAtLeast(1.0)).toInt().coerceAtLeast(BatchParams.MIN_PER_AXIS)
+    }
+
+    /** ⭐ What one picture of [graph] takes by the published times, its steps, size and length by their share; null = none known. */
+    private fun publishedMs(context: Context, graph: Graph, types: Map<String, NodeType>): Double? {
+        var drawnPixels = 0
+        val times = samplers(graph).mapNotNull { n ->
+            val p = paramsOf(n, types)
+            val model = modelOf(n, types)
+            val t = CLIPS[n.type] ?: when {
+                n.type !in IMAGE_SAMPLER_TYPES -> null
+                model == "nitrofusion2" -> NITRO
+                else -> ModelCatalog.byId(model)?.family?.let { f -> if (f == Family.FLUX2 && "9b" in model.lowercase()) KLEIN_9B else PUBLISHED[f] }
+            } ?: return@mapNotNull null
+            val pixels = ((p["width"]?.toIntOrNull() ?: 0) * (p["height"]?.toIntOrNull() ?: 0)).takeIf { it > 0 } ?: t.pixels
+            if (n.type in IMAGE_SAMPLER_TYPES) drawnPixels = pixels
+            val steps = stepsOf(n, graph, types)
+            val length = if (n.type == com.abrah.nightmare.npu.WanFunNode.name) com.abrah.nightmare.npu.WanFun.windowOf(p).let { it.second - it.first }
+                else (p["seconds"]?.toDoubleOrNull() ?: t.length) * (p[com.abrah.nightmare.npu.WanParts.PARTS]?.toIntOrNull() ?: 1).coerceAtLeast(1)
+            t.seconds * pixels / t.pixels * (if (t.steps > 0 && steps > 0) steps / t.steps else 1.0) * (if (t.length > 0 && length > 0) length / t.length else 1.0)
         }
+        if (times.isEmpty()) return null
+        val redrawn = if (drawnPixels > 0 && slowUpscale(context, graph)) REDRAWN.seconds * drawnPixels / REDRAWN.pixels else 0.0
+        return (times.sum() + redrawn) * 1000
     }
 
     /** ⭐ A Run of [graph] made its picture in [ms]. ⚠ The graph as it ran: a batch over the steps teaches by each picture's own. */
@@ -75,14 +107,13 @@ object BatchHeat {
 
     private fun slowUpscale(context: Context, graph: Graph) = graph.nodes.any { n -> MediaOutputNode.autoUpscales(n) && upscalerOf(context, n)?.diffusion == true }
 
-    /** ⭐ The steps of one picture, every sampler's together; over an armed Steps their middle. */
-    private fun stepsOf(graph: Graph, types: Map<String, NodeType>): Double {
-        val axes = BatchParams.axesOf(graph)
-        return samplers(graph).sumOf { n ->
-            axes.firstOrNull { it.nodeId == n.id && it.param == "steps" }?.values?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.isNotEmpty() }?.average()
-                ?: paramsOf(n, types)["steps"]?.toDoubleOrNull() ?: 0.0
-        }
-    }
+    /** ⭐ The steps of one picture, every sampler's together. */
+    private fun stepsOf(graph: Graph, types: Map<String, NodeType>): Double = samplers(graph).sumOf { stepsOf(it, graph, types) }
+
+    /** ⭐ …one sampler's: over an armed Steps their middle. */
+    private fun stepsOf(n: Node, graph: Graph, types: Map<String, NodeType>): Double =
+        BatchParams.axesOf(graph).firstOrNull { it.nodeId == n.id && it.param == "steps" }?.values?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.isNotEmpty() }?.average()
+            ?: paramsOf(n, types)["steps"]?.toDoubleOrNull() ?: 0.0
 
     /** ⚠ What changes the look and not the time. */
     private val NOT_TIME = setOf("seed", "steps", "scheduler", SdSampler.SUBSEED, com.abrah.nightmare.detail.Detailer.FIX_SEED, MediaOutputNode.AUTOSAVE)

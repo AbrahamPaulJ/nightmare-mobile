@@ -24,13 +24,18 @@ class BatchHeatTest {
     private fun seeds(n: Int) = BatchParams.keyFor("seed") to (1..n).joinToString(", ")
     private val min = 60_000L
 
+    /** ⭐ Before the first picture: the published time of the model, its size and steps by their share. Two Krea pictures are 3 minutes. */
     @Test
-    fun withNoTimeKnownTheModelDecides() {
-        assertEquals("a minute and more a picture", 2, from(flow(Family.KREA2)))
-        assertEquals(11, from(flow(Family.ZIMAGE)))
-        assertEquals("never", Int.MAX_VALUE, from(flow(Family.SD15)))
-        assertEquals("a clip", 2, from(Graph(listOf(Node("v", WAN_TYPES.first(), emptyMap())))))
+    fun withNoTimeOfItsOwnThePublishedOneDecides() {
+        fun big(f: Family, steps: Int) = from(flow(f, "width" to "1024", "height" to "1024", "steps" to "$steps"))
+        assertEquals("89 s each", 14, big(Family.KREA2, 8))
+        assertEquals("60 s each", 20, big(Family.QWEN21, 8))
+        assertEquals("53 s each", 23, big(Family.ZIMAGE, 8))
+        assertEquals("3.3 s each", 364, from(flow(Family.SD15, "steps" to "20")))
         assertEquals("nothing that draws", Int.MAX_VALUE, from(Graph(emptyList())))
+        assertEquals("no time published", Int.MAX_VALUE, big(Family.FLUX1, 8))
+        val clip = Graph(listOf(Node("v", "wan.sample", mapOf("width" to "832", "height" to "480", "seconds" to "5"))))
+        assertEquals("163 s each", 8, from(clip))
     }
 
     @Test
@@ -41,7 +46,7 @@ class BatchHeatTest {
         assertEquals("another seed is the same work", 20, from(flow(Family.SD15, "seed" to "7", seeds(5))))
         assertEquals("twice the steps", 10, from(flow(Family.SD15, "steps" to "20")))
         assertEquals("the middle of the armed steps", 10, from(flow(Family.SD15, BatchParams.keyFor("steps") to "10, 30")))
-        assertEquals("another size was never timed", Int.MAX_VALUE, from(flow(Family.SD15, "width" to "768")))
+        assertEquals("another size was never timed here", 485, from(flow(Family.SD15, "width" to "768")))
         val krea = flow(Family.KREA2)
         BatchHeat.record(app, krea, NODE_TYPES, 90_000)
         assertEquals(14, from(krea))
