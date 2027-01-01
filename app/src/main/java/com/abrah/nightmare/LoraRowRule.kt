@@ -1,0 +1,48 @@
+package com.abrah.nightmare
+
+import android.content.Context
+
+/**
+ * ⭐⭐ The engine's old rule for a LoRA below v75, left out until this phone's NPU stops in a run with one; from then on it holds here for good.
+ *
+ * The rule (`dit/107`, GitHub #176: Klein 9B with any LoRA stopped the NPU of an S23 Ultra) keeps a product whose input rows are over 65,535 bytes off the
+ * matrix unit while a LoRA is live, and such a one then lands on the processor: 16,384 numbers a row in Klein 9B and Krea 2. The copy of those rows that
+ * probably stopped it was replaced a day later (`dit/177`, `201`). What the rule costs, on the S25 held to v73 (2027-01-01): a Krea 2 edit 220 s a step
+ * against 21, Klein 9B 149 and 172 s against 38 and 39 at 512x512.
+ * ⚠ No real chip of that kind has run without it. ⚠ An engine older than `dit/329` does not know the switch and keeps the rule.
+ */
+object LoraRowRule {
+    const val KEY = "GGML_HEXAGON_WIDE_ROW_RULE"
+    private const val PREFS = "lora_row_rule"
+    private const val HOLDS = "holds"
+
+    /**
+     * ⚠ Pure: the chips it may be left out on, those the S25 was held to: v73 with the 16-bit matrix unit and 8 MB of fast memory (8 Gen 2, 7+ Gen 3). Not the
+     * 8s chips: with 4 MB the LoRA's half (6.2 MB) does not fit anyway, and the 8-bit unit has not run such a row with a LoRA.
+     */
+    fun mayDrop(caps: DeviceProbe.Caps): Boolean =
+        caps.known && caps.qualcomm && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && caps.vtcmMb >= 8 && !caps.ditNoHmx
+
+    /** ⚠ Pure: what a DiT launch gets. */
+    fun env(caps: DeviceProbe.Caps, holds: Boolean): Map<String, String> = if (!holds && mayDrop(caps)) mapOf(KEY to "0") else emptyMap()
+
+    fun holds(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(HOLDS, false)
+
+    /**
+     * ⚠ Pure: the NPU stopped in the newest request of [launch] ([BackendProcess.newestLaunch], oldest first), and that one had a LoRA. ⚠ The app keeps 400
+     * lines, fewer than eight steps in parts print: with the request's own line gone, its LoRA's is too, and the stop counts. Wrong, that costs time, no picture.
+     */
+    fun stopped(launch: List<String>): Boolean {
+        val at = launch.indexOfLast { "Req Rcvd" in it }
+        val render = launch.drop(at.coerceAtLeast(0))
+        return (at < 0 || render.any { " - lora /" in it }) &&
+            render.any { "the NPU process stopped" in it || "dspqueue_read failed" in it || "dspqueue_write failed" in it }
+    }
+
+    /** ⭐ True when this run taught it, then the caller stops the engine. [dropped]: that launch ran without the rule. False stops a loop. */
+    fun learn(context: Context, dropped: Boolean, launch: List<String>): Boolean {
+        if (!dropped || holds(context) || !stopped(launch)) return false
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(HOLDS, true).apply()
+        return true
+    }
+}

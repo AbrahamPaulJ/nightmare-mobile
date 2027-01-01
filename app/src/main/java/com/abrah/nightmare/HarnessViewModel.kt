@@ -15600,6 +15600,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return "$error. The NPU ran short of its fast memory; the app now uses a safer setting on " +
                 "this phone (a little slower). Press Run again"
         }
+        // ⭐ The NPU stopped in a run with a LoRA: the engine's old rule holds on this phone from now on ([LoraRowRule]).
+        if (LoraRowRule.learn(getApplication(), BackendProcess.launchedWithoutRowRule, BackendProcess.newestLaunch())) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
+            backend = BackendState.DOWN
+            say("hexagon: the NPU stopped with a LoRA, its wide rows stay off the matrix unit on this phone", bad = true)
+            return "$error. The app now uses a slower setting for LoRAs on this phone. Press Run again"
+        }
         val id = BackendProcess.lastModelId ?: return error
         if (!SpillFill.learn(getApplication(), id)) return error
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
