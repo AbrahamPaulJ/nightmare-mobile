@@ -14272,6 +14272,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun statusStarts(graph: Graph, goesOn: Boolean = false) {
         history.starts(RunFacts.privateTexts(graph))
         noted.clear()
+        // ⚠ Not between two pictures of a batch: what broke in the first is still to be read.
+        if (!goesOn) worked(RUN_PART)
         val nodes = graph.nodes.mapNotNull { n ->
             progressKeyOf(n)?.let { com.abrah.nightmare.canvas.Ahead(n.id, it, decodes = ModelCatalog.byId(it)?.isDit == true, fixes = fixesOf(n)) } ?: when {
                 n.type == com.abrah.nightmare.music.MusicNode.name -> "music:" + com.abrah.nightmare.music.MusicNode.effectiveParams(n)[com.abrah.nightmare.music.MusicNode.MODEL]
@@ -14293,11 +14295,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ What each node of this run noted so far; with its result once it is done ([com.abrah.nightmare.canvas.ResultNotes]). */
     private val noted = HashMap<String, LinkedHashSet<String>>()
 
+    /** ⭐ The [failure] of a run that went on without one of its parts. */
+    private val RUN_PART = "run part"
+
     /**
      * ⭐ What a node says of itself, to the status line. ⚠ A fix's first face ends what the node teaches of its model: with
      * the faces in it, the bar of the next run without a fix was wrong.
      */
-    private fun said(id: String, what: Said) {
+    @androidx.annotation.VisibleForTesting
+    internal fun said(id: String, what: Said) {
+        if (what is Said.Note && what.failed) failed(RUN_PART, what.text)
         // ⚠ Ended early has a row of its own in Info, with the step.
         if (what is Said.Note && what.text != RunFacts.snapshot().parts.lastOrNull()?.finished?.split('/')?.takeIf { it.size == 2 }
                 ?.let { (at, of) -> text(R.string.run_finished_early, at.toIntOrNull() ?: 0, of.toIntOrNull() ?: 0) }
