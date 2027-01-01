@@ -2271,6 +2271,7 @@
     <string name="hint_repaint_object">FLUX.2 Klein 4B が完成した物体を複数の方向から塗り直します。時間は長くなります。</string>
     <string name="status_view">塗り直し\u00A0%1$d/%2$d</string>
     <string name="run_object_not_repainted">3Dオブジェクトは塗り直されませんでした: %1$s</string>
+    <string name="run_object_no_details">画像の細部は3Dオブジェクトに加えられませんでした: %1$s</string>
     <string name="run_object_repainted_part">3Dオブジェクトの塗り直しが止まりました: %1$s。塗れた部分は残しています</string>
     <string name="info_repainted">FLUX.2 Klein 4B で塗り直し</string>
     <string name="info_repainted_views">%2$s 方向のうち %1$s 方向</string>

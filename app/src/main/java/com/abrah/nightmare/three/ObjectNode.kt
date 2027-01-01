@@ -170,7 +170,7 @@ object ObjectNode : NodeType {
 
     /**
      * ⭐ [made] in the photo's colours ([ObjectPainter.colour]) as a file beside it, which stays: the switch goes between the two. Null when that
-     * fails, and the log says why. ⚠ No step at all where the 3D [pack] holds no painter program ([SolidEngine.paints]).
+     * fails, and the person is told why, as of a repainting. ⚠ No step at all where the 3D [pack] holds no painter program ([SolidEngine.paints]).
      */
     internal suspend fun coloured(
         ctx: NodeCtx, android: android.content.Context, made: File, picture: File, pack: com.abrah.nightmare.music.MusicEngine.Pack? = SolidEngine.PACK,
@@ -180,13 +180,15 @@ object ObjectNode : NodeType {
         if (to.length() > 0) return to
         ctx.onProgress(Ops.Progress(0, 0, 0L, phase = "finishing the 3D object"))
         val work = File(made.parentFile, "$OURS${System.nanoTime()}_colour").apply { mkdirs() }
+        var why = "its file could not be moved: is the storage full?"
         try {
             val out = SolidEngine.holding(android) {
-                ObjectPainter.colour(SolidEngine.painter(android, work, pack), made, picture, File(work, "coloured.glb"), log = ctx.log)
+                ObjectPainter.colour(SolidEngine.painter(android, work, pack), made, picture, File(work, "coloured.glb"), failed = { why = it }, log = ctx.log)
             }
             if (out?.renameTo(to) == true) return to
             // ⚠ The next Run tries again.
             ctx.dontCache()
+            ctx.note(ctx.text(R.string.run_object_no_details, "The details of the image were not added to the 3D object: %1\$s", why))
             return null
         } finally { work.deleteRecursively() }
     }

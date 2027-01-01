@@ -180,13 +180,14 @@ class ObjectBrushTest {
         try {
             for (repaints in listOf(true, false)) {
                 ObjectBrush.inBuild = repaints
-                val told = mutableListOf<String?>(); val said = mutableListOf<String>()
-                val ctx = NodeCtx(host, images, app, onProgress = { told += it.phase }, log = { said += it })
+                val told = mutableListOf<String?>(); val said = mutableListOf<String>(); val noted = mutableListOf<String>()
+                val ctx = NodeCtx(host, images, app, onProgress = { told += it.phase }, log = { said += it }, note = { noted += it })
                 assertNull(ObjectNode.coloured(ctx, app, made, cut, pack(SolidEngine.PROGRAM)))
-                assertEquals("no step is begun, and nothing said", 0, told.size + said.size)
+                assertEquals("no step is begun, and nothing said", 0, told.size + said.size + noted.size)
                 // ⚠ This one is not on the phone: the step is begun, and the object comes back as it was.
                 assertNull(ObjectNode.coloured(ctx, app, made, cut, pack(SolidEngine.PROGRAM, SolidEngine.PAINTER)))
                 assertEquals("repaints $repaints", 1, told.size); assertEquals(1, said.size)
+                assertEquals("the person is told, with the reason", listOf("The details of the image were not added to the 3D object: there is no painter in this build"), noted)
             }
         } finally { ObjectBrush.inBuild = ObjectBrush.asBuilt }
     }

@@ -2303,6 +2303,7 @@
     <string name="hint_repaint_object">FLUX.2 Klein 4B раскрашивает готовый объект с нескольких сторон. Занимает больше времени.</string>
     <string name="status_view">Раскраска\u00A0%1$d\u00A0из\u00A0%2$d</string>
     <string name="run_object_not_repainted">3D-объект не перекрашен: %1$s</string>
+    <string name="run_object_no_details">Детали изображения не добавлены к 3D-объекту: %1$s</string>
     <string name="run_object_repainted_part">Раскраска 3D-объекта остановилась: %1$s. Уже раскрашенное сохранено</string>
     <string name="info_repainted">Перекрашено с FLUX.2 Klein 4B</string>
     <string name="info_repainted_views">видов: %1$s из %2$s</string>

@@ -2302,6 +2302,7 @@
     <string name="hint_repaint_object">FLUX.2 Klein 4B paints the finished object from several sides. Takes longer.</string>
     <string name="status_view">Painting\u00A0%1$d\u00A0of\u00A0%2$d</string>
     <string name="run_object_not_repainted">The 3D object was not repainted: %1$s</string>
+    <string name="run_object_no_details">The details of the image were not added to the 3D object: %1$s</string>
     <string name="run_object_repainted_part">The repainting of the 3D object stopped: %1$s. What was painted is kept</string>
     <string name="info_repainted">Repainted with FLUX.2 Klein 4B</string>
     <string name="info_repainted_views">%1$s of %2$s views</string>
