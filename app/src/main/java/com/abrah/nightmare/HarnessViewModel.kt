@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.abrah.nightmare.canvas.CanvasState
+import com.abrah.nightmare.canvas.FlowDesk
 import com.abrah.nightmare.canvas.SavedWorkflow
 import com.abrah.nightmare.canvas.Workflow
 import com.abrah.nightmare.canvas.localizedTitle
@@ -323,10 +324,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun text(@androidx.annotation.StringRes id: Int, vararg args: Any): String =
         getApplication<Application>().getString(id, *args)
 
+    /** ⭐⭐ The flow everything here is about, with its pictures and its last Run ([FlowDesk]). */
+    internal val openDesk = FlowDesk({ getApplication() }, ::looksFor)
+    private val desk: FlowDesk get() = openDesk
+
     val log = mutableStateListOf<LogLine>()
 
     /** ⭐⭐ The one log with times: the app's lines and a run's ([com.abrah.nightmare.canvas.RunHistory]). */
-    val history = com.abrah.nightmare.canvas.RunHistory()
+    val history get() = desk.history
     var backend by mutableStateOf(BackendState.UNKNOWN)
         private set
     /**
@@ -920,8 +925,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * the canvas no longer that workflow -- opening a recipe, or the autosave
      * restore, which is "whatever was on screen", not a named thing.
      */
-    var currentWorkflowName by mutableStateOf<String?>(null)
-        private set
+    var currentWorkflowName: String?
+        get() = desk.name
+        private set(v) { desk.name = v }
 
     /** ⭐ Why [from] cannot be called [to], or null: the store's rule, for the rename window. */
     fun renameError(from: String, to: String): String? = store.renameError(from, to)
@@ -1010,10 +1016,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * nowhere nameable (a recipe, the autosave restore), which is still a
      * baseline: edits after it are real edits.
      */
-    private var savedBaseline: Workflow? = null
+    private var savedBaseline: Workflow?
+        get() = desk.baseline
+        set(v) { desk.baseline = v }
 
     /** ⭐ The flow as the app itself left it: as it was opened, or as the Chat or an import last wrote it. Any other is the person's work. */
-    private var untouched: Graph? = null
+    private var untouched: Graph?
+        get() = desk.untouched
+        set(v) { desk.untouched = v }
 
     /** ⭐ [write] is not the person's edit. ⚠ A flow they had changed before it stays changed. */
     internal fun notByHand(write: () -> Unit) {
@@ -1024,7 +1034,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Above 0 while the app itself writes the flow ([notByHand]). */
-    private var appWrites = 0
+    private var appWrites: Int
+        get() = desk.appWrites
+        set(v) { desk.appWrites = v }
 
     /**
      * ⭐ The person changed the flow, which was [was]: "Done in 26.5 s" makes room for the seed again. ⚠ Called by every write that is theirs, those past
@@ -4337,8 +4349,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     /** ⭐ What the last Run waits for the person to do ("generate: nothing masked..."), or null. ⚠ Not [runError]: nothing failed ([stopForPerson]). */
-    internal var runWaits: String? = null
-        private set
+    internal var runWaits: String?
+        get() = desk.runWaits
+        private set(v) { desk.runWaits = v }
 
     /**
      * True when every model the canvas needs is here. Otherwise sets
@@ -4436,8 +4449,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private var posesFitting = false
-    private var posesTried: Graph? = null
+    private var posesFitting: Boolean
+        get() = desk.posesFitting
+        set(v) { desk.posesFitting = v }
+    private var posesTried: Graph?
+        get() = desk.posesTried
+        set(v) { desk.posesTried = v }
 
     /** Whether [spec] itself can be fetched here: a build for this chip, or an import's repair. */
     private fun hasOwnDownload(spec: ModelSpec?, caps: DeviceProbe.Caps): Boolean = when {
@@ -9100,8 +9117,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * mid-gesture, which is precisely the class of bug the state machine exists
      * to make impossible.
      */
-    var canvas by mutableStateOf(CanvasState(defaultWorkflow()))
-        private set
+    var canvas: CanvasState
+        get() = desk.canvas
+        private set(v) { desk.canvas = v }
 
     /**
      * ⚠⚠ Saves when the workflow changed AND no gesture is in flight. Saving on
@@ -9292,21 +9310,23 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * picture still in the preview map is never mistaken for the new one.
      * ⚠ Internal for the tests: an entry here IS a fit to come, and nothing else reads it.
      */
-    internal val pendingAutoFrame = mutableMapOf<String, String?>()
+    internal val pendingAutoFrame get() = desk.pendingAutoFrame
 
     /**
      * ⚠⚠ The [CanvasState.cropRequest] count, never reset. The editor remembers the last count it
      * honoured (`InpaintEditors`), so a count restarting at 1 after a clear would be ignored.
      */
-    private var cropSerial = 0
+    private var cropSerial: Int
+        get() = desk.cropSerial
+        set(v) { desk.cropSerial = v }
 
     /**
      * ⭐ Image nodes given a BLANK PAGE ([blankPicture]), and the samplers that therefore frame
      * quietly: their size still fits the new picture, but no crop or mask window opens. ⚠ The draw
      * sheet is what the person asked for; the crop window opened over it instead (2026-10-11).
      */
-    private val blankImages = mutableSetOf<String>()
-    private val quietFrames = mutableSetOf<String>()
+    private val blankImages get() = desk.blankImages
+    private val quietFrames get() = desk.quietFrames
 
     /**
      * ⭐ A new photo on a `core.image` marks every SD sampler it feeds — the
@@ -9957,7 +9977,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⚠ Main thread only: the number of the newest [saveDrawing] per node. */
-    private val drawingSaves = HashMap<String, Int>()
+    private val drawingSaves get() = desk.drawingSaves
 
     /** ⚠ Tests only: the PNG write of [saveDrawing]. */
     internal var drawingEncoder: (java.io.File, android.graphics.Bitmap) -> Unit = { f, b -> writePng(f, b) }
@@ -11022,8 +11042,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * and suggesting "t2i_02" for a flow called "harbour at dusk" would be
      * offering to fork it under a name that says nothing.
      */
-    var openedRecipeId by mutableStateOf<String?>(null)
-        private set
+    var openedRecipeId: String?
+        get() = desk.recipeId
+        private set(v) { desk.recipeId = v }
 
     /**
      * ⭐⭐⭐ Open a recommended flow — **through [guardedOpen], like every
@@ -11286,7 +11307,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         ranOn + fixMarks[imageId].orEmpty() + listOfNotNull(postOf(imageId)?.let { PostDone.KEY to it })
 
     /** ⭐ The fixes that redrew nothing, of the sampler that just ran, by node ([RunFacts.fix]). */
-    private val fixesLeft = HashMap<String, String>()
+    private val fixesLeft get() = desk.fixesLeft
 
     /** ⭐ …and by picture, as [Detailer.leftMark] of every sampler behind it: a sampler that came from the cache is another Run's. */
     private val fixMarks = object : LinkedHashMap<String, Map<String, String>>() {
@@ -13111,10 +13132,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * about it changes. The alternative is a failing sub-graph re-run every time
      * the user touches anything, each one logging.
      */
-    private val previewSigs = mutableMapOf<String, String>()
+    private val previewSigs get() = desk.previewSigs
 
     /** The pending preview resolve. ⚠ At most one: see [refreshPreviews]. */
-    private var previewJob: kotlinx.coroutines.Job? = null
+    private var previewJob: kotlinx.coroutines.Job?
+        get() = desk.previewJob
+        set(v) { desk.previewJob = v }
 
     /**
      * ⭐⭐ Every picture the graph can make WITHOUT the NPU, made now.
@@ -13409,14 +13432,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    private val hintSigs = mutableMapOf<String, String>()
-    private val hintPending = mutableMapOf<String, String>()
-    private val hintJobs = mutableMapOf<String, kotlinx.coroutines.Job>()
+    private val hintSigs get() = desk.hintSigs
+    private val hintPending get() = desk.hintPending
+    private val hintJobs get() = desk.hintJobs
 
     /** ⭐ What each framing node's preview was drawn from ([applyFramedPreviews]). */
-    private val framedSigs = mutableMapOf<String, String>()
-    private val framedPending = mutableMapOf<String, String>()
-    private val framedJobs = mutableMapOf<String, kotlinx.coroutines.Job>()
+    private val framedSigs get() = desk.framedSigs
+    private val framedPending get() = desk.framedPending
+    private val framedJobs get() = desk.framedJobs
 
     /**
      * ⭐ What an inpaint node's mask picture is read from (GitHub #179): the picture wired into `mask`, by its id, else the
@@ -13430,8 +13453,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⚠ The last mask picture read, so a stroke does not decode it again ([maskPictureOf]). */
-    @Volatile
-    private var maskPictureRead: Pair<String, Bitmap>? = null
+    private var maskPictureRead: Pair<String, Bitmap>?
+        get() = desk.maskPictureRead
+        set(v) { desk.maskPictureRead = v }
 
     /** ⚠ [key] ([maskPictureKey]) as an alpha map; null when it cannot be read or masks nothing. Blocking: off the main thread. */
     private fun maskPictureOf(key: String): Bitmap? {
@@ -13543,8 +13567,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐⭐ A node's Add Objects render, keyed by its objects and its photo, so
      * a preview pass never decodes a source photo on the main thread.
      */
-    private val objectRenders = mutableMapOf<String, Pair<String, com.abrah.nightmare.AddObjects.Render>>()
-    private val objectRendering = mutableSetOf<String>()
+    private val objectRenders get() = desk.objectRenders
+    private val objectRendering get() = desk.objectRendering
 
     private fun objectRenderFor(
         n: com.abrah.nightmare.Node,
@@ -13583,10 +13607,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⚠ Photos being parsed right now, by content key — one pass each. */
-    private val photosRead = PhotosRead()
+    private val photosRead get() = desk.photosRead
 
     /** Samplers auto-framed with auto mask on, waiting to learn if it found anything. */
-    private val autoMaskCheck = mutableSetOf<String>()
+    private val autoMaskCheck get() = desk.autoMaskCheck
 
     /**
      * ⭐⭐⭐ **Read the photo for every node whose mask is auto-picked**, in
@@ -13821,7 +13845,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The pending autosave. ⚠ At most one: see [saveWorkflow]. */
-    private var saveJob: kotlinx.coroutines.Job? = null
+    private var saveJob: kotlinx.coroutines.Job?
+        get() = desk.saveJob
+        set(v) { desk.saveJob = v }
 
     /**
      * ⚠ Off the main thread: small, but a file write is a file write.
@@ -13850,7 +13876,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⚠ On a full disk every edit fails again: said once per reason, until a save works. */
-    private var autosaveSaid: String? = null
+    private var autosaveSaid: String?
+        get() = desk.saveSaid
+        set(v) { desk.saveSaid = v }
 
     private fun writeWorkflow(w: Workflow, view: com.abrah.nightmare.canvas.SavedView? = null) {
         try {
@@ -13895,13 +13923,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * made, not when it succeeds -- a file that will not read will not read on
      * the second try either, and retrying would only reprint the error.
      */
-    private var restored = false
+    private var restored: Boolean
+        get() = desk.restored
+        set(v) { desk.restored = v }
 
     /** ⚠ Audit A08-6: the restore's read has come back (with a flow, with none, or unreadable). */
-    private var restoreLanded = false
+    private var restoreLanded: Boolean
+        get() = desk.restoreLanded
+        set(v) { desk.restoreLanded = v }
 
     /** ⚠ Audit A08-6: edits that must land on the RESTORED flow ([editAfterRestore]). */
-    private val editsForRestored = ArrayList<(CanvasState) -> CanvasState>()
+    private val editsForRestored get() = desk.editsForRestored
 
     /**
      * ⭐ Audit A08-6: an edit that belongs to the flow the person left, made before that flow is back: the photo
@@ -14033,7 +14065,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Per-node outcome and progress from the last run, for the canvas to draw. */
-    val canvasStatus = mutableStateMapOf<String, NodeStatus>()
+    val canvasStatus get() = desk.status
 
     /**
      * ⚠ Resolved lazily and cached: it builds the plugin host, which creates a
@@ -14057,12 +14089,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * from a button that did nothing. Reported from a real phone as exactly
      * that: "run button did nothing".
      */
-    private var runErrorNow by mutableStateOf<String?>(null)
-
     /** ⚠ The newest takes the place of an older [failure]. */
     var runError: String?
-        get() = runErrorNow
-        private set(said) { runErrorNow = said; if (said != null) failure = null }
+        get() = desk.runError
+        private set(said) { desk.runError = said; if (said != null) failure = null }
 
     /** ⭐ The ✕ on the Run error. */
     fun dismissRunError() { runError = null }
@@ -14081,20 +14111,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⚠ Only nodes that RAN are in here, so a cached one is absent rather than
      * present with a zero.
      */
-    val nodeMs = mutableStateMapOf<String, Long>()
+    val nodeMs get() = desk.nodeMs
 
     /** ⭐ Where each sampler last ran, beside [nodeMs] ([com.abrah.nightmare.canvas.Result.ranOn]). */
-    private val nodeRanOn = mutableStateMapOf<String, String>()
+    private val nodeRanOn get() = desk.nodeRanOn
 
     // ⚠⚠ The whole-run total is NOT declared here — `lastRunMs` already
     // exists, set from `GraphRun.totalMs` so a sweep can estimate from a
     // measured render. One number, two readers.
 
-    var runLog by mutableStateOf(com.abrah.nightmare.canvas.RunLogState())
-        internal set
+    var runLog: com.abrah.nightmare.canvas.RunLogState
+        get() = desk.runLog
+        internal set(v) { desk.runLog = v }
 
     /** ⭐⭐ The one line that says what goes on ([com.abrah.nightmare.canvas.RunStatus]). ⚠ It only listens to the run. */
-    val statusLine = com.abrah.nightmare.canvas.StatusTeller({ getApplication() })
+    val statusLine get() = desk.statusLine
     val runStatus: com.abrah.nightmare.canvas.RunStatus? get() = statusLine.now
 
     /** ⭐ What goes on that is not the canvas's Run, for the status line: an upscale or a repair by its own count, a download. */
@@ -14288,7 +14319,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⭐ What each node of this run noted so far; with its result once it is done ([com.abrah.nightmare.canvas.ResultNotes]). */
-    private val noted = HashMap<String, LinkedHashSet<String>>()
+    private val noted get() = desk.noted
 
     /**
      * ⭐ What a node says of itself, to the status line. ⚠ A fix's first face ends what the node teaches of its model: with
@@ -14348,7 +14379,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * first one reads as the end of the flow.
      */
     /** ⭐ TG-046: true while a canvas run can still show a picture forming; a frame decoded after the end is dropped. */
-    private var liveRunActive = false
+    private var liveRunActive: Boolean
+        get() = desk.live
+        set(v) { desk.live = v }
 
     /**
      * ⭐⭐ TG-046 (a tester: "preview image would be good, it helps not to generate rubbish", as HexAnima shows): a DiT
@@ -14377,7 +14410,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * 20-step render pushed out the flow's own pictures (the photo a mask is selected in, a crop's source) until the
      * next Run decoded them again. The frame before is removed as the next one lands, and the last when the run ends.
      */
-    private val liveFrames = HashMap<String, String>()
+    private val liveFrames get() = desk.liveFrames
 
     internal fun putLiveFrame(nodeId: String, bmp: Bitmap): String {
         liveFrames.remove(nodeId)?.let { ops.images.remove(it) }
@@ -14386,7 +14419,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⭐ The nodes whose finished picture stands in their Output's frame while that enlarges it. */
-    private val drawnLive = HashSet<String>()
+    private val drawnLive get() = desk.drawnLive
 
     /** ⭐ A picture is drawn and its Output enlarges it: the frame shows it, not the last rough step (Abraham, 2027-01-01). ⚠ A copy under a live id: it goes with the frames. */
     internal fun showDrawn(g: Graph, id: String, v: Value, prior: MutableMap<String, Pair<String, Float>?>) {
@@ -14818,7 +14851,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ignoring the thing the bar says is on.
      */
     /** ⭐ The node a Default view run opens on, the output; consumed by [runCanvas]. */
-    private var runStartsOn: String? = null
+    private var runStartsOn: String?
+        get() = desk.startsOn
+        set(v) { desk.startsOn = v }
 
     fun runCanvasOrBatch() {
         chatWish = null
@@ -14844,14 +14879,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * device and this model rather than a constant that is wrong everywhere but
      * here. Null until something has been rendered.
      */
-    var lastRunMs by mutableStateOf<Long?>(null)
-        private set
+    var lastRunMs: Long?
+        get() = desk.lastRunMs
+        private set(v) { desk.lastRunMs = v }
 
     /**
      * ⚠ Pictures a cancelled Run had already landed ([keepLanded]): [lastRunMs] is another run's total for them, so they
      * show none and keep none, a look tried on them after it included. Emptied when a Run ends whole.
      */
-    private var partialRun: Set<String> = emptySet()
+    private var partialRun: Set<String>
+        get() = desk.partialRun
+        set(v) { desk.partialRun = v }
 
     /**
      * ⭐ Whether [lastRunMs] is the total of the Run that made [imageId] on [nodeId], or of the original a look on it was
@@ -15275,7 +15313,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⭐ Pictures whose enlargement was stopped with its Run ([PostLooks.Host.stopped]). */
-    private var stoppedPlain: Set<String> = emptySet()
+    private var stoppedPlain: Set<String>
+        get() = desk.stoppedPlain
+        set(v) { desk.stoppedPlain = v }
 
     /**
      * ⭐ Outputs whose Run ended by a Cancel or a failure before they had a picture, most often while they enlarged it: the drawn picture
@@ -15319,13 +15359,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     internal var repaintRuns: (Map<String, Map<String, String>>) -> String? = { runCanvas(auto = false, pinned = it) }
 
     /** ⭐ The Output whose object a Run of [syncObject]'s own repaints. */
-    private var repainting: String? = null
+    private var repainting: String?
+        get() = desk.repainting
+        set(v) { desk.repainting = v }
 
     /** ⭐ …switched on again while its Run was being stopped. */
-    private var repaintAgain = false
+    private var repaintAgain: Boolean
+        get() = desk.repaintAgain
+        set(v) { desk.repaintAgain = v }
 
     /** ⭐ The Output whose repainting stopped at a download's window, for that window's Run ([runFromWindow]). Null once it is closed. */
-    private var repaintWaits: String? = null
+    private var repaintWaits: String?
+        get() = desk.repaintWaits
+        set(v) { desk.repaintWaits = v }
 
     /**
      * ⭐⭐ "Repaint with Klein 4B" works on the object that is THERE, as the picture switches do (Abraham, 2027-01-01): on, it is repainted now; off,
@@ -15412,10 +15458,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private val postRun get() = busy && runLabel == POST_RUN
 
     /** ⭐⭐ The looks tried on each Output's picture, and the one place that makes them ([PostLooks]). */
-    val postLooks: PostLooks = PostLooks(viewModelScope, object : PostLooks.Host {
-        override val canvas get() = this@HarnessViewModel.canvas
+    val postLooks: PostLooks get() = desk.looks
+
+    private fun looksFor(of: FlowDesk): PostLooks = PostLooks(viewModelScope, object : PostLooks.Host {
+        override val canvas get() = of.canvas
         override val types get() = nodeTypes
-        override fun stopped(imageId: String) = imageId in stoppedPlain
+        override fun stopped(imageId: String) = imageId in of.stoppedPlain
         override val busy get() = this@HarnessViewModel.busy && !postRun
         override fun model(upscaler: String) = UpscalerChoice.resolve(getApplication(), upscaler)?.id ?: upscaler
         override fun ready(params: Map<String, String>, original: Look): Boolean {
@@ -15445,7 +15493,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         override fun show(nodeId: String, looks: Looks) {
             val now = looks.current
             val base = looks.original
-            this@HarnessViewModel.canvas = this@HarnessViewModel.canvas.showing(nodeId, looks)
+            of.canvas = of.canvas.showing(nodeId, looks)
             // ⚠ The others are on disk: a dozen enlarged pictures in memory is 700 MB.
             for (l in looks.items) if (l.imageId != now.imageId && l.imageId != base.imageId && l.imageId != looks.previous?.imageId && lookCache.has(l.imageId)) {
                 ops.images.remove(l.imageId)
@@ -15455,7 +15503,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         override fun setSettings(nodeId: String, params: Map<String, String>) {
-            this@HarnessViewModel.canvas = this@HarnessViewModel.canvas.setParams(nodeId, params)
+            of.canvas = of.canvas.setParams(nodeId, params)
             saveWorkflow()
         }
 

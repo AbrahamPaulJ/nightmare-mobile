@@ -3,11 +3,9 @@ package com.abrah.nightmare
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Looper
-import androidx.compose.runtime.MutableState
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
-import com.abrah.nightmare.canvas.CanvasState
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -189,10 +187,7 @@ class AwayPicturesTest {
         vm.ops.images.remove("old")
         vm.ops.images.put(pic(1), id = "now")
         vm.ops.images.put(pic(2), id = "loose")
-        @Suppress("UNCHECKED_CAST")
-        val state = HarnessViewModel::class.java.getDeclaredField("canvas\$delegate").apply { isAccessible = true }
-            .get(vm) as MutableState<CanvasState>
-        state.value = state.value.copy(previews = state.value.previews + (out to ("now" to 1f)))
+        vm.openDesk.canvas = vm.canvas.copy(previews = vm.canvas.previews + (out to ("now" to 1f)))
         ClipStore.put("clip", List(4) { pic(20 + it, 384, 10) })
     }
 
