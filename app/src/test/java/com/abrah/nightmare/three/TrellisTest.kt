@@ -82,6 +82,32 @@ class TrellisTest {
         assertFalse(Trellis.partial(ctx) || Trellis.dir(ctx).exists())
     }
 
+    /** ⭐ The model without its program makes nothing: the card says "Incomplete", and Repair brings the program. */
+    @Test fun theProgramBelongsToTheModel() {
+        val pack = com.abrah.nightmare.music.MusicEngine.Pack(
+            "3D engine", "https://example.org/solid-1.zip", 9L, "", listOf(Triple(SolidEngine.PROGRAM, 3L, "")), "1", "solid-test", ".solid", { "lib3d_$it.so" },
+        )
+        Trellis.dir(ctx).mkdirs()
+        Trellis.PARTS.forEach { (name, size, _) -> com.abrah.nightmare.sparseFile(Trellis.FILES.file(ctx, name), size) }
+        File(Trellis.dir(ctx), ".sha256-ok").writeText(Trellis.PARTS.joinToString("\n") { it.third })
+        try {
+            assertTrue("a control: all of the model is here", Trellis.isInstalled(ctx, null))
+            assertFalse(Trellis.isInstalled(ctx, pack))
+            assertTrue(Trellis.partial(ctx, pack))
+            var fetched = 0
+            Trellis.install(ctx, {}, { false }, pack) {
+                fetched++
+                it.dir(ctx).mkdirs()
+                it.file(ctx, SolidEngine.PROGRAM).writeText("abc")
+                it.stamp(ctx).writeText(it.url)
+            }
+            assertEquals(1, fetched)
+            assertTrue(Trellis.isInstalled(ctx, pack) && !Trellis.partial(ctx, pack))
+            Trellis.delete(ctx, pack)
+            assertFalse("the program goes with its model", pack.dir(ctx).exists() || Trellis.dir(ctx).exists())
+        } finally { Trellis.delete(ctx, pack) }
+    }
+
     /** ⚠ DINOv3's licence goes with its file: the text is in the app. */
     @Test fun theLicenceIsInTheApp() {
         val text = ctx.assets.open("licences/dinov3.md").bufferedReader().readText()

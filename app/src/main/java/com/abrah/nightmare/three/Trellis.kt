@@ -5,6 +5,7 @@ import com.abrah.nightmare.DeviceProbe
 import com.abrah.nightmare.LoraInstall
 import com.abrah.nightmare.ModelFiles
 import com.abrah.nightmare.ModelInstaller
+import com.abrah.nightmare.music.MusicEngine
 import com.abrah.nightmare.Prefs
 import java.io.File
 import java.io.IOException
@@ -68,16 +69,31 @@ object Trellis {
 
     fun refresh(context: Context) { installed = isInstalled(context) }
 
-    /** ⚠ Whole and checked: [ModelFiles] looks at the sizes alone, and the app can be killed between the last byte and the check. */
-    fun isInstalled(context: Context): Boolean = FILES.isInstalled(context) && sumsRead(context).containsAll(PARTS.map { it.third })
+    /**
+     * ⚠ Whole and checked: [ModelFiles] looks at the sizes alone, and the app can be killed between the last byte and the check.
+     * ⭐ Its program too ([SolidEngine.PACK], a few MB): without it the card says "Incomplete", and Repair fetches the program alone.
+     */
+    fun isInstalled(context: Context): Boolean = isInstalled(context, SolidEngine.PACK)
+
+    internal fun isInstalled(context: Context, pack: MusicEngine.Pack?): Boolean =
+        FILES.isInstalled(context) && sumsRead(context).containsAll(PARTS.map { it.third }) && (pack == null || MusicEngine.isInstalled(context, pack))
 
     /** ⭐ Some of it is here: the card says "Incomplete", with Repair and Delete. Repair checks what is here and fetches what is not. */
-    fun partial(context: Context): Boolean = ModelFiles.incomplete(isInstalled(context), FILES.leftBytes(context))
+    fun partial(context: Context): Boolean = partial(context, SolidEngine.PACK)
+
+    internal fun partial(context: Context, pack: MusicEngine.Pack?): Boolean = ModelFiles.incomplete(isInstalled(context, pack), FILES.leftBytes(context))
 
     fun bytesOnDisk(context: Context): Long = FILES.leftBytes(context)
 
     /** ⚠ Blocking, off the main thread. */
-    fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) {
+    fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) =
+        install(context, onProgress, isCancelled, SolidEngine.PACK) { MusicEngine.install(context, it, onProgress, isCancelled) }
+
+    /** ⭐ The program first: a host that lacks it is known before 6 GB are here. */
+    internal fun install(
+        context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean, pack: MusicEngine.Pack?, program: (MusicEngine.Pack) -> Unit,
+    ) {
+        if (pack != null) program(pack)
         FILES.install(context, LABEL, onProgress, isCancelled)
         context.assets.open(LICENCE).use { from -> File(dir(context), LICENCE_FILE).outputStream().use { from.copyTo(it) } }
         check(context, PARTS, onProgress, isCancelled)
@@ -106,8 +122,11 @@ object Trellis {
         }
     }
 
-    fun delete(context: Context) {
+    fun delete(context: Context) = delete(context, SolidEngine.PACK)
+
+    internal fun delete(context: Context, pack: MusicEngine.Pack?) {
         dir(context).deleteRecursively()
+        pack?.dir(context)?.deleteRecursively()
         refresh(context)
     }
 }
