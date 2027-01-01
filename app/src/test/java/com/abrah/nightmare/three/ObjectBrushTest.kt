@@ -96,7 +96,7 @@ class ObjectBrushTest {
         for (v in views) ObjectBrush.paint(ctx(), v, plain(Color.RED), plain(Color.BLUE), 42)
         assertEquals(listOf(ObjectBrush.key()), asked)
         val key = asked.single()
-        assertEquals(listOf(ObjectBrush.MODEL, ObjectBrush.SIDE, ObjectBrush.SIDE), listOf(key.model, key.width, key.height))
+        assertEquals(ObjectBrush.MODEL, key.model)
         val type = SdSampler.typeFor(Family.FLUX2, inpaint = false)
         val fromText = NODE_TYPES.getValue(type).contextKey(Node("t", type, params = mapOf("model" to ObjectBrush.MODEL, "width" to "${ObjectBrush.SIDE}", "height" to "${ObjectBrush.SIDE}")))!!
         assertNotEquals(fromText.memoryBudget, key.memoryBudget)

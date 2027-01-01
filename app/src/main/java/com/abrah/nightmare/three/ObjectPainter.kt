@@ -34,7 +34,7 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
     private class FinishedEarly : Exception()
 
     /**
-     * ⭐ [solid] painted by [photo] (cut out, see-through round the object). [work] is this round's own folder. [onView]: the n-th of m is begun.
+     * ⭐ [solid], which has the photo's colours already ([colour]), painted by [photo] (cut out, see-through round the object). [work] is this round's own folder. [onView]: the n-th of m is begun.
      * ⚠ Throws on a cancel alone.
      */
     suspend fun paint(solid: File, photo: Bitmap, work: File, onView: (Int, Int) -> Unit = { _, _ -> }): Painted {
@@ -53,9 +53,7 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
         try {
             val cutOut = at("cut.png").also { write(photo, it) }
             tool.run("cut", cutOut.path, at("photo.png").path).let { said ->
-                val base = at("base.glb")
-                tool.run("colour", solid.path, cutOut.path, base.path)
-                var now = base
+                var now = solid
                 val plain = read(at("photo.png"))
                 val photoHead = headShare(faces.lowerEdge(plain), figure(said))
                 var frontHead: Float? = null
@@ -87,7 +85,7 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
                     if (next == layers) { headDone = headDone || group.any { it.head }; continue }
                     val out = at("now-${next.size}.glb")
                     // ⚠ Always on the ground all views were made for, never on the one before: a view laid on twice would be painted twice.
-                    tool.run("lay", base.path, out.path, *next.map { at(it).path + if (it == "head") ":" + share(fade) else "" }.toTypedArray())
+                    tool.run("lay", solid.path, out.path, *next.map { at(it).path + if (it == "head") ":" + share(fade) else "" }.toTypedArray())
                     layers = next; now = out; laid = out
                     headDone = headDone || group.any { it.head }
                 }
@@ -105,7 +103,7 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
         val good = laid?.takeIf { headDone } ?: return Painted(null, emptyList(), of, failed)
         val done = at("painted.glb")
         // ⭐ Klein turns some hues; the last step brings the photo's back. Without it the painting is still good.
-        val end = try { tool.run("colour", good.path, at("cut.png").path, done.path, "--only"); done } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+        val end = try { tool.run("colour", good.path, at("cut.png").path, done.path, "--only"); done.also { check(it.length() > 0) { "the painter wrote nothing" } } } catch (e: CancellationException) { throw e } catch (e: Throwable) {
             log("its colours were not matched at the end: ${e.message}"); good
         }
         return Painted(end, layers, of, failed)
@@ -117,7 +115,7 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
         for (seed in ObjectBrush.SEEDS) {
             val made = brush.paint(v, render, photo, seed) ?: throw FinishedEarly()
             write(made, File(stem.path + "-new.png"))
-            val said = tool.run("check", stem.path).firstOrNull { it.startsWith("@3d check ") } ?: error("the painter did not say whether ${v.name} is right")
+            val said = tool.run("check", stem.path, *(if (v.words == ObjectBrush.Words.COPY) arrayOf("--front") else emptyArray())).firstOrNull { it.startsWith("@3d check ") } ?: error("the painter did not say whether ${v.name} is right")
             // ⚠ An eye drawn into the hair behind a head passes every other rule. Not asked where the photo is copied: there a face that
             // was too dull to be found before its painting and is found after it is what the painting is for.
             val ghost = v.words != ObjectBrush.Words.COPY && faces.lowerEdge(made) != null && faces.lowerEdge(render) == null
@@ -145,14 +143,29 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
 
         internal fun number(line: String, key: String): Float? = line.split(' ').firstOrNull { it.startsWith("$key=") }?.substringAfter('=')?.toFloatOrNull()
 
-        /** `@3d figure top=0.06 bottom=0.94`: where the object stands in the picture just made. */
-        internal fun figure(said: List<String>): Pair<Float, Float> {
-            val l = said.firstOrNull { it.startsWith("@3d figure ") }.orEmpty()
-            return (number(l, "top") ?: 0f) to (number(l, "bottom") ?: 1f)
+        /**
+         * ⭐ [solid] with the photo's own colours and, where the two agree, its own pixels in front: every object gets this before it is shown.
+         * [cutOut]: the PNG the 3D program read. Null: it did not work, and [solid] is as good as it was. ⚠ Throws on a cancel alone.
+         */
+        suspend fun colour(tool: Tool?, solid: File, cutOut: File, out: File, log: (String) -> Unit): File? = try {
+            checkNotNull(tool) { "there is no painter in this build" }.run("colour", solid.path, cutOut.path, out.path)
+            out.also { check(it.length() > 0) { "the painter wrote nothing" } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("the object keeps the colours it was made with: ${e.message ?: e.javaClass.simpleName}")
+            null
         }
 
-        /** ⚠ A dot whatever the phone's language. */
-        private fun share(v: Float) = String.format(java.util.Locale.ROOT, "%.3f", v)
+        /** `@3d figure top=51 bottom=974 height=1024`, in pixels: where the object stands in the picture just made, as parts of its height. */
+        internal fun figure(said: List<String>): Pair<Float, Float> {
+            val l = said.firstOrNull { it.startsWith("@3d figure ") }.orEmpty()
+            val high = number(l, "height")?.takeIf { it > 0 } ?: return 0f to 1f
+            return (number(l, "top") ?: 0f) / high to (number(l, "bottom") ?: high) / high
+        }
+
+        /** ⚠ All its digits: rounded to three the frame moves visibly. */
+        private fun share(v: Float) = v.toString()
 
         private fun write(b: Bitmap, to: File) = to.outputStream().use { check(b.compress(Bitmap.CompressFormat.PNG, 100, it)) { "${to.name} could not be written" } }
         private fun read(f: File): Bitmap = checkNotNull(BitmapFactory.decodeFile(f.path)) { "${f.name} could not be read" }

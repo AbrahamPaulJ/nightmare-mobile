@@ -50,9 +50,10 @@ class ObjectPainterTest {
         val a = args.toList(); ran += a
         if (broken(a)) throw IllegalStateException("${a[0]} broke")
         when (a[0]) {
-            "cut" -> { picture(File(a[2]), if (photoHasFace) face else noFace); listOf("@3d figure top=0.1 bottom=0.9") }
-            "render" -> { picture(File(a[3] + ".png"), if (a[2] == "back" || !photoHasFace || (dull && a[2] in listOf("front", "head"))) noFace else face); listOf("@3d figure top=0.1 bottom=0.9") }
+            "cut" -> { picture(File(a[2]), if (photoHasFace) face else noFace); listOf("@3d figure top=100 bottom=900 height=1000") }
+            "render" -> { picture(File(a[3] + ".png"), if (a[2] == "back" || !photoHasFace || (dull && a[2] in listOf("front", "head"))) noFace else face); listOf("@3d figure top=100 bottom=900 height=1000") }
             "check" -> listOf("log", "@3d check outside=0.004 gone=0.00 inside=0.06 ok=${if (last in refused) 0 else 1}")
+            "colour" -> { File(a[3]).writeText(a.joinToString(" ")); emptyList() }
             else -> { File(a[2]).writeText(a.joinToString(" ")); emptyList() }
         }
     }
@@ -83,10 +84,12 @@ class ObjectPainterTest {
         assertEquals(listOf("front 42", "head 42", "slant-left 42", "slant-right 42", "back 42"), painted)
         assertEquals((1..5).map { it to 5 }, seen)
         // ⭐ The face's lower edge plus 2 %; and each time everything is laid on the same ground.
-        assertEquals(listOf(listOf("front"), listOf("head:0.520", "front"), listOf("head:0.520", "front", "slant-left", "slant-right"), listOf("head:0.520", "front", "slant-left", "slant-right", "back")), lays())
-        assertEquals(setOf("base.glb"), ran.filter { it[0] == "lay" }.map { File(it[1]).name }.toSet())
+        assertEquals(listOf(listOf("front"), listOf("head:0.52", "front"), listOf("head:0.52", "front", "slant-left", "slant-right"), listOf("head:0.52", "front", "slant-left", "slant-right", "back")), lays())
+        assertEquals(setOf("object.glb"), ran.filter { it[0] == "lay" }.map { File(it[1]).name }.toSet())
         // ⭐ (0.5 - 0.1) / 0.8 + 0.04, in the photo and on the object.
-        assertEquals(listOf("0.540", "0.540"), ran.filter { "--head" in it }.map { it.last() })
+        ran.filter { "--head" in it }.map { it.last().toFloat() }.let { assertEquals(2, it.size); it.forEach { x -> assertEquals(.54f, x, 1e-4f) } }
+        assertEquals("half may change where the photo is copied", listOf("front", "head"), ran.filter { it[0] == "check" && "--front" in it }.map { File(it[1]).name })
+        assertEquals("the photo's colours were matched before", 1, ran.count { it[0] == "colour" })
         assertEquals("colour", ran.last()[0]); assertEquals("--only", ran.last().last())
         assertEquals("painted.glb", r.file!!.name)
         assertEquals(5 to 5, r.views.size to r.of)
@@ -176,7 +179,7 @@ class ObjectPainterTest {
 
     @Test
     fun aProgramThatFailsLeavesTheObjectAndTheEngineIsLetGo() {
-        broken = { it[0] == "colour" && "--only" !in it }
+        broken = { it[0] == "cut" }
         assertNull(run().file); assertEquals("Klein was not loaded for nothing", 0, loads)
         broken = { it[0] == "lay" }
         assertNull(run().file); assertEquals(1, frees)
@@ -184,6 +187,20 @@ class ObjectPainterTest {
         broken = { "--only" in it }
         assertEquals("now-5.glb", run().file!!.name)
         assertEquals("the object", solid.readText())
+    }
+
+    /** ⭐ Every object gets it; when it does not work the object is shown as it was made. */
+    @Test
+    fun anObjectKeepsItsOwnColoursWhenThePainterCannot() {
+        val said = mutableListOf<String>()
+        fun colour(t: ObjectPainter.Tool?) = runBlocking { ObjectPainter.colour(t, solid, folder.newFile().apply { writeText("png") }, File(work, "c.glb")) { said += it } }
+        assertEquals("c.glb", colour(tool)!!.name); assertEquals(emptyList<String>(), said)
+        assertNull(colour(null)); assertEquals(1, said.size)
+        broken = { true }
+        assertNull(colour(tool)); assertTrue(said.last(), "colour broke" in said.last())
+        assertNull("a file with nothing in it", colour(ObjectPainter.Tool { a -> File(a[3]).writeText(""); emptyList() }))
+        assertEquals("the object", solid.readText())
+        assertTrue(runCatching { colour(ObjectPainter.Tool { throw CancellationException("stop") }) }.exceptionOrNull() is CancellationException)
     }
 
     @Test
@@ -198,6 +215,7 @@ class ObjectPainterTest {
         assertEquals(.54f, ObjectPainter.headShare(.5f, .1f to .9f)!!, 1e-4f)
         assertEquals("never past the feet", 1f, ObjectPainter.headShare(.95f, .1f to .9f)!!, 0f)
         assertNull(ObjectPainter.headShare(null, .1f to .9f))
+        assertEquals(.05f to .95f, ObjectPainter.figure(listOf("@3d start", "@3d figure top=50 bottom=950 height=1000")))
         assertNull("a face above the figure is none of its own", ObjectPainter.headShare(.05f, .1f to .9f))
     }
 }

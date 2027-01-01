@@ -6,6 +6,7 @@ import com.abrah.nightmare.DeviceProbe
 import com.abrah.nightmare.Node
 import com.abrah.nightmare.NodeCtx
 import com.abrah.nightmare.NodeType
+import com.abrah.nightmare.Ops
 import com.abrah.nightmare.Port
 import com.abrah.nightmare.R
 import com.abrah.nightmare.RunFacts
@@ -102,7 +103,7 @@ object ObjectNode : NodeType {
                 picture.outputStream().use { check(cut.compress(Bitmap.CompressFormat.PNG, 100, it)) { "the cut out picture could not be written" } }
                 cut
             }
-            val made = SolidEngine.make(android, picture, seed, ctx.onProgress)
+            val made = coloured(ctx, android, SolidEngine.make(android, picture, seed, ctx.onProgress), picture)
             // ⚠ A phone whose OpenGL refuses still keeps its object: the picture it was made from stands for it.
             val still = objectStill(made.file, POSTER) ?: photo
             val plain = Value.Object(made.file.absolutePath, made.triangles, still.width, still.height, ctx.images.put(still, id = objectPosterId(made.file)))
@@ -116,6 +117,21 @@ object ObjectNode : NodeType {
         } finally {
             picture.delete()
         }
+    }
+
+    /** ⭐ [made] in the photo's colours ([ObjectPainter.colour]), switch or no switch; as it is when that fails, and the log says why. */
+    private suspend fun coloured(ctx: NodeCtx, android: android.content.Context, made: Solid, picture: File): Solid {
+        ctx.onProgress(Ops.Progress(0, 0, 0L, phase = "finishing the 3D object"))
+        val to = File(made.file.parentFile, made.file.nameWithoutExtension + "_coloured.glb")
+        val work = File(made.file.parentFile, "$OURS${System.nanoTime()}_colour").apply { mkdirs() }
+        try {
+            val out = SolidEngine.holding(android) {
+                ObjectPainter.colour(SolidEngine.painter(android, work), made.file, picture, File(work, "coloured.glb"), ctx.log)
+            } ?: return made
+            if (!out.renameTo(to)) return made
+            made.file.delete()
+            return made.copy(file = to, bytes = to.length())
+        } finally { work.deleteRecursively() }
     }
 
     /** ⭐ [made] painted ([ObjectPainter]), as a file beside it, or null: it stays as it is, and the person is told why. ⚠ Throws on a cancel alone. */

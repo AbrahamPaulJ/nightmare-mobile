@@ -519,6 +519,8 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
     ) return true
     // ⭐ No IFRNet build below the 8 Gen 3 (review knob-parity-3): the saved value stays for a phone that has one.
     if (name == com.abrah.nightmare.npu.WanVideoNode.SMOOTH && com.abrah.nightmare.npu.FrameInterp.tierFor() == null) return true
+    // ⭐ Only where Klein 4B and the painter run. ⚠ Above the image samplers' return below, as Wan's size.
+    if (name == com.abrah.nightmare.three.ObjectNode.REPAINT && !com.abrah.nightmare.three.ObjectBrush.offeredOn(com.abrah.nightmare.DeviceProbe.caps())) return true
     if (name == com.abrah.nightmare.SdSampler.LORAS && com.abrah.nightmare.npu.WanVideoNode.lorasUnread(node)) return true
     // ⭐ SD 1.5 Swap's ControlNet knobs live in its ControlNet TILE ([ControlNetPanel]),
     // its IP-Adapter knobs in the IP-Adapter tile ([IpAdapterPanel]).
@@ -595,7 +597,6 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
         // them at all (2026-09-15) — hiding a widget that does not exist is a
         // rule nobody can check.
         "denoise" -> !hasImage
-        com.abrah.nightmare.three.ObjectNode.REPAINT -> !com.abrah.nightmare.three.ObjectBrush.offeredOn(com.abrah.nightmare.DeviceProbe.caps())
         com.abrah.nightmare.InpaintFix.PARAM -> !hasImage || !com.abrah.nightmare.InpaintFix.offered(node)
         // The mask half only exists once something is painted or wired.
         // ⚠ …and a pose draws the whole picture ([com.abrah.nightmare.AnimaPose]).
