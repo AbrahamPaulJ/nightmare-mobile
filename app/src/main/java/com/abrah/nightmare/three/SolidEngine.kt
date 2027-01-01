@@ -42,6 +42,7 @@ object SolidEngine {
     /**
      * ⭐ The programs with their NPU parts, as the music engines' archives: on a release and on Hugging Face, never replaced (a new one gets the next
      * number). Built by the engine CI's run 53083589801. ⚠ For cores with the int8 matrix instructions, which every chip of [Trellis.offeredOn] has.
+     * ⚠ The next number names this one in `before` and is fetched by [MusicEngine.refresh]: else a phone without network makes no object after the update.
      */
     internal val PACK: MusicEngine.Pack? = MusicEngine.Pack(
         "3D engine", "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/solid-engine-1/solid-engine-1.zip", 4_254_014L,
