@@ -1,0 +1,65 @@
+# FLUX.2's small decoder in plain C++ against its own published code in PyTorch, on the finished latent of run RUN. Anima's goes through the same code: still right as well. No picture is uploaded.
+name: klein-decode
+on:
+  workflow_dispatch:
+  push:
+    branches: [gpu-kinds]
+    paths: ["check/picture.h", "check/decode.cc", ".github/workflows/klein-decode.yml"]
+permissions:
+  contents: read
+  actions: read
+env:
+  RUN: "53198743051"
+  ANIMA: "52933268734"
+  TAESD: fdbae2df989db95761f482efb8977e1182fb68d2
+  TAEHV: fa579a9a726b0a55951998d73e309bfdf0abd342
+jobs:
+  decode:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-24.04-arm, ubuntu-24.04] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: klein-reference, path: ref, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: engine, path: anima-ref, run-id: "${{ env.ANIMA }}", github-token: "${{ github.token }}" }
+      - run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 -o taesd.py "https://raw.githubusercontent.com/madebyollin/taesd/$TAESD/taesd.py"; curl -fsSL --retry 5 -o taef2.safetensors https://huggingface.co/madebyollin/taef2/resolve/main/taef2.safetensors
+          curl -fsSL --retry 5 -o taehv.py "https://raw.githubusercontent.com/madebyollin/taehv/$TAEHV/taehv.py"; curl -fsSL --retry 5 -o taew2_1.safetensors "https://raw.githubusercontent.com/madebyollin/taehv/$TAEHV/safetensors/taew2_1.safetensors"
+          test "$(stat -c %s taef2.safetensors)" = 10723524
+          M=; [ "$(uname -m)" = aarch64 ] && M=-march=armv8-a
+          clang++ -O2 $M -std=c++17 -Wall -Werror -pthread -o decode check/decode.cc; clang++ -O1 -g -fsanitize=address,undefined -std=c++17 -pthread -o careful check/decode.cc
+          python3 -m venv "$RUNNER_TEMP/v"; . "$RUNNER_TEMP/v/bin/activate"; pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q numpy pillow safetensors tqdm
+          ls -l ref/f16; cp ref/f16/final.f32 512.lat
+          python - <<'P'
+          import numpy as np
+          z = np.fromfile('512.lat', 'f4').reshape(128, 32, 32)
+          np.tile(z, (1, 2, 2)).tofile('1024.lat'); z[:, :8, 5:13].tofile('tiny.lat')  # four of it side by side; and a small cut
+          P
+          for n in 512 1024; do ./decode taef2.safetensors $n.lat $n.png $n.f32; done
+          ./careful taef2.safetensors tiny.lat tiny.png tiny.f32
+          ./decode taew2_1.safetensors anima-ref/512-1/final.f32 anima.png anima.f32
+          ! ./decode taef2.safetensors taesd.py x.png || exit 1; ! ./decode taew2_1.safetensors 1024.lat x.png || echo "(a latent of one model fits the other by its size alone)"
+          cat > c.py <<'P'
+          import numpy as np, torch
+          from PIL import Image
+          from safetensors.torch import load_file
+          from taesd import Decoder
+          from taehv import TAEHV
+          torch.set_grad_enabled(False); d = Decoder(32, True); w = load_file('taef2.safetensors')
+          d.load_state_dict({f"{int(k.split('.')[2]) + 1}.{k.split('.', 3)[3]}": v for k, v in w.items() if k.startswith('decoder.')}, strict=True)
+          db = lambda a, b: 10 * np.log10(1 / max(((a.astype('f8') - b.astype('f8')) ** 2).mean(), 1e-30))
+          for n in ('512', '1024', 'tiny', 'anima'):
+              if n == 'anima':
+                  z = np.fromfile('anima-ref/512-1/final.f32', 'f4'); k = int((z.size // 16) ** .5)
+                  want = TAEHV('taew2_1.safetensors').float().decode_video(torch.from_numpy(z).reshape(1, 1, 16, k, k), parallel=False, show_progress_bar=False)[0, -1]
+              else:
+                  z = np.fromfile(n + '.lat', 'f4'); k = int((z.size // 128) ** .5)
+                  want = d(torch.nn.functional.pixel_shuffle(torch.from_numpy(z).reshape(1, 128, k, k), 2))[0]
+              want = want.clamp(0, 1).permute(1, 2, 0).numpy(); got = np.fromfile(n + '.f32', 'f4').reshape(want.shape); png = np.asarray(Image.open(n + '.png'))
+              print(f'=== {n}: {db(want, got):.1f} dB to the published code, largest difference {np.abs(want - got).max():.1e}; control, one point to the side {db(want, np.roll(want, 1, 1)):.1f} dB')
+              assert png.shape == want.shape and np.abs(got * 255 - png).max() <= .5001 and np.abs(want - got).max() < 1e-3 and db(want, got) > 80
+          P
+          python c.py

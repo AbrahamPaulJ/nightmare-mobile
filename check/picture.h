@@ -1,4 +1,4 @@
-// A finished latent of Anima into a picture, on the processor alone: the decoder of taew2_1 (Ollin Boer Bohan's TAEHV, MIT), for one picture. And a .png writer.
+// A finished latent into a picture, on the processor alone: the decoders of taew2_1 (Anima) and taef2 (FLUX.2), both Ollin Boer Bohan's and MIT. And a .png writer.
 // Plain C++ with vectors of four floats, so it runs on every 64-bit phone: no newer instructions are asked for.
 #pragma once
 #include <algorithm>
@@ -18,6 +18,7 @@ class SmallDecoder {
  public:
   // latent: 16 channels of side x side. rgb: 8 x side x 8 x side x 3, from 0 to 1. An empty answer means it worked.
   std::string Decode(const WeightsFile& f, const std::vector<float>& latent, int side, std::vector<float>* rgb) {
+    if (Flux2(f)) return DecodeFlux2(f, latent, side / 2, rgb);
     if (latent.size() != static_cast<size_t>(side) * side * 16) return "the latent has another size";
     f_ = &f, bad_.clear();
     Plane z(side, side, 16);
@@ -41,15 +42,10 @@ class SmallDecoder {
     }
     if (!bad_.empty()) return bad_;
     for (float& v : x[0].d) v = std::max(v, 0.0f);
-    Plane p = Conv(x[0], nullptr, "decoder.22", 3, false);
-    if (!bad_.empty()) return bad_;
-    for (float& v : p.d) {
-      if (!std::isfinite(v)) return "the picture holds numbers that are not finite";
-      v = std::min(1.0f, std::max(0.0f, v));
-    }
-    *rgb = std::move(p.d);
-    return "";
+    return Ready(Conv(x[0], nullptr, "decoder.22", 3, false), rgb);
   }
+  static bool Flux2(const WeightsFile& f) { return f.Has("decoder.layers.0.weight"); }
+
 
  private:
   typedef float V __attribute__((vector_size(16)));
@@ -59,6 +55,68 @@ class SmallDecoder {
     Plane() = default;
     Plane(int h_, int w_, int c_) : h(h_), w(w_), c(c_), d(static_cast<size_t>(h_) * w_ * c_) {}
   };
+  // latent: 128 channels of half x half, each four places of 32 channels: two side by side in two rows
+  std::string DecodeFlux2(const WeightsFile& f, const std::vector<float>& latent, int half, std::vector<float>* rgb) {
+    if (latent.size() != static_cast<size_t>(half) * half * 128) return "the latent has another size";
+    f_ = &f, bad_.clear();
+    Plane x(2 * half, 2 * half, 32);
+    for (int r = 0; r < x.h; ++r)
+      for (int i = 0; i < x.w; ++i)
+        for (int c = 0; c < 32; ++c)
+          x.d[(static_cast<size_t>(r) * x.w + i) * 32 + c] = std::tanh(latent[(static_cast<size_t>(c * 4 + r % 2 * 2 + i % 2) * half + r / 2) * half + i / 2] / 3) * 3;
+    const std::string l = "decoder.layers.";
+    x = Conv(x, nullptr, l + "0", 64, true);
+    for (int n = 2; n < 18 && bad_.empty(); ++n) {
+      if (n % 5 == 0) {
+        x = Conv(Twice(x), nullptr, l + std::to_string(n + 1), 64, false, false), ++n;
+        continue;
+      }
+      const std::string name = l + std::to_string(n);
+      if (n < 5) {  // these blocks see the whole picture: what its places have in common is taken out between two mixes of the channels
+        Plane p = Mix(x, Get(name + ".pool.0.weight", {256, 64, 1, 1}), 256);
+        Even(&p, Get(name + ".pool.1.weight", {256}), Get(name + ".pool.1.bias", {256}));
+        p = Mix(p, Get(name + ".pool.3.weight", {64, 256, 1, 1}), 64);
+        if (!bad_.empty()) break;
+        for (size_t i = 0; i < x.d.size(); ++i) x.d[i] += p.d[i];
+      }
+      Plane v = Conv(Conv(Conv(x, nullptr, name + ".conv.0", 64, true), nullptr, name + ".conv.2", 64, true), nullptr, name + ".conv.4", 64, false);
+      for (size_t i = 0; i < v.d.size(); ++i) v.d[i] = std::max(0.0f, v.d[i] + x.d[i]);
+      x = std::move(v);
+    }
+    return bad_.empty() ? Ready(Conv(x, nullptr, l + "18", 3, false), rgb) : bad_;
+  }
+  std::string Ready(Plane p, std::vector<float>* rgb) {
+    if (!bad_.empty()) return bad_;
+    for (float& v : p.d) {
+      if (!std::isfinite(v)) return "the picture holds numbers that are not finite";
+      v = std::min(1.0f, std::max(0.0f, v));
+    }
+    *rgb = std::move(p.d);
+    return "";
+  }
+  // A group norm of four groups over all places, then a scale and a shift for every channel, then nothing under 0.
+  void Even(Plane* p, const std::vector<float>& scale, const std::vector<float>& shift) {
+    if (!bad_.empty()) return;
+    const int c = p->c, g = c / 4, places = p->h * p->w;
+    Rows(4, [&](int k) {
+      double sum = 0, squares = 0;
+      const double all = static_cast<double>(places) * g;
+      for (int i = 0; i < places; ++i)
+        for (int j = k * g; j < (k + 1) * g; ++j) sum += p->d[static_cast<size_t>(i) * c + j];
+      const double mean = sum / all;
+      for (int i = 0; i < places; ++i)
+        for (int j = k * g; j < (k + 1) * g; ++j) {
+          const double v = p->d[static_cast<size_t>(i) * c + j] - mean;
+          squares += v * v;
+        }
+      const float by = static_cast<float>(1 / std::sqrt(squares / all + 1e-5)), m = static_cast<float>(mean);
+      for (int i = 0; i < places; ++i)
+        for (int j = k * g; j < (k + 1) * g; ++j) {
+          float& v = p->d[static_cast<size_t>(i) * c + j];
+          v = std::max(0.0f, (v - m) * by * scale[j] + shift[j]);
+        }
+    });
+  }
   static void Rows(int n, const std::function<void(int)>& f) {
     std::atomic<int> next{0};
     std::vector<std::thread> t;
@@ -139,15 +197,16 @@ class SmallDecoder {
     return y;
   }
   // Frame `k` of the `times` that this layer makes of one: a mix of the channels, place by place.
-  Plane Grow(const Plane& x, const std::string& name, int times, int k) {
+  Plane Grow(const Plane& x, const std::string& name, int times, int k) { return Mix(x, Get(name + ".conv.weight", {times * x.c, x.c, 1, 1}), x.c, k * x.c); }
+  // `out` channels from row `first` of the weights on, each a sum over all channels of the same place.
+  Plane Mix(const Plane& x, const std::vector<float>& w, int out, int first = 0) {
     const int c = x.c;
-    Plane y(x.h, x.w, c);
-    const std::vector<float> w = Get(name + ".conv.weight", {times * c, c, 1, 1});
+    Plane y(x.h, x.w, out);
     if (!bad_.empty()) return y;
     Rows(x.h, [&](int r) {
       for (int i = r * x.w; i < (r + 1) * x.w; ++i)
-        for (int o = 0; o < c; ++o) {
-          const float *a = &w[static_cast<size_t>(k * c + o) * c], *b = &x.d[static_cast<size_t>(i) * c];
+        for (int o = 0; o < out; ++o) {
+          const float *a = &w[static_cast<size_t>(first + o) * c], *b = &x.d[static_cast<size_t>(i) * c];
           V s = {0, 0, 0, 0};
           for (int j = 0; j < c; j += 4) {
             V u, v;
@@ -155,7 +214,7 @@ class SmallDecoder {
             memcpy(&v, b + j, 16);
             s += u * v;
           }
-          y.d[static_cast<size_t>(i) * c + o] = s[0] + s[1] + s[2] + s[3];
+          y.d[static_cast<size_t>(i) * out + o] = s[0] + s[1] + s[2] + s[3];
         }
     });
     return y;
