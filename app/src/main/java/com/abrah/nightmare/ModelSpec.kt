@@ -624,6 +624,8 @@ data class ModelSpec(
      * decided by free RAM at launch ([DitMemoryPlan.gpuRouteFits]); short of it, the NPU route as before.
      */
     val gpuNoHmx: Boolean = false,
+    /** ⭐ A [gpu] model a phone without a Snapdragon drew in minutes on its CPU ([DitGpu.offSnapdragon]): NitroFusion 2. */
+    val anyPhone: Boolean = false,
     /**
      * ⭐ An absolute folder this model lives in, outside the models root — Local Dream's imports
      * ([LocalDreamModels]). Null for everything else: [dir] is then root + [id].
@@ -878,10 +880,10 @@ data class ModelSpec(
     /**
      * ⭐ Where a node starts: [startRes], else [native]. ⚠ Never over what this phone renders ([ModelCatalog.keptSize]): MiniMax H3
      * Image's 1536x1536 is more than the smallest budget a phone can learn holds, and a new node must not open on a refusal.
-     * ⭐ SD 1.5's CPU files start smaller on a phone with little memory ([ModelCatalog.sd15CpuStart]).
+     * ⭐ ...and smaller where it runs on the CPU ([ModelCatalog.cpuStart]).
      */
     // ⚠ A Krea edit on an 8 Gen 2 takes less than its start size ([ModelCatalog.gen2EditMaxPixels]): a picture wired in would be refused at it.
-    val bornAt: Res get() = (startRes?.let { r -> ModelCatalog.gen2EditMaxPixels(id)?.takeIf { family == Family.KREA2_EDIT && it < r.width * r.height }?.let { ModelCatalog.ditLargest(r.width, r.height, it) } ?: r } ?: ModelCatalog.sd15CpuStart(this, DeviceProbe.caps()))?.let { if (isDit) ModelCatalog.keptSize(this, it.width, it.height) else it } ?: native
+    val bornAt: Res get() = (startRes?.let { r -> ModelCatalog.gen2EditMaxPixels(id)?.takeIf { family == Family.KREA2_EDIT && it < r.width * r.height }?.let { ModelCatalog.ditLargest(r.width, r.height, it) } ?: r } ?: ModelCatalog.cpuStart(this, DeviceProbe.caps()))?.let { if (isDit) ModelCatalog.keptSize(this, it.width, it.height) else it } ?: native
 
     /**
      * ⭐⭐ **What a new prompt node opens on for this checkpoint** — its own
@@ -923,7 +925,7 @@ data class ModelSpec(
         // ⭐ The GPU route ([DitGpu]): the GGUF Q4_0 build whatever the NPU's arch, the format the Adreno kernels run
         // (no FP8 there), and the one a v69 phone, which no DiT build here targets, can render at all.
         // ⭐ [DitRoute.gpu]: Auto's rule or the person's Run on pick.
-        if (DitRoute.gpu(this, caps)) gpuBuild()?.takeIf { it.ramOk(caps) }?.let { return it }
+        if (DitRoute.gpu(this, caps)) gpuBuildOn(caps)?.takeIf { it.ramOk(caps) }?.let { return it }
         // ⭐ GitHub #104 Round 2: MOSS-Image SFT on an 8 Gen 1 with the HexAnima route on ([HexAnima.wants]): the pack is
         // made from exactly these files on the phone, whatever arch the ggml builds ask. A tester's 8 Gen 1 "cannot
         // download it" (2026-12-13). Streamed by `mossrun`, so no RAM floor beyond the build's own.
@@ -945,6 +947,10 @@ data class ModelSpec(
     /** ⚠ The smallest build whose DiT is a GGUF (`dit.gguf`): Q4_0 for Klein 4B and Z-Image. ⚠ Not where the second is only the older file ([offersUpdate]). */
     private fun gpuBuild(): Build? =
         builds.filter { b -> b.files.any { it.name == "dit.gguf" } }.let { l -> if (offersUpdate) l.firstOrNull() else l.minByOrNull { it.bytes } }
+
+    /** ⭐ ...with the RAM an [anyPhone] model asks for off a Snapdragon. */
+    private fun gpuBuildOn(caps: DeviceProbe.Caps): Build? =
+        gpuBuild()?.let { if (anyPhone && DitGpu.offSnapdragon(caps)) it.copy(minRamBytes = ModelCatalog.SMALL_RAM) else it }
 
     /** ⭐ Not even listed as "cannot run it": a [hexOnly] model on a phone without the route, a [fasterOf] file elsewhere than where it was measured, and a [retired] one, unless some of it is on the phone. */
     fun hiddenHere(caps: DeviceProbe.Caps, here: Boolean): Boolean = !here &&
@@ -978,7 +984,11 @@ data class ModelSpec(
      * 16 GB phone would be told its Q4_0 Qwen is installed while FP8 is its build.
      */
     val active: List<RemoteFile>
-        get() = buildFor(DeviceProbe.caps())?.files?.takeIf { it.isNotEmpty() } ?: files
+        get() {
+            val caps = DeviceProbe.caps()
+            // ⚠ The RAM closes an [anyPhone] model's download, never the copy a phone has: [files] is another build's list.
+            return (buildFor(caps) ?: if (anyPhone && DitGpu.offSnapdragon(caps)) gpuBuild() else null)?.files?.takeIf { it.isNotEmpty() } ?: files
+        }
 
     /** ⭐ [partsFrom]'s folder beside [modelDir], or null. */
     fun donorDir(modelDir: File): File? = partsFrom?.let { File(modelDir.parentFile, it) }
@@ -1194,6 +1204,7 @@ data class ModelSpec(
     fun ramNeeded(caps: DeviceProbe.Caps): Long =
         // ⚠ [chipBlocked] is a reason of its own: a 12 GB phone whose 16-bit mode is wrong was told to have 12 GB (2026-12-26).
         if (buildFor(caps) != null || chipBlocked(caps)) 0L
+        else if (anyPhone && DitGpu.offSnapdragon(caps)) gpuBuildOn(caps)?.minRamBytes ?: 0L
         else builds.filter { it.copy(minRamBytes = 0L).runsOn(caps) }
             .minOfOrNull { it.minRamBytes } ?: 0L
 

@@ -79,14 +79,18 @@ object ModelCatalog {
     val SD15_CPU_SIZES = listOf(Res(512, 512), Res(384, 512), Res(512, 384), Res(384, 384), Res(256, 256))
 
     /** ⚠ Android reports less than is sold: "8 GB" is about 7.4, "6 GB" about 5.5. */
-    private const val SD15_CPU_SMALL_RAM = 13L shl 29
+    const val SMALL_RAM = 13L shl 29
 
     /**
      * ⭐ Where SD 1.5's CPU files start on a phone sold with 6 GB or less: 384x384. Null = the model's own 512x512, also where the memory is
      * unknown. On the S25's CPU 512x512 took 4.7 GB of the free memory and 384x384 took 1.5 (2026-12-31). ⚠ A start, no limit: every size stays on the list.
      */
     fun sd15CpuStart(spec: ModelSpec, caps: DeviceProbe.Caps): Res? =
-        Res(384, 384).takeIf { spec.backendType == SD15_CPU && caps.ramBytes in 1 until SD15_CPU_SMALL_RAM }
+        Res(384, 384).takeIf { spec.backendType == SD15_CPU && caps.ramBytes in 1 until SMALL_RAM }
+
+    /** ⭐ Where a model that runs on the CPU starts: [sd15CpuStart], and 512x512 for an [ModelSpec.anyPhone] model, the size measured there. */
+    fun cpuStart(spec: ModelSpec, caps: DeviceProbe.Caps): Res? =
+        sd15CpuStart(spec, caps) ?: Res(512, 512).takeIf { spec.anyPhone && DitGpu.offSnapdragon(caps) }
 
     /** ⭐ xororz's five, by this list's ids: archive and exact length on [SD15_CPU_BASE_URL]. */
     val SD15_CPU_BYTES: Map<String, Pair<String, Long>> = mapOf(
@@ -1685,6 +1689,8 @@ object ModelCatalog {
         gpu: Boolean = false,
         /** ⚠ See [ModelSpec.gpuNoHmx]. */
         gpuNoHmx: Boolean = false,
+        /** ⚠ See [ModelSpec.anyPhone]. */
+        anyPhone: Boolean = false,
         /** ⚠ See [ModelSpec.flowShift]. */
         flowShift: String? = null,
         /** ⚠ See [ModelSpec.matte]. */
@@ -1699,6 +1705,7 @@ object ModelCatalog {
         flowShift = flowShift,
         gpu = gpu,
         gpuNoHmx = gpuNoHmx,
+        anyPhone = anyPhone,
         startRes = startRes,
         fixedSizes = sizes != null,
         lowram = lowram,
@@ -1915,6 +1922,7 @@ object ModelCatalog {
             // scene; 14 dB from a CPU render of the seed), all-Q4_0 matches it at 30.9 dB (S25, 512² 1 step, 2026-11-14).
             // S25: GPU 1024² 1 step 127-150 s (94-116 s the step, ~26 s the tiny decoder on the CPU), the right sign; the NPU 49 s.
             gpu = true,
+            anyPhone = true,
             builds = listOf(
                 Build(TIER_DIT, "", NF2_Q8.sumOf { it.bytes }, DIT_MIN_ARCH, 8, files = NF2_Q8),
                 Build(TIER_DIT, "", NF2_Q4.sumOf { it.bytes }, DIT_V73_MIN_ARCH, ditVtcmFloor(DIT_V73_MIN_ARCH), files = NF2_Q4),

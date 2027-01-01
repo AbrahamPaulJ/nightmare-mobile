@@ -176,7 +176,7 @@ object DitRoute {
         RunOn.CPU -> if (spec.hexOnly) No.UNTESTED else null
         RunOn.GPU -> when {
             !DitGpu.hasOpenCl -> No.NO_OPENCL
-            DitGpu.failed -> No.GPU_FAILED
+            DitGpu.onCpu(caps) -> No.GPU_FAILED
             spec.hexOnly -> No.UNTESTED
             !spec.gpu && !spec.gpuNoHmx && !gpuFamily(spec.family) -> No.UNTESTED
             !gpuFile(spec) -> No.NOT_GGUF
@@ -228,9 +228,15 @@ object DitRoute {
      */
     fun gpu(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn = choice(spec.id)): Boolean = if (MnnRoute.takes(spec)) MnnRoute.gpu(spec, caps, effective(spec, caps, pick)) else when (effective(spec, caps, pick)) {
         RunOn.GPU -> true
-        RunOn.NPU, RunOn.NPU_INT8, RunOn.CPU -> false
-        RunOn.AUTO -> spec.gpuOn(caps) && DitGpu.autoWanted(caps) && !npuFirst(spec, caps)
+        RunOn.NPU, RunOn.NPU_INT8 -> false
+        // ⚠ Off a Snapdragon the route IS the CPU ([DitGpu.onCpu]): the pick keeps the build and the files Auto has there.
+        RunOn.CPU -> DitGpu.offSnapdragon(caps) && auto(spec, caps)
+        RunOn.AUTO -> auto(spec, caps)
     }
+
+    /** ⭐ Auto's rule. ⚠ A phone without an OpenCL driver still takes a model proven on the CPU of one ([ModelSpec.anyPhone]). */
+    private fun auto(spec: ModelSpec, caps: DeviceProbe.Caps): Boolean =
+        spec.gpuOn(caps) && (DitGpu.autoWanted(caps) || spec.anyPhone && DitGpu.offSnapdragon(caps)) && !npuFirst(spec, caps)
 
     /**
      * ⭐ FLUX.2 Klein 4B, imports too, on the 8s Gen 3 and 8s Gen 4 (the user, 2026-12-22; the 7 Gen 4 follows, unmeasured): the NPU's INT8 matrix unit, not the GPU those chips

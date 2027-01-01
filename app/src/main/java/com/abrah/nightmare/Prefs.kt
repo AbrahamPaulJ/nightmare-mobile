@@ -707,7 +707,7 @@ object Prefs {
     const val RAM_12GB_CLASS_BYTES = 10L shl 30
 
     /** ⚠ The phone class a [minRamBytes] gate names to a person: 16 at [LOWRAM_BELOW_BYTES], else 12. */
-    fun ramClassGb(minRamBytes: Long): Int = if (minRamBytes >= LOWRAM_BELOW_BYTES) 16 else 12
+    fun ramClassGb(minRamBytes: Long): Int = if (minRamBytes >= LOWRAM_BELOW_BYTES) 16 else if (minRamBytes >= RAM_12GB_CLASS_BYTES) 12 else 8
 
     data class LowRam(
         val sdxl: Boolean,

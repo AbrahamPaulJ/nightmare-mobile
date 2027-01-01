@@ -1546,7 +1546,7 @@ class SdSampler(
         // NPU; a tester's 8 Gen 1 was told "its NPU cannot run this model" over a 3 s step. [HexAnima.wants] decides.
         if (!spec.isDit || (HexAnima.wants(spec, caps) && !ownEngine)) return false
         val gpu = DitGpu.runs(spec, caps)
-        return (BackendProcess.ditOnCpu(caps) && !(gpu && !DitGpu.failed)) || (gpu && DitGpu.failed)
+        return (BackendProcess.ditOnCpu(caps) && !(gpu && !DitGpu.onCpu(caps))) || (gpu && DitGpu.onCpu(caps))
     }
 
     private fun cpuOnlyWeights(ctx: NodeCtx, p: Map<String, String>): String? {

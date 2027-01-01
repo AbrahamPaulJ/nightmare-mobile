@@ -73,6 +73,22 @@ object DitGpu {
         private set
     internal fun failedForTest(f: Boolean) { failed = f }
 
+    /**
+     * ⭐⭐ A chip known not to be a Snapdragon: this route's models run there on the CPU from the first start. The engine's OpenCL takes an Adreno
+     * alone: Xclipse and PowerVR are refused by name, and 30 of its programs do not build for a Mali (`docs/GPU-ROUTES.md` §8, 2027-01-02). The
+     * engine, the Q4_0 build and the tiny decoder stay the route's own, as [failed] left them on a Pixel 6 Pro: NitroFusion 2, 512x512, 1 step,
+     * 4 min 54 s (GitHub #147). ⚠ The other build flavour keeps what it had.
+     */
+    fun offSnapdragon(caps: DeviceProbe.Caps = DeviceProbe.caps(), play: Boolean = playForTest ?: BuildConfig.PLAY): Boolean =
+        !play && caps.noNpu && !caps.qualcomm
+
+    /** ⚠ A test's build in place of this one. */
+    @androidx.annotation.VisibleForTesting
+    internal var playForTest: Boolean? = null
+
+    /** ⭐ The route's models run on the CPU here: learned ([failed]), or known beforehand ([offSnapdragon]). */
+    fun onCpu(caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean = failed || offSnapdragon(caps)
+
     private const val PREFS = "device_probe"
     private const val FAILED_KEY = "gpu_route_failed"
 
@@ -240,7 +256,7 @@ object DitGpu {
     ): String? {
         int8TinyDecoder(context, spec)?.let { return it }
         val tae = int8Tae(spec) ?: return null
-        if (DitDecoder.full(spec!!.id) || !spec.i8HmxOn(caps)) return null
+        if (DitDecoder.full(spec!!.id) || !spec.i8HmxOn(caps) && !offSnapdragon(caps)) return null
         synchronized(taeTried) {
             if (taeTried[tae.file]?.let { now - it < TAE_RETRY_MS } == true) return null
             taeTried[tae.file] = now
@@ -248,7 +264,7 @@ object DitGpu {
         Log.i(TAG, "${tae.file} is missing: fetching it in the background, this launch decodes on the CPU")
         background {
             runCatching { fetch(tae) }
-                .onSuccess { Log.i(TAG, "${tae.file} is here: the next launch decodes on the NPU") }
+                .onSuccess { Log.i(TAG, "${tae.file} is here: the next launch decodes with it") }
                 .onFailure { Log.w(TAG, "${tae.file}: ${it.message}; next try in ${TAE_RETRY_MS / 60_000} minutes at the earliest") }
         }
         return null
@@ -305,9 +321,11 @@ object DitGpu {
     fun launchEnv(context: Context, spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps()): Map<String, String> {
         if (!runs(spec, caps)) return emptyMap()
         return buildMap {
-            put("NM_DIT_BACKEND", if (failed) BlankDiagnosis.CPU_ALL else BACKEND)
+            put("NM_DIT_BACKEND", if (onCpu(caps)) BlankDiagnosis.CPU_ALL else BACKEND)
             putAll(envFor(spec, caps.soc))
-            spec?.let(::taeFor)?.let { smallFile(context, spec, it) }?.let { put("NM_DIT_TAESD", it) }
+            // ⚠ Off a Snapdragon the engine may have come without it (no OpenCL driver, so not the GPU's): fetched for the next launch.
+            spec?.let(::taeFor)?.let { smallFile(context, spec, it) ?: if (offSnapdragon(caps)) launchTinyDecoder(context, spec, caps) else null }
+                ?.let { put("NM_DIT_TAESD", it) }
             put("NM_DIT_THREADS", threads().toString())
             // im2col decodes faster (17 against 24 s, 4 threads) for a 1 GB bigger buffer: only where it fits.
             if (caps.ramBytes >= ROOMY_RAM) put("NM_DIT_VAE_DIRECT", "0")

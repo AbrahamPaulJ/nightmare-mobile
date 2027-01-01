@@ -405,7 +405,7 @@ internal fun routeOf(
     com.abrah.nightmare.DitRoute.cpu(spec, caps, pick) -> "CPU"
     // ⭐ GitHub #104: Anima and MOSS-Image SFT on an 8 Gen 1 through HexAnima's kernels, while the switch is on.
     com.abrah.nightmare.DitRoute.hexAnima(spec, caps, pick) -> "NPU"
-    com.abrah.nightmare.DitRoute.gpu(spec, caps, pick) -> if (com.abrah.nightmare.DitGpu.failed) "CPU" else "GPU"
+    com.abrah.nightmare.DitRoute.gpu(spec, caps, pick) -> if (com.abrah.nightmare.DitGpu.onCpu(caps)) "CPU" else "GPU"
     !caps.qualcomm || com.abrah.nightmare.BackendProcess.ditOnCpu(caps) -> "CPU"
     // ⭐ INT8 said wherever the route is (the card's pill, the Run on popup's Auto, the run bar's card): Auto's since 2026-12-19.
     // ⚠ …and on the 8s chips, whose NPU has no other way ([com.abrah.nightmare.ModelSpec.i8HmxOn]): the live log's name for it.
@@ -1000,7 +1000,7 @@ internal fun cardLine(row: ModelRow, caps: com.abrah.nightmare.DeviceProbe.Caps)
         (spec.qwenOnSChip(caps) || spec.ideogram46OnSChip(caps)) && spec.int8Blocked(caps) -> Refusal(R.string.int8_blocked, listOf(spec.label))
         here && (spec.qwenOnSChip(caps) || spec.ideogram46OnSChip(caps)) -> null
         // ⭐ SD 1.5 with no NPU.
-        here && caps.noNpu && spec.backendType == com.abrah.nightmare.ModelCatalog.SD15_CPU && chip.isNotEmpty() -> Refusal(R.string.experimental_on, listOf(chip))
+        here && caps.noNpu && (spec.backendType == com.abrah.nightmare.ModelCatalog.SD15_CPU || spec.anyPhone && com.abrah.nightmare.DitGpu.offSnapdragon(caps)) && chip.isNotEmpty() -> Refusal(R.string.experimental_on, listOf(chip))
         // ⭐ Krea 2 and Fibo 2.0 alone say it on the 8 Gen 2; MOSS, Qwen Image 2.1 Turbo, Ideogram 4.6 and Wan say nothing of the kind (the owner, 2027-01-01).
         here && spec.v73ExperimentalOn(caps) ->
             Refusal(R.string.experimental_on, listOf(chip)).takeIf { spec.family == Family.KREA2 || spec.family == Family.KREA2_EDIT || spec.family == Family.FIBO2 }

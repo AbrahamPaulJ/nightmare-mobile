@@ -1153,7 +1153,7 @@ object BackendProcess {
     /** ⭐ Pure: [routeLine]'s route alone, which both logs name ([RunFacts.modeName]). */
     internal fun routeWhere(spec: ModelSpec, gpuRoute: Boolean, caps: DeviceProbe.Caps, ownEngine: Boolean = false): String =
         when {
-            gpuRoute -> if (DitGpu.failed) "CPU (this GPU would not start)" else "GPU"
+            gpuRoute -> if (DitGpu.offSnapdragon(caps)) "CPU" else if (DitGpu.failed) "CPU (this GPU would not start)" else "GPU"
             // ⭐ HexAnima's route first, as the run log and the card's badge ask it (`docs/HEXANIMA-V69.md` §11): the engine's
             // backend is the CPU there while HexAnima's runners put the DiT on the NPU. TG-001: an 8 Gen 1 MOSS report said "CPU (Auto)".
             !ownEngine && HexAnima.wants(spec, caps) -> "NPU (HexAnima's 8 Gen 1 kernels)"
