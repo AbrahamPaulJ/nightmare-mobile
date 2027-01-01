@@ -388,6 +388,37 @@ class DitGpuTest {
     }
 
     /**
+     * ⭐ FLUX.2 Klein 9B on the NPU of a 12 GB 8 Elite, from the node to the launch, short of memory: the smallest parts are for text to image up to
+     * 1024x1024 alone. The launch itself knows neither the pictures nor the size, so an edit got them too (found in review, 2027-01-01).
+     */
+    @Test
+    fun onlyASmallTextToImageRunsKlein9bInItsSmallestParts() {
+        val s25 = DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11_500_000_000L)
+        DeviceProbe.measuredForTest(s25)
+        val k9 = ModelCatalog.byId("flux2_klein_9b")!!
+        val gb = 1_000_000_000L
+        fun key(w: Int, h: Int, vararg wires: String) = SdSampler.FLUX2.contextKey(
+            Node("a", SdSampler.FLUX2.name, mapOf("model" to k9.id, "width" to "$w", "height" to "$h"), wires.associateWith { Source("p", "image") }),
+        )
+        fun budget(k: ContextKey, free: Long) = DitMemoryPlan.launch(
+            k.memoryBudget, BackendProcess.launchRequest(ctx, k9, Res(k.width, k.height), gpu = false).copy(smallParts = k.smallParts),
+            DitMemoryPlan.Device.of(DeviceProbe.caps(), free),
+        ).budget
+        val plain = key(1024, 1024)
+        assertEquals("short of memory", "1.5", budget(plain, 5 * gb))
+        assertEquals("a little more", "2.75", budget(plain, 5_600_000_000L))
+        assertEquals("with room", "4", budget(plain, 7 * gb))
+        assertEquals("a larger picture", "2.75", budget(key(1280, 1280), 5 * gb))
+        assertEquals("an edit keeps what it had", "4", budget(key(1024, 1024, "image"), 5 * gb))
+        assertEquals("a small edit", "2.75", budget(key(512, 512, "image"), 5 * gb))
+        assertNotEquals("a small edit never runs in the engine started for less", plain, key(512, 512, "image"))
+        assertEquals("a smaller picture stays with the same launch", plain, key(768, 768))
+        DeviceProbe.measuredForTest(s25.copy(ramBytes = 15_500_000_000L))
+        assertEquals("16 GB: text to image and a small edit share one launch", key(1024, 1024), key(512, 512, "image"))
+        assertEquals("16 GB, short of memory", "2.75", budget(key(1024, 1024), 5 * gb))
+    }
+
+    /**
      * ⭐ FLUX.2 Klein 4B on a Snapdragon 888 from the node to the launch: the engine starts at the model's native size whatever is drawn, so the smaller
      * parts of a phone short of memory follow the KEY, which knows the run's size and pictures.
      */

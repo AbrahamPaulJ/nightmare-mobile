@@ -142,6 +142,10 @@ class DitMemoryPlanCasesTest {
             why = "30.6 s, 2.55 GB free at the lowest"),
         Case("2027-01-01 S25 Klein 9B at 2.75 GiB", 79, gb12, 5_600_000_000L, "flux2_klein_9b", 1024, 1024, expect = "budget=2.75 disk",
             why = "3.57 GB taken from 6.95 free: the same bytes as 4 GiB, 33.6 s"),
+        Case("2027-01-01 Klein 9B, a larger picture", 79, gb12, 5 * gb, "flux2_klein_9b", 1280, 1280, expect = "budget=2.75 disk",
+            why = "1.5 GiB is known to render at 1024 and no larger"),
+        Case("2027-01-01 Klein 9B edit, little free", 79, gb12, 5_300_000_000L, "flux2_klein_9b", 768, 1024, pictures = 2, expect = "budget=4 disk",
+            why = "a block with a reference needed 2,344 MB at 960x1024 (GitHub #35)"),
         Case("2027-01-01 16 GB Klein 9B with room", 79, gb16, 10_300_000_000L, "flux2_klein_9b", 1024, 1024, expect = "whole"),
         Case("2027-01-01 16 GB Klein 9B without", 79, gb16, 8 * gb, "flux2_klein_9b", 1024, 1024, expect = "budget=4 disk"),
         // ── video ──

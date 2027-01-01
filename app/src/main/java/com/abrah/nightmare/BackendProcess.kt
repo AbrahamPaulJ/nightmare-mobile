@@ -1324,6 +1324,8 @@ object BackendProcess {
         control: Boolean = false,
         /** ⭐ [ContextKey.nets]: Anima's small nets beside its model. */
         nets: Int = 0,
+        /** ⭐ [ContextKey.smallParts]: Klein 9B may use its smallest parts for this launch. */
+        smallParts: Boolean = false,
         /** ⭐ [ContextKey.clip]: the clip this launch is for, held whole or streamed by the memory free now. */
         clip: DitMemoryPlan.Clip? = null,
     ): Start =
@@ -1405,7 +1407,7 @@ object BackendProcess {
                 DitRoute.trialFamilies = readGpuFamilies(context)
                 val ditDevice = DitMemoryPlan.Device.of(DeviceProbe.caps(), ErrorReport.availableRamBytes())
                 val ditReq = launchRequest(context, spec, res, gpu = dit && !npu && !diagnosing && DitGpu.runs(spec)).copy(
-                    snapRef = snapRef, snapRefStyle = snapRefStyle, snapRefWeighed = snapRefStrength != null, control = control, nets = nets, clip = clip,
+                    snapRef = snapRef, snapRefStyle = snapRefStyle, snapRefWeighed = snapRefStrength != null, control = control, nets = nets, clip = clip, smallParts = smallParts,
                 )
                 // ⭐⭐ GitHub #105: Klein 9B on the GPU route only when free RAM holds its streamed footprint now; short of it
                 // this launch takes the NPU route, as every launch did before ([DitMemoryPlan.gpuRouteFits]).
