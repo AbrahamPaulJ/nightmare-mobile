@@ -81,6 +81,21 @@ class CanvasPictureInfoTest {
         assertTrue("${said()}", said().any { it.second == "777" } && said().any { it.second == com.abrah.nightmare.canvas.formatMs(11_000) })
     }
 
+    /** ⚠ A Run that starts keeps the lines of the picture before it, and that makes it no picture out of Results: its Output's Upscale is not in its pixels, and an enlarged look would list it twice. */
+    @Test
+    fun aPictureKeptAtTheNextRunHasNoStepsItNeverHad() {
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        val g = vm.canvas.workflow.graph
+        val out = g.nodes.first { it.type == MediaOutputNode.name }.id
+        vm.editCanvas { s -> s.copy(workflow = s.workflow.copy(graph = s.workflow.graph.withParams(out, mapOf(MediaOutputNode.UPSCALE to "true")))) }
+        assertTrue("the control: the flow asks for one", PostDone.asked(vm.canvas.workflow.graph, out, NODE_TYPES).isNotEmpty())
+        val image = Value.Image(vm.ops.images.put(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)), 8, 8)
+        vm.landBatchRun(GraphRun(emptyList(), mapOf(out to image), 100))
+        vm.keepLanded(mapOf(out to image), vm.canvas.workflow)
+        vm.aRunStarts()
+        assertEquals(emptyList<PostDone.Step>(), vm.stepsBefore(out, image.id))
+    }
+
     /** ⚠ A picture this session did not render has no flow of its own here: the canvas describes it, as before. */
     @Test
     fun aPictureWithNoRunBehindItIsDescribedFromTheCanvas() {

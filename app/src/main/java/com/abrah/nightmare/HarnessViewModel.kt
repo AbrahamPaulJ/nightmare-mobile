@@ -3882,9 +3882,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * ⭐ What a picture took (each node's ms, the whole flow's under [TOTAL_MS_KEY]) and where its samplers ran. [seed]: the one
-     * its item in Results was kept with, for a picture opened from there.
+     * its item in Results was kept with, for a picture opened from there. [here]: made in this session and kept by [aRunStarts], not opened from Results.
      */
-    private class Took(val times: Map<String, Long>, val ranOn: Map<String, String>, val seed: String? = null)
+    private class Took(val times: Map<String, Long>, val ranOn: Map<String, String>, val seed: String? = null, val here: Boolean = false)
 
     /** ⭐ A picture opened from Results ([showResultOnOutput]) to its item's own [Took], until a Run makes that picture here. */
     private val openedTook = HashMap<String, Took>()
@@ -3914,7 +3914,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val image = postLooks.of(node)?.takeIf { l -> l.items.any { it.imageId == shown.first } }?.original?.imageId ?: shown.first
             if (image in openedTook || image !in ranFlows) continue
             val took = tookOf(node, image)
-            openedTook[image] = Took(took.times, took.ranOn, seedOf(flowBehind(image, node).graph, node, node, image))
+            openedTook[image] = Took(took.times, took.ranOn, seedOf(flowBehind(image, node).graph, node, node, image), here = true)
         }
         canvasStatus.clear()
     }
@@ -9479,7 +9479,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ One opened from Results asks its item ([fixedFor]), which has the old name: taken from it here.
             (ranFixed[image] ?: kept.firstOrNull { it.imageId == image }?.fixedPrompts)?.let { ranFixed[image] = it.underNames(names) }
             fixMarks[image]?.let { fixMarks[image] = it.underNames(names) }
-            openedTook[image]?.let { openedTook[image] = Took(it.times.underNames(names), it.ranOn.underNames(names), it.seed) }
+            openedTook[image]?.let { openedTook[image] = Took(it.times.underNames(names), it.ranOn.underNames(names), it.seed, it.here) }
         }
         postLooks.renamed(from, to)
         lookKeeper.renamed(from, to)
@@ -11910,6 +11910,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         lookKeeper.bind(node, item.id, postLooks.of(node)?.takeIf { l -> l.items.any { it.imageId == imageId } }?.original?.imageId ?: imageId)
     }
 
+    /** The steps the picture [imageId] has in its pixels already: noted, or for one opened from Results asked of its flow. ⚠ Not for one made here: its looks are added to the plain picture. */
+    internal fun stepsBefore(nodeId: String, imageId: String): List<PostDone.Step> {
+        val opened = openedTook[imageId]
+        return PostDone.read(postOf(imageId) ?: opened?.ranOn?.get(PostDone.KEY))
+            ?: opened?.takeIf { !it.here }?.let { ranFlows[imageId]?.graph?.let { g -> PostDone.asked(g, nodeId, nodeTypes) } }.orEmpty()
+    }
+
     /** ⭐ A look landed on [nodeId] or was stepped to: with Autosave on, its item in Results becomes it. */
     private fun lookChanged(nodeId: String, looks: Looks) {
         val now = looks.current
@@ -11926,7 +11933,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (postOf(now.imageId) == null) shownPixels(looks.original.imageId)?.width?.let { wide ->
             val base = looks.original
             // ⭐ Only what was added to the original: one kept with its steps baked in has them noted, or its flow says them.
-            val before = PostDone.read(postOf(base.imageId) ?: openedTook[base.imageId]?.ranOn?.get(PostDone.KEY)) ?: openedTook[base.imageId]?.let { ranFlows[base.imageId]?.graph?.let { PostDone.asked(it, nodeId, nodeTypes) } }.orEmpty()
+            val before = stepsBefore(nodeId, base.imageId)
             val todo = PostSteps.pending(base, now.params) { UpscalerChoice.resolve(getApplication(), it)?.id ?: it }
             val by = PostSteps.upscaleOf(now.signature, now.params)?.let(PostSteps::modelOf) ?: upscalerBehind(now.params)
             postDone[now.imageId] = PostDone.written(PostDone.after(before, PostDone.byOutput(todo, by, wide, now.width)))
