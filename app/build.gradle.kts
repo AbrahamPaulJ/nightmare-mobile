@@ -62,8 +62,8 @@ android {
         // a minor bump per push, which is what the rule exists to stop. The
         // minor moves only when a release is called a release. âš  versionCode
         // stays a plain incrementing integer; Android requires that.
-        versionCode = 835
-        versionName = "1.6.501"
+        versionCode = 836
+        versionName = "1.6.502"
         // ⭐ Which build the logs name ([com.abrah.nightmare.ErrorReport.storeName]). ⚠ The other build flavour sets its own over this one.
         buildConfigField("boolean", "PLAY", "false")
         // A trial build for our own phone (-PengineTry, vlm/EngineTry.kt): it may load a text engine that is not published. Never a release:
