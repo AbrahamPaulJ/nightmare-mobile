@@ -91,6 +91,17 @@ class ChatStoreTest {
         assertNull(store.read())
     }
 
+    @Test
+    fun anOlderStateIsDroppedOnlyOnceANewerOneIsWritten() {
+        fun said() = store.read()?.items
+        runCatching { store.put(3) { error("the storage is full") } }
+        store.put(2) { kept(ChatItem.User("older")) }
+        assertEquals("an older one is better than none", listOf(ChatItem.User("older")), said())
+        store.put(4) { kept(ChatItem.User("newer")) }
+        store.put(3) { kept(ChatItem.User("late")) }
+        assertEquals("never over a newer", listOf(ChatItem.User("newer")), said())
+    }
+
     /** ⚠ Providers refuse a call with no answer after it. */
     @Test
     fun aCallCutByTheEndOfTheAppIsAnswered() {

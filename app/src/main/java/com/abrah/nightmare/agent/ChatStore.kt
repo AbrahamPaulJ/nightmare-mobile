@@ -51,14 +51,15 @@ class ChatStore(ctx: Context) {
     @Synchronized
     fun put(n: Long, kept: () -> Kept) {
         if (n < newest) return
-        newest = n
         val now = kept()
-        if (now.isEmpty) { file.delete(); return }
+        if (now.isEmpty) { file.delete(); newest = n; return }
         dir.mkdirs()
         val tmp = File(dir, "talk.json.${System.nanoTime()}.tmp")
         try {
             tmp.writeText(toJson(now).toString())
             Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            // ⚠ Only now: after a write that failed, an older state is better than none.
+            newest = n
         } finally {
             tmp.delete()
         }
