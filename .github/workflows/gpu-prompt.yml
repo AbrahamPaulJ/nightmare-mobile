@@ -110,7 +110,7 @@ jobs:
           python3 anima/neutral_check.py $T/dit.safetensors $T/n.safetensors || R=1
           ./prompt $T/text.safetensors $T/llm.gguf own.st 512 11 4 "$Q$GIRL" | grep -vE '^\[|^$'; cmp own.st 512-1.st || R=1
           phone/prompt $T/text.safetensors $T/llm.gguf old.st 512 11 4 "$Q$GIRL" | grep -vE '^\[|^$'
-          [ -s old.st ] || { sudo apt-get install -yq gdb > /dev/null; gdb -batch -ex run -ex 'bt 25' -ex 'info registers' -ex 'x/6i $pc-12' -ex 'info threads' --args phone/prompt-names $T/text.safetensors $T/llm.gguf old.st 512 11 4 "$Q$GIRL" 2>&1 | grep -v '^\[New\|MB/s\|GB/s' | tail -90 | cut -c1-300; }
+          [ -s old.st ] || { sudo apt-get update -q > /dev/null; sudo apt-get install -yq gdb > /dev/null; gdb -batch -ex run -ex 'bt 25' -ex 'info registers' -ex 'x/6i $pc-12' -ex 'info threads' --args phone/prompt-names $T/text.safetensors $T/llm.gguf old.st 512 11 4 "$Q$GIRL" 2>&1 | grep -v '^\[New\|MB/s\|GB/s' | tail -90 | cut -c1-300; }
           python3 anima/prompt_check.py ref/512-1 old.st || R=1
           sudo apt-get install -yq qemu-user-static > /dev/null
           echo "--- on a Cortex-A53, which has neither dot products nor half-precision sums"
