@@ -94,7 +94,8 @@ class ObjectScreensTest {
     fun thePageBeforeARun() {
         page(made = false)
         assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText("TRELLIS.2"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
-        assertTrue("no switch where nothing can repaint, and no empty fold", !says(R.string.knob_repaint_object) && !says(R.string.post_processing))
+        assertTrue("no switch where nothing can repaint", !says(R.string.knob_repaint_object))
+        assertTrue("the fold has the details", says(R.string.post_processing))
         shoot("page-empty")
     }
 
