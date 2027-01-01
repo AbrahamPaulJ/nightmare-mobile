@@ -55,7 +55,7 @@ data class RunPiece(val node: String, val prepMs: Long, val stepsMs: Long, val d
             return RunPiece(node, prep, steps, decode)
         }
 
-        fun whole(node: String, learned: RunProgress.Learned?): RunPiece = RunPiece(node, learned?.totalMs ?: DEFAULT_STEPS_MS, 0L, 0L)
+        fun whole(node: String, learned: RunProgress.Learned?, usualMs: Long? = null): RunPiece = RunPiece(node, learned?.totalMs ?: usualMs ?: DEFAULT_STEPS_MS, 0L, 0L)
 
         private const val DEFAULT_STEPS_MS = 25_000L
     }
@@ -94,6 +94,8 @@ data class RunFeed(
     private val engine: Pair<Int, Int>? = null,
     /** What comes after the count within this node: its decode, further faces. */
     private val afterMs: Long = 0L,
+    /** ⭐ The node told what its work is made of ([stretch]): a count with words of its own fills the stretch it is in. */
+    private val stretched: Boolean = false,
 ) {
     private fun later(): Long = ahead.filter { it.node != piece?.node }.sumOf { it.ms }
 
@@ -119,13 +121,13 @@ data class RunFeed(
     fun nodeStarts(id: String, name: String, clock: Long): RunFeed {
         if (!running) return this
         val mine = ahead.firstOrNull { it.node == id }
-        val base = copy(piece = mine, stage = null, count = null, firstStep = null, loading = null, loaded = true, afterMs = 0L,
+        val base = copy(piece = mine, stage = null, count = null, firstStep = null, loading = null, loaded = true, afterMs = 0L, stretched = false,
             label = name.takeIf { mine?.whole == false && several })
         return if (mine == null) base else base.copy(bar = bar.next(clock, mine.prepMs, mine.ms - mine.prepMs + base.later()))
     }
 
     fun nodeEnds(id: String): RunFeed = copy(
-        ahead = ahead.filter { it.node != id }, piece = null, label = null, stage = null, count = null, firstStep = null,
+        ahead = ahead.filter { it.node != id }, piece = null, label = null, stage = null, count = null, firstStep = null, stretched = false,
     )
 
     fun note(text: String): RunFeed = if (running) copy(notes = notes + text) else this
@@ -137,6 +139,10 @@ data class RunFeed(
         count?.part == null -> copy(stage = words, count = null, firstStep = null)
         else -> copy(stage = words)
     }
+
+    /** ⭐ The node's next stretch of work ([com.abrah.nightmare.Said.Stretch]), with a share of the bar of its own. */
+    fun stretch(lastsMs: Long, restMs: Long, clock: Long): RunFeed =
+        if (!running) this else copy(stretched = true, bar = bar.next(clock, lastsMs, restMs + later()))
 
     /** Paused, or waiting for something; null: it goes on. */
     fun waiting(on: Doing.Waiting?): RunFeed = copy(waiting = on)
@@ -161,7 +167,10 @@ data class RunFeed(
         step: Int, total: Int, clock: Long, asked: Int? = null, decodeSlot: Boolean = false, decoding: String = "", beside: String? = null,
     ): RunFeed {
         if (!running || total <= 0) return this
-        if (beside != null) return copy(count = Doing.Counted(step, total, label = beside), firstStep = null)
+        if (beside != null) return copy(
+            count = Doing.Counted(step, total, label = beside), firstStep = null,
+            bar = if (stretched && step > 0) bar.filled(step.toFloat() / total, clock) else bar,
+        )
         val steps = if (decodeSlot) total - 1 else total
         val part = count?.part
         // ⭐ Not a sampler's: an upscaler's own steps, under the name of its stage. ⚠ They fill what the bar gave the whole node.

@@ -116,6 +116,32 @@ class StatusTellerTest {
         assertEquals("Done in 9.0\u00A0s · 1\u00A0note", line.now!!.text)
     }
 
+    /** ⭐ (Abraham, 2027-01-01) The bar of a 3D run said 95 % from about the third minute to its end. */
+    @Test
+    fun `a 3D run fills the bar stage by stage`() {
+        val stages = listOf("look" to 9, "form" to 102, "form_decode" to 22, "shape" to 51, "shape_decode" to 46, "colour" to 32, "colour_decode" to 36, "mesh" to 37)
+        line.starts(null, listOf(Ahead("object", "object.sample", whole = true, usualMs = com.abrah.nightmare.three.SolidLine.ALL_MS), Ahead("output", "photo_details", whole = true)))
+        line.nodeStarts("object", "Image to 3D")
+        val ends = mutableListOf<Float>(); var last = 0f
+        fun look() { line.tick(); val f = line.now!!.fraction!!; assertTrue("never back: $last, $f", f >= last - 1e-4f); last = f }
+        for ((name, seconds) in stages) {
+            val (lasts, rest) = com.abrah.nightmare.three.SolidLine.shareOf(name)!!
+            line.said(Said.Stretch(lasts, rest))
+            val steps = if (name in listOf("form", "shape", "colour")) 12 else 0
+            if (steps == 0) line.said(Said.Stage("finishing")) else line.counted(0, steps, null, false, "", "working")
+            // ⚠ Twice as slow a phone: the shares hold all the same.
+            repeat(12) { i -> time += seconds * 2000L / 12; if (steps > 0) line.counted(i + 1, steps, null, false, "", "working"); look() }
+            ends += last
+        }
+        assertEquals("the rough form is a third of it", 0.3f, ends[1], 0.05f)
+        assertTrue("half way after the shape: $ends", ends[3] in 0.45f..0.6f)
+        assertTrue("far from full before the colours: $ends", ends[4] < 0.72f)
+        assertTrue("each stage moves it: $ends", ends.zipWithNext().all { (a, b) -> b > a + 0.02f })
+        line.nodeEnds("object"); line.nodeStarts("output", "Output"); look()
+        assertTrue("room for the details: $last", last < 0.97f)
+        assertNull("an unknown stage", com.abrah.nightmare.three.SolidLine.shareOf("polish"))
+    }
+
     @Test
     fun `full storage is said for full storage only`() {
         val storage = Doing.Failed.Why.STORAGE

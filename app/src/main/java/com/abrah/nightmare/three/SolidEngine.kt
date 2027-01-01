@@ -86,14 +86,14 @@ object SolidEngine {
      * ⭐ [picture] (a PNG, cut out: [ObjectCut]) as a 3D object. Throws [CancellationException] on cancel, [NeedsDownload] without the model, else
      * an error in words to show. ⚠ One at a time: a second one waits.
      */
-    suspend fun make(context: Context, picture: File, seed: Long, onProgress: (Ops.Progress) -> Unit): Solid = one.withLock {
+    suspend fun make(context: Context, picture: File, seed: Long, onStretch: (Long, Long) -> Unit = { _, _ -> }, onProgress: (Ops.Progress) -> Unit): Solid = one.withLock {
         making = true
         try {
-            SongHold.during(context, R.string.notification_making_solid) { withContext(Dispatchers.IO) { makeNow(context, picture, seed, onProgress) } }
+            SongHold.during(context, R.string.notification_making_solid) { withContext(Dispatchers.IO) { makeNow(context, picture, seed, onStretch, onProgress) } }
         } finally { making = false }
     }
 
-    private suspend fun makeNow(context: Context, picture: File, seed: Long, onProgress: (Ops.Progress) -> Unit): Solid {
+    private suspend fun makeNow(context: Context, picture: File, seed: Long, onStretch: (Long, Long) -> Unit, onProgress: (Ops.Progress) -> Unit): Solid {
         val command = standIn(context) ?: engine(context)
         val root = File(context.cacheDir, "solid").apply { mkdirs() }
         // ⚠ Left by an app that was killed in the middle: nothing else runs here ([one]).
@@ -129,6 +129,7 @@ object SolidEngine {
                 freeRam = { MusicNode.freeRam(context) },
                 log = { Log.i(TAG, it); RunFacts.engineLine(it) },
                 onProgress = onProgress,
+                onStretch = onStretch,
             )
             val kept = File(root, "solid_${seed}_${System.currentTimeMillis()}.glb")
             check(out.renameTo(kept)) { "the finished 3D object could not be moved: is the storage full?" }
@@ -216,6 +217,8 @@ object SolidEngine {
         silentMs: Long = SILENT_MS,
         stuckMs: Long = STUCK_MS,
         end: (Process) -> Unit = { BackendProcess.end(it, graceMs = 2_000) },
+        /** ⭐ A stage begins, with its share of the bar ([SolidLine.shareOf]). */
+        onStretch: (Long, Long) -> Unit = { _, _ -> },
     ): Made {
         val p = start()
         val lines = LinkedBlockingQueue<String>()
@@ -262,6 +265,7 @@ object SolidEngine {
                     is SolidLine.Start -> check(said.version == SolidLine.VERSION) { "the 3D engine and the app do not fit together: update the app" }
                     is SolidLine.Stage -> {
                         stage = said
+                        SolidLine.shareOf(said.name)?.let { (lasts, rest) -> onStretch(lasts, rest) }
                         onProgress(Ops.Progress(0, said.steps, 0L, phase = said.words))
                         // ⭐ A second colouring is a stage it can do without: no room is a "no", and it goes on with the first. Any other ends the run here.
                         val no = noRoom(said, freeRam, roomWaitMs)

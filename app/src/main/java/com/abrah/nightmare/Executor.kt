@@ -370,6 +370,9 @@ sealed interface Said {
     data class Alert(val text: String) : Said
     data class Paused(val celsius: Double?) : Said
     data class Part(val what: com.abrah.nightmare.canvas.Doing.Counted.What, val n: Int, val of: Int) : Said
+
+    /** ⭐ A stretch of the node's work begins: [lastsMs] as measured, [restMs] of the node after it. Only their shares matter. */
+    data class Stretch(val lastsMs: Long, val restMs: Long) : Said
 }
 
 /**
@@ -402,6 +405,8 @@ class NodeCtx(
     val paused: (Double?) -> Unit = {},
     /** ⭐ The node begins part n of m, each with a count of its own: a face, a hand, a clip's part. */
     val part: (com.abrah.nightmare.canvas.Doing.Counted.What, Int, Int) -> Unit = { _, _, _ -> },
+    /** ⭐ For the bar alone: what begins now takes so long, and so much of this node comes after it ([Said.Stretch]). */
+    val stretch: (lastsMs: Long, restMs: Long) -> Unit = { _, _ -> },
     /**
      * ⭐⭐ Which of THIS node's output ports something downstream actually
      * reads.
@@ -1256,6 +1261,7 @@ class Executor(
                         alert = { line -> back { onLog(node.id, line); onWarn(node.id, line); onSaid(node.id, Said.Alert(line)) } },
                         paused = { c -> back { onSaid(node.id, Said.Paused(c)) } },
                         part = { p, n, of -> back { onSaid(node.id, Said.Part(p, n, of)) } },
+                        stretch = { lasts, rest -> back { onSaid(node.id, Said.Stretch(lasts, rest)) } },
                         wanted = wanted,
                         ancestorTypes = ancestorTypes(node.id, order),
                         fixed = fixed,
