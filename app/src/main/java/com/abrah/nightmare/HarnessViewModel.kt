@@ -2266,7 +2266,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ …and the breadcrumb, for the OTHER thing that gets reclaimed: a
         // multi-gigabyte download or import ([CrashReport]). Idempotent, so the
         // 150 ms tick costs one file write per job rather than one per tick.
-        CrashReport.mark(getApplication(), "downloading ${downloadLabel(id)}")
+        // ⚠ Never over the note of a run beside it: a crash there was blamed on the download (TG-103). That run clears its own, and the next tick writes this one.
+        if (!busy) CrashReport.mark(getApplication(), "downloading ${downloadLabel(id)}")
         val now = android.os.SystemClock.uptimeMillis()
         // ⚠ Whether it waits is said at once: a wait for the system is told once ([ModelInstaller]), and inside that second
         // it was lost, so the shade read "downloading 43%" for hours. ⚠ Not every phase: unpacking names each file.

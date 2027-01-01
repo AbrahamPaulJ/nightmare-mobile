@@ -47,16 +47,26 @@ class DownloadLeavesNoCrashNoteTest {
         }
     }
 
-    /** ⚠ A run that goes on beside the download keeps what it wrote there. */
+    /** ⚠ A run that goes on beside the download keeps what it wrote there, through the download's progress and its end. */
     @Test
     fun aRunBesideItKeepsItsNote() {
+        fun ticked() {
+            vm.installing = ModelCatalog.builtIn.first().id
+            vm.tickProgress(ModelInstaller.Progress("downloading", 1, 2))
+            CrashReport.onWriter().get()
+        }
         for ((name, end) in endings) {
             CrashReport.mark(app, "rendering $name")
             CrashReport.onWriter().get()
             busy(true)
+            ticked()
             end()
-            assertTrue(name, note.exists())
+            assertEquals("rendering $name", note.readLines().first())
             busy(false)
+            CrashReport.clear(app)
         }
+        ticked()
+        assertTrue("the control: alone it does write one", note.readLines().first().startsWith("downloading "))
+        vm.installing = null
     }
 }
