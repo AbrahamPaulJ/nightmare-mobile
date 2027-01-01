@@ -39,7 +39,6 @@ static void sim_fetch(const void * p, uint32_t width, uint32_t stride, uint32_t 
     if (height && a >= sim_th0 && a <= sim_th1 && a + (size_t) stride * (height - 1) + width > sim_th1) sim_past++;
 }
 #include "hex-utils.h"
-#include <malloc.h>
 static size_t sim_heap;  // dit/334: 0, or the smallest size the heap refuses
 static void * sim_memalign(size_t a, size_t n) { return sim_heap && n >= sim_heap ? NULL : memalign(a, n); }
 #define memalign(a, n) sim_memalign((a), (n))
