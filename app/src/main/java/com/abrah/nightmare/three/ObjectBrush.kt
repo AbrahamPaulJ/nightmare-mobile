@@ -32,9 +32,10 @@ internal object ObjectBrush {
 
     /**
      * ⚠⚠ The repainting's own switch: true in builds to try, FALSE in a release until people from a photo come out well (their slants and
-     * back came back as drawings with black outlines, 2027-01-01). The object's own colouring does not read it.
+     * back came back as drawings with black outlines, 2027-01-01). The object's own colouring does not read it: that goes by the
+     * 3D pack ([ObjectNode.coloured]).
      */
-    const val REPAINTS = true
+    const val REPAINTS = false
 
     /** ⚠ …and the 3D pack holds the painter program ([SolidEngine.paints]): a switch that could only fail is not shown. */
     internal val asBuilt: Boolean get() = REPAINTS && SolidEngine.paints(SolidEngine.PACK)

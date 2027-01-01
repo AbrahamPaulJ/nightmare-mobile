@@ -43,6 +43,21 @@ class PainterProgramTest {
         assertTrue(p.killed)
     }
 
+    /** ⚠⚠ The painter says "@3d alive" every 10 s from a thread of its own, stuck or not: the silence above never ends it, [ObjectPainter.colour]'s limit does. */
+    @Test
+    fun oneThatOnlySaysItIsAliveIsEndedByTheLimit() {
+        val p = Program { while (!killed) { say("@3d alive"); Thread.sleep(5) }; 143 }
+        val solid = java.io.File.createTempFile("solid", ".glb").apply { writeText("the object"); deleteOnExit() }
+        val out = java.io.File(solid.path + ".coloured")
+        val said = mutableListOf<String>()
+        val made = runBlocking { withTimeout(20_000) { ObjectPainter.colour(tool(p, silentMs = 300), solid, solid, out, limitMs = 1_500) { said += it } } }
+        assertEquals("no coloured one", null, made)
+        assertTrue("the program is gone", p.killed && !p.isAlive)
+        assertTrue("the control: it was talking all the time", log.count { it == "@3d alive" } > 20)
+        assertEquals("one line: $said", 1, said.size); assertTrue(said.single(), "was not done after" in said.single())
+        assertEquals("the object", solid.readText())
+    }
+
     @Test
     fun aCancelEndsIt() = runBlocking<Unit> {
         val started = CompletableDeferred<Unit>()

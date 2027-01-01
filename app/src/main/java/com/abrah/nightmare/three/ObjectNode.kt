@@ -130,14 +130,20 @@ object ObjectNode : NodeType {
         return plain.copy(path = file.absolutePath, w = seen.width, h = seen.height, posterId = ctx.images.put(seen, id = objectPosterId(file)))
     }
 
-    /** ⭐ [made] in the photo's colours ([ObjectPainter.colour]), switch or no switch; as it is when that fails, and the log says why. */
-    private suspend fun coloured(ctx: NodeCtx, android: android.content.Context, made: Solid, picture: File): Solid {
+    /**
+     * ⭐ [made] in the photo's colours ([ObjectPainter.colour]), whatever the Output's switch says; as it is when that fails, and the log says why.
+     * ⚠ No step at all where the 3D [pack] holds no painter program ([SolidEngine.paints]).
+     */
+    internal suspend fun coloured(
+        ctx: NodeCtx, android: android.content.Context, made: Solid, picture: File, pack: com.abrah.nightmare.music.MusicEngine.Pack? = SolidEngine.PACK,
+    ): Solid {
+        if (pack != null && !SolidEngine.paints(pack)) return made
         ctx.onProgress(Ops.Progress(0, 0, 0L, phase = "finishing the 3D object"))
         val to = File(made.file.parentFile, made.file.nameWithoutExtension + "_coloured.glb")
         val work = File(made.file.parentFile, "$OURS${System.nanoTime()}_colour").apply { mkdirs() }
         try {
             val out = SolidEngine.holding(android) {
-                ObjectPainter.colour(SolidEngine.painter(android, work), made.file, picture, File(work, "coloured.glb"), ctx.log)
+                ObjectPainter.colour(SolidEngine.painter(android, work, pack), made.file, picture, File(work, "coloured.glb"), log = ctx.log)
             } ?: return made
             if (!out.renameTo(to)) return made
             made.file.delete()

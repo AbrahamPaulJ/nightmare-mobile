@@ -168,6 +168,29 @@ class ObjectBrushTest {
     }
 
     /** ⭐ The painter comes with the 3D pack, and the switch is shown by that alone. ⚠ A pack without it, or one not on the phone, is no painter. */
+    /** ⭐ The colouring goes by the 3D pack, never by the repaint switch: a pack without the painter program has no such step at all. */
+    @Test
+    fun theColourStepGoesByThePack() = runBlocking<Unit> {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        fun pack(vararg names: String) = com.abrah.nightmare.music.MusicEngine.Pack(
+            "3D engine", "https://example.org/solid-1.zip", 9L, "", names.map { Triple(it, 3L, "") }, "1", "solid-test-2", ".solid", { "lib3d_$it.so" },
+        )
+        val made = Solid(java.io.File(app.cacheDir, "solid_9.glb"), 2, 4L, 9L, 1)
+        val cut = java.io.File(app.cacheDir, "cut.png")
+        try {
+            for (repaints in listOf(true, false)) {
+                ObjectBrush.inBuild = repaints
+                val told = mutableListOf<String?>(); val said = mutableListOf<String>()
+                val ctx = NodeCtx(host, images, app, onProgress = { told += it.phase }, log = { said += it })
+                assertTrue(made === ObjectNode.coloured(ctx, app, made, cut, pack(SolidEngine.PROGRAM)))
+                assertEquals("no step is begun, and nothing said", 0, told.size + said.size)
+                // ⚠ This one is not on the phone: the step is begun, and the object comes back as it was.
+                assertTrue(made === ObjectNode.coloured(ctx, app, made, cut, pack(SolidEngine.PROGRAM, SolidEngine.PAINTER)))
+                assertEquals("repaints $repaints", 1, told.size); assertEquals(1, said.size)
+            }
+        } finally { ObjectBrush.inBuild = ObjectBrush.asBuilt }
+    }
+
     @Test
     fun thePainterIsStartedFromThePackThatHasIt() {
         val app = ApplicationProvider.getApplicationContext<android.content.Context>()

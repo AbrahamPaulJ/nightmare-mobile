@@ -202,8 +202,22 @@ class ObjectPainterTest {
         assertNull(colour(tool)); assertTrue(said.last(), "colour broke" in said.last())
         assertNull("a file with nothing in it", colour(ObjectPainter.Tool { a -> File(a[3]).writeText(""); emptyList() }))
         assertEquals("the object", solid.readText())
-        assertTrue(runCatching { colour(ObjectPainter.Tool { currentCoroutineContext().cancel(); throw CancellationException("stop") }) }.exceptionOrNull() is CancellationException)
+        // ⚠ The run is stopped, as its Stop button does it, not the step's own time limit inside it.
+        assertTrue(runCatching { runBlocking { val run = this; ObjectPainter.colour({ run.cancel(); kotlinx.coroutines.delay(20_000); emptyList() }, solid, solid, File(work, "c.glb")) { said += it } } }.exceptionOrNull() is CancellationException)
         assertNull("a stray one is the step failing", colour(ObjectPainter.Tool { throw CancellationException("timed out") }))
+    }
+
+    /** ⚠ A painter that never ends: it is stopped, the object stays as it was made, and the log has one line about it. */
+    @Test
+    fun aPainterThatTakesTooLongIsStopped() {
+        val said = mutableListOf<String>()
+        var stopped = false
+        val slow = ObjectPainter.Tool { try { kotlinx.coroutines.delay(60_000); emptyList() } finally { stopped = true } }
+        val began = System.nanoTime()
+        assertNull(runBlocking { ObjectPainter.colour(slow, solid, folder.newFile(), File(work, "c.glb"), limitMs = 50) { said += it } })
+        assertTrue("at once", stopped && System.nanoTime() - began < 30_000_000_000L)
+        assertEquals(1, said.size); assertTrue(said.single(), "was not done after" in said.single())
+        assertEquals("the object", solid.readText())
     }
 
     @Test
