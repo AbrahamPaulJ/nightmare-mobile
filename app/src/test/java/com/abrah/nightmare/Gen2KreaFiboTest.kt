@@ -310,6 +310,23 @@ class Gen2KreaFiboTest {
         for (c in s8 + gen2) assertEquals(c.soc, Res(1280, 960), ModelCatalog.ditLargest(2048, 1536, ModelCatalog.gen2LargestMeasured("ideogram_46_dev", c)!!))
         for (c in otherV73.filterNot { it.sChip } + caps("SM8650", 75)) assertNull(c.soc, ModelCatalog.gen2LargestMeasured("ideogram_46_dev", c))
         assertNull("an edit has no limit of its own", ModelCatalog.gen2EditMaxPixels("ideogram_46_dev", gen2))
+        // ⭐ An engine started at 4 for want of memory starts again once there is enough, and only then.
+        assertTrue(DitMemoryPlan.kreaLargeStale("4.25", "4", DitMemoryPlan.KREA_LARGE_NEED))
+        assertFalse("still short", DitMemoryPlan.kreaLargeStale("4.25", "4", DitMemoryPlan.KREA_LARGE_NEED - 1))
+        assertFalse("it has it", DitMemoryPlan.kreaLargeStale("4.25", "4.25", DitMemoryPlan.KREA_LARGE_NEED))
+        assertFalse("another picture", DitMemoryPlan.kreaLargeStale(null, "4", DitMemoryPlan.KREA_LARGE_NEED))
+        // ⭐ A 14.6 GB import (GitHub #206): its blocks do not fit 4.25, so the old rule, and never whole. RAM unread: 4, never whole.
+        val large = DitMemoryPlan.Request(krea, krea.family, 2048, 2048)
+        fun at(ditBytes: Long, free: Long, ram: Long = 12_000_000_000L) = DitMemoryPlan.plan(large.copy(ditBytes = ditBytes), DitMemoryPlan.Device(79, true, ram, free)).budget
+        assertEquals("5", at(14_600_000_000L, 7_000_000_000L))
+        assertEquals("5", at(14_600_000_000L, 23_000_000_000L, 24_000_000_000L))
+        assertEquals("the edits' own LoRA is counted too", "4.25", at(7_300_000_000L, 7_000_000_000L))
+        assertEquals("4", at(0L, 0L, 0L))
+        // ⭐ Krea 2 on the 8 Elite: 2048x2048 under 4 GiB was 8 MB short (S25, 2027-01-01). A chip between the two keeps the engine's words.
+        val (area, under) = ModelCatalog.largestMeasured(krea.id, caps("SM8750", 79))!!
+        assertEquals(Res(1792, 1792), sizeThatFits(2048, 2048, area, "4", under, refusal(4104.0, 4096.0)))
+        assertEquals("the 8 Gen 2's own", most to 2.0, ModelCatalog.largestMeasured(krea.id, gen2))
+        assertNull(ModelCatalog.largestMeasured(krea.id, caps("SM8650", 75)))
     }
 
     /** ⭐ The whole way: Run ends with that sentence alone, and the engine's words are in what the report takes. */

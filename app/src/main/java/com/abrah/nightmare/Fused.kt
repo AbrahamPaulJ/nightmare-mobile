@@ -2425,11 +2425,11 @@ class SdSampler(
         return InpaintPixels.lumaAlpha(bmp)
     }
 
-    /** ⭐ What a person reads when the engine refused this size for memory on an 8 Gen 2 ([sizeThatFits]); the engine's words stay in the report. */
+    /** ⭐ What a person reads when the engine refused this size for memory ([sizeThatFits]); the engine's words stay in the report. */
     private fun tooLargeHere(ctx: NodeCtx, modelId: String, w: Int, h: Int): String? {
         val android = ctx.android ?: return null
-        val most = ModelCatalog.gen2LargestMeasured(modelId) ?: return null
-        val fits = sizeThatFits(w, h, most, BackendProcess.launchedDitBudget, 2.0, BackendProcess.newestLaunch()) ?: return null
+        val (most, under) = ModelCatalog.largestMeasured(modelId) ?: return null
+        val fits = sizeThatFits(w, h, most, BackendProcess.launchedDitBudget, under, BackendProcess.newestLaunch()) ?: return null
         return android.getString(R.string.dit_too_large_try, w, h, fits.width, fits.height)
     }
 
