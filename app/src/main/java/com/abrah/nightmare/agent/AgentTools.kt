@@ -719,6 +719,9 @@ class AgentTools(
         private fun props(vararg p: Pair<String, JSONObject>) = JSONObject().apply { p.forEach { (k, v) -> put(k, v) } }
         private fun str(d: String) = JSONObject().put("type", "string").put("description", d)
 
+        /** ⚠ How each of [modeNote]'s begins: [Agent] finds it by this. */
+        internal const val MODE = "[Mode: "
+
         /** ⭐ What a chat's starting choice tells the agent (`ui/AgentScreen.kt`'s three chips). */
         fun modeNote(mode: AgentMode?): String = when (mode) {
             AgentMode.CREATE -> "[Mode: Create. Build your flow (new_flow, set_params, add_node, connect) and stop. Do not run it. Say what you set.]"

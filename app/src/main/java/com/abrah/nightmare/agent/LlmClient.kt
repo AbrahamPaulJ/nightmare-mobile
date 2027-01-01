@@ -19,13 +19,26 @@ fun interface ChatModel {
 
     /** ⭐ What the last answer cost, for the Chat's log; null = not known. */
     val cost: StepCost? get() = null
+
+    /** ⭐ How many tokens a question may have, the tools' text and all; null = not known until the model refuses one ([LlmError.tooLong]). */
+    val window: Int? get() = null
+
+    /** ⭐ About how many tokens this model reads for [messages] and [tools]. ⚠ A guess, on the high side. */
+    fun tokens(messages: JSONArray, tools: JSONArray): Int = tokensOf(messages.toString()) + tokensOf(tools.toString())
 }
 
 /** ⭐ A sentence of the app's own for the person: the string and what goes into it. */
 class Said(@androidx.annotation.StringRes val text: Int, vararg val args: Any)
 
 /** A provider refusal or a network failure, said as a sentence. [said]: the same one where it is the app's own words. */
-class LlmError(message: String, val said: Said? = null) : Exception(message)
+class LlmError(message: String, val said: Said? = null, /** The conversation is longer than the model reads. */ val tooLong: Boolean = false) : Exception(message)
+
+/** ⭐ Pure: [text] in tokens, guessed high: three letters or signs of ASCII for one, two of Cyrillic and the like, and one of Chinese, Japanese or Korean. */
+internal fun tokensOf(text: String): Int {
+    var sixths = 0L
+    for (c in text) sixths += if (c.code < 0x80) 2 else if (c.code < 0x1100) 3 else 6
+    return (sixths / 6).toInt() + 1
+}
 
 /**
  * ⭐⭐ A provider the agent talks to — every one speaks the OpenAI chat-completions shape with
@@ -208,7 +221,7 @@ class LlmClient(
                     ?: LlmError("HTTP $code from the address", Said(R.string.llm_http, code))
             }
             val text = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
-            if (code >= 400) throw LlmError("${providerSays(text) ?: "HTTP $code"} (HTTP $code)")
+            if (code >= 400) throw LlmError("${providerSays(text) ?: "HTTP $code"} (HTTP $code)", tooLong = refusedForLength(code, text))
             return text
         } catch (e: LlmError) {
             throw e
@@ -325,6 +338,14 @@ class LlmClient(
             if (p("prompt") < 0 || p("completion") < 0) return false
             return TURN_PROMPT_TOKENS * p("prompt") + MIN_REPLY_TOKENS * p("completion") + p("request") <= budget
         }
+
+        private val TOO_LONG = Regex(
+            "context[ _-]?(length|window|size)|maximum context|prompt is too long|too many tokens|reduce the length|prompt tokens limit exceeded|request too large",
+            RegexOption.IGNORE_CASE,
+        )
+
+        /** ⭐ Pure: whether a refusal says that the conversation is too long. ⚠ By its words: providers share no code for it. */
+        internal fun refusedForLength(code: Int, body: String): Boolean = code == 413 || code in 400..499 && TOO_LONG.containsMatchIn(body)
 
         /** The provider's own error sentence, when its body has one. */
         fun providerSays(body: String): String? = runCatching {

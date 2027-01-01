@@ -81,6 +81,8 @@ class ChatMeter(private val now: () -> Long) {
         override fun abort() = m.abort()
         override val cost get() = m.cost
         override val facts get() = m.facts
+        override val window get() = m.window
+        override fun tokens(messages: org.json.JSONArray, tools: org.json.JSONArray) = m.tokens(messages, tools)
         override fun complete(messages: org.json.JSONArray, tools: org.json.JSONArray): JSONObject {
             val t = counted()
             var came = false

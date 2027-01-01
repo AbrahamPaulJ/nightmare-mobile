@@ -99,6 +99,79 @@ class AgentTest {
         assertEquals(listOf(ChatItem.Error("insufficient credits (HTTP 402)")), shown)
     }
 
+    /** A model that reads [window] tokens, or refuses what is longer than [refuses]. */
+    private class Small(override val window: Int? = null, val refuses: Int? = null) : ChatModel {
+        val seen = mutableListOf<JSONArray>()
+        var refused = 0
+        override fun complete(messages: JSONArray, tools: JSONArray): JSONObject {
+            if (refuses != null && tokens(messages, tools) > refuses) { refused++; throw LlmError("maximum context length", tooLong = true) }
+            seen += JSONArray(messages.toString())
+            return JSONObject().put("role", "assistant").put("content", "ok")
+        }
+    }
+
+    private fun talk(turns: Int) = JSONArray().apply {
+        for (i in 1..turns) {
+            put(JSONObject().put("role", "user").put("content", (if (i == 1) AgentTools.modeNote(AgentMode.CREATE) + "\n" else "") + "question $i"))
+            put(toolCall("c$i", "get_canvas", "{}"))
+            put(JSONObject().put("role", "tool").put("tool_call_id", "c$i").put("content", "x".repeat(300)))
+            put(words("answer $i"))
+        }
+    }
+
+    private fun starts(a: JSONArray) = a.getJSONObject(1).getString("content")
+
+    /** ⭐ A conversation far longer than the model reads is still answered: the newest turns go, whole, and nothing is taken out of what is kept. */
+    @Test
+    fun aConversationFarTooLongIsStillAnswered() {
+        for (model in listOf(Small(window = 2_000), Small(refuses = 2_000))) {
+            val shown = mutableListOf<ChatItem>()
+            val a = Agent(model, Tools(), "sys", before = talk(200))
+            a.send("the newest", { shown += it })
+            assertEquals(listOf<ChatItem>(ChatItem.Assistant("ok")), shown)
+            val sent = model.seen.single()
+            assertTrue(model.tokens(sent, JSONArray()) <= 2_000)
+            val roles = (0 until sent.length()).map { sent.getJSONObject(it).getString("role") }
+            assertEquals(listOf("system", "user", "assistant", "tool"), roles.take(4))
+            assertEquals("the newest", sent.getJSONObject(sent.length() - 1).getString("content"))
+            assertTrue("more than the newest alone", sent.length() > 6)
+            assertTrue("the chat's start is still said", starts(sent).startsWith(AgentTools.modeNote(AgentMode.CREATE) + "\nquestion "))
+            assertEquals("all of it is kept", 200 * 4 + 2, a.sofar().length())
+        }
+    }
+
+    /** ⭐ Older turns go in large steps: what is sent begins the same for many messages, which is what the phone's model keeps. */
+    @Test
+    fun whatIsSentBeginsTheSameForManyMessages() {
+        val model = Small(window = 2_000)
+        val a = Agent(model, Tools(), "sys", before = talk(200))
+        repeat(40) { a.send("next $it", {}) }
+        assertTrue("${model.seen.map(::starts).distinct().size} beginnings", model.seen.map(::starts).distinct().size <= 3)
+        val refusing = Small(refuses = 2_000)
+        val b = Agent(refusing, Tools(), "sys", before = talk(200))
+        b.send("first", {})
+        val before = refusing.refused
+        repeat(20) { b.send("next $it", {}) }
+        assertTrue("it does not run into the limit at every message", refusing.refused - before <= 2)
+    }
+
+    /** ⚠ The newest turn is never cut: alone too long, the model's refusal is said. */
+    @Test
+    fun aNewestTurnTooLongByItselfIsSaid() {
+        val shown = mutableListOf<ChatItem>()
+        Agent(Small(refuses = 100), Tools(), "sys", before = talk(3)).send("y".repeat(3_000), { shown += it })
+        assertEquals(listOf<ChatItem>(ChatItem.Error("maximum context length")), shown)
+    }
+
+    @Test
+    fun aRefusalForLengthIsKnownByItsWords() {
+        assertTrue(LlmClient.refusedForLength(400, "This model's maximum context length is 32768 tokens"))
+        assertTrue(LlmClient.refusedForLength(400, """{"error":{"code":"context_length_exceeded"}}"""))
+        assertTrue(LlmClient.refusedForLength(413, ""))
+        assertTrue(!LlmClient.refusedForLength(402, "insufficient credits"))
+        assertTrue(!LlmClient.refusedForLength(500, "context length"))
+    }
+
     @Test
     fun theProvidersOwnSentenceIsRead() {
         assertEquals("Invalid API key", LlmClient.providerSays("""{"error":{"message":"Invalid API key","code":401}}"""))

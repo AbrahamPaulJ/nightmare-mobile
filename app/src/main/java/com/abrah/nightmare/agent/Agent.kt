@@ -63,7 +63,7 @@ interface ToolBox {
  * the tools in turn until the model answers without calling one — at most [MAX_STEPS] calls
  * of the model per message, so a model stuck re-trying cannot run renders forever.
  *
- * ⚠ The whole conversation is kept here and sent every turn ([history]); tool answers go back
+ * ⚠ The whole conversation is kept here ([history]), and of it what the model can read is sent every turn ([toSend]); tool answers go back
  * as `tool` messages, and a picture the model asked to SEE as a `user` message with an
  * `image_url` part (an OpenAI tool message carries no image).
  * ⚠ Blocking — the model and the tools both are. [cancelled] is checked between steps.
@@ -103,6 +103,64 @@ class Agent(
         }
     }
 
+    /** The first message after the instruction that is still sent. Always the person's own: a turn is sent whole, so no call loses its answer. */
+    private var from = 1
+
+    /** ⭐ What the model refused was longer than this ([LlmError.tooLong]), in [ChatModel.tokens]. */
+    private var most: Int? = null
+
+    /** ⭐ The model's answer to what fits it. ⚠ Refused for its length it goes again, shorter, until the newest turn is all there is. */
+    private fun complete(): JSONObject {
+        while (true) {
+            val sent = toSend()
+            try {
+                return model.complete(sent, tools.specs)
+            } catch (e: LlmError) {
+                if (!e.tooLong) throw e
+                val size = model.tokens(sent, tools.specs)
+                most = size / 10 * 9
+                if (!startLater(size / 2)) throw e
+            }
+        }
+    }
+
+    /**
+     * ⭐ The instruction and the newest whole turns, no longer than the model reads. ⚠ Once it is too long half of it goes, not one turn: the
+     * phone's model keeps what it has read for as long as the beginning stays the same, and would read all of it again at every message.
+     */
+    private fun toSend(): JSONArray {
+        val limit = listOfNotNull(model.window, most).minOrNull()
+        if (limit != null && model.tokens(since(from), tools.specs) > limit) startLater(limit / 2)
+        return since(from)
+    }
+
+    /** [from] moves to the oldest turn that leaves [target] tokens or fewer, or to the newest. False: it is there already. */
+    private fun startLater(target: Int): Boolean {
+        val turns = (from + 1 until history.length()).filter { history.getJSONObject(it).optString("role") == "user" }
+        if (turns.isEmpty()) return false
+        // ⚠ By halves: a kept chat may have hundreds of turns, and each look reads all of it.
+        var low = 0
+        var high = turns.lastIndex
+        while (low < high) {
+            val mid = (low + high) / 2
+            if (model.tokens(since(turns[mid]), tools.specs) <= target) high = mid else low = mid + 1
+        }
+        from = turns[low]
+        return true
+    }
+
+    /** ⭐ [history] from message [start] on. ⚠ The chat's start ([AgentTools.modeNote]) holds for all of it and was said in the first message alone. */
+    private fun since(start: Int): JSONArray {
+        if (start <= 1) return history
+        val mode = history.getJSONObject(1).optString("content").lineSequence().first().takeIf { it.startsWith(AgentTools.MODE) }
+        return JSONArray().put(history.get(0)).apply {
+            for (i in start until history.length()) {
+                val m = history.getJSONObject(i)
+                put(if (i == start && mode != null) JSONObject(m.toString()).put("content", mode + "\n" + m.optString("content")) else m)
+            }
+        }
+    }
+
     /** The turn that just ended was cut by the person's Stop: which note [closeOpenTurn] writes. */
     private var stopped = false
 
@@ -115,7 +173,7 @@ class Agent(
                 return
             }
             val msg = try {
-                model.complete(history, tools.specs)
+                complete()
             } catch (e: LlmError) {
                 // ⚠ A request the person's Stop cut is no failure.
                 if (cancelled()) stopped = true else emit(ChatItem.Error(words(e.message.orEmpty(), e.said)))
