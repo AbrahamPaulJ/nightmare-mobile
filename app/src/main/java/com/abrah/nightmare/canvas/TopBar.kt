@@ -83,8 +83,8 @@ private class RowWidths(row: Dp) {
     val gap = of(6, 8)
 
     /** From the model to Save, and from Save to Results. */
-    val saveGap = of(7, 11)
-    val iconGap = of(8, 13)
+    val saveGap = of(6, 11)
+    val iconGap = of(7.5, 13)
 
     /** The drawn part of Save and Results. */
     val icon = of(21, 23.5)

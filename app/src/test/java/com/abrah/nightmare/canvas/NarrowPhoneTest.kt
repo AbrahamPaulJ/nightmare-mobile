@@ -341,7 +341,7 @@ class NarrowPhoneTest {
             val t = ((w - 320) / 64f).coerceIn(0f, 1f)
             val gaps = parts.zipWithNext { a, b -> (b.first - a.last - 1) / d }
             println("TOPBAR $row gaps $gaps, margins ${parts.first().first / d} and ${(wide - 1 - parts.last().last) / d}")
-            for ((g, want) in gaps.zip(listOf(6 + 2 * t, 6 + 2 * t, 7 + 4 * t, 8 + 5 * t))) assertEquals("$row: the gaps $gaps", want, g, 0.7f)
+            for ((g, want) in gaps.zip(listOf(6 + 2 * t, 6 + 2 * t, 6 + 5 * t, 7.5f + 5.5f * t))) assertEquals("$row: the gaps $gaps", want, g, 0.7f)
             for (icon in parts.takeLast(2)) assertEquals("$row: Save and Results", 21 + 2.5f * t, (icon.last - icon.first + 1) / d, 0.7f)
             assertEquals("$row: the left margin", 8 + 4 * t, parts.first().first / d, 0.7f)
             assertEquals("$row: the right margin", 8 + 4 * t, (wide - 1 - parts.last().last) / d, 0.7f)
