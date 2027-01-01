@@ -318,7 +318,7 @@ class ResultCopiesTest {
     @Test
     fun aSingleRunIsKeptWithNothingArmed() {
         val src = File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText()
-        assertTrue("MediaOutputNode.nameUpscaler(BatchParams.released(it.graph))" in src.substringAfter("private fun runCanvas(auto: Boolean)").substringBefore("private fun runBatch"))
+        assertTrue("MediaOutputNode.nameUpscaler(BatchParams.released(it.graph))" in src.substringAfter("private fun runCanvas(auto: Boolean", "").substringBefore("\n    private fun "))
     }
 
     @Test

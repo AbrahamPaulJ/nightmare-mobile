@@ -247,7 +247,7 @@ open class ModelsTabTest {
         models(rows = listOf(video(ModelCatalog.all.first { it.builds.isNotEmpty() }, here = true)), here = true)
         rule.onNodeWithText("Installed (1)").assertExists()
         rule.onAllNodesWithText("Pose Detector (MoveNet)").assertCountEquals(0)
-        rule.onNodeWithText("Installed tools (2) · 366 MB").performClick()
+        openTools()
         rule.onNodeWithText("Canny ControlNet").assertExists()
         rule.onAllNodesWithText("Smooth motion (IFRNet)").assertCountEquals(0)
         rule.onNodeWithText("Installed · 12 MB").assertExists()
@@ -263,6 +263,9 @@ open class ModelsTabTest {
         rule.onNodeWithText("Canny ControlNet").assertExists()
         rule.onAllNodesWithText("Pose Detector (MoveNet)").assertCountEquals(0)
     }
+
+    /** ⚠ A tap on the name itself. The middle of the heading is no place to tap: at 320 dp its sort stands there, under the name. */
+    private fun openTools() = rule.onNodeWithText("Installed tools (2) · 366 MB", useUnmergedTree = true).performClick()
 
     private fun top(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
 
@@ -298,7 +301,7 @@ open class ModelsTabTest {
         val rows = ModelCatalog.all.filter { it.builds.isNotEmpty() }.take(2).mapIndexed { i, s -> video(s, here = true).copy(selected = i == 0) }
         models(rows = rows, here = true)
         rule.onAllNodesWithText("Recently used first").assertCountEquals(2)
-        rule.onNodeWithText("Installed tools (2) · 366 MB").performClick()
+        openTools()
         assertTrue(top("Canny ControlNet") < top("Pose Detector (MoveNet)"))
         capture("models-tab-tools-sort")
     }
