@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,7 +34,9 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.R
+import com.abrah.nightmare.canvas.ViewerPills
 import com.abrah.nightmare.canvas.ViewerRoom
+import com.abrah.nightmare.canvas.viewerSideways
 import com.abrah.nightmare.ui.HintIconButton
 import com.abrah.nightmare.ui.MetaPill
 import com.abrah.nightmare.ui.metaValueStyle
@@ -91,26 +94,32 @@ internal fun TrianglesPill(path: String, known: Int? = null, tint: Color? = null
 /**
  * ⭐ The full screen line "1 / 2" with an arrow on each side, and a swipe on it: a drag on a 3D object turns the object, not the page
  * (the drawing of 2026-12-31). [onTurn] takes -1 or 1.
+ * ⚠ The words give way, never an arrow: a long batch label or a large font left the next arrow no width, and nothing else turns the page here.
+ * Sideways the column holds the two arrows and little more, so the words stand under them.
  */
 @Composable
 internal fun PagesLine(at: Int, count: Int, onTurn: (Int) -> Unit, words: @Composable () -> Unit) {
     val turn by rememberUpdatedState(onTurn)
-    Row(
-        Modifier.testTag("object-pages").pointerInput(Unit) {
-            var gone = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { gone = 0f },
-                onDragEnd = { if (gone > viewConfiguration.touchSlop) turn(-1) else if (gone < -viewConfiguration.touchSlop) turn(1) },
-            ) { change, by -> change.consume(); gone += by }
-        },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val swipe = Modifier.testTag("object-pages").pointerInput(Unit) {
+        var gone = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { gone = 0f },
+            onDragEnd = { if (gone > viewConfiguration.touchSlop) turn(-1) else if (gone < -viewConfiguration.touchSlop) turn(1) },
+        ) { change, by -> change.consume(); gone += by }
+    }
+    val back: @Composable () -> Unit = {
         HintIconButton(onClick = { onTurn(-1) }, hint = stringResource(R.string.cd_result_back), enabled = at > 0) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = Color.White.copy(alpha = if (at > 0) 1f else 0.38f))
         }
-        words()
+    }
+    val forward: @Composable () -> Unit = {
         HintIconButton(onClick = { onTurn(1) }, hint = stringResource(R.string.cd_result_forward), enabled = at < count - 1) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Color.White.copy(alpha = if (at < count - 1) 1f else 0.38f))
         }
+    }
+    if (viewerSideways()) Column(swipe) { Row { back(); forward() }; words() }
+    // ⚠ Above the corner of Back and the eye once it is too wide to stand beside it, as the pills.
+    else ViewerPills(above = 36.dp, tag = "object-pages-line") {
+        Row(swipe, verticalAlignment = Alignment.CenterVertically) { back(); Box(Modifier.weight(1f, fill = false)) { words() }; forward() }
     }
 }
