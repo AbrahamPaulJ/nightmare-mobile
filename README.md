@@ -27,35 +27,17 @@ models to download, or your own (experimental). The other models need a Snapdrag
 
 ## Why it is worth a look
 
-- **The most models, and the widest choice**: more ready to download than any other app in our
-  [comparison of ten](https://abrahampaulj.github.io/nightmare-mobile/compare/offline-ai-image-apps-android/) (December 2026).
-  - **Over 110 in the app**, from more than 15 families: 110 for pictures, 6 for video and 4 for music.
-  - **Over 60 more from [Mr.J](https://huggingface.co/Mr-J-369)** (the author of Fancy AI), in their own tab.
-  - **Your own, from CivitAI**: over 1,000 checkpoints there are FLUX.2 Klein, Z-Image, Krea 2, Anima or MOSS-Image, the
-    families you can import with no conversion. Thousands of SD 1.5 and SDXL ones can be converted on a PC with
-    [npuforge](https://github.com/AbrahamPaulJ/npuforge).
-- **Fast, with real times** (a Galaxy S25 Ultra, above): SD 1.5 in 3 to 7 s, SDXL at 1024x1024 in
-  6 to 47 s, FLUX.2 Klein 4B and NitroFusion 2 in under 25 s, MOSS-Image in 29 s (4 steps) or 46 s (8 steps),
-  Z-Image Turbo and Qwen Image 2.1 Turbo in about a minute, Krea 2 Turbo in under 2.
-- **Video too**: Wan 2.2 makes a 5 s clip at 832x480 in under 3 minutes, MiniMax H3 makes clips with speech,
-  sound and music, and Motion transfer moves your picture the way a video you pick moves.
-- **Music**: a sung song from a description and your lyrics with ACE-Step 1.5 (or its XL, YuE2, or ACE-Music V1 Flash,
-  made with [ACE Music](https://acemusic.ai)), up to 3 minutes,
-  on the NPU: about a minute for 30 s on an 8 Elite. Listen while it is still being made, add LoRAs, import your
-  own ACE-Step or YuE2 GGUF, or have YuE2 sing your words to the melody of a song you pick (a cover) or to a score you edit.
-- **A real node graph, made for fingers**: ComfyUI's nodes and wires, with a one-step Default view when you just
-  want a picture. Every result reopens as the flow that made it.
-- **Your own models**: a CivitAI FLUX.2, Z-Image, Qwen Image, Krea 2, Anima or MOSS-Image fine-tune
-  (`.safetensors` or GGUF) runs as it is, with no conversion. Search and download checkpoints from CivitAI, and LoRAs
-  from CivitAI and Hugging Face, inside the app.
-- **The desktop toolbox**: inpaint and outpaint, tap to select (Segment Anything), ControlNet, IP-Adapter,
-  LoRAs, hires fix, Fix faces and hands (ADetailer), editing by instruction (FLUX.2 Klein, Qwen Image,
-  Fibo 2.0, Ideogram 4.6, MiniMax H3 Image), background removal (BiRefNet on any phone, RMBG 3.0), one or two characters from a picture each (SnapRef on Anima, one character on MOSS-Image, no LoRA), upscalers (Kandinsky ImageSR 2.0 Flash redraws fine detail, Winky and others take seconds), seed, setting and prompt batches as grids, and A1111 `parameters` in every saved PNG.
-  A picture described as a prompt, and a short idea written up as a full one, by Qwen3-VL 4B on the phone.
-- **Your look**: dark, black or light with an accent colour, or the Material 3 style with your wallpaper's colours and your phone's font.
-- **Offline and private**: nothing is uploaded, and an optional content filter (Settings, Results) holds back
-  nudity on the phone. A local API (off by default) also speaks AUTOMATIC1111's
-  `/sdapi/v1/txt2img`, so other apps can use your phone as their image generator.
+| What you get | In short |
+|---|---|
+| **Over 110 models, ready to download** | 15+ families: Stable Diffusion 1.5, SDXL, Anima, MOSS-Image, FLUX.2 and FLUX.3 Klein, Z-Image, Qwen Image, Krea 2, Ideogram 4.6, Fibo 2.0, Wan 2.2, MiniMax H3 and more. That is more than any other app in our [comparison of ten](https://abrahampaulj.github.io/nightmare-mobile/compare/offline-ai-image-apps-android/) (December 2026). Over 60 more from [Mr.J](https://huggingface.co/Mr-J-369) in their own tab. |
+| **Your own models** | FLUX.2, Z-Image, Qwen Image, Krea 2, Anima and MOSS-Image files from CivitAI (`.safetensors` or GGUF) run with no conversion. SD 1.5 and SDXL convert on a PC with [npuforge](https://github.com/AbrahamPaulJ/npuforge). Search CivitAI and Hugging Face inside the app. |
+| **Pictures** | Text to image, image to image, inpaint and outpaint, and editing by instruction. LoRA, ControlNet, IP-Adapter, hires fix, face and hand fix, upscalers. |
+| **Characters** | One or two characters from a picture each (SnapRef on Anima), one on MOSS-Image, with no LoRA. |
+| **Video** | Wan 2.2 clips, MiniMax H3 clips with speech, sound and music, and Motion transfer, which moves your picture like a video you pick. |
+| **Music** | Sung songs up to 3 minutes from your lyrics, with ACE-Step 1.5, ACE-Step 1.5 XL, YuE2 or ACE-Music V1 Flash (made with [ACE Music](https://acemusic.ai)). Covers, LoRAs and your own GGUFs too. |
+| **Simple or nodes** | One page with a prompt and Run, or a ComfyUI-style node graph made for fingers. Every result reopens as the flow that made it. |
+| **Help with prompts** | Describe a picture as a prompt, or turn a short idea into a full one, with Qwen3-VL 4B on the phone. |
+| **Offline and private** | Nothing is uploaded, and there is no account. An optional content filter and an optional local API (AUTOMATIC1111's `/sdapi/v1/txt2img`) are in Settings. |
 
 <p align="center">
   <img src="docs/media/app-inpaint.png" width="48%" alt="Nightmare Mobile's Default view on a phone: the prompt and the photo on the left, the settings of Anima Inpaint on the right, Run at the bottom">
@@ -70,41 +52,78 @@ models to download, or your own (experimental). The other models need a Snapdrag
 </p>
 <p align="center"><em>Text to image and image to image with Anima Turbo, image to video with Wan 2.2. The pictures and the clip were made on a phone.</em></p>
 
+### How fast it is
+
+Galaxy S25 Ultra (Snapdragon 8 Elite, 12 GB). Pictures are 1024x1024 unless the row says otherwise. A warm phone is slower.
+
+**Pictures**
+
+| Model | Steps | Time | Measured |
+|---|:-:|--:|---|
+| SD 1.5 (Anything V5, 512x512) ¹ | 20 | 3.3 s | Oct 2026 |
+| SDXL (Rin Flanime DMD2) ¹ | 8 | 5.8 s | Oct 2026 |
+| SDXL (Juggernaut XL) ¹ | 20 | 25 s | Oct 2026 |
+| FLUX.2 Klein 4B ² | 4 | 21 s | Jan 2027 |
+| NitroFusion 2 | 1 | 23 to 30 s | Nov 2026 |
+| Ideogram 4.6 | 3 | 28 s | Dec 2026 |
+| MOSS-Image, 4 steps | 4 | 29 s | Dec 2026 |
+| Anima Turbo ² | 10 | 29 s | Jan 2027 |
+| FLUX.2 Klein 9B ³ | 4 | 41 s | Dec 2026 |
+| MOSS-Image, 8 steps ² | 8 | 42 s | Jan 2027 |
+| Fibo 2.0 Edit Turbo, from text ³ | 4 | 40 to 48 s | Dec 2026 |
+| Z-Image Turbo ² | 8 | 53 s | Jan 2027 |
+| MiniMax H3 Image | 6 | 54 to 61 s | Dec 2026 |
+| Qwen Image 2.1 Turbo ³ | 8 | 60 s | Dec 2026 |
+| FLUX.3 Klein ³ | 16 | 72 to 83 s | Dec 2026 |
+| Krea 2 Turbo ² | 8 | 89 s | Jan 2027 |
+
+**Video, music and upscaling**
+
+| Model | What | Time | Measured |
+|---|---|--:|---|
+| Wan 2.2 Turbo | 2 s clip, 832x480 | 1 min | Dec 2026 |
+| Wan 2.2 Turbo | 5 s clip, 832x480 | 2 min 43 s | Oct 2026 |
+| Wan 2.2 Turbo | 1 s clip, 1280x704 | 1 min 10 s | Dec 2026 |
+| Wan 2.2 14B ³ | 2 s clip, 480x832 | 9 min | Oct 2026 |
+| Motion transfer (Wan 2.2) | 10 s clip, 480x832 | 10 min | Oct 2026 |
+| MiniMax H3, with sound ³ | 3 s clip, 384x384 | 5 min 36 s | Oct 2026 |
+| ACE-Step 1.5 | 30 s song | 50 s | Dec 2026 |
+| ACE-Step 1.5 | 3 min song | 4 min | Dec 2026 |
+| ACE-Music V1 Flash | 30 s song | 1 min 53 s | Dec 2026 |
+| YuE2 ³ | 30 s song | 2 min 20 s | Dec 2026 |
+| Kandinsky 4x | 704x704 to 2816x2816 | about 2 min | Dec 2026 |
+| RealESRGAN anime | 1024x1024 to 4096x4096 | 22 s | Nov 2026 |
+
+¹ Model already loaded.  
+² With version 1.6.501, the next release: whole picture right after opening the app, loading included, on a cooled phone.  
+³ The engine timed on its own, outside the app.
+
 **[Everything it does](https://abrahampaulj.github.io/nightmare-mobile/features/)**, with measurements, and the **[user guide](https://abrahampaulj.github.io/nightmare-mobile/)**, which explains each part.
 
 ## What we built
 
-The app started from Local Dream's NPU server (SD 1.5 and SDXL) and its early DiT engine (FLUX.2 Klein and
-Z-Image). The rest is Nightmare's own work: the server's source is in [`backend/`](backend/), and every engine change
-is public in [`backend-patches/`](backend-patches/):
+The app started from Local Dream's NPU server (SD 1.5 and SDXL) and its early engine for FLUX.2 Klein and Z-Image. The rest is
+Nightmare's own work, and it is public: the server in [`backend/`](backend/), every engine change in [`backend-patches/`](backend-patches/).
 
-- **Most of the models, brought to the phone here**: Qwen Image 2.1, Krea 2, Anima, MOSS-Image, Ideogram 4 and 4.6,
-  FLUX.3 Klein, Fibo 2.0 Edit and Dev, FLUX.1 dev, Krea dev and Fill, and MiniMax H3 Image, and all of the video: Wan 2.2 5B and 14B, motion transfer (Wan 2.2
-  Fun Control) and MiniMax H3 with sound. Where the engine lacked a model or ran it wrong on the NPU, we ported or
-  fixed it: more than 180 patches to stable-diffusion.cpp and ggml's Hexagon backend.
-- **A 14B video model on a 12 GB phone**: Wan 2.2 14B's two experts stream from storage instead of sitting in RAM.
-- **Faster NPU kernels, measured**: tensor concat about 23 times faster, a cheaper softmax and earlier prefetch
-  in flash attention (a 5 s Wan clip renders 8.6 % faster from that alone), threaded copies.
-- **DiT models below the flagships**: the engine runs on the 8 Gen 2 and the 8s chips, and every Snapdragon gets
-  FLUX.2 Klein and NitroFusion 2 on the Adreno GPU, in pieces small enough that the screen keeps responding. On
-  the 8s Gen 3 and 8s Gen 4 the NPU's matrix unit turned out to return wrong results on every model in 16-bit, so
-  those chips use its 8-bit mode instead; it is checked at every start, and if that is wrong too they run with it off.
-- **A faster 8-bit mode**: FLUX.2 Klein, Z-Image, MOSS-Image, Krea 2 and Anima run their big matrix products
-  in INT8 on the 8 Gen 3, 8 Elite and 8 Elite Gen 5 (MOSS-Image at 8 steps, 1024x1024, Galaxy S25: 62 to 46 seconds; FLUX.2 Klein 9B, Z-Image and Krea 2 too).
-  FLUX.3 Klein and Fibo 2.0 Edit Turbo do so on the 8 Elite, almost twice as fast (the steps of FLUX.3 Klein at 1024x1024: 117 to 152 seconds before, 67 to 77 now), and MiniMax H3 Image too
-  (6 steps on a Galaxy S25 Ultra: 1024x1024 in 54 to 61 seconds, before 75 to 77; 2048x3072 in 3:18, before 6:47).
-  It is the default there; pick NPU in **Run on** for 16-bit. Qwen Image 2.1 Turbo has it as the default on the 8 Elite
-  and, experimental, on the 8 Gen 2, 7+ Gen 3 and 8 Gen 3 (tested on another chip set to their limits); on the 8 Elite Gen 5 pick NPU INT8 for it.
-  On the 8s Gen 3, 8s Gen 4 and 7 Gen 4 it is experimental too, for text to image: a small decoder finishes the picture on the NPU.
-  Wan 2.2 Turbo has it as the default on the 8 Elite (25 frames at 1280x704: 89 to 70 seconds).
-- **Drop-in fine-tunes**: a CivitAI DiT checkpoint imports as it is; int8, int8 ConvRot, fp8 and mxfp8 files, and 16-bit
-  MOSS-Image and Anima ones, become Q8_0 on the phone, INT4 ConvRot files become Q4_0, and a self-made GGUF the engine cannot read is repaired on import.
-- **LoRA, ControlNet and IP-Adapter chosen per render** on SD 1.5 and SDXL, on an NPU whose models are compiled
-  ahead of time (the Swap models, converted with our [npuforge](https://github.com/AbrahamPaulJ/npuforge)).
-- **Diagnose a wrong picture**: it renders again with each part of the NPU moved to the CPU in turn, and the
-  one that comes out right names the faulty part on your chip.
-- **A node graph for fingers**: a touch canvas, and a scheduler that orders
-  a graph with several checkpoints so each one loads once.
+**Models brought to the phone**
+- **Pictures**: Anima, MOSS-Image, Qwen Image 2.1, Krea 2, Ideogram 4 and 4.6, FLUX.3 Klein, FLUX.1 dev, Krea dev and Fill, Fibo 2.0 and MiniMax H3 Image.
+- **Video**: Wan 2.2 5B and 14B, Motion transfer, and MiniMax H3 with sound.
+- **How**: more than 180 patches to stable-diffusion.cpp and ggml's Hexagon backend.
+
+**Speed**
+- **8-bit mode (INT8)**: the big matrix products run in INT8 on the NPU. MOSS-Image at 8 steps takes 42 s instead of 61 s, Krea 2 Turbo 89 s instead of 125 s. It is the default on most models and chips that support it, and **Run on** switches back to 16-bit.
+- **Faster NPU kernels**: joining tensors about 23 times faster, a cheaper softmax and earlier prefetch in flash attention.
+
+**More phones**
+- **Big models in little memory**: Wan 2.2 14B streams from storage and runs on a 12 GB phone.
+- **Below the flagships**: most of these models also run on the 8 Gen 2 and the 8s chips. The NPU of the 8s Gen 3 and 8s Gen 4 returns wrong results in 16-bit, so they use 8-bit, checked at every start.
+- **On the GPU**: FLUX.2 Klein and NitroFusion 2 run on the Adreno GPU, in pieces small enough that the screen keeps responding.
+
+**Your files and your control**
+- **Imports**: 16-bit, int8, fp8, mxfp8 and INT4 ConvRot files are converted on the phone, and a GGUF the engine cannot read is repaired.
+- **LoRA, ControlNet and IP-Adapter per picture** on SD 1.5 and SDXL, although NPU models are compiled ahead of time (the Swap models, made with [npuforge](https://github.com/AbrahamPaulJ/npuforge)).
+- **Diagnose a wrong picture**: it renders again with one part of the NPU moved to the CPU at a time, and names the faulty part.
+- **Several models in one flow**: the node graph orders the steps to avoid loading a model twice.
 
 ## What your phone needs
 
