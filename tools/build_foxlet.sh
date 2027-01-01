@@ -30,15 +30,18 @@ if [ "$head" != "$COMMIT" ]; then
     exit 1
 fi
 
-if git -C "$SRC" apply --check "$HERE/tools/foxlet-overrides.patch" 2>/dev/null; then
-    git -C "$SRC" apply "$HERE/tools/foxlet-overrides.patch"
-    echo "applied foxlet-overrides.patch"
-elif git -C "$SRC" apply --reverse --check "$HERE/tools/foxlet-overrides.patch" 2>/dev/null; then
-    echo "overrides already applied"
-else
-    echo "!! foxlet-overrides.patch neither applies nor is applied -- fix it by hand" >&2
-    exit 1
-fi
+# The second patch keeps the name of the folder this is built in out of the library.
+for p in foxlet-overrides foxlet-names; do
+    if git -C "$SRC" apply --check "$HERE/tools/$p.patch" 2>/dev/null; then
+        git -C "$SRC" apply "$HERE/tools/$p.patch"
+        echo "applied $p.patch"
+    elif git -C "$SRC" apply --reverse --check "$HERE/tools/$p.patch" 2>/dev/null; then
+        echo "$p.patch already applied"
+    else
+        echo "!! $p.patch neither applies nor is applied -- fix it by hand" >&2
+        exit 1
+    fi
+done
 
 # ⚠ Forward slashes: a backslash path in local.properties is read as escapes.
 if [ ! -f "$SRC/local.properties" ]; then
@@ -50,6 +53,13 @@ fi
 # packages (package_notices.py).
 (cd "$SRC" && PYTHONUTF8=1 ./gradlew :foxlet:assembleRelease)
 
+AAR="$SRC/foxlet/build/outputs/aar/foxlet-release.aar"
+# ⚠ -c, not -q: -q ends early, unzip then fails on the closed pipe, and pipefail would call a hit a miss.
+if unzip -p "$AAR" jni/arm64-v8a/libfoxlet.so | grep -caF "$(cd "$SRC" && (pwd -W 2>/dev/null || pwd))" > /dev/null; then
+    echo "!! the library names the folder it was built in -- not copied" >&2
+    exit 1
+fi
 mkdir -p "$HERE/app/libs"
-cp "$SRC/foxlet/build/outputs/aar/foxlet-release.aar" "$HERE/app/libs/"
+rm -f "$HERE/app/libs/foxlet-release.aar"      # it may be a hard link shared with another worktree
+cp "$AAR" "$HERE/app/libs/"
 ls -l "$HERE/app/libs/foxlet-release.aar"

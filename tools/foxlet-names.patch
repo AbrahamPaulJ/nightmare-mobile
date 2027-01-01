@@ -1,0 +1,17 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index af7d231..a454f99 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -22,6 +22,12 @@ endif()
+ add_compile_definitions(ARM FMA SSE COMPILE_CPU=1 USE_PTHREADS USE_SENTENCEPIECE _USE_INTERNAL_STRING_VIEW)
+ add_compile_options(-flax-vector-conversions -fno-strict-aliasing)
+ 
++# Local change (nightmare-mobile): the folder this is built in does not go into the library (__FILE__ in the engine's checks).
++if(NOT DEFINED FOXLET_SOURCE_NAME)
++  set(FOXLET_SOURCE_NAME "foxlet")
++endif()
++add_compile_options("-ffile-prefix-map=${CMAKE_SOURCE_DIR}=${FOXLET_SOURCE_NAME}")
++
+ if(ANDROID)
+   # Vendor CMAKE_*_FLAGS assignments can remove NDK defaults. Directory options
+   # retain per-function/data sections so the linker can discard unused code.
