@@ -13,6 +13,7 @@ import java.security.MessageDigest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -124,5 +125,37 @@ class TrellisTest {
         assertEquals(2048 to 500, out.width to out.height)
         val p = photo()
         assertSame(p, ObjectCut.within(p))
+    }
+
+    private fun grey(w: Int, h: Int, x: IntRange, y: IntRange) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+        eraseColor(Color.BLACK)
+        for (b in y) for (a in x) setPixel(a, b, Color.WHITE)
+    }
+
+    /** ⭐ The photo is twice the matte's size: the second look is cut from the photo's own pixels, 6 % around the object. */
+    @Test fun aSmallObjectIsLookedAtTwice() {
+        val p = photo(400, 200).apply { setPixel(200, 100, Color.BLUE) }
+        var seen: Bitmap? = null
+        val out = ObjectCut.closer(p, grey(200, 100, 75..124, 25..74)) { near -> seen = near; grey(near.width, near.height, 10 until near.width - 10, 10 until near.height - 10) }!!
+        assertEquals("50 and 2 on each side, times two", 108 to 108, seen!!.width to seen!!.height)
+        assertEquals("the photo's own pixels", Color.BLUE, seen!!.getPixel(200 - 146, 100 - 46))
+        assertEquals(108 to 108, out.width to out.height)
+        assertEquals(0, Color.alpha(out.getPixel(2, 2)))
+        assertEquals(255, Color.alpha(out.getPixel(54, 54)))
+    }
+
+    @Test fun anObjectThatFillsThePhotoIsLookedAtOnce() {
+        val never = { _: Bitmap -> throw AssertionError("a second look") }
+        assertNull(ObjectCut.closer(photo(400, 200), grey(200, 100, 20..179, 10..89), never))
+        assertNull("nothing there", ObjectCut.closer(photo(400, 200), grey(200, 100, IntRange.EMPTY, IntRange.EMPTY), never))
+    }
+
+    @Test fun aSecondLookThatLosesTheObjectIsNotTaken() {
+        assertNull(ObjectCut.closer(photo(400, 200), grey(200, 100, 75..124, 25..74)) { near -> grey(near.width, near.height, 50..60, 50..60) })
+    }
+
+    @Test fun theBoxStaysInsideThePicture() {
+        val g = grey(100, 100, 0..49, 60..99)
+        assertEquals(listOf(0, 58, 52, 100), ObjectCut.boxOf(IntArray(10_000).also { g.getPixels(it, 0, 100, 0, 0, 100, 100) }, 100, 100)!!.toList())
     }
 }
