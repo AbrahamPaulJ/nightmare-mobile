@@ -267,7 +267,11 @@ class DitMemoryPlanCasesTest {
         Case("1.6.500 Ideogram 4.6, 8 Gen 2, an edit", 73, gb12, 5 * gb, "ideogram_46_dev", 768, 768, pictures = 1, expect = "budget=2.0 disk tile=16 refcap"),
         Case("1.6.500 Ideogram 4.6, 16 GB short of memory", 79, gb16, 7_900_000_000L, "ideogram_46_dev", 768, 768, expect = "budget=5 disk tile=16"),
         // ── The Krea edits: Krea 2's costs with a LoRA more ──
-        Case("GitHub #240 Krea 2 Edit, 12 GB, an edit", 79, gb12, 6_730_000_000L, "krea2_edit", 768, 768, pictures = 1, expect = "budget=4", why = "as Krea 2 from the same free RAM; reckoned, not run"),
+        Case("GitHub #240 Krea 2 Edit, 12 GB, an edit", 79, gb12, 6_730_000_000L, "krea2_edit", 768, 768, pictures = 1, expect = "budget=2.75",
+            why = "1.6.501, 2027-01-01, S25: 138 s and 2.8 GB taken against 137 s and 5.0 at 4 GiB, the same bytes (was 4, reckoned)"),
+        Case("GitHub #240 Krea 2 Identity Edit, 12 GB with room, an edit", 79, gb12, 10 * gb, "krea2_identity_edit", 768, 768, pictures = 1, expect = "budget=2.75", why = "never whole: more room bought no time"),
+        Case("GitHub #240 Krea 2 Edit, 12 GB, no photo", 79, gb12, 6_730_000_000L, "krea2_edit", 1024, 1024, expect = "budget=2.75", why = "a launch cannot tell it from an edit; reckoned"),
+        Case("GitHub #240 Krea 2 Edit, 16 GB, an edit", 79, gb16, 7_900_000_000L, "krea2_edit", 768, 768, pictures = 1, expect = "budget=5", why = "as Krea 2; no edit was run on a 16 GB phone"),
         Case("GitHub #240 Krea 2 Edit, 8 Gen 3, an edit", 75, gb12, 5 * gb, "krea2_edit", 768, 768, pictures = 1, expect = "budget=2.75 disk", why = "reckoned, not run"),
         Case("GitHub #240 Krea 2 Identity Edit, 8 Gen 2, an edit", 73, gb12, 5 * gb, "krea2_identity_edit", 768, 768, pictures = 1, expect = "budget=2.0 disk", why = "reckoned, not run"),
         Case("1.6.500 Ideogram 4.6, 16 GB with room", 79, gb16, 10 * gb, "ideogram_46_dev", 768, 768, expect = "whole"),

@@ -488,7 +488,8 @@ object DitMemoryPlan {
             // built-in's 6.8 GB, loaded whole from 10.7 GB free on a 16 GB phone, and Android killed the app.
             Family.KREA2 -> kreaFootprint(big, req.ditBytes)
             // ⭐ The Krea edits: the same DiT and their LoRA. ⚠ By the catalogue's sizes: the DiT mostly lies in Krea 2 Turbo's folder.
-            Family.KREA2_EDIT -> kreaFootprint(big, spec.files.filter { it.name.startsWith("dit.") || it.name == spec.ownLora }.sumOf { it.bytes })
+            // ⭐ Below the 16 GB class their own parts ([KREA_EDIT]). ⚠ On a 16 GB phone no edit was measured: Krea 2's rule as it was.
+            Family.KREA2_EDIT -> if (!big) KREA_EDIT else kreaFootprint(big, spec.files.filter { it.name.startsWith("dit.") || it.name == spec.ownLora }.sumOf { it.bytes })
             // ⭐ Krea-sized: Krea's footprint, scaled up by the DiT's size, never down (NitroFusion's Q8 is 7.2 GB).
             // ⚠ Both Ideograms with a rung below 4 GiB, for their encoder ([IDEOGRAM12_4_COST]).
             Family.IDEOGRAM, Family.IDEOGRAM46, Family.ZIMAGE ->
@@ -523,6 +524,16 @@ object DitMemoryPlan {
         val whole = if (kreaDit > 0 && ditBytes > kreaDit) (base.toDouble() * ditBytes / kreaDit).toLong() else base
         return Footprint(whole, listOf("5" to (if (big) KREA_5_COST else KREA12_5_COST), "4" to 0L), if (big) FLOOR else KREA12_FLOOR)
     }
+
+    /**
+     * ⭐⭐ The Krea edits below the 16 GB class: always 2.75 GiB. Measured on the S25 (2027-01-01, INT8, 768x768, 8 steps, one photo), the same Identity edit
+     * twice: 4 GiB 137 s and 5.0 GB taken (7.16 GB free to 2.20), 2.75 GiB 138 s and 2.8 taken (6.32 to 3.54), the same picture byte for byte. Most blocks are read
+     * again in every step either way (21 and 26 of 28), so more room buys nothing. ⚠ Not lower: with a photo the first block alone needs 2,133 MB, and 2 GiB failed.
+     * ⚠ One rule with and without a photo, since a launch cannot tell them apart. Without one it was run at 4 GiB only (768x768: 3.9 GB taken, 602 MB to compute
+     * in against an edit's 1,349); at 2.75, and at 1024x1024, it is reckoned: fewer tokens there than in an edit at 768x768.
+     */
+    private const val KREA_EDIT_COST = 2_780_000_000L
+    private val KREA_EDIT = Footprint(null, listOf("2.75" to KREA_EDIT_COST), KREA12_FLOOR)
 
     private val KREA_DIT_BYTES: Long by lazy { builtInDitBytes(Family.KREA2) }
 
@@ -586,12 +597,13 @@ object DitMemoryPlan {
     private const val SMALL_EDIT_PIXELS = 768L * 1024
 
     /**
-     * ⭐ What Klein 9B's NPU launch takes at the very least, for the sentence that stops one Android would close in the middle
+     * ⭐ What the NPU launch of Klein 9B, or of a Krea edit ([KREA_EDIT]), takes at the very least, for the sentence that stops one Android would close in the middle
      * ([com.abrah.nightmare.music.MusicModel.ramRefusal], with [LEAST_FLOOR]); null for every other launch. ⚠ One number for all its runs, the smallest measured:
      * a larger picture or an edit takes more, but what it takes short of memory is not measured, so it is not refused for that.
      */
     fun leastNeeded(req: Request, device: Device): Long? =
-        KLEIN9_LEAST.takeIf { device.known && !device.belowV79 && !req.gpu && footprint(req, device) in KLEIN9_ALL }
+        if (!device.known || device.belowV79 || req.gpu) null
+        else footprint(req, device).let { if (it == null) null else if (it in KLEIN9_ALL) KLEIN9_LEAST else if (it === KREA_EDIT) KREA_EDIT_COST else null }
 
     /** ⚠ A choice, not a measurement, and YuE2's too ([com.abrah.nightmare.music.MusicModel.YUE_FLOOR]): Android closed the app at 0.53 GB free, 0.86 went well. */
     const val LEAST_FLOOR = 1_000_000_000L
