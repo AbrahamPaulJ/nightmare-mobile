@@ -1195,7 +1195,8 @@ fun ModelsScreen(
                                 stringResource(R.string.mb_section_tools, toolsIn.size, addonSize(toolBytes(toolsIn))),
                                 collapsed = !showTools,
                                 onToggle = { showTools = !showTools },
-                                trailing = sortTools.takeIf { toolsIn.size > 1 },
+                                // ⚠ Only with the list open (Abraham, 2027-01-02): closed, there is nothing to see sorted.
+                                trailing = sortTools.takeIf { showTools && toolsIn.size > 1 },
                             )
                         }
                         if (showTools) toolSort.of(toolsIn, lastUse).forEach { it.show(this) }

@@ -264,8 +264,10 @@ open class ModelsTabTest {
         rule.onAllNodesWithText("Pose Detector (MoveNet)").assertCountEquals(0)
     }
 
-    /** ⚠ A tap on the name itself. The middle of the heading is no place to tap: at 320 dp its sort stands there, under the name. */
+    /** ⚠ A tap on the name itself: with the list open, its sort stands in the same row. */
     private fun openTools() = rule.onNodeWithText("Installed tools (2) · 366 MB", useUnmergedTree = true).performClick()
+
+    private fun box(text: String, n: Int = 0) = rule.onAllNodesWithText(text, useUnmergedTree = true)[n].fetchSemanticsNode().boundsInRoot
 
     private fun top(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
 
@@ -293,17 +295,25 @@ open class ModelsTabTest {
         assertEquals(true, top("Canny ControlNet") < top("Pose Detector (MoveNet)"))
     }
 
-    /** ⭐ The tools' own menu, closed or open, beside the models' one; the tool that ran last is first, without a tap. */
+    /** ⭐ The tools' own menu, only with their list open, at the right as the models' one (Abraham, 2027-01-02); the tool that ran last is first, without a tap. */
     @Test @AlsoNarrow
     fun theToolThatRanLastIsFirst() {
         com.abrah.nightmare.LastUse.mark(app, com.abrah.nightmare.pose.PoseDetector.ID, 1_000L)
         com.abrah.nightmare.LastUse.mark(app, "canny", 9_000L)
         val rows = ModelCatalog.all.filter { it.builds.isNotEmpty() }.take(2).mapIndexed { i, s -> video(s, here = true).copy(selected = i == 0) }
         models(rows = rows, here = true)
-        rule.onAllNodesWithText("Recently used first").assertCountEquals(2)
+        rule.onAllNodesWithText("Recently used first").assertCountEquals(1)
         openTools()
+        rule.onAllNodesWithText("Recently used first").assertCountEquals(2)
+        val (models, tools) = box("Recently used first") to box("Recently used first", 1)
+        val name = box("Installed tools (2) · 366 MB")
+        assertTrue("beside the name, not under it: $name, $tools", tools.left >= name.right && tools.center.y in name.top..name.bottom)
+        // ⚠ The tools' heading has its arrow at the edge, the models' has none.
+        assertTrue("at the right: $models, $tools", models.right - tools.right in 0f..(40 * rule.density.density))
         assertTrue(top("Canny ControlNet") < top("Pose Detector (MoveNet)"))
         capture("models-tab-tools-sort")
+        openTools()
+        rule.onAllNodesWithText("Recently used first").assertCountEquals(1)
     }
 
     /** ⭐ The model that ran last is first, whatever it makes; the one in use has not run and comes after them. */
