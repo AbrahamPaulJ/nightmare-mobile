@@ -1514,6 +1514,10 @@
     <string name="agent_profile_name">Сохранить как… (необязательно)</string>
     <string name="agent_instructions">Ваши указания (необязательно)</string>
     <string name="agent_instructions_hint">например: всегда фотореализм; отвечай по-русски; NSFW можно</string>
+    <string name="agent_web_search">Поиск в интернете</string>
+    <string name="agent_web_search_hint">Разрешить ассистенту искать в интернете актуальные сведения и указывать источники. Выкл.: отвечает по уже известному.</string>
+    <string name="agent_search_provider">Поисковый провайдер</string>
+    <string name="agent_search_key">API-ключ поиска</string>
     <string name="shell_unsaved">Не сохранено</string>
     <string name="copy">Копировать</string>
     <string name="copied">Скопировано</string>

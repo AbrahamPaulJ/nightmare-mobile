@@ -84,4 +84,13 @@ class AgentKeySavedForTest {
         val config = AgentConfig.load(ctx)
         assertFalse(config.keySavedFor(config.provider, config.baseUrl))
     }
+
+    @Test
+    fun webSearchDefaultsOnAndItsSwitchIsKept() {
+        assertTrue(AgentConfig.load(ctx).webSearch)
+        AgentConfig.save(ctx, Provider.CUSTOM, "http://10.0.0.5:1234/v1", "m", null, "", webSearch = false)
+        assertFalse(AgentConfig.load(ctx).webSearch)
+        AgentConfig.save(ctx, Provider.CUSTOM, "http://10.0.0.5:1234/v1", "m", null, "", webSearch = true)
+        assertTrue(AgentConfig.load(ctx).webSearch)
+    }
 }

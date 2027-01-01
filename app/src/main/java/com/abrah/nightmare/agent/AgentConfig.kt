@@ -1,5 +1,6 @@
 package com.abrah.nightmare.agent
 
+import com.abrah.nightmare.agent.WebSearch.WebProvider
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -24,6 +25,12 @@ data class AgentConfig(
     val hasKey: Boolean,
     /** ⭐ Added to the agent's own instructions — style, language, what to allow. */
     val instructions: String = "",
+    /** ⭐ The chat's web_search switch: off, the tool is not offered at all. */
+    val webSearch: Boolean = true,
+    /** ⭐ Which search provider web_search uses ([WebProvider]): the free result pages or a paid API. */
+    val searchProvider: WebProvider = WebProvider.AUTO,
+    /** ⭐ A sealed API key is stored for [searchProvider]; the key itself is read only when a search runs. */
+    val hasSearchKey: Boolean = false,
     /** ⚠ The provider and address the stored key was saved for ([KEY_FOR]); null with [hasKey] is this setup's own. */
     internal val keyBinding: String? = null,
     /** ⭐ With [Provider.PHONE]: the provider's setup it was picked over, so going back finds its address and model too. */
@@ -62,17 +69,29 @@ data class AgentConfig(
         fun load(ctx: Context): AgentConfig {
             val p = prefs(ctx)
             val provider = Provider.of(p.getString("provider", null))
+            val search = WebProvider.of(p.getString("search_provider", null))
             return AgentConfig(
-                provider,
+                provider = provider,
                 // ⚠ One saved without its "http://", before Save completed it, is completed here.
-                p.getString("base", null)?.takeIf { it.isNotBlank() }?.let { if (provider == Provider.CUSTOM) addressOf(provider, it) else it } ?: provider.baseUrl,
-                p.getString("model", "").orEmpty(),
-                p.contains("key"),
-                p.getString("instructions", "").orEmpty(),
-                boundTo(p),
-                p.getString("before_provider", null)?.takeIf { provider == Provider.PHONE }
+                baseUrl = p.getString("base", null)?.takeIf { it.isNotBlank() }?.let { if (provider == Provider.CUSTOM) addressOf(provider, it) else it } ?: provider.baseUrl,
+                model = p.getString("model", "").orEmpty(),
+                hasKey = p.contains("key"),
+                instructions = p.getString("instructions", "").orEmpty(),
+                webSearch = p.getBoolean("web_search", true),
+                searchProvider = search,
+                hasSearchKey = p.contains(searchKeyName(search)),
+                keyBinding = boundTo(p),
+                before = p.getString("before_provider", null)?.takeIf { provider == Provider.PHONE }
                     ?.let { Cloud(Provider.of(it), p.getString("before_base", "").orEmpty(), p.getString("before_model", "").orEmpty()) },
             )
+        }
+
+        private fun searchKeyName(provider: WebProvider) = "search_key_" + provider.name
+
+        /** ⭐ The API key of [provider] for web_search, unsealed ("" when none is saved). ⚠ Never logged. */
+        fun searchKey(ctx: Context, provider: WebProvider): String {
+            val sealed = prefs(ctx).getString(searchKeyName(provider), null) ?: return ""
+            return runCatching { KeyVault.open(sealed) }.getOrNull().orEmpty()
         }
 
         /**
@@ -80,7 +99,10 @@ data class AgentConfig(
          * ⚠⚠ A kept key stays only with the provider AND address it was typed for ([KEY_FOR]): switching
          * OpenRouter to a test `http://` server used to send the OpenRouter key there, in the clear.
          */
-        fun save(ctx: Context, provider: Provider, baseUrl: String, model: String, key: String?, instructions: String) {
+        fun save(
+            ctx: Context, provider: Provider, baseUrl: String, model: String, key: String?, instructions: String,
+            webSearch: Boolean = true, searchProvider: WebProvider = WebProvider.AUTO, searchKey: String? = null,
+        ) {
             val p = prefs(ctx)
             val base = addressOf(provider, baseUrl)
             val e = p.edit()
@@ -88,6 +110,10 @@ data class AgentConfig(
                 .putString("base", base)
                 .putString("model", model.trim())
                 .putString("instructions", instructions.trim())
+                .putBoolean("web_search", webSearch)
+                .putString("search_provider", searchProvider.name)
+            // ⭐ A typed search key is sealed under ITS provider; blank keeps whatever that provider already has.
+            if (!searchKey.isNullOrBlank()) e.putString(searchKeyName(searchProvider), KeyVault.seal(searchKey.trim()))
             when {
                 provider == Provider.PHONE -> e.keepProviders(p)
                 key == null -> if (boundTo(p) != binding(provider, base)) e.remove("key").remove(KEY_FOR)
@@ -206,6 +232,11 @@ data class SetupInput(
     val key: String?,
     val instructions: String,
     val profileName: String?,
+    /** ⭐ The web search switch in the setup card. */
+    val webSearch: Boolean = true,
+    /** ⭐ The chosen search provider and a newly typed API key (null/blank keeps a saved key). */
+    val searchProvider: WebProvider = WebProvider.AUTO,
+    val searchKey: String? = null,
 )
 
 /**

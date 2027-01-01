@@ -157,8 +157,8 @@ class AgentSession(
                     val onPhone = config.provider == Provider.PHONE
                     val a = agent ?: Agent(
                         namedAtWork(meter.of(client().also { llm = it })),
-                        meter.of(AgentTools(ctx, core, host, ::ask, attachments = { attachments.toMap() }, stopped = { stopping }, said = { said.takeIf { onPhone } }, offered = { offered })),
-                        AgentTools.systemPrompt(language(), config.instructions),
+                        meter.of(AgentTools(ctx, core, host, ::ask, attachments = { attachments.toMap() }, stopped = { stopping }, said = { said.takeIf { onPhone } }, offered = { offered }, webSearch = config.webSearch, searchProvider = config.searchProvider, searchKey = AgentConfig.searchKey(ctx, config.searchProvider))),
+                        AgentTools.systemPrompt(language(), config.instructions, webSearch = config.webSearch),
                         words = { english, said -> said(english, said).orEmpty() },
                         before = before,
                     ).also { agent = it; before = null }
@@ -363,7 +363,7 @@ class AgentSession(
     }
 
     fun saveConfig(input: SetupInput) = changing {
-        AgentConfig.save(ctx, input.provider, input.baseUrl, input.model, input.key, input.instructions)
+        AgentConfig.save(ctx, input.provider, input.baseUrl, input.model, input.key, input.instructions, input.webSearch, input.searchProvider, input.searchKey)
         input.profileName?.trim()?.takeIf { it.isNotEmpty() }?.let { AgentConfig.saveProfile(ctx, it) }
     }
 
