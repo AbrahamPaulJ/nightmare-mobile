@@ -2303,6 +2303,17 @@
     <string name="knob_repaint_object">Repaint with Klein 4B</string>
     <string name="hint_repaint_object">FLUX.2 Klein 4B paints the finished object from several sides. Takes longer.</string>
     <string name="status_view">Painting\u00A0%1$d\u00A0of\u00A0%2$d</string>
+    <string name="solid_needs_memory">%1$s needs %2$s GB of free memory and this phone has %3$s GB now. Close other apps and run it again</string>
+    <string name="solid_update_app">The 3D engine and the app do not fit together. Update the app</string>
+    <string name="solid_storage_full">The 3D object could not be saved whole. Is the storage full?</string>
+    <string name="solid_no_answer">The 3D engine stopped answering and was ended. Run it again. If it happens again, restart the phone</string>
+    <string name="solid_ended_memory">Android ended the 3D engine because the phone ran out of memory. Close other apps and run it again</string>
+    <string name="solid_no_memory">There was not enough free memory for the 3D object. Close other apps and run it again</string>
+    <string name="solid_empty">No 3D object came out of this picture. Try one with a single object that stands out from its background</string>
+    <string name="solid_npu_wrong">This phone\'s NPU calculated wrongly, so no 3D object came out. The picture is not the cause. Please share the log</string>
+    <string name="solid_files">A file of %1$s is missing or damaged. Delete it in Models, 3D, and download it again</string>
+    <string name="solid_npu_stopped">The NPU stopped while making the 3D object. Run it again</string>
+    <string name="solid_stopped">The 3D engine stopped. Please share the log</string>
     <string name="run_object_not_repainted">The 3D object was not repainted: %1$s</string>
     <string name="run_object_no_details">The details of the image were not added to the 3D object: %1$s</string>
     <string name="run_object_repainted_part">The repainting of the 3D object stopped: %1$s. What was painted is kept</string>

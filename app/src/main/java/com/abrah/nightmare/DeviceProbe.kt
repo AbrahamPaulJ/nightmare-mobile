@@ -358,6 +358,12 @@ object DeviceProbe {
     private const val MUSIC_HMX_BAD_KEY = "music_hmx_self_test_bad"
     private const val MUSIC_I8_BAD_KEY = "music_hmx_i8_self_test_bad"
 
+    /** ⭐ Image to 3D's engine said the same of the INT8 unit: kept for 3D alone, as music's is for songs. */
+    @Volatile
+    var solidI8Bad: Boolean = false
+        private set
+    private const val SOLID_I8_BAD_KEY = "solid_hmx_i8_self_test_bad"
+
     /** ⚠ Tests only. */
     @androidx.annotation.VisibleForTesting
     internal fun musicBadForTest(fp16: Boolean, int8: Boolean) { musicHmxBad = fp16; musicI8Bad = int8 }
@@ -373,6 +379,7 @@ object DeviceProbe {
         hmxI8Bad = prefs.getBoolean(HMX_I8_BAD_KEY, false)
         musicHmxBad = prefs.getBoolean(MUSIC_HMX_BAD_KEY, false)
         musicI8Bad = prefs.getBoolean(MUSIC_I8_BAD_KEY, false)
+        solidI8Bad = prefs.getBoolean(SOLID_I8_BAD_KEY, false)
         // ⚠⚠ Saved #8083, GitHub #123 (2026-11-15): three 8 Gen 3 phones had learned 1.25 GiB, below one block of Z-Image
         // (1.52 GB) and Krea 2 (1.41 GB), so every DiT run failed in segment 1. A cap under today's floor is lifted to it.
         ditMapCap = prefs.getString(DIT_MAP_CAP_KEY, null)?.let { stored ->
@@ -483,6 +490,13 @@ object DeviceProbe {
         context.getSharedPreferences(HMX_PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(if (int8) MUSIC_I8_BAD_KEY else MUSIC_HMX_BAD_KEY, true).apply()
         Log.w(TAG, "the music engine's self-test failed on ${soc()}: songs take another route from now on ($verdict)")
+    }
+
+    /** ⭐ Image to 3D's int8 self-test failed on this phone ([solidI8Bad]). */
+    fun recordSolidI8SelfTest(context: Context, verdict: String) {
+        solidI8Bad = true
+        context.getSharedPreferences(HMX_PREFS, Context.MODE_PRIVATE).edit().putBoolean(SOLID_I8_BAD_KEY, true).apply()
+        Log.w(TAG, "the 3D engine's int8 self-test failed on ${soc()}: 3D objects are made with HMX off from now on ($verdict)")
     }
 
     /** ⭐ The int8 self-test said this INT8 HMX is wrong ([BackendProcess.engineNpuLine]'s "hmx8"): remembered. True when NEW. */
