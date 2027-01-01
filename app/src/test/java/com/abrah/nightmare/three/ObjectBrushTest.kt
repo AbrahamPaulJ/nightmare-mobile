@@ -1,0 +1,144 @@
+package com.abrah.nightmare.three
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.ContentBlocked
+import com.abrah.nightmare.ContentFilter
+import com.abrah.nightmare.ContextKey
+import com.abrah.nightmare.DepthControl
+import com.abrah.nightmare.DeviceProbe
+import com.abrah.nightmare.Family
+import com.abrah.nightmare.ImageStore
+import com.abrah.nightmare.NODE_TYPES
+import com.abrah.nightmare.Node
+import com.abrah.nightmare.NodeCtx
+import com.abrah.nightmare.OpFailure
+import com.abrah.nightmare.OpHost
+import com.abrah.nightmare.Ops
+import com.abrah.nightmare.Prefs
+import com.abrah.nightmare.SdSampler
+import com.abrah.nightmare.WholeRenderHost
+import com.abrah.nightmare.sparseFile
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** ⭐ What the engine is sent for one view of an object: exactly what the trials sent, and nothing of the person's own picture settings. */
+@RunWith(RobolectricTestRunner::class)
+class ObjectBrushTest {
+    private class Sent(
+        val prompt: String, val negative: String, val steps: Int, val cfg: Double, val seed: Int, val w: Int, val h: Int, val image: ByteArray?, val denoise: Double,
+        val mask: ByteArray?, val refs: List<Int>, val loras: List<Pair<String, Double>>, val scheduler: String?, val control: DepthControl?,
+    )
+
+    private class Host(private val real: WholeRenderHost = WholeRenderHost(), var fails: Boolean = false) : OpHost by real {
+        val sent = mutableListOf<Sent>()
+        override suspend fun generate(
+            prompt: String, negative: String, steps: Int, cfg: Double, seed: Int, width: Int, height: Int, imagePng: ByteArray?, denoise: Double,
+            maskPng: ByteArray?, referencePngs: List<ByteArray>, loras: List<Pair<String, Double>>, onProgress: (Ops.Progress) -> Unit, scheduler: String?, control: DepthControl?,
+        ): Ops.Result<Ops.Decoded> {
+            val colours = referencePngs.map { BitmapFactory.decodeByteArray(it, 0, it.size).getPixel(0, 0) }
+            sent += Sent(prompt, negative, steps, cfg, seed, width, height, imagePng, denoise, maskPng, colours, loras, scheduler, control)
+            if (fails) return Ops.Result.Err(500, "no memory")
+            return real.generate(prompt, negative, steps, cfg, seed, width, height, imagePng, denoise, maskPng, referencePngs, loras, onProgress, scheduler, control)
+        }
+    }
+
+    private val host = Host()
+    private val images = ImageStore()
+    private val asked = mutableListOf<ContextKey>()
+    private fun ctx(starts: Boolean = true) =
+        NodeCtx(host, images, ApplicationProvider.getApplicationContext(), onProgress = {}, switchKey = { asked += it; starts })
+    private fun plain(color: Int) = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+    private val views = ObjectBrush.GROUPS.flatten()
+
+    @Before fun elite() = DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11_500_000_000L))
+    @After fun none() = DeviceProbe.measuredForTest(null)
+
+    @Test
+    fun eachViewIsSentAsTheTrialsSentIt() = runBlocking<Unit> {
+        for (v in views) ObjectBrush.paint(ctx(), v, plain(Color.RED), plain(Color.BLUE), seed = 43)
+        assertEquals(views.map { it.words.text }, host.sent.map { it.prompt })
+        // ⚠ The render first, and the photo only where the view is the photo's own: with it a turned head comes back turned to the front.
+        assertEquals(views.map { if (it.turn == 0) listOf(Color.RED, Color.BLUE) else listOf(Color.RED) }, host.sent.map { it.refs })
+        for (s in host.sent) {
+            assertEquals(listOf(768, 768, 4, 43), listOf(s.w, s.h, s.steps, s.seed))
+            assertEquals(1.0, s.cfg, 0.0)
+            assertEquals(1.0, s.denoise, 0.0)
+            assertEquals("", s.negative)
+            assertNull("a reference, not a start picture", s.image)
+            assertNull(s.mask); assertNull(s.control); assertNull(s.scheduler)
+            assertEquals(emptyList<Pair<String, Double>>(), s.loras)
+        }
+    }
+
+    /** ⚠ Twelve pictures fit in the store: a round of views must not push out the ones the person looks at. */
+    @Test
+    fun nothingIsLeftInTheStore() = runBlocking<Unit> {
+        val theirs = images.put(plain(Color.GREEN))
+        for (v in views) ObjectBrush.paint(ctx(), v, plain(Color.RED), plain(Color.BLUE), 42)
+        assertEquals(1, images.size)
+        assertTrue(images.get(theirs) != null)
+    }
+
+    /** ⭐ Klein 4B under an edit's budget, which a 12 GB phone needs at this size; the control is the same model without a picture. */
+    @Test
+    fun theEngineIsStartedOnceAndAsForAnEdit() = runBlocking<Unit> {
+        ObjectBrush.load(ctx())
+        for (v in views) ObjectBrush.paint(ctx(), v, plain(Color.RED), plain(Color.BLUE), 42)
+        assertEquals(listOf(ObjectBrush.key()), asked)
+        val key = asked.single()
+        assertEquals(listOf(ObjectBrush.MODEL, 768, 768), listOf(key.model, key.width, key.height))
+        val type = SdSampler.typeFor(Family.FLUX2, inpaint = false)
+        val fromText = NODE_TYPES.getValue(type).contextKey(Node("t", type, params = mapOf("model" to ObjectBrush.MODEL, "width" to "768", "height" to "768")))!!
+        assertNotEquals(fromText.memoryBudget, key.memoryBudget)
+    }
+
+    @Test
+    fun anEngineThatDoesNotStartOrGivesNoPictureIsSaid() = runBlocking<Unit> {
+        assertTrue(runCatching { ObjectBrush.load(ctx(starts = false)) }.isFailure)
+        host.fails = true
+        assertTrue(runCatching { ObjectBrush.paint(ctx(), views[0], plain(Color.RED), plain(Color.BLUE), 42) }.exceptionOrNull() is OpFailure)
+    }
+
+    /** ⚠ A painted view ends up on the object, so the filter looks at it as at any picture. Off, it is not asked. */
+    @Test
+    fun aViewTheFilterHidesIsNotUsed() = runBlocking<Unit> {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val was = ContentFilter.scoreFn
+        val dir = ContentFilter.dir(app).apply { mkdirs() }
+        try {
+            sparseFile(java.io.File(dir, "opennsfw2.onnx"), ContentFilter.BYTES)
+            java.io.File(dir, ".rev").writeText(ContentFilter.REVISION.toString())
+            ContentFilter.forgetScores()
+            ContentFilter.scoreFn = { _, _ -> 1f }
+            suspend fun painted() = runCatching { ObjectBrush.paint(ctx(), views[0], plain(Color.RED), plain(Color.BLUE), 42) }
+            assertTrue("the control, the filter off", painted().isSuccess)
+            Prefs.setContentFilter(app, true)
+            assertTrue(painted().exceptionOrNull() is ContentBlocked)
+            assertEquals("and it is not left in the store", 0, images.size)
+        } finally {
+            Prefs.setContentFilter(app, false)
+            ContentFilter.scoreFn = was
+            ContentFilter.forgetScores()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun theViewsComeInAnOrderThatCanBeLaidOn() {
+        assertEquals("front", views.first().name)
+        assertEquals(views.size, views.map { it.name }.toSet().size)
+        assertTrue(views.first { it.turn == 180 }.words == ObjectBrush.Words.BEHIND)
+        assertEquals(3, ObjectBrush.SEEDS.toSet().size)
+    }
+}
