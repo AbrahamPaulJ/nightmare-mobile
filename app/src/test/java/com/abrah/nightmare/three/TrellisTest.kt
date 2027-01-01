@@ -154,6 +154,14 @@ class TrellisTest {
         assertNull(ObjectCut.closer(photo(400, 200), grey(200, 100, 75..124, 25..74)) { near -> grey(near.width, near.height, 50..60, 50..60) })
     }
 
+    /** ⚠ The first cut is good: a second look without the memory for it must not end the run. A cancel must. */
+    @Test fun aSecondLookThatFailsLeavesTheFirstCut() {
+        fun fails(e: Throwable) = ObjectCut.closer(photo(400, 200), grey(200, 100, 75..124, 25..74)) { throw e }
+        assertNull(fails(IllegalStateException("the graph failed")))
+        assertNull(fails(OutOfMemoryError("1.7 GB")))
+        assertTrue(runCatching { fails(java.util.concurrent.CancellationException("stop")) }.exceptionOrNull() is java.util.concurrent.CancellationException)
+    }
+
     @Test fun theBoxStaysInsideThePicture() {
         val g = grey(100, 100, 0..49, 60..99)
         assertEquals(listOf(0, 58, 52, 100), ObjectCut.boxOf(IntArray(10_000).also { g.getPixels(it, 0, 100, 0, 0, 100, 100) }, 100, 100)!!.toList())
