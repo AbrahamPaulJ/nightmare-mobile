@@ -152,11 +152,11 @@ object DitGpu {
     data class Tae(val file: String, val url: String, val bytes: Long, val fallbackUrl: String? = null)
 
     /** For the FLUX.2 VAE (Klein). */
-    val TAEF2 = Tae("taef2.safetensors", "https://huggingface.co/madebyollin/taef2/resolve/main/taef2.safetensors", 10_723_524L)
+    val TAEF2 = Tae("taef2.safetensors", "https://huggingface.co/madebyollin/taef2/resolve/bd244ebfe4398c84fbf312a2f1c868c676b500e3/taef2.safetensors", 10_723_524L)
 
     /** For the FLUX.1 VAE Z-Image decodes with. */
     val TAEF1 = Tae(
-        "taef1.safetensors", "https://huggingface.co/madebyollin/taef1/resolve/main/diffusion_pytorch_model.safetensors",
+        "taef1.safetensors", "https://huggingface.co/madebyollin/taef1/resolve/b1b2d00e9e440cfbf3dedb34266864da86016ceb/diffusion_pytorch_model.safetensors",
         9_848_636L,
     )
 

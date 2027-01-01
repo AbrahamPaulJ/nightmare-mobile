@@ -70,7 +70,8 @@ class Sd15CpuTest {
             for (id in five) {
                 val spec = ModelCatalog.byId(id)!!
                 val build = spec.buildFor(caps)!!
-                assertEquals("https://huggingface.co/xororz/sd-mnn/resolve/main/${ModelCatalog.SD15_CPU_BYTES.getValue(id).first}", spec.url(build))
+                assertEquals(ModelCatalog.SD15_CPU_BASE_URL + ModelCatalog.SD15_CPU_BYTES.getValue(id).first, spec.url(build))
+                assertTrue(spec.url(build), spec.url(build).startsWith("https://huggingface.co/xororz/sd-mnn/resolve/"))
                 // ⚠ The weights lie beside each network: a download that keeps the .mnn alone draws nothing.
                 for (net in listOf("clip_v2", "unet", "vae_decoder", "vae_encoder")) assertTrue("$id $net", spec.wanted("$net.mnn") && spec.wanted("$net.mnn.weight"))
                 assertEquals(Res(512, 512), spec.native)

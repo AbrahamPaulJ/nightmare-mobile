@@ -159,7 +159,7 @@ object UpscalerCatalog {
     /** ⭐ An imported ESRGAN's file, by the extension it came with ([UpscalerSpec.ggml]). */
     val GGML_FILES = listOf("upscaler.pth", "upscaler.safetensors")
 
-    const val BASE_URL = "https://huggingface.co/xororz/upscaler/resolve/main/"
+    const val BASE_URL = "https://huggingface.co/xororz/upscaler/resolve/8cad540f76a4061f5aa601e6f6473f4a98b53021/"
 
     /** ⭐ Our mirror of the ESRGANs in [ALL] that `xororz/upscaler` does not carry, at a pinned commit (#189). */
     const val HOSTED = "https://huggingface.co/AbrahamPJ/nightmare-upscalers/resolve/a27b935a3216953c4d6f9b3f1dc6268630eea94c/"
@@ -289,7 +289,7 @@ object UpscalerCatalog {
                 // PC, 43.3 as itself; not run on a real one). Not the 8s chips, where that unit returns zeros.
                 UpscalerBuild(
                     "Q8_0", 2_198_999_776L, ModelCatalog.DIT_GGML_MIN_ARCH, 8,
-                    url = "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-Flash-GGUF/resolve/main/Kandinsky-ImageSR-2.0-Flash-Q8_0.gguf",
+                    url = "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-Flash-GGUF/resolve/4c1adf1eac12d9a48734c28583c834aa9fb77a6d/Kandinsky-ImageSR-2.0-Flash-Q8_0.gguf",
                     sha256 = "44cc74a132d8f06a570b2ec6954d8542772bf0b54e9314bf576a871991af80b9", fp16Unit = true, gen2Too = true,
                 ),
             ),
@@ -299,7 +299,7 @@ object UpscalerCatalog {
             slots = setOf(UpscaleSlot.REALISTIC, UpscaleSlot.ANIME),
             model = "Kandinsky ImageSR 2.0 Flash",
             decoder = UpscalerPart(
-                "taef1.safetensors", "https://huggingface.co/madebyollin/taef1/resolve/main/diffusion_pytorch_model.safetensors",
+                "taef1.safetensors", "https://huggingface.co/madebyollin/taef1/resolve/b1b2d00e9e440cfbf3dedb34266864da86016ceb/diffusion_pytorch_model.safetensors",
                 9_848_636L, "47a6c2bff850da04b267cab70fe3553fef57255eb9a8e76852baa0a87850e54d",
             ),
         ),

@@ -37,7 +37,7 @@ object DepthEstimator {
     const val FILE = "depth_anything_v2_small.onnx"
 
     /** Apache-2.0; `onnx-community`'s export — linked, not re-hosted. */
-    const val URL = "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model.onnx"
+    const val URL = "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model.onnx"
     const val BYTES = 99_060_839L
 
     /** The native input edge, a multiple of the ViT's 14-pixel patch. */

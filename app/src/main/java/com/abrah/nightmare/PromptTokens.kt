@@ -128,7 +128,7 @@ object PromptTokens {
      * check). ⚠ Not a catalogue file: adding one would turn every installed Anima DiT
      * into "Repair".
      */
-    private const val T5_URL = "https://huggingface.co/google-t5/t5-base/resolve/main/tokenizer.json"
+    private const val T5_URL = "https://huggingface.co/google-t5/t5-base/resolve/a9723ea7f1b39c1eae772870f3b547bf6ef7e6c1/tokenizer.json"
     private const val T5_BYTES = 1_389_353L
 
     private fun t5File(context: Context) = File(context.filesDir, "tokenizer_t5.json")
@@ -137,7 +137,7 @@ object PromptTokens {
      * ⭐ SD 1.5 / SDXL's counter vocabulary when no installed model carries one this parser reads ([findSource]; TG-021).
      * OpenAI's CLIP ViT-L/14 `tokenizer.json`: the vocabulary both SDXL encoders share. Fetched ONCE, 2.2 MB, as [fetchT5].
      */
-    private const val CLIP_URL = "https://huggingface.co/openai/clip-vit-large-patch14/resolve/main/tokenizer.json"
+    private const val CLIP_URL = "https://huggingface.co/openai/clip-vit-large-patch14/resolve/32bd64288804d66eefd0ccbe215aa642df71cc41/tokenizer.json"
     private const val CLIP_BYTES = 2_224_003L
     private val CLIP_FAMILIES = setOf(Family.SD15, Family.SD15_SWAP, Family.SDXL, Family.SDXL_SWAP)
 

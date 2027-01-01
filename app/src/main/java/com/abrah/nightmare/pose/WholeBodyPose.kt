@@ -38,7 +38,7 @@ object WholeBodyPose {
     const val REVISION = 1
 
     const val FILE = "dw-ll_ucoco_384.onnx"
-    const val URL = "https://huggingface.co/yzd-v/DWPose/resolve/main/dw-ll_ucoco_384.onnx"
+    const val URL = "https://huggingface.co/yzd-v/DWPose/resolve/1a7144101628d69ee7a3768d1ee3a094070dc388/dw-ll_ucoco_384.onnx"
 
     /** ⚠ Exact: an upstream change fails loudly. */
     const val BYTES = 134_399_116L
