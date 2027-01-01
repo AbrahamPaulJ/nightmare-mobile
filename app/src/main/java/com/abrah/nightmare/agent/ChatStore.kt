@@ -78,10 +78,8 @@ class ChatStore(ctx: Context) {
     /** ⭐ At the start: what neither the kept chat [kept] nor one set aside names any more. */
     @Synchronized
     fun sweep(kept: Kept?) {
-        val text = listOf(file, damaged).filter { it.isFile }.joinToString("\n") { f ->
-            // ⚠ One that cannot be read may name anything.
-            runCatching { f.readText() }.getOrElse { return }
-        }
+        // ⚠ One that cannot be read may name anything.
+        val text = listOf(file, damaged).filter { it.isFile }.map { f -> runCatching { f.readText() }.getOrElse { return } }.joinToString("\n")
         for (f in pictures.listFiles().orEmpty()) {
             val each = if (f.isDirectory && f.name == "results") f.listFiles().orEmpty().toList() else listOf(f)
             each.filter { it.name !in text }.forEach { runCatching { it.deleteRecursively() } }
