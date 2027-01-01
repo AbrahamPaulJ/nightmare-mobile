@@ -1194,6 +1194,7 @@
     <string name="post_upscale_title">Увеличение</string>
     <string name="post_upscale_desc">Увеличивает картинку на экране и каждую новую после запуска.</string>
     <string name="post_upscale_now">Увеличить сейчас</string>
+    <string name="post_stays_enlarged">Эта картинка останется увеличенной: её оригинал не сохранён</string>
     <string name="post_colour_title">Коррекция цвета</string>
     <string name="post_colour_desc">Исправляет тусклую или с оттенком картинку: тёмное темнее, светлое светлее, без цветового оттенка. Тёплая сцена остаётся тёплой. Действует на картинку на экране и на каждую новую.</string>
     <string name="post_adjust_title">Настройка цвета</string>

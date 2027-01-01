@@ -1187,6 +1187,7 @@
 <string name="post_upscale_title">アップスケール</string>
 <string name="post_upscale_desc">表示中の画像と、これから実行して作る画像を拡大します。</string>
 <string name="post_upscale_now">今すぐアップスケール</string>
+<string name="post_stays_enlarged">この画像は拡大されたままです：元の画像は保存されていません</string>
 <string name="post_colour_title">色補正</string>
 <string name="post_colour_desc">くすんだり色かぶりした画像を補正します。暗部はより暗く、明部はより明るく、色かぶりを取り除きます。暖かいシーンは暖かいままです。表示中の画像と、これから作る画像に適用されます。</string>
 <string name="post_adjust_title">色を調整</string>

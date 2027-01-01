@@ -61,6 +61,8 @@ internal class LooksNav(
     val asked: Int = 0,
     /** ⭐ "Upscale now" ([PostLooks.enlarge]); null while this picture cannot be enlarged. */
     val onEnlarge: (() -> Unit)? = null,
+    /** ⭐ The smallest there is of this picture is an enlarged one ([PostLooks.staysEnlarged]): Upscale off cannot undo that. */
+    val staysEnlarged: Boolean = false,
 ) {
     /**
      * ⭐ An edge tap in the fullscreen viewer: the arrow of that side (-1 back, 1 forward; Abraham, 2026-12-28). ⚠ Nothing at the first and
@@ -80,6 +82,7 @@ internal fun looksNav(looks: PostLooks, nodeId: String, imageFor: (String) -> Im
         sizeRoom = if (l.items.size < 2) 0 else l.items.maxOf { "${it.width}x${it.height}".length },
         asked = looks.asked[nodeId] ?: 0,
         onEnlarge = if (looks.canEnlarge(nodeId)) {{ looks.enlarge(nodeId) }} else null,
+        staysEnlarged = looks.staysEnlarged(nodeId),
     )
 }
 

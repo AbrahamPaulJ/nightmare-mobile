@@ -3636,7 +3636,19 @@ object MediaOutputNode : NodeType {
                     scale, wanted, UpscaleNode.MAX_OUT_EDGE,
                 ))
             }
-            return UpscaleNode.upscaleTo(ctx, node.id, media, params[UPSCALER].orEmpty(), scale, creativity = UpscalerChoice.creativityOf(params))
+            suspend fun big() = UpscaleNode.upscaleTo(ctx, node.id, media, params[UPSCALER].orEmpty(), scale, creativity = UpscalerChoice.creativityOf(params))
+            val switch = ctx.upscaleSwitch ?: return big()
+            var stop = false
+            return switch.unlessOff(node.id, hangUp = {
+                // ⚠ Read before the hang-up, as a Cancel does ([HarnessViewModel.cancelRun]).
+                stop = stopsAfterUpscaleCancel(Backend.sendingBytes(), Backend.sendingSlowUpscale(), BackendProcess.upscalerServer)
+                Backend.abortInFlight()
+            }) { big() } ?: media.also {
+                // ⚠ Its settings say enlarged: the plain picture must not be served for them.
+                ctx.dontCache()
+                ctx.log("not enlarged: Upscale was switched off during this Run")
+                if (stop) ctx.freeEngine?.invoke()
+            }
         }
         return media
     }

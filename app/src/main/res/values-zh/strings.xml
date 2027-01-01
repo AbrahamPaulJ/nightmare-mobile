@@ -1173,6 +1173,7 @@
     <string name="post_upscale_title">放大</string>
     <string name="post_upscale_desc">放大屏幕上的图片，以及之后每次运行的新图片。</string>
     <string name="post_upscale_now">立即放大</string>
+    <string name="post_stays_enlarged">这张图片保持放大状态：原图没有保留</string>
     <string name="post_colour_title">色彩校正</string>
     <string name="post_colour_desc">修正发灰或偏色的图片：暗部更暗、亮部更亮、去除偏色。暖色场景仍保持温暖。对屏幕上的图片和之后每张新图片生效。</string>
     <string name="post_adjust_title">调整颜色</string>

@@ -1172,6 +1172,7 @@
     <string name="post_upscale_title">업스케일</string>
     <string name="post_upscale_desc">화면의 그림과 이후 실행으로 만드는 새 그림을 키웁니다.</string>
     <string name="post_upscale_now">지금 업스케일</string>
+    <string name="post_stays_enlarged">이 그림은 확대된 상태로 유지됩니다: 원본은 보관되지 않았습니다</string>
     <string name="post_colour_title">색 보정</string>
     <string name="post_colour_desc">칙칙하거나 색이 쏠린 그림을 고칩니다: 어두운 곳은 더 어둡게, 밝은 곳은 더 밝게, 색 쏠림 제거. 따뜻한 장면은 따뜻하게 남습니다. 화면의 그림과 새로 만드는 그림에 적용됩니다.</string>
     <string name="post_adjust_title">색상 조정</string>

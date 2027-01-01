@@ -361,6 +361,8 @@ internal fun OutputPostCard(
     original: androidx.compose.ui.graphics.ImageBitmap? = null,
     /** ⭐ The Upscale window's second button, on the picture that is there; null when there is none to enlarge. */
     onEnlarge: (() -> Unit)? = null,
+    /** ⭐ Why the picture there stays as it is with the switch off ([LooksNav.staysEnlarged]), in the line's place. */
+    stays: String? = null,
 ) {
     val (title, desc) = when (name) {
         com.abrah.nightmare.MediaOutputNode.UPSCALE -> R.string.post_upscale_title to R.string.post_upscale_desc
@@ -416,7 +418,7 @@ internal fun OutputPostCard(
     com.abrah.nightmare.ui.OptionRow(
         stringResource(title), stringResource(desc), checked, onChange, enabled = enabled,
         // ⚠ A row with settings always has a line to open them by: what they are set to, or the word itself.
-        value = locked ?: summary ?: if (settings.isNotEmpty()) stringResource(R.string.post_adjust_now) else null,
+        value = locked ?: stays ?: summary ?: if (settings.isNotEmpty()) stringResource(R.string.post_adjust_now) else null,
         onOpen = if (settings.isEmpty()) null else {{ open = true }},
     )
 }

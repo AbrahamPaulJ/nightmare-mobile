@@ -117,6 +117,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
     /** ⚠ …and for its start before a run ([ensureBackendFor]). Null: the real one. */
     internal var start: (suspend (Graph) -> Boolean)? = null
 
+    /** ⭐ Upscale switched off on an Output while a Run goes ([UpscaleSwitch]). */
+    internal val upscaleSwitch = UpscaleSwitch()
+
     private val executor by lazy {
         // ⚠ The Context is for OutputNode, which writes to MediaStore. Nothing
         // else in the executor touches the platform, and the parameter is
@@ -144,6 +147,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             },
             // ⭐ The NSFW output filter: a no-op while it is off ([ContentFilter.screen]).
             screen = { v -> ContentFilter.screen(ctx, images, v) },
+            upscaleSwitch = upscaleSwitch,
         )
     }
 
