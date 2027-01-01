@@ -88,4 +88,40 @@ class SendWhileRenderingTest {
             assertFalse(name, picture().isNullOrBlank())
         }
     }
+
+    /** ⭐ To the Chat also while something draws: it goes with the next message, the copy is the Chat's, the open flow is left alone. */
+    @Test
+    fun theChatTakesItWhileSomethingDraws() {
+        vm.openRecipe(takesPicture)
+        val before = vm.canvas.workflow
+        val s = offered()
+        assertTrue(s.chat)
+        vm.runLog = RunLogState(startedAtMs = 1L)
+        vm.sendToChat()
+        val end = System.nanoTime() + 15_000_000_000L
+        while (vm.agent.attached == null) {
+            assertTrue("never attached: ${vm.agent.items}", System.nanoTime() < end)
+            ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+            Thread.sleep(5)
+        }
+        assertNull(vm.pendingSend)
+        assertTrue(java.io.File(vm.agent.attached!!).length() > 0)
+        assertFalse("its copy went", s.file.exists())
+        assertEquals(MainView.AGENT, vm.canvasView)
+        assertEquals(before, vm.canvas.workflow)
+        // ⭐ …and a flow opened from there is seen: Default comes to the front.
+        vm.runLog = RunLogState()
+        vm.openRecipe(takesPicture)
+        assertEquals(MainView.NODES, vm.canvasView)
+    }
+
+    /** ⚠ Hidden in Settings: not offered. */
+    @Test
+    fun aHiddenChatIsNotOffered() {
+        val was = vm.hideChat
+        try {
+            vm.chooseHideChat(true)
+            assertFalse(offered().chat)
+        } finally { vm.chooseHideChat(was) }
+    }
 }

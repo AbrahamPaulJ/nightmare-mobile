@@ -22,12 +22,10 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.cancel
 import org.json.JSONObject
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -40,9 +38,9 @@ class RunThatWaitsTest {
     private val before = SelectedModel.id
     private val spec = ModelCatalog.byId("z_image_turbo")!!
     private lateinit var vm: HarnessViewModel
+    @get:org.junit.Rule val chats = com.abrah.nightmare.onTheChatsFlow(::start, ::stop) { vm }
 
-    @Before
-    fun start() {
+    private fun start() {
         DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750"))
         for (f in spec.toFetch(app)) sparseFile(File(spec.ownDir(app), f.name), f.bytes)
         sparseFile(DitEngine.file(app), DitEngine.FILE_BYTES)
@@ -54,8 +52,7 @@ class RunThatWaitsTest {
         vm.ops.relaunch = { true }
     }
 
-    @After
-    fun stop() {
+    private fun stop() {
         vm.viewModelScope.cancel()
         DeviceProbe.measuredForTest(null)
         SelectedModel.set(app, before)
@@ -168,7 +165,7 @@ class RunThatWaitsTest {
         assertFalse("${r.shared}", r.shared.any { "cow" in it || "/data" in it })
     }
 
-    /** ⭐ Abraham, 2027-01-01: the name at the top is the model the Chat set, before its Run starts; an unanswered question changes nothing. */
+    /** ⭐ Abraham, 2027-01-01: the name at the top is the model the Chat set, before its Run starts; another flow names its own. */
     @Test
     fun theNameAtTheTopFollowsTheChatBeforeItsRun() {
         val moss = ModelCatalog.byId("moss_image_4step")!!
@@ -179,10 +176,7 @@ class RunThatWaitsTest {
         assertTrue(name(), spec.label in name())
         chat { it.call("set_params", JSONObject("""{"model":"${moss.id}","prompt":"a cow"}""")) }.let { assertTrue(it.json.toString(), it.ok) }
         assertTrue(name(), moss.label in name() && spec.label !in name())
-        // The question about unsaved edits: the flow is still the old one, and so is the name.
-        var asked = ""
-        chat(ask = { asked = name(); AgentTools.DISCARD }) { it.call("new_flow", JSONObject("""{"flow":"img2img","model":"${spec.id}"}""")) }.let { assertTrue(it.json.toString(), it.ok) }
-        assertTrue(asked, moss.label in asked)
+        chat { it.call("new_flow", JSONObject("""{"flow":"img2img","model":"${spec.id}"}""")) }.let { assertTrue(it.json.toString(), it.ok) }
         assertTrue(name(), spec.label in name() && moss.label !in name())
         // Two samplers: one changed names both, `model` for the flow leaves one.
         val sampler = g().nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }

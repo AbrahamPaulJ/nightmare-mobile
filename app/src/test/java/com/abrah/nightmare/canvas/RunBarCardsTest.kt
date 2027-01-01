@@ -39,12 +39,12 @@ internal val S25_CAPS = DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true,
 @androidx.compose.runtime.Composable
 internal fun TestBar(
     seeds: List<SeedState>, cards: RunCards? = null, busy: Boolean = false, graph: Boolean = false, sweeps: List<ArmedSweep> = emptyList(),
-    onToggleSeed: (SeedState) -> Unit = {}, status: RunStatus? = null, startedAtMs: Long = 0L, error: String? = null, failedLog: suspend () -> String? = { null }, onCloseStatus: () -> Unit = {}, shows: BarShows? = null,
+    onToggleSeed: (SeedState) -> Unit = {}, status: RunStatus? = null, startedAtMs: Long = 0L, error: String? = null, failedLog: suspend () -> String? = { null }, onCloseStatus: () -> Unit = {}, shows: BarShows? = null, others: Boolean = false,
 ) = RunBar(
     state = CanvasState(defaultWorkflow()).withView(null), busy = busy, onRun = {}, onCancelRun = {}, onBatch = {}, onAdd = {}, onBack = {},
     onToggleZoomLock = {}, onTogglePanLock = {}, onSelectAll = {}, onDeleteSelected = {}, onClearSelection = {},
     seeds = seeds, onToggleSeed = onToggleSeed, armedSweeps = sweeps, graphControls = graph, cards = cards, shows = shows,
-    status = status, startedAtMs = startedAtMs, runError = error, failedLog = failedLog, onCloseStatus = onCloseStatus,
+    status = status, startedAtMs = startedAtMs, runError = error, failedLog = failedLog, onCloseStatus = onCloseStatus, others = others,
 )
 
 private val load = com.abrah.nightmare.ui.ShellLoad("MOSS-Image", com.abrah.nightmare.ui.LoadState.LOADED, "5.1", "11.4", "35", listOf("52", "48", "50"))
@@ -133,6 +133,23 @@ class RunBarStatusScreenshotTest {
                 TestBar(listOf(SeedState("1312268168", nodeId = "a")), RunCards(ModelCatalog.byId("moss_image_4step")!!, "NPU INT8"), status = of(download), shows = nothing)
         }
     }
+
+    /** ⭐ Default's and Advanced's bar while the Chat draws: one line that names it, its clock, Cancel. */
+    private fun chatDraws(name: String) = drawGolden(filePath = goldenPath(this, name)) {
+        InApp {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val began = android.os.SystemClock.elapsedRealtime().coerceAtLeast(1)
+            val seed = listOf(SeedState("1312268168", nodeId = "a"))
+            for (d in listOf(Doing.Loading("MOSS-Image Turbo (8 steps)"), Doing.Counted(3, 8, leftMs = 40_000), Doing.Stage(ctx.getString(com.abrah.nightmare.R.string.run_cn_pose)))) for (graph in listOf(false, true))
+                TestBar(seed, status = runStatus(listOf(d), 0.33f, ctx)!!.by(ctx.getString(com.abrah.nightmare.R.string.agent_title)), startedAtMs = began, busy = true, graph = graph, shows = nothing, others = true)
+        }
+    }
+
+    @Test fun theChatDrawsAt384() = chatDraws("run-bar-chat-draws-w384")
+
+    @Test @Config(qualifiers = "w320dp-h760dp-xxhdpi") fun theChatDrawsAt320() = chatDraws("run-bar-chat-draws-w320")
+
+    @Test @Config(qualifiers = "ru-w320dp-h760dp-xxhdpi") fun theChatDrawsInRussian() = chatDraws("run-bar-chat-draws-ru-w320")
 
     @Test fun at384() = shoot("run-bar-status-w384")
 

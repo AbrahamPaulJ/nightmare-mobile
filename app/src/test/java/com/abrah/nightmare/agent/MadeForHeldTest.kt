@@ -24,6 +24,7 @@ class MadeForHeldTest {
 
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
     private val vm = HarnessViewModel(app)
+    @get:org.junit.Rule val chats = com.abrah.nightmare.onTheChatsFlow { vm }
     private var said: String? = ""
     private var offered: String? = null
     private val tools = AgentTools(

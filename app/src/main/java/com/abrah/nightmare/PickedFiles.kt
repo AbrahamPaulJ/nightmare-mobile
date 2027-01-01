@@ -48,6 +48,9 @@ object PickedFiles {
     /** ⭐ Pictures shared into the app, sent to a flow or placed by the chat: written here by their three makers, swept as the picks are. */
     const val SENT = "sent"
 
+    /** ⭐ The folder of the Chat's own flow. */
+    const val CHAT = "chat"
+
     /** ⚠ Only names the app gives such a copy: any other file in the folder is not ours to delete. */
     private val SENT_NAME = Regex("""(?:sent|shared|agent)_[0-9a-z_]+\.(?:png|img)""")
     private val NAMED_SENT = Regex("""$SENT[/\\]+(${SENT_NAME.pattern})""")
@@ -171,8 +174,8 @@ object PickedFiles {
         if (old.isEmpty() && sent.isEmpty()) return 0
         val named = HashSet<String>()
         val namedSent = HashSet<String>()
-        // ⚠ The canvas's own autosave is one of the workflows. Every `.json` name, one half written included.
-        for (place in listOf("workflows", "drafts", "results", "api/results", "agent/results")) {
+        // ⚠ The canvas's own autosave is one of the workflows, and the Chat's flow has a folder of its own. Every `.json` name, one half written included.
+        for (place in listOf("workflows", CHAT, "drafts", "results", "api/results", "agent/results")) {
             val folder = File(context.filesDir, place)
             val files = folder.listFiles()
             if (files == null) {

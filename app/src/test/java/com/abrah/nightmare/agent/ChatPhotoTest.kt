@@ -39,6 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 class ChatPhotoTest {
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
     private val vm = HarnessViewModel(app)
+    @get:org.junit.Rule val chats = com.abrah.nightmare.onTheChatsFlow { vm }
     private val core = ApiCore(app, HarnessOps(app, object : HarnessOps.Sink {
         override fun say(text: String, bad: Boolean) {}
     }), "agent")

@@ -82,7 +82,9 @@ import com.abrah.nightmare.agent.AgentConfig
 import com.abrah.nightmare.agent.AgentMode
 import com.abrah.nightmare.agent.ChatItem
 import com.abrah.nightmare.agent.Provider
+import com.abrah.nightmare.agent.SearchInput
 import com.abrah.nightmare.agent.SetupInput
+import com.abrah.nightmare.agent.WebSearch.WebProvider
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material.icons.filled.Delete
 import com.abrah.nightmare.canvas.RunLogState
@@ -129,6 +131,7 @@ class AgentActions(
     val onLoadModels: (Provider, String, String?) -> Unit = { _, _, _ -> },
     val onUseProfile: (String) -> Unit = {},
     val onDeleteProfile: (String) -> Unit = {},
+    val onRemoveSearchKey: (WebProvider) -> Unit = {},
     val onAttach: (String) -> Unit = {},
     val onDetach: () -> Unit = {},
     /** ⭐ Cancel on the download card — the installers' one cancel. */
@@ -521,11 +524,16 @@ internal fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> 
     val config = ui.config
     // ⚠⚠ Keyed on the CONFIG, like [instructions]: tapping a saved setup reloads it, and unkeyed fields kept
     // showing the old provider and model, which Save then wrote over the setup just applied.
-    var provider by remember(config) { mutableStateOf(config.provider) }
-    var base by remember(config) { mutableStateOf(config.baseUrl) }
-    var key by remember(config) { mutableStateOf("") }
-    var model by remember(config) { mutableStateOf(config.model) }
-    var instructions by remember(config) { mutableStateOf(config.instructions) }
+    // ⚠ Without its web search: a search key removed in the form must not empty the rest of it.
+    val setup = remember(config) { config.withoutSearch() }
+    var provider by remember(setup) { mutableStateOf(config.provider) }
+    var base by remember(setup) { mutableStateOf(config.baseUrl) }
+    var key by remember(setup) { mutableStateOf("") }
+    var model by remember(setup) { mutableStateOf(config.model) }
+    var instructions by remember(setup) { mutableStateOf(config.instructions) }
+    var webSearch by remember(setup, config.webSearch) { mutableStateOf(config.webSearch) }
+    var searchProvider by remember(setup, config.searchProvider) { mutableStateOf(config.searchProvider) }
+    var searchKey by remember(setup, config.searchKeys) { mutableStateOf("") }
     var profileName by remember { mutableStateOf("") }
     // ⚠ A saved setup holds its API key: forgetting one asks first (`docs/UI.md` §8.2).
     var forgetting by remember { mutableStateOf<String?>(null) }
@@ -646,19 +654,68 @@ internal fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> 
             minLines = 3, maxLines = 8,
             modifier = Modifier.fillMaxWidth(),
         )
+        // ⚠ Not for the model on this phone: it is not told of the web search ([AgentConfig.searchNow]).
+        if (!phone) SearchSetup(config, webSearch, { webSearch = it }, searchProvider, { searchProvider = it; searchKey = "" }, searchKey, { searchKey = it }, act.onRemoveSearchKey)
         StudioTextField(
             value = profileName, onValueChange = { profileName = it }, singleLine = true,
             label = { Text(stringResource(R.string.agent_profile_name)) },
             modifier = Modifier.fillMaxWidth(),
         )
         StudioButton(
-            onClick = { onSave(SetupInput(provider, base, if (phone) com.abrah.nightmare.vlm.PhoneChat.label else model, key.ifBlank { null }, instructions, profileName.ifBlank { null })) },
+            onClick = { onSave(SetupInput(provider, base, if (phone) com.abrah.nightmare.vlm.PhoneChat.label else model, key.ifBlank { null }, instructions, profileName.ifBlank { null }, search = if (phone) null else SearchInput(webSearch, searchProvider, searchKey.takeIf { webSearch && it.isNotBlank() }))) },
             // ⚠ A cloud provider needs a key, typed now or saved before: without one the setup closed
             // and every Send was refused in silence, the box clearing (the user, 2026-10-12).
-            enabled = canSaveSetup(provider, base, model, key, ui.config),
+            enabled = canSaveSetup(provider, base, model, key, ui.config) && (phone || canSaveSearch(webSearch, searchProvider, searchKey, ui.config)),
         ) { Text(stringResource(R.string.save)) }
     }
 }
+
+/** ⭐ The web search of the setup: the switch, the service, its key, and who gets what. A key is the person's own, one for each service. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SearchSetup(
+    config: AgentConfig, on: Boolean, onSwitch: (Boolean) -> Unit, service: WebProvider, onService: (WebProvider) -> Unit,
+    key: String, onKey: (String) -> Unit, onRemoveKey: (WebProvider) -> Unit,
+) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val uri = LocalUriHandler.current
+    var removing by remember { mutableStateOf<WebProvider?>(null) }
+    removing?.let { gone ->
+        ConfirmDelete(
+            title = stringResource(R.string.agent_search_key_delete_title, gone.label),
+            body = stringResource(R.string.agent_search_key_delete_body, gone.label),
+            onConfirm = { onRemoveKey(gone) },
+            onDismiss = { removing = null },
+        )
+    }
+    SwitchRow(
+        label = stringResource(R.string.agent_web_search),
+        hint = stringResource(R.string.agent_web_search_hint),
+        checked = on, onChange = onSwitch,
+        note = if (on) stringResource(R.string.agent_web_search_note, service.label) else null,
+    )
+    if (!on) return@Column
+    com.abrah.nightmare.canvas.Chooser(
+        label = stringResource(R.string.agent_search_provider), hint = null,
+        options = WebProvider.entries.map { it.label }, current = service.label,
+        onPick = { label -> WebProvider.entries.firstOrNull { it.label == label && it != service }?.let(onService) },
+    )
+    val saved = service in config.searchKeys
+    StudioTextField(
+        value = key, onValueChange = { onKey(it.trim()) }, singleLine = true,
+        label = { Text(stringResource(R.string.agent_search_key)) },
+        placeholder = { if (saved) Text(stringResource(R.string.agent_key_saved)) },
+        visualTransformation = PasswordVisualTransformation(),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StudioTextButton(onClick = { runCatching { uri.openUri(service.keyPage) } }) { Text(stringResource(R.string.agent_get_key, service.label)) }
+        if (saved) StudioTextButton(onClick = { removing = service }, colors = dangerOutlinedColors()) { Text(stringResource(R.string.agent_search_key_delete)) }
+    }
+}
+
+/** ⭐ Web search is saved only with a key for its service, typed now or saved before. */
+internal fun canSaveSearch(on: Boolean, service: WebProvider, key: String, saved: AgentConfig): Boolean =
+    !on || key.isNotBlank() || service in saved.searchKeys
 
 /**
  * ⭐ Whether the setup can be saved. ⚠ Audit A13-3: a saved key counts only for the provider (and address) it was saved for. It

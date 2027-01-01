@@ -35,6 +35,12 @@ class PhoneChatModel(private val ctx: Context, private val stopped: () -> Boolea
     @Volatile override var facts: String? = null
         private set
 
+    /** ⚠ The answer is written into the same room. */
+    override val window get() = CONTEXT - REPLY_TOKENS
+
+    /** ⭐ As it is sent: [QwenChat.render] leaves old tool answers out. */
+    override fun tokens(messages: JSONArray, tools: JSONArray): Int = QwenChat.render(messages, tools).let { tokensOf(it.system) + tokensOf(it.user) }
+
     override fun abort() { asked?.let(VisionDescriber::cancel) }
 
     override fun complete(messages: JSONArray, tools: JSONArray): JSONObject {
@@ -65,7 +71,7 @@ class PhoneChatModel(private val ctx: Context, private val stopped: () -> Boolea
                 // ⚠ Memory is named only when Android says it was memory (TG-099).
                 why == VisionDescriber.PROCESS_ENDED -> ctx.getString(if ((e as? VlmEnded)?.exit?.memory == true) R.string.chat_phone_ended else R.string.chat_phone_stopped)
                 else -> why
-            })
+            }, tooLong = why.startsWith(TOO_LONG))
         } finally {
             asked = null
         }
@@ -77,9 +83,11 @@ class PhoneChatModel(private val ctx: Context, private val stopped: () -> Boolea
         }
     }
 
-    /** ⚠ Every call's id is its own: a provider's rule, and what the history is matched by. */
+    /** ⚠ Every call's id is its own: a provider's rule, and what the history is matched by. ⚠ After the highest one, not their number: the oldest turns may be left out ([Agent]). */
     private fun callsIn(messages: JSONArray): Int =
-        (0 until messages.length()).sumOf { messages.getJSONObject(it).optJSONArray("tool_calls")?.length() ?: 0 }
+        (0 until messages.length()).mapNotNull { messages.getJSONObject(it).optJSONArray("tool_calls") }
+            .flatMap { calls -> (0 until calls.length()).map { calls.getJSONObject(it).optString("id") } }
+            .let { ids -> maxOf(ids.size, ids.maxOfOrNull { it.removePrefix("phone_").toIntOrNull()?.plus(1) ?: 0 } ?: 0) }
 
     companion object {
         /** ⭐ The PC test's: its longest finished answers fit, and one that runs on ends here. */

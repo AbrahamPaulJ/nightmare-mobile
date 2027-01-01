@@ -15,7 +15,7 @@ videos, not your usage.
 - The pictures and videos you make, and the pictures you open in the app. They are saved on the
   phone and leave it only when you share them yourself.
 - The models you download.
-- Any API keys you enter (for CivitAI or a Chat provider). They are stored in the app's private
+- Any API keys you enter (for CivitAI, a Chat provider or a web search service). They are stored in the app's private
   storage and sent only to the service they belong to.
 
 ## When the app goes online
@@ -30,7 +30,9 @@ The app connects to the internet only for things you ask for:
   DeepSeek, xAI, Groq or OpenRouter). Your messages, and the app's answers to the assistant's
   questions (such as the list of your models and flows), go to that provider under its privacy
   policy. No picture is ever sent: a picture you attach is described in words on the phone, and
-  those words go to the provider. Without a key nothing is sent. With **Qwen3.5 4B (on this phone)**
+  those words go to the provider. Without a key nothing is sent. **Web search** in the Chat is off until you
+  switch it on and enter a key for a search service you choose (Tavily, Exa, Perplexity, Brave Search or Serper): the search
+  words the assistant writes from your conversation then go to that service under its privacy policy, and the results go to your provider. With **Qwen3.5 4B (on this phone)**
   your messages and the answers stay on the phone; only a search for a LoRA or a checkpoint's settings goes to CivitAI or Hugging Face.
 
 ## Reports

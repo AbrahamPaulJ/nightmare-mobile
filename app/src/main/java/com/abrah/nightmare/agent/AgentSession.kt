@@ -33,7 +33,10 @@ class AgentSession(
     private val scope: CoroutineScope,
     clock: () -> Long = android.os.SystemClock::elapsedRealtime,
 ) {
-    val items = mutableStateListOf<ChatItem>()
+    private val store = ChatStore(ctx)
+    /** ⭐ The chat as the app was closed on it ([ChatStore]). */
+    private val kept: ChatStore.Kept? = store.read()
+    val items = mutableStateListOf<ChatItem>().apply { addAll(kept?.items.orEmpty()) }
     var busy by mutableStateOf(false)
         private set
     var config by mutableStateOf(AgentConfig.load(ctx))
@@ -41,12 +44,12 @@ class AgentSession(
     var profiles by mutableStateOf(AgentConfig.profiles(ctx))
         private set
     /** ⭐ The chat's start (Create · Create & Run · Edit current); null = just talk. */
-    var mode by mutableStateOf<AgentMode?>(null)
+    var mode by mutableStateOf<AgentMode?>(kept?.mode)
     /** ⭐ The picture waiting to go with the next message — a copy on disk. */
-    var attached by mutableStateOf<String?>(null)
+    var attached by mutableStateOf<String?>(kept?.attached)
         private set
     /** ⭐ The words in the message box, not sent yet. ⚠ Here and not in the box: a look at the flow or at the setup takes the box away. */
-    var draft by mutableStateOf("")
+    var draft by mutableStateOf(kept?.draft.orEmpty())
 
     /** ⭐ Each provider's model ids, fetched once per address and key ([loadedFor]) for the search box. */
     val models = mutableStateMapOf<Provider, List<String>>()
@@ -71,7 +74,11 @@ class AgentSession(
         }
     }
 
-    private var agent: Agent? = null
+    @Volatile private var agent: Agent? = null
+    /** [agent] was told of the web search. */
+    private var searches = false
+    /** What was said to the model before the app was closed, until an [Agent] has it. */
+    @Volatile private var before: org.json.JSONArray? = kept?.history
     /** The person's newest message, their own words only: a picture's description has numbers too. */
     @Volatile private var said = ""
     /** The chat's answer it is about ([answerBefore]). */
@@ -82,20 +89,36 @@ class AgentSession(
     private val meter = ChatMeter(clock)
     @Volatile private var stopping = false
     private val asks = ConcurrentHashMap<Int, CompletableFuture<Int>>()
-    private val nextAsk = AtomicInteger()
+    private val nextAsk = AtomicInteger(kept?.items.orEmpty().maxOfOrNull { (it as? ChatItem.Ask)?.id ?: 0 } ?: 0)
     /** `attachment:N` → its file, for the agent's `input_images`. */
-    private val attachments = ConcurrentHashMap<String, String>()
+    private val attachments = ConcurrentHashMap<String, String>(kept?.attachments.orEmpty())
 
     /**
-     * ⭐ A chat lives in memory only, so at start every file a past one left (attachments, the run
-     * pictures shown in it, its `results/`) is nobody's: `filesDir/agent` grew without bound.
+     * ⭐ At the start every file the kept chat does not name (a dropped attachment, a picture taken out of it) is nobody's:
+     * `filesDir/agent` grew without bound.
      * ⚠ Joined before anything writes there, or a picture attached at once could be swept.
      */
-    @Volatile private var cleanup: Job = scope.launch(Dispatchers.IO) { clearFiles() }
+    @Volatile private var cleanup: Job = scope.launch(Dispatchers.IO) { store.sweep(kept) }
 
-    /** ⚠ Only with no chat on screen: its pictures are these files. */
-    private fun clearFiles() {
-        File(ctx.filesDir, "agent").listFiles().orEmpty().forEach { runCatching { it.deleteRecursively() } }
+    private val states = java.util.concurrent.atomic.AtomicLong()
+
+    /** ⭐ The chat as it is now, to disk. [now]: before this returns, as the app goes out of sight. Main thread. */
+    fun keep(now: Boolean = false) {
+        val n = states.incrementAndGet()
+        val lines = items.toList()
+        lines.forEach { if (it is ChatItem.Picture && it.image != null) host.keepFlowOf(it) }
+        // ⚠ In this order: [send] sets the one before it drops the other, on its own thread.
+        val past = before
+        val a = agent
+        val named = attachments.toMap()
+        val m = mode
+        val typed = draft
+        val picture = attached
+        val write = {
+            runCatching { store.put(n) { ChatStore.Kept(lines, a?.sofar() ?: past ?: org.json.JSONArray(), named, m, typed, picture) } }
+                .onFailure { android.util.Log.w("Agent", "the chat was not kept: $it") }
+        }
+        if (now) write() else scope.launch(Dispatchers.IO) { write() }
     }
 
     /** False = not sent: the box keeps the words. */
@@ -119,6 +142,9 @@ class AgentSession(
         said = t
         picture?.let { items += ChatItem.Picture(it) }
         attached = null
+        // ⚠ The box empties itself after this: the words are in the list.
+        draft = ""
+        keep()
         busy = true
         stopping = false
         job = scope.launch {
@@ -131,12 +157,18 @@ class AgentSession(
                         t.ifEmpty { null },
                     ).joinToString("\n")
                     val onPhone = config.provider == Provider.PHONE
-                    val a = agent ?: Agent(
+                    val search = config.searchNow != null
+                    // ⭐ Web search switched meanwhile: the model is told anew what it can do, and the conversation goes on.
+                    val a = agent?.takeIf { searches == search } ?: Agent(
                         namedAtWork(meter.of(client().also { llm = it })),
-                        meter.of(AgentTools(ctx, core, host, ::ask, attachments = { attachments.toMap() }, stopped = { stopping }, said = { said.takeIf { onPhone } }, offered = { offered })),
-                        AgentTools.systemPrompt(language(), config.instructions),
+                        meter.of(AgentTools(
+                            ctx, core, host, ::ask, attachments = { attachments.toMap() }, stopped = { stopping }, said = { said.takeIf { onPhone } }, offered = { offered },
+                            search = ChatSearch({ config.searchNow }, { AgentConfig.searchKey(ctx, it) }),
+                        )),
+                        AgentTools.systemPrompt(language(), config.instructions, webSearch = search),
                         words = { english, said -> said(english, said).orEmpty() },
-                    ).also { agent = it }
+                        before = agent?.sofar() ?: before,
+                    ).also { agent = it; searches = search; before = null }
                     a.send(sent, emit = { item -> withLog(explained(item), a).takeUnless { it is ChatItem.Assistant && it.text.isBlank() }?.let { scope.launch(Dispatchers.Main) { items += it } } }, cancelled = { stopping })
                 }
             } catch (e: Exception) {
@@ -144,6 +176,7 @@ class AgentSession(
             } finally {
                 items += meter.took(head())
                 busy = false
+                keep()
             }
         }
         return true
@@ -153,13 +186,13 @@ class AgentSession(
      * ⭐⭐ An error with its log (Abraham, 2026-12-31: "Why error but no log share?"), made as it happens. ⚠⚠ Never in it: the conversation, the key,
      * a server's address ([com.abrah.nightmare.ErrorReport.ofPromptModel]); a provider's refusal may quote them.
      */
-    private fun withLog(item: ChatItem, a: Agent?, e: Throwable? = null): ChatItem {
+    internal fun withLog(item: ChatItem, a: Agent?, e: Throwable? = null): ChatItem {
         if (item !is ChatItem.Error) return item
         val c = config
         val history = a?.history
         // ⚠ The tools hand the canvas's prompts to the model, and the person's own instructions go with every request.
-        val canvas = runCatching { com.abrah.nightmare.RunFacts.privateTexts(host.workflow().graph) }.getOrDefault(emptyList()) + com.abrah.nightmare.RunFacts.privateTexts()
-        val words = listOf(said, c.instructions) + canvas + (0 until (history?.length() ?: 0)).mapNotNull { i ->
+        val flows = runCatching { host.privateTexts() }.getOrElse { com.abrah.nightmare.RunFacts.privateTexts() }
+        val words = listOf(said, c.instructions) + flows + ChatLog.searched(history) + (0 until (history?.length() ?: 0)).mapNotNull { i ->
             history?.optJSONObject(i)?.takeIf { it.optString("role") in setOf("user", "assistant") && !it.isNull("content") }?.optString("content")
         }
         val home = runCatching { java.net.URI(c.baseUrl).host }.getOrNull()
@@ -218,8 +251,8 @@ class AgentSession(
         }
     }
 
-    /** ⭐ A picked picture, copied into the app (a content URI can lose its grant). */
-    fun attach(uri: String) {
+    /** ⭐ A picked picture, copied into the app (a content URI can lose its grant). [ours]: a copy made for this (Send to), which goes once it is read. */
+    fun attach(uri: String, ours: Boolean = false) {
         scope.launch {
             cleanup.join()
             val path = withContext(Dispatchers.IO) {
@@ -230,7 +263,7 @@ class AgentSession(
                     bytes?.let { b ->
                         File(File(ctx.filesDir, "agent").apply { mkdirs() }, "att_${System.currentTimeMillis()}").apply { writeBytes(b) }.absolutePath
                     }
-                }.getOrNull()
+                }.getOrNull().also { if (ours) File(uri).delete() }
             }
             if (path != null) attached = path else items += ChatItem.Error(ctx.getString(com.abrah.nightmare.R.string.run_picture_unreadable))
         }
@@ -248,6 +281,7 @@ class AgentSession(
                 bitmaps.mapIndexed { i, m -> filed(m.picture, "$i") }
             }
             paths.zip(bitmaps).forEach { (path, m) -> items += ChatItem.Picture(path, m.clip, m.node, m.image) }
+            keep()
         }
     }
 
@@ -265,6 +299,7 @@ class AgentSession(
             // ⚠ Id and file together, or a full disk leaves the old look's file under the new id. ⚠ Another look was chosen while this one was written.
             if (newestLook[node] != image) return@launch
             items.indices.forEach { i -> items[i].let { if (mine(it)) items[i] = (it as ChatItem.Picture).copy(path = path, image = image) } }
+            keep()
         }
     }
 
@@ -272,7 +307,7 @@ class AgentSession(
     private val newestLook = mutableMapOf<String, String>()
 
     /** ⭐ Out of the chat: the picture was cleared from here. */
-    fun remove(image: String) { items.removeAll { it is ChatItem.Picture && it.image == image } }
+    fun remove(image: String) { if (items.removeAll { it is ChatItem.Picture && it.image == image }) keep() }
 
     fun detach() {
         attached = null
@@ -324,18 +359,23 @@ class AgentSession(
         if (busy) return
         items.clear()
         agent = null
+        before = null
         mode = null
         attached = null
         draft = ""
         attachments.clear()
         // ⚠ Every file the chat showed, not only what it sent: run pictures and a dropped attachment were kept forever.
-        cleanup = scope.launch(Dispatchers.IO) { clearFiles() }
+        val n = states.incrementAndGet()
+        cleanup = scope.launch(Dispatchers.IO) { store.clear(n) }
     }
 
     fun saveConfig(input: SetupInput) = changing {
         AgentConfig.save(ctx, input.provider, input.baseUrl, input.model, input.key, input.instructions)
+        input.search?.let { AgentConfig.saveSearch(ctx, it.on, it.provider, it.key) }
         input.profileName?.trim()?.takeIf { it.isNotEmpty() }?.let { AgentConfig.saveProfile(ctx, it) }
     }
+
+    fun removeSearchKey(provider: WebSearch.WebProvider) = changing { AgentConfig.removeSearchKey(ctx, provider) }
 
     fun useProfile(name: String) = changing { AgentConfig.useProfile(ctx, name) }
 
@@ -345,9 +385,9 @@ class AgentSession(
      * is sealed to other bytes.
      */
     private fun changing(write: () -> Unit) {
-        val before = AgentConfig.load(ctx) to AgentConfig.key(ctx)
+        val before = AgentConfig.load(ctx).withoutSearch() to AgentConfig.key(ctx)
         write()
-        reload(sameSetup = before == (AgentConfig.load(ctx) to AgentConfig.key(ctx)))
+        reload(sameSetup = before == (AgentConfig.load(ctx).withoutSearch() to AgentConfig.key(ctx)))
     }
 
     fun deleteProfile(name: String) {
@@ -360,7 +400,7 @@ class AgentSession(
         profiles = AgentConfig.profiles(ctx)
         // ⚠ A new provider, model or instructions starts a new conversation: the old one's tool
         // calls were made in another model's format, under other instructions.
-        if (!sameSetup) agent = null
+        if (!sameSetup) { agent = null; before = null; keep() }
         // ⚠ The saved key may be another one now: each list is fetched again at its next focus, and a
         // fetch still running for the old key is dropped when it lands.
         loadedFor.clear()

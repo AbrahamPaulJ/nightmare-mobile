@@ -135,26 +135,6 @@ class RandomStartTest {
         assertNotEquals(was, again())
     }
 
-    /** ⚠ The Chat asks about edits and a Run is none: the prompt of the picture was gone when it opened another flow. */
-    @Test
-    fun theChatOpeningAnotherFlowKeepsWhatWasRun() {
-        list()
-        val was = open()
-        run()
-        vm.openForAgent(RECIPES.first { it.id == "img2img" }.build(), "img2img")
-        assertEquals(was, open())
-        vm.openForAgent(RECIPES.first { it.id == "img2img" }.build(), "img2img")
-        assertEquals("still", was, open())
-    }
-
-    @Test
-    fun theChatOpeningAnotherFlowLeavesAnUntouchedOneUntouched() {
-        list()
-        val was = open()
-        vm.openForAgent(RECIPES.first { it.id == "img2img" }.build(), "img2img")
-        assertNotEquals(was, open())
-    }
-
     /** ⚠ Another model wrote its own prompt over the one of a flow just saved. */
     @Test
     fun savedItIsThePersonsPrompt() {
@@ -204,28 +184,6 @@ class RandomStartTest {
         until { prompt() == was }
         vm.swapFlow(RECIPES.first { it.id == "img2img" })
         assertEquals(own, prompt())
-    }
-
-    /** ⚠ Edited after the Run, the Chat asked and he said it may go. */
-    @Test
-    fun theChatOpeningAnotherFlowKeepsNoEditedOne() {
-        list()
-        val was = open()
-        run()
-        vm.editCanvas { it.setParam(node().id, "prompt", "to be thrown away") }
-        vm.openForAgent(RECIPES.first { it.id == "img2img" }.build(), "img2img")
-        val next = open()
-        assertTrue(next, random(next) && next != was)
-    }
-
-    @Test
-    fun theChatOpeningAnotherFlowKeepsMovedNodes() {
-        list()
-        val was = open()
-        vm.editCanvas { it.copy(workflow = it.workflow.moved(node().id, com.abrah.nightmare.canvas.Pt(1f, 2f))) }
-        vm.openForAgent(RECIPES.first { it.id == "img2img" }.build(), "img2img")
-        assertEquals(was, open())
-        assertEquals(com.abrah.nightmare.canvas.Pt(1f, 2f), vm.canvas.workflow.positions[node().id])
     }
 
     /** ⭐ A node moved or resized by hand is a change as well. */
@@ -311,7 +269,7 @@ class RandomStartTest {
         vm.swapFlow(RECIPES.first { it.id == "txt2img" })
         assertEquals("carried along", prompt())
         vm.openForAgent(RECIPES.first { it.id == "txt2img" }.build(), "txt2img")
-        assertEquals(SelectedModel.spec.starterPrompt, prompt())
+        assertEquals(SelectedModel.spec.starterPrompt, vm.chatDesk.canvas.workflow.graph.nodes.first { it.type == PromptNode.name }.params["prompt"])
     }
 
     // ---- the list by itself ----

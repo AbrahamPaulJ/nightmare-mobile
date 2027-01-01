@@ -51,7 +51,7 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     /**
      * ⚠ One per holder: the agent wrote into the API's, and the API's [KEEP_RUNS] prune deleted pictures the chat
-     * still showed. The agent's go with its chat (`AgentSession.clearFiles`).
+     * still showed. The agent's go with its chat (`ChatStore.clear`).
      */
     val resultsDir = File(ctx.filesDir, if (holder == "api") "api/results" else "$holder/results")
     private val uploadsDir = File(ctx.cacheDir, "api/uploads")

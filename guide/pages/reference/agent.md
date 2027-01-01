@@ -36,6 +36,9 @@ The first time, the agent shows its setup (the ⚙ brings it back):
   cheap and free models). If a reply would cost more than that, the chat asks for a shorter one
   instead of failing. You can still type any model's name.
 - **Your instructions** (optional): added to the agent's own, such as a style, a language, or what is fine.
+- **Web search** (off by default, only with a provider's model): the Chat looks up current facts on the internet and
+  names its sources. Pick a **Search provider** (Tavily, Exa, Perplexity, Brave Search or Serper) and enter your own key for it.
+  Each keeps its own key, stored like the other one; **Delete key** removes it. It is the same for every saved setup.
 - **Save as a setup named…** (optional): keep this provider, model, key and instructions under a
   name; **Saved setups** at the top of the setup switches between them.
 
@@ -46,7 +49,7 @@ The first time, the agent shows its setup (the ⚙ brings it back):
 ## Starting a chat
 
 Just say what you want. Ask for a picture ("a watercolour fox in snow") and the agent builds the
-flow and runs it. You see the picture forming in the chat, and the line under it names the model at work. Ask about the flow on the canvas
+flow and runs it. You see the picture forming in the chat, and the line under it names the model at work. Ask about that flow
 ("make it 3:4 and darker", "add a pixel-art LoRA") and it changes that flow. Say "set up" or
 "don't run" and it builds the flow and stops, so you can check it and press Run yourself. Ask for the same picture with one
 thing changed and it keeps the seed. A message you have not sent yet stays in the box while you look at another view.
@@ -59,20 +62,22 @@ thing changed and it keeps the seed. A message you have not sent yet stays in th
 
 | it can | how |
 |---|---|
-| open a flow, or change the one on the canvas | any setting of any node, the model, the prompt; it can add, wire and remove nodes |
+| open a flow, or change the one it has | any setting of any node, the model, the prompt; it can add, wire and remove nodes |
 | save the flow and press Run | exactly as you would. The result lands on the output node and in **Results**; a clip or a song has an **Open to play** button in the chat |
 | find and download LoRAs | searches CivitAI (or Hugging Face) for your model's family, downloads one and uses it with its trigger words |
 | delete a LoRA | asks you first |
 | rework a result | feeds it into image to image |
+| search the web, if you switch it on | asks the search service you chose, answers from what it finds and names the pages |
 | find the settings people use with a checkpoint | reads CivitAI: base model, trigger words, sampler, steps, CFG and example prompts from its most-liked pictures |
 
 Its answers are formatted (headings, lists, code); the tools it used fold into one line per
 answer. Tap to see them. Every message has a copy button. The bar with **Run** is not shown in the
 Chat. If you started a run in another view, its bar with **Cancel** is there until it ends.
 
-Before it replaces a flow with **unsaved changes**, it asks: **Save first**, **Discard** or
-**Cancel**. **Stop** ends its turn, answers any question with Cancel and stops a render in
-flight. The bin clears the chat.
+The Chat works on **a flow of its own**: what you have open in Default and Advanced stays as it is. While the Chat draws, the bar there
+says so, with **Cancel**; one picture is made at a time. To go on with your flow in the Chat, open the sidebar (☰) and tap the
+chat icon beside **Save flow**: it gets a copy. **Stop** ends its turn, answers any question with Cancel and stops a render in
+flight. The chat stays when you close the app, words and pictures, on the phone only. The bin clears it.
 
 Scroll up to re-read and the chat stays put: replies that arrive meanwhile show as a
 **N new messages** button, which takes you to the first of them.
@@ -80,10 +85,10 @@ Scroll up to re-read and the chat stays put: replies that arrive meanwhile show 
 ### The finished picture
 
 It has the same icons as on the output in your flow: delete, keep, share, use in another flow, star, download, upscale
-and Info. Tap it for full screen.
+and Info, and **Open flow** at the end: the flow that made the picture opens in Default. Tap it for full screen.
 
 **A picture is enlarged only when you ask for it**, for example with "make a poster and upscale it", or "yes" when the chat
-offers it. That holds even if **Auto upscale** is on in the open flow, and the flow keeps its switch. The Upscale flow
+offers it. That holds even if **Auto upscale** is on in its flow, and the flow keeps its switch. The Upscale flow
 always enlarges, since that is all it does.
 
 ### How long it took
@@ -103,7 +108,7 @@ for another shape ("make this photo 16:9") and the whole photo stays in the fram
 
 With the model on this phone your messages stay on the phone. Otherwise your messages and the tools' answers (the list of your
 models and flows, render results) go to the provider you chose. That is how it thinks. Pictures never leave the phone: one you attach is described
-in words there. When it searches for a LoRA or a checkpoint's settings, the search words go to CivitAI or Hugging Face. Nothing else leaves the phone, and with neither a key nor the model on this phone the chat sends nothing at all.
+in words there. When it searches for a LoRA or a checkpoint's settings, the search words go to CivitAI or Hugging Face. With **Web search** on, the search words the model writes go to the search service you chose, and what it finds goes to your provider. Nothing else leaves the phone, and with neither a key nor the model on this phone the chat sends nothing at all.
 
 What the agent will write is up to the model, its provider and your instructions. Adult and NSFW
 requests included. Nightmare holds one line itself, whatever the model: no sexual content

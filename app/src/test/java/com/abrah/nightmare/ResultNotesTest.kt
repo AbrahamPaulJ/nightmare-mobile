@@ -63,6 +63,7 @@ class ResultNotesTest {
         vm.history.starts(emptyList())
         val log = kotlinx.coroutines.runBlocking { vm.lastFailedLog() }.orEmpty()
         assertEquals(log, true, "the engine did not start" in log)
+        assertEquals("the Chat's flow has its own", null, kotlinx.coroutines.runBlocking { vm.lastFailedLog(vm.chatDesk) })
     }
 
     @Test

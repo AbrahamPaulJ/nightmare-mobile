@@ -16,14 +16,15 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * ⭐⭐ The agent's canvas tools against a REAL view model (`docs/AGENT-API.md` §4b): what it does
- * lands on the canvas the person sees, through the same rules, and it asks before throwing
- * away unsaved work or deleting a file (the user's two, 2026-10-08).
+ * lands on the Chat's own flow, through the same rules, and it asks before deleting or replacing
+ * a file (2026-10-08). What it leaves alone: `ChatOwnFlowTest`.
  */
 @RunWith(RobolectricTestRunner::class)
 class AgentCanvasTest {
 
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
     private val vm = HarnessViewModel(app)
+    @get:org.junit.Rule val chats = com.abrah.nightmare.onTheChatsFlow { vm }
     private val asked = mutableListOf<String>()
     private var answer = AgentTools.CANCEL
     private val attached = mutableMapOf<String, String>()
@@ -47,34 +48,13 @@ class AgentCanvasTest {
     private fun opened(id: String) = vm.openWorkflow(RECIPES.first { it.id == id }.build())
 
     @Test
-    fun aCleanCanvasIsReplacedWithoutAsking() {
+    fun aFlowIsReplacedWithoutAsking() {
         opened("txt2img")
+        call("set_params", """{"prompt":"a lighthouse"}""")
         val r = call("new_flow", """{"flow":"img2img"}""")
         assertTrue(r.json.toString(), r.ok)
         assertTrue(asked.isEmpty())
         assertTrue("the img2img recipe has an image node", vm.canvas.workflow.graph.nodes.any { it.type == "core.image" })
-    }
-
-    @Test
-    fun unsavedWorkIsAskedAboutAndCancelLeavesItAlone() {
-        opened("txt2img")
-        call("set_params", """{"prompt":"a lighthouse"}""")
-        assertTrue(vm.activeFlow.dirty)
-        answer = AgentTools.CANCEL
-        val r = call("new_flow", """{"flow":"img2img"}""")
-        assertFalse(r.ok)
-        assertEquals(1, asked.size)
-        assertEquals("a lighthouse", vm.canvas.workflow.graph.nodes.first { it.type == "core.prompt" }.params["prompt"])
-    }
-
-    @Test
-    fun saveFirstSavesThenOpens() {
-        opened("txt2img")
-        call("set_params", """{"prompt":"a lighthouse"}""")
-        answer = AgentTools.SAVE
-        assertTrue(call("new_flow", """{"flow":"img2img"}""").ok)
-        assertTrue("the old flow is in Saved", com.abrah.nightmare.canvas.WorkflowStore(java.io.File(app.filesDir, "workflows")).saved().isNotEmpty())
-        assertTrue(vm.canvas.workflow.graph.nodes.any { it.type == "core.image" })
     }
 
     /** ⭐ Save refuses a name another saved flow has; the chat has asked about it by then, so its Replace still replaces. */
@@ -629,7 +609,6 @@ class AgentCanvasTest {
     fun aFlowWithAModelThatIsNotInstalledLeavesTheCanvas() {
         opened("txt2img")
         call("set_params", """{"prompt":"a lighthouse"}""")
-        answer = AgentTools.DISCARD
         val before = vm.canvas.workflow.graph
         val r = call("new_flow", """{"flow":"img2img","model":"no-such-model"}""")
         assertFalse(r.ok)
@@ -1072,5 +1051,29 @@ class AgentCanvasTest {
         }
         host.held = linkedMapOf("output" to 11L, "output2" to 11L)
         assertFalse(two.call("get_canvas", JSONObject()).json.has("last_seed_of"))
+    }
+
+    /** ⭐ Web search asks with the key of the moment, and a call from an older conversation is refused once it is off. */
+    @Test
+    fun aWebSearchTakesTheKeyOfTheMoment() {
+        var key = "first"
+        var service: WebSearch.WebProvider? = WebSearch.WebProvider.TAVILY
+        val sent = mutableListOf<String>()
+        val t = AgentTools(app, core, VmCanvasHost(vm) { it() }, search = ChatSearch({ service }, { key }) { c, _ ->
+            sent += c.headers["Authorization"].orEmpty()
+            """{"results":[{"title":"A fox","url":"https://example.com","content":"red"}]}"""
+        })
+        fun names(of: AgentTools) = (0 until of.specs.length()).map { of.specs.getJSONObject(it).getJSONObject("function").getString("name") }
+        assertTrue("web_search" in names(t))
+        fun ask() = t.call("web_search", JSONObject().put("query", "foxes"))
+        assertEquals("https://example.com", ask().json.getJSONArray("results").getJSONObject(0).getString("url"))
+        key = "second"
+        assertTrue(ask().ok)
+        assertEquals(listOf("Bearer first", "Bearer second"), sent)
+        service = null
+        assertFalse(ask().ok)
+        assertFalse("and without any", call("web_search", """{"query":"foxes"}""").ok)
+        assertFalse("web_search" in names(tools))
+        assertEquals("nothing more was sent", 2, sent.size)
     }
 }

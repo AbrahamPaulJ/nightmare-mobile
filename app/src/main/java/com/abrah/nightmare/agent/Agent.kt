@@ -46,6 +46,8 @@ class ToolResult(
     val made: Map<String, Pair<String, String>> = emptyMap(),
     /** ⭐ A run's log as it may be shared ([CanvasHost.sharedLog]). */
     val shared: List<String> = emptyList(),
+    /** ⭐ A failure the person reads as well, with its log: nothing on the phone shows it, and the model may leave it out. */
+    val failed: Said? = null,
 ) {
     val ok get() = !json.has("error")
 }
@@ -63,7 +65,7 @@ interface ToolBox {
  * the tools in turn until the model answers without calling one — at most [MAX_STEPS] calls
  * of the model per message, so a model stuck re-trying cannot run renders forever.
  *
- * ⚠ The whole conversation is kept here and sent every turn ([history]); tool answers go back
+ * ⚠ The whole conversation is kept here ([history]), and of it what the model can read is sent every turn ([toSend]); tool answers go back
  * as `tool` messages, and a picture the model asked to SEE as a `user` message with an
  * `image_url` part (an OpenAI tool message carries no image).
  * ⚠ Blocking — the model and the tools both are. [cancelled] is checked between steps.
@@ -75,23 +77,105 @@ class Agent(
     system: String,
     /** ⭐ An error as the person reads it: [Said]'s text in their language, else the English one ([AgentSession]). */
     private val words: (english: String, said: Said?) -> String = { english, _ -> english },
+    /** ⭐ A conversation from before the app was closed ([sofar]); it goes on from there. */
+    before: JSONArray? = null,
 ) {
 
     val history = JSONArray().put(JSONObject().put("role", "system").put("content", system))
+
+    init {
+        before?.let { b -> for (i in 0 until b.length()) history.put(b.get(i)) }
+        answerCutCalls()
+    }
+
+    /** ⚠ Every write goes through here: [sofar] reads the same list from another thread. */
+    private fun add(message: JSONObject) { synchronized(history) { history.put(message) } }
+
+    /** ⭐ [history] without its first message, as it is now: for the disk ([ChatStore]). */
+    fun sofar(): JSONArray = synchronized(history) { JSONArray().apply { for (i in 1 until history.length()) put(history.get(i)) } }
+
+    /** ⚠ The app was closed while a tool worked: a call with no answer after it is refused by providers, on this turn and every later one. */
+    private fun answerCutCalls() {
+        val last = (history.length() - 1 downTo 0).firstOrNull { history.getJSONObject(it).optString("role") != "tool" } ?: return
+        val calls = history.getJSONObject(last).optJSONArray("tool_calls") ?: return
+        val answered = (last + 1 until history.length()).map { history.getJSONObject(it).optString("tool_call_id") }
+        for (i in 0 until calls.length()) {
+            val id = calls.getJSONObject(i).optString("id")
+            if (id !in answered) add(JSONObject().put("role", "tool").put("tool_call_id", id).put("content", JSONObject().put("error", CUT).toString()))
+        }
+    }
+
+    /** The first message after the instruction that is still sent. Always the person's own: a turn is sent whole, so no call loses its answer. */
+    private var from = 1
+
+    /** ⭐ What the model refused was longer than this ([LlmError.tooLong]), in [ChatModel.tokens]. */
+    private var most: Int? = null
+
+    /** ⭐ The model's answer to what fits it. ⚠ Refused for its length it goes again, shorter, until the newest turn is all there is. */
+    private fun complete(): JSONObject {
+        while (true) {
+            val sent = toSend()
+            try {
+                return model.complete(sent, tools.specs)
+            } catch (e: LlmError) {
+                if (!e.tooLong) throw e
+                val size = model.tokens(sent, tools.specs)
+                most = size / 10 * 9
+                if (!startLater(size / 2)) throw e
+            }
+        }
+    }
+
+    /**
+     * ⭐ The instruction and the newest whole turns, no longer than the model reads. ⚠ Once it is too long half of it goes, not one turn: the
+     * phone's model keeps what it has read for as long as the beginning stays the same, and would read all of it again at every message.
+     */
+    private fun toSend(): JSONArray {
+        val limit = listOfNotNull(model.window, most).minOrNull()
+        if (limit != null && model.tokens(since(from), tools.specs) > limit) startLater(limit / 2)
+        return since(from)
+    }
+
+    /** [from] moves to the oldest turn that leaves [target] tokens or fewer, or to the newest. False: it is there already. */
+    private fun startLater(target: Int): Boolean {
+        val turns = (from + 1 until history.length()).filter { history.getJSONObject(it).optString("role") == "user" }
+        if (turns.isEmpty()) return false
+        // ⚠ By halves: a kept chat may have hundreds of turns, and each look reads all of it.
+        var low = 0
+        var high = turns.lastIndex
+        while (low < high) {
+            val mid = (low + high) / 2
+            if (model.tokens(since(turns[mid]), tools.specs) <= target) high = mid else low = mid + 1
+        }
+        from = turns[low]
+        return true
+    }
+
+    /** ⭐ [history] from message [start] on. ⚠ The chat's start ([AgentTools.modeNote]) holds for all of it and was said in the first message alone. */
+    private fun since(start: Int): JSONArray {
+        if (start <= 1) return history
+        val mode = history.getJSONObject(1).optString("content").lineSequence().first().takeIf { it.startsWith(AgentTools.MODE) }
+        return JSONArray().put(history.get(0)).apply {
+            for (i in start until history.length()) {
+                val m = history.getJSONObject(i)
+                put(if (i == start && mode != null) JSONObject(m.toString()).put("content", mode + "\n" + m.optString("content")) else m)
+            }
+        }
+    }
 
     /** The turn that just ended was cut by the person's Stop: which note [closeOpenTurn] writes. */
     private var stopped = false
 
     fun send(text: String, emit: (ChatItem) -> Unit, cancelled: () -> Boolean = { false }) {
         closeOpenTurn()
-        history.put(JSONObject().put("role", "user").put("content", text))
+        add(JSONObject().put("role", "user").put("content", text))
         repeat(MAX_STEPS) { step ->
             if (cancelled()) {
                 stopped = true
                 return
             }
             val msg = try {
-                model.complete(history, tools.specs)
+                complete()
             } catch (e: LlmError) {
                 // ⚠ A request the person's Stop cut is no failure.
                 if (cancelled()) stopped = true else emit(ChatItem.Error(words(e.message.orEmpty(), e.said)))
@@ -107,7 +191,7 @@ class Agent(
                 return
             }
             // ⚠ Echoed back as the provider sent it, minus fields some providers refuse on input.
-            history.put(
+            add(
                 JSONObject().put("role", "assistant").put("content", content ?: JSONObject.NULL)
                     .apply { calls?.let { put("tool_calls", it) } },
             )
@@ -134,9 +218,10 @@ class Agent(
                     }
                 }
                 emit(ChatItem.Tool(name, args?.let { tools.summary(name, it) } ?: name, result.ok))
+                result.failed?.let { if (!cancelled()) emit(ChatItem.Error(words(result.json.optString("error"), it))) }
                 if (result.log.isNotEmpty()) emit(ChatItem.Log(result.log))
                 result.pictures.forEach { emit(ChatItem.Picture(it, result.clips[it], result.made[it]?.first, result.made[it]?.second)) }
-                history.put(
+                add(
                     JSONObject().put("role", "tool").put("tool_call_id", call.optString("id"))
                         .put("content", result.json.toString()),
                 )
@@ -162,7 +247,7 @@ class Agent(
         val note = if (stopped) NOTE_STOPPED else NOTE_NO_ANSWER
         stopped = false
         val last = history.optJSONObject(history.length() - 1)?.optString("role")
-        if (last == "user" || last == "tool") history.put(JSONObject().put("role", "assistant").put("content", note))
+        if (last == "user" || last == "tool") add(JSONObject().put("role", "assistant").put("content", note))
     }
 
     companion object {
@@ -191,6 +276,7 @@ class Agent(
 
         /** ⭐ [closeOpenTurn]'s notes, for the model only. In brackets, as the app's other words to it are (an attached picture's). */
         const val NOTE_STOPPED = "[The person stopped this turn before it was answered.]"
+        private const val CUT = "the app was closed before this was done"
         const val NOTE_NO_ANSWER = "[This turn ended without an answer.]"
     }
 }

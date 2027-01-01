@@ -67,6 +67,22 @@ class AgentScreenshotTest {
         ),
     )
 
+    private val searching = AgentUi(
+        emptyList(), false,
+        ready.copy(webSearch = true, searchKeys = setOf(com.abrah.nightmare.agent.WebSearch.WebProvider.TAVILY)),
+        null, emptyMap(), false, null, null,
+    )
+
+    /** ⭐ Web search on, its key saved: who gets what in one line, and the way to remove the key. Tall, so that all of it is there. */
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-xxhdpi")
+    fun setupSearch() = shoot("agent-setup-search", searching, setup = true)
+
+    /** …and in Russian at 320 dp, the longest in the least room. */
+    @Test
+    @Config(qualifiers = "ru-w320dp-h1240dp-xxhdpi")
+    fun setupSearchRu() = shoot("agent-setup-search-ru-320", searching, setup = true)
+
     /** ⭐ The model on this phone: no key, no model box, and what stays here. At 360 dp, where the provider's name must keep to one line. */
     @Test
     @Config(qualifiers = "w360dp-h780dp-xxhdpi")
@@ -105,7 +121,7 @@ class AgentScreenshotTest {
                     ChatItem.User("a lighthouse on a cliff at sunset"),
                     ChatItem.Tool("list_models", "", true),
                     ChatItem.Tool("new_flow", "txt2img · absolutereality", true),
-                    ChatItem.Ask(1, "The flow on the canvas has unsaved changes. Save it before opening txt2img?", listOf("Save first", "Discard", "Cancel"), answer = 0),
+                    ChatItem.Ask(1, "A saved flow “lighthouse” already exists. Replace it with the Chat’s flow?", listOf("Replace", "Cancel"), answer = 0),
                     ChatItem.Tool("set_params", "“a lighthouse on a cliff at sunset” · steps 20", true),
                     ChatItem.Assistant("## Your flow is ready\nI set up **Text to image** on *AbsoluteReality*:\n- 20 steps, CFG 7.5\n- seed `random`\n\nRunning it now."),
                     ChatItem.Tool("run", "", true),
