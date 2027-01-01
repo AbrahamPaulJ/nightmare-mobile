@@ -435,7 +435,6 @@ class DitGpuTest {
         assertEquals("…never in less", "2.75", budget(edit, 3_500_000_000L))
         assertEquals("…with room", "4", budget(edit, 7 * gb))
         assertEquals("…nor ever whole", "4", budget(edit, 11 * gb))
-        assertEquals("a cap in the edit's key never makes it text to image", "2.75", budget(edit.copy(memoryBudget = "3"), 3_500_000_000L))
         assertEquals("a second reference", "4", budget(key(768, 1024, "image", "reference"), 5 * gb))
         assertEquals("a small edit", "2.75", budget(key(512, 512, "image"), 5 * gb))
         assertNotEquals("a small edit never runs in the engine started for less", plain, key(512, 512, "image"))

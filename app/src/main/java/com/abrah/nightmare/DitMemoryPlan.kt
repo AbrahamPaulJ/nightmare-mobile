@@ -140,8 +140,8 @@ object DitMemoryPlan {
         // ⭐ Step 2 of the budget audit: ONE free-RAM rule ([footprint], [freeRamBudget]) on every RAM class.
         val fp = footprint(req, device)
         // ⚠ Not under a Klein 9B edit's own 4 GiB, unless it is as small as the one measured below that ([smallParts]).
-        // ⚠ Any budget in the key, not "4" alone: a learned cap changes an edit's, and it must not pass for text to image then.
-        val klein9Edit = keyBudget != null && fp in KLEIN9_ALL
+        // ⚠ "4" alone, not any budget in the key: a learned cap puts one there for text to image too, and the edit's steps would then give it MORE than without.
+        val klein9Edit = keyBudget == KLEIN_EDIT_BUDGET && fp in KLEIN9_ALL
         val freeRam = when {
             fp == null || klein9Edit && !req.smallParts -> null
             else -> freeRamBudget(if (klein9Edit) KLEIN9 else fp, device.availBytes)
