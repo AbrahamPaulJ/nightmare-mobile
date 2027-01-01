@@ -1,0 +1,82 @@
+# The GPU programs of the driver kept between starts: the same numbers as without, nothing built at the second start, and never used when driver, GPU or contents do not fit. Nothing is uploaded.
+name: gpu-kernels
+on:
+  push:
+    branches: [gpu-ready]
+    paths: ["check/gpu_check.cc", ".github/workflows/gpu-kernels.yml"]
+permissions:
+  contents: read
+  actions: read
+env:
+  MLD: 0a90993b6d9eb877bd99530e235a2b91c802dcb5
+  ANIMA: https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files
+  RUN: "52933268734"
+  TAEHV: fa579a9a726b0a55951998d73e309bfdf0abd342
+jobs:
+  kernels:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: engine, path: ref, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - name: ML Drift at the pinned commit
+        run: |
+          set -euo pipefail
+          git init -q mld; cd mld; git fetch -q --depth 1 https://github.com/google-ai-edge/ml-drift "$MLD"; git checkout -q FETCH_HEAD
+          sudo apt-get update -q; sudo apt-get install -yq ninja-build ccache clang pocl-opencl-icd ocl-icd-opencl-dev clinfo
+          cp -r ../check ml_drift/samples/check; echo 'add_subdirectory(samples/check)' >> ml_drift/CMakeLists.txt
+          sed -i 's/CL_DEVICE_TYPE_GPU/CL_DEVICE_TYPE_ALL/' ml_drift/cl/cl_device.cc  # as in gpu-check.yml
+          sed -i '/^bool GpuInfo::SupportsImageBuffer/,/^}/s/return opencl_info.cl_version >= OpenClVersion::kCl1_2;/return false;/' ml_drift/common/gpu_info.cc
+          sed -i '/{"intel", GpuVendor::kIntel},/d' ml_drift/common/gpu_info.cc
+          test "$(git diff --name-only | wc -l)" = 3
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "gpu-check-host-kernels-${{ github.sha }}", restore-keys: gpu-check-host- }
+      - name: Build
+        run: |
+          set -euo pipefail
+          cd mld/ml_drift; cmake --preset host-release-cl -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMLD_BUILD_SAMPLES=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -B ../build/host > cmake.log 2>&1 || { tail -30 cmake.log; exit 1; }
+          cd ../build/host; ninja gpu_check > b.log 2>&1 || { grep -E 'error' -A4 b.log | head -60; exit 1; }
+      - name: Kept programs
+        env: { POCL_KERNEL_CACHE: "0" }   # pocl's own store would hide what ours does
+        run: |
+          set +e -uo pipefail; T="$RUNNER_TEMP"; F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); mkdir -p got; K=$T/kernels.bin
+          curl -sfL --retry 5 -o $T/dit.safetensors "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors" && g++ -O2 -std=c++17 -o neutral check/neutral.cc && ./neutral $T/dit.safetensors $T/n.safetensors && rm $T/dit.safetensors || exit 1
+          go() { n=$1; shift; echo "=== $n"; "$F" real prio=normal seconds=2000 tokens=1024 type=int8f32 gelu=tanh sum=0.0625 lift=1 steps=10 stop=1 parts=2 store=$T/ready.bin model=$T/n.safetensors in=ref/512-1 save=got/$n.f32 "$@" > $n.txt 2>&1; r=$?; grep -E '^(kernels|load|first pass|read from|STOPPED|after step|DONE|store)' $n.txt; echo "exit $r"; return $r; }
+          say() { grep -q "$2" $1.txt || { echo "MISSING in $1: $2"; exit 1; }; }
+          same() { cmp got/without.f32 got/$1.f32 || exit 1; }
+          anew() { go $1 kernels=$K || { tail -5 $1.txt; exit 1; }; say $1 "$2"; say $1 'kernels: 0 from the file'; say $1 'kernels: written'; [ ! -e $K.trying ] || exit 1; same $1; }
+          used() { go $1 kernels=$K || { tail -5 $1.txt; exit 1; }; say $1 ' from the file, 0 built'; ! grep -q 'kernels: 0 from' $1.txt || exit 1; [ ! -e $K.trying ] || exit 1; same $1; }
+          go without || exit 1
+          go first kernels=$K || { tail -5 first.txt; exit 1; }; say first 'kernels: written'; same first; ls -l $K
+          used second
+          cp $K $T/good.bin
+          # the file rewritten with a right sum, so that only the check meant here can refuse it
+          cat > again.py <<'P'
+          import struct, sys
+          src, out, how = sys.argv[1:4]; b = open(src, 'rb').read(); m, body = b[:16], b[32:]
+          def h(x):
+              M = (1 << 64) - 1; v = 0x9E3779B97F4A7C15 ^ len(x); e = len(x) // 8 * 8
+              for (w,) in struct.iter_unpack('<Q', x[:e]): v = (v ^ w) * 0xFF51AFD7ED558CCD & M; v ^= v >> 32
+              for c in x[e:]: v = (v ^ c) * 1099511628211 & M
+              return v
+          assert struct.unpack('<QQ', b[16:32]) == (len(body), h(body))
+          n, rest = body.split(b'\n', 1); n = int(n); key, data = rest[:n].decode(), rest[n + 1:]; f = key.split('; ')
+          if how == 'driver': f[-1] = '9' + f[-1][1:]
+          if how == 'gpu': f[2] = 'X' + f[2][1:]
+          if how == 'junk': data = bytes(range(256)) * 400
+          k = '; '.join(f); assert (k != key) == (how in ('driver', 'gpu')); body = f'{len(k.encode())}\n{k}\n'.encode() + data
+          open(out, 'wb').write(m + struct.pack('<QQ', len(body), h(body)) + body)
+          P
+          python3 again.py $T/good.bin $K same || exit 1; cmp $K $T/good.bin || exit 1   # the control: rewritten as it was, it is the same file
+          python3 again.py $T/good.bin $K driver || exit 1; anew driver 'made for another GPU or driver'
+          python3 again.py $T/good.bin $K gpu || exit 1; anew gpu 'made for another GPU or driver'
+          python3 again.py $T/good.bin $K junk || exit 1; anew junk 'the driver does not take them'
+          cp $T/good.bin $K; python3 -c "f = open('$K', 'r+b'); f.seek(-5000, 2); b = f.read(1)[0]; f.seek(-5000, 2); f.write(bytes([b ^ 1]))" || exit 1; anew changed 'the file is not whole'
+          cp $T/good.bin $K; truncate -s -100 $K; anew cut 'the file is not whole'
+          cp $T/good.bin $K; touch $K.trying; anew crashed 'the last start did not get through'
+          used last
+          echo "somebody's file, longer than the sixteen first letters" > $T/other.bin; cp $T/other.bin $T/other.was || exit 1
+          go other kernels=$T/other.bin; [ $? = 2 ] && cmp $T/other.bin $T/other.was || exit 1
+          go nowhere kernels=$T/no/such/folder.bin || exit 1; say nowhere 'nothing is kept'; same nowhere
+          echo "=== all as they should be"

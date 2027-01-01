@@ -5,7 +5,7 @@
 //   gpu_check check tokens=256 type=int8|fp16|fp32|int8f32 [blocks=2]
 //   gpu_check real model=<anima .safetensors> in=<folder> type=.. [gelu=tanh] [watch=1] [sum=0.0625] [save=<file>]
 //     one whole step of the real model: <folder> holds latent, timestep, text and output of the ggml engine as .f32
-//   gpu_check picture model=<neutral .safetensors> words=<prepared words> decoder=<taew2_1 .safetensors> png=<file> type=.. [parts=2 store=<file>]
+//   gpu_check picture model=<neutral .safetensors> words=<prepared words> decoder=<taew2_1 .safetensors> png=<file> type=.. [parts=2 store=<file> kernels=<file>]
 //     a whole picture with nothing of the ggml engine beside it
 #ifdef __ANDROID__
 #include <sys/system_properties.h>
@@ -295,6 +295,7 @@ struct Options {
   // The sum that runs through the blocks is carried at this size: at full size it reaches 257,000, and 16 bit ends at 65,504. The norm before each layer takes it out.
   float sum = 1.0f;
   std::string model, in, save;
+  std::string kernels;  // a file that keeps the built GPU programs between starts
   std::string words, decoder, png;  // a picture on its own: the words as numbers with their noise, the small decoder, and where the picture goes
   bool Int8() const { return type.rfind("int8", 0) == 0; }           // int8f32: int8 weights with the rest in 32 bit
   bool F32() const { return type.size() > 2 && type.compare(type.size() - 2, 2, "32") == 0; }
@@ -315,6 +316,19 @@ double MillionScores(const md::GpuInfo& g, const Options& o) {  // the biggest a
     most = std::max(most, 1e-6 * EngineHeads(g, q, k, o.att_heads ? o.att_heads : kHeads) * q * k);
   }
   return most;
+}
+
+static uint64_t Hash64(const void* p, size_t n) {
+  const uint8_t* b = static_cast<const uint8_t*>(p);
+  uint64_t h = 0x9E3779B97F4A7C15ull ^ n;
+  for (; n >= 8; b += 8, n -= 8) {
+    uint64_t v;
+    memcpy(&v, b, 8);
+    h = (h ^ v) * 0xFF51AFD7ED558CCDull;
+    h ^= h >> 32;
+  }
+  for (; n; ++b, --n) h = (h ^ *b) * 1099511628211ull;
+  return h;
 }
 
 // The weights of parts that are alike: one set of memory on the GPU, and the bytes of every part, in the GPU's own layout, in a file.
@@ -418,18 +432,6 @@ class Swap {
     bool seen = false;
   };
   static std::string Name(int k, const std::string& name) { return std::to_string(k) + "/" + name; }
-  static uint64_t Hash64(const void* p, size_t n) {
-    const uint8_t* b = static_cast<const uint8_t*>(p);
-    uint64_t h = 0x9E3779B97F4A7C15ull ^ n;
-    for (; n >= 8; b += 8, n -= 8) {
-      uint64_t v;
-      memcpy(&v, b, 8);
-      h = (h ^ v) * 0xFF51AFD7ED558CCDull;
-      h ^= h >> 32;
-    }
-    for (; n; ++b, --n) h = (h ^ *b) * 1099511628211ull;
-    return h;
-  }
   void Write(const void* p, size_t n) {
     for (size_t done = 0; done < n;) {
       const ssize_t k = pwrite(fd_, static_cast<const uint8_t*>(p) + done, n - done, end_ + done);
@@ -497,6 +499,81 @@ class Swap {
   bool ready_ = false, done_ = false;
   off_t end_ = 0;
   size_t size_ = 0;
+};
+
+// The programs the driver built for this GPU, kept between starts: kKernels, then the length and hash of the rest, the key, and ML Drift's own list of them.
+// ML Drift looks a program up by its text and options, so a changed text never finds an old program. The key is for the GPU and its driver. A file of ours that
+// does not fit, is damaged or is refused by the driver is removed and everything is built as without it; a file that is not ours is never touched.
+// While the stored programs are first used a mark lies beside the file. If it is still there at the next start, that one did not survive them, and they go.
+constexpr char kKernels[] = "GPU kernels 1\n\n";  // 15 letters and the zero
+class Kernels {
+ public:
+  Kernels(md::cl::Environment* env, const std::string& path, const std::string& key) : env_(env), path_(path), key_(std::to_string(key.size()) + "\n" + key + "\n") {
+    std::vector<uint8_t> all;
+    if (FILE* f = fopen(path.c_str(), "rb")) {
+      uint8_t b[65536];
+      for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) all.insert(all.end(), b, b + n);
+      fclose(f);
+      if (all.size() < sizeof kKernels || memcmp(all.data(), kKernels, sizeof kKernels) != 0) Stop("kernels", path + " is there and is not a file of this program");
+    } else {
+      unlink(Mark().c_str());
+      return;
+    }
+    const std::string why = Take(all);
+    if (why.empty()) return;
+    *env_->program_cache() = md::cl::ProgramCache();
+    had_ = 0;
+    unlink(path_.c_str());
+    unlink(Mark().c_str());
+    Say("kernels: built anew, %s", why.c_str());
+  }
+  // The first answer is there: the stored programs are good, and new ones are written down. Nothing here can stop a run.
+  void Finish() {
+    unlink(Mark().c_str());
+    const size_t now = env_->program_cache()->GetProgramCount();
+    Say("kernels: %zu from the file, %zu built", had_, now - had_);
+    if (now == had_) return;
+    std::vector<uint8_t> list;
+    if (!env_->program_cache()->GetSerializedCache(*env_->GetDevicePtr(), &list).ok()) {
+      Say("kernels: the driver does not hand them out, nothing is kept");
+      return;
+    }
+    list.insert(list.begin(), key_.begin(), key_.end());
+    const uint64_t head[2] = {list.size(), Hash64(list.data(), list.size())};
+    const std::string part = path_ + ".part";
+    FILE* f = fopen(part.c_str(), "wb");
+    bool ok = f && fwrite(kKernels, 1, sizeof kKernels, f) == sizeof kKernels && fwrite(head, 1, sizeof head, f) == sizeof head && fwrite(list.data(), 1, list.size(), f) == list.size() &&
+              fflush(f) == 0 && fsync(fileno(f)) == 0;
+    if (f) ok = fclose(f) == 0 && ok;
+    if (ok && rename(part.c_str(), path_.c_str()) == 0) {
+      Say("kernels: written, %.1f MB", list.size() / 1e6);
+    } else {
+      unlink(part.c_str());
+      Say("kernels: cannot write %s, nothing is kept", path_.c_str());
+    }
+  }
+
+ private:
+  std::string Mark() const { return path_ + ".trying"; }
+  std::string Take(const std::vector<uint8_t>& all) {
+    if (access(Mark().c_str(), F_OK) == 0) return "the last start did not get through with them";
+    const size_t from = sizeof kKernels + 16;
+    uint64_t head[2];
+    if (all.size() < from) return "the file is not whole";
+    memcpy(head, &all[sizeof kKernels], sizeof head);
+    if (head[0] != all.size() - from || Hash64(&all[from], head[0]) != head[1]) return "the file is not whole";
+    if (head[0] <= key_.size() || memcmp(&all[from], key_.data(), key_.size()) != 0) return "they were made for another GPU or driver";
+    const int mark = open(Mark().c_str(), O_CREAT | O_WRONLY, 0600);
+    if (mark < 0) return "no mark can be written beside them";
+    close(mark);
+    const std::vector<uint8_t> list(all.begin() + from + key_.size(), all.end());
+    if (!env_->program_cache()->AddSerializedCache(env_->context(), *env_->GetDevicePtr(), list).ok()) return "the driver does not take them";
+    had_ = env_->program_cache()->GetProgramCount();
+    return "";
+  }
+  md::cl::Environment* env_;
+  std::string path_, key_;
+  size_t had_ = 0;
 };
 
 class Gpu {
@@ -1130,6 +1207,7 @@ int main(int argc, char** argv) {
     else if (k == "in") o.in = v;
     else if (k == "save") o.save = v;
     else if (k == "words") o.words = v;
+    else if (k == "kernels") o.kernels = v;
     else if (k == "decoder") o.decoder = v;
     else if (k == "png") o.png = v;
     else if (k == "gelu") o.tanh = v == "tanh";
@@ -1293,6 +1371,17 @@ int main(int argc, char** argv) {
     }
     swap = std::make_unique<Swap>(&env, o.swap, o.parts, key, file.RowBytes());
   }
+  std::unique_ptr<Kernels> kernels;
+  if (o.real && !o.kernels.empty()) {
+    const auto k0 = Clock::now();
+    const auto& cl = env.GetDevicePtr()->GetInfo().opencl_info;
+    // `1` counts this file's own form. Change the commit with ML Drift's.
+    std::string key = "1; ML Drift 0a90993b; " + cl.device_name + "; " + cl.opencl_c_version + "; " + cl.platform_version + "; " + cl.driver_version;
+    for (char& c : key)
+      if (c == '\n') c = ' ';
+    kernels = std::make_unique<Kernels>(&env, o.kernels, key);
+    Say("kernels: looked at in %.1f s", Ms(k0) / 1000);
+  }
   // One step with the blocks in parts: each part is loaded, run and taken off the GPU before the next one.
   auto Step = [&](const Vec& patches, const Vec& wave) {
     double ms = 0;
@@ -1330,6 +1419,7 @@ int main(int argc, char** argv) {
   g_working = true;
   const double first = whole ? whole->Pass() : Step(in.x, in.t);
   Say("first pass: %.0f ms", first);
+  if (kernels) kernels->Finish();
   if (o.real) Say("read from the model's file: %lld MB; the first answer after %.1f s", file.BytesRead() / 1000000, Ms(g_start) / 1000);
   std::vector<double> t;
   const auto t0 = Clock::now();
