@@ -30,9 +30,18 @@ internal object ObjectBrush {
     const val MODEL = "flux2_klein_4b"
     val spec: ModelSpec get() = checkNotNull(ModelCatalog.byId(MODEL))
 
-    /** ⚠ Off until the 3D pack holds the painter program ([SolidEngine.paints]): a switch that could only fail is not shown. Set by tests alone. */
+    /**
+     * ⚠⚠ The repainting's own switch: true in builds to try, FALSE in a release until people from a photo come out well (their slants and
+     * back came back as drawings with black outlines, 2027-01-01). The object's own colouring does not read it.
+     */
+    const val REPAINTS = true
+
+    /** ⚠ …and the 3D pack holds the painter program ([SolidEngine.paints]): a switch that could only fail is not shown. */
+    internal val asBuilt: Boolean get() = REPAINTS && SolidEngine.paints(SolidEngine.PACK)
+
+    /** [asBuilt]. Set by tests alone. */
     @Volatile
-    internal var inBuild = SolidEngine.paints(SolidEngine.PACK)
+    internal var inBuild = asBuilt
 
     /** ⭐ Where the object itself is offered and Klein 4B EDITS, as in Image edit: an 8 Gen 3 or newer. ⚠ Below it Klein has a build, for pictures from a prompt alone. */
     fun offeredOn(caps: DeviceProbe.Caps): Boolean = inBuild && Trellis.offeredOn(caps) && spec.buildFor(caps) != null &&

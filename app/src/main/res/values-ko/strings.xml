@@ -941,6 +941,7 @@
     <string name="upscale_failed">업스케일 실패. %1$s</string>
     <string name="upscale_kept">업스케일했습니다. 새 결과로 보관됨</string>
     <string name="info_time_upscale">시간 · 업스케일</string>
+    <string name="info_time_repaint">시간 · 다시 칠하기</string>
     <string name="info_time_ultrafix">시간 · UltraFix</string>
     <string name="info_node">노드</string>
     <string name="info_fixed_prompt">고정 프롬프트</string>
@@ -2245,7 +2246,7 @@
     <string name="save_objects_downloads">Download/Nightmare에 저장한 3D 물체: %1$d</string>
     <string name="results_save_selected_body_objects">그림은 Pictures/%1$s에, 클립은 Movies/%1$s에, 3D 물체는 Download/%1$s에 각각 원본 크기 파일로 기록됩니다. 많이 고르면 시간이 걸리고 공간도 많이 듭니다.</string>
     <string name="knob_repaint_object">Klein 4B로 다시 칠하기</string>
-    <string name="hint_repaint_object">눈, 옷, 색이 더 선명해집니다. FLUX.2 Klein 4B가 완성된 물체를 여러 방향에서 다시 칠합니다. 시간이 더 걸립니다.</string>
+    <string name="hint_repaint_object">FLUX.2 Klein 4B가 완성된 물체를 여러 방향에서 다시 칠합니다. 시간이 더 걸립니다.</string>
     <string name="status_view">칠하기\u00A0%1$d/%2$d</string>
     <string name="run_object_not_repainted">3D 물체를 다시 칠하지 못했습니다: %1$s</string>
     <string name="run_object_repainted_part">3D 물체를 다시 칠하는 작업이 멈췄습니다: %1$s. 칠한 부분은 남겨 두었습니다</string>

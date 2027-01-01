@@ -21,6 +21,7 @@ import com.abrah.nightmare.Prefs
 import com.abrah.nightmare.SdSampler
 import com.abrah.nightmare.WholeRenderHost
 import com.abrah.nightmare.sparseFile
+import com.abrah.nightmare.canvas.opensWith
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -163,7 +164,7 @@ class ObjectBrushTest {
                 assertEquals(c.soc, c.arch >= 75, ObjectBrush.offeredOn(c))
                 assertEquals("${c.soc}, as Image edit", edit.opensWith(ObjectBrush.spec, c), ObjectBrush.offeredOn(c))
             }
-        } finally { ObjectBrush.inBuild = SolidEngine.paints(SolidEngine.PACK) }
+        } finally { ObjectBrush.inBuild = ObjectBrush.asBuilt }
     }
 
     /** ⭐ The painter comes with the 3D pack, and the switch is shown by that alone. ⚠ A pack without it, or one not on the phone, is no painter. */
@@ -177,7 +178,7 @@ class ObjectBrushTest {
         val without = pack(SolidEngine.PROGRAM)
         assertTrue(SolidEngine.paints(with))
         assertTrue(!SolidEngine.paints(without) && !SolidEngine.paints(null))
-        assertEquals("the build's own switch", SolidEngine.paints(SolidEngine.PACK), ObjectBrush.inBuild)
+        assertEquals("the build's own switch", ObjectBrush.REPAINTS && SolidEngine.paints(SolidEngine.PACK), ObjectBrush.inBuild)
         val dir = with.dir(app)
         try {
             assertEquals("not on the phone yet", null, SolidEngine.painter(app, dir, with))

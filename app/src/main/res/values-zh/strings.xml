@@ -942,6 +942,7 @@
     <string name="upscale_failed">放大失败：%1$s</string>
     <string name="upscale_kept">已放大：作为新结果保留</string>
     <string name="info_time_upscale">时间 · 放大</string>
+    <string name="info_time_repaint">时间 · 重新上色</string>
     <string name="info_time_ultrafix">时间 · UltraFix</string>
     <string name="info_node">节点</string>
     <string name="info_fixed_prompt">固定提示词</string>
@@ -2251,7 +2252,7 @@
     <string name="save_objects_downloads">已保存到 Download/Nightmare 的 3D 物体：%1$d</string>
     <string name="results_save_selected_body_objects">图片会以完整尺寸写入 Pictures/%1$s，视频写入 Movies/%1$s，3D 物体写入 Download/%1$s。大量选择可能需要较长时间和较多空间。</string>
     <string name="knob_repaint_object">用 Klein 4B 重新上色</string>
-    <string name="hint_repaint_object">眼睛、衣服和颜色更清晰：FLUX.2 Klein 4B 会从多个角度为做好的物体上色。需要更长时间。</string>
+    <string name="hint_repaint_object">FLUX.2 Klein 4B 会从多个角度为做好的物体上色。需要更长时间。</string>
     <string name="status_view">上色\u00A0%1$d/%2$d</string>
     <string name="run_object_not_repainted">3D 物体没有重新上色：%1$s</string>
     <string name="run_object_repainted_part">3D 物体的重新上色中断：%1$s。已上色的部分已保留</string>

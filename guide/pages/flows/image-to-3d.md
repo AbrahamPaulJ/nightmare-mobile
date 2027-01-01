@@ -53,18 +53,20 @@ The more of its space a thing fills, the longer it takes.
 | setting | what it does |
 |---|---|
 | **Model** | TRELLIS.2 |
-| **Repaint with Klein 4B** | See below. On an 8 Gen 3 or newer |
+| **Repaint with Klein 4B** | On the output, under **Post-processing**, off at the start. See below. On an 8 Gen 3 or newer |
 | **Seed** | Random: a new 3D model each run. Open it and keep a number to make the same one again |
 
 The info button on a result shows its triangles, its seed and the time it took.
 
 ## Repaint with Klein 4B
 
-<!-- OPEN --> **[OPEN: this section stays only if the repainting is in the release. It has not run in the app on a phone yet.]**
+<!-- OPEN --> **[OPEN: this section stays only if the repainting is in the release. It has not run in the app on a phone yet. People from a photo do not come out well yet: say nothing good about them here.]**
 
-Small things such as eyes, buttons and trims can be blurred or missing on the finished 3D model. With this switch on, FLUX.2 Klein 4B
+Small things such as eyes, buttons and trims can be blurred or missing on the finished 3D model. Turn on **Repaint with Klein 4B** under **Post-processing** on the output, and FLUX.2 Klein 4B
 paints it from five sides, and the app lays that paint onto it.
 
+- With a finished 3D model on the output it starts at once and repaints that one. Turn it off to see the unpainted model again.
+- If you changed the picture, the seed or another setting of **Image to 3D** since, it waits for the next Run. So it does after the app was closed.
 - You see the 3D model before the repainting starts. If you cancel, or if a step fails, you keep it.
 - A view that comes out wrong is painted again, up to twice. If it is still wrong, that side keeps its old colours.
 - Klein 4B is a download of its own (6.7 GB on an 8 Elite, see [Models](../models/index.md)).

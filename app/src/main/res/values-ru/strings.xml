@@ -960,6 +960,7 @@
     <string name="upscale_failed">не удалось увеличить: %1$s</string>
     <string name="upscale_kept">Увеличено: сохранено как новый результат</string>
     <string name="info_time_upscale">Время · увеличение</string>
+    <string name="info_time_repaint">Время · перекраска</string>
     <string name="info_time_ultrafix">Время · UltraFix</string>
     <string name="info_node">Узел</string>
     <string name="info_fixed_prompt">Постоянный промпт</string>
@@ -2297,7 +2298,7 @@
     <string name="save_objects_downloads">3D-объектов сохранено в Download/Nightmare: %1$d</string>
     <string name="results_save_selected_body_objects">Изображения будут записаны в полном размере в Pictures/%1$s, клипы в Movies/%1$s, а 3D-объекты в Download/%1$s. Большая выборка может занять много времени и места.</string>
     <string name="knob_repaint_object">Перекрасить с Klein 4B</string>
-    <string name="hint_repaint_object">Чётче глаза, одежда и цвета: FLUX.2 Klein 4B раскрашивает готовый объект с нескольких сторон. Занимает больше времени.</string>
+    <string name="hint_repaint_object">FLUX.2 Klein 4B раскрашивает готовый объект с нескольких сторон. Занимает больше времени.</string>
     <string name="status_view">Раскраска\u00A0%1$d\u00A0из\u00A0%2$d</string>
     <string name="run_object_not_repainted">3D-объект не перекрашен: %1$s</string>
     <string name="run_object_repainted_part">Раскраска 3D-объекта остановилась: %1$s. Уже раскрашенное сохранено</string>
