@@ -207,6 +207,11 @@ internal fun fitName(alone: Boolean, scale: Float = 1f, fits: (NameFit) -> Boole
     return NameFit(size, 0f, broken = true)
 }
 
+/** ⭐ The large first line of a name: its first word, with the version that belongs to it ("Krea 2" over "Identity Edit") while something is left for the second. */
+internal fun nameHead(label: String): String = VERSIONED.find(label)?.groupValues?.get(1) ?: label.substringBefore(' ')
+
+private val VERSIONED = Regex("^(\\p{L}\\S* \\d[\\d.]*) +\\S")
+
 private val WORD_IN_WORD = Regex("(?<=[a-z])(?=[A-Z])")
 
 /** ⚠ Whether [lines] cut a word of a plain name, no file's: only where it could not be read any smaller. */
@@ -276,8 +281,8 @@ private fun ModelName(name: String, modifier: Modifier) {
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
         val label = name.trim()
-        val word = label.substringBefore(' ')
-        val rest = label.substringAfter(' ', "").trim()
+        val word = nameHead(label)
+        val rest = label.drop(word.length).trim()
         val width = constraints.maxWidth
         // ⚠ The font setting moves it only a little: twice as large, the row holds no name at all.
         val scale = density.fontScale.coerceIn(0.85f, 1.25f)
