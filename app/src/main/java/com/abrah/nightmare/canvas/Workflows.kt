@@ -494,7 +494,7 @@ data class Recipe(
 
 /** ⭐ Image edit's models on a v73 chip ([Recipe.v73Models]). */
 private const val FIBO_EDIT = "fibo2_edit_turbo"
-private const val IDEOGRAM46_EDIT = "ideogram_46_dev"
+private const val IDEOGRAM46_EDIT = com.abrah.nightmare.MossModes.IDEOGRAM_THREE
 private const val KREA_EDIT = com.abrah.nightmare.ModelCatalog.KREA2_EDIT
 private const val KREA_IDENTITY = com.abrah.nightmare.ModelCatalog.KREA2_IDENTITY
 
@@ -683,7 +683,7 @@ val RECIPES: List<Recipe> = listOf(
         ::fluxEditWorkflow,
         families = com.abrah.nightmare.Family.entries.filter { it.edit }.toSet(),
         minArch = com.abrah.nightmare.ModelCatalog.DIT_GGML_MIN_ARCH,
-        v73Models = listOf(FIBO_EDIT, IDEOGRAM46_EDIT, KREA_EDIT, KREA_IDENTITY),
+        v73Models = listOf(FIBO_EDIT, IDEOGRAM46_EDIT, com.abrah.nightmare.MossModes.IDEOGRAM_TWELVE, KREA_EDIT, KREA_IDENTITY),
         section = EDIT,
         labelRes = R.string.flow_flux_edit_name,
         aboutRes = R.string.flow_flux_edit_about,

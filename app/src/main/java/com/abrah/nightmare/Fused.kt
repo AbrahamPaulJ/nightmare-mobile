@@ -830,7 +830,7 @@ class SdSampler(
         val MOSS = SdSampler("moss.sample", Family.MOSS, inpaint = false)
         /** ⭐ Ideogram 4 (`docs/ROADMAP.md`) — text to image only, its TurboTime LoRA always on ([ModelSpec.ownLora]). */
         val IDEOGRAM = SdSampler("ideogram.sample", Family.IDEOGRAM, inpaint = false)
-        /** ⭐ Ideogram 4.6 (`dit/316`): text to image and an editor ([Family.edit]), its 3-step LoRA always on. ⚠ No inpaint: not measured. */
+        /** ⭐ Ideogram 4.6 (`dit/316`): text to image and an editor ([Family.edit]), its 3-step LoRA on but in its 12-step mode. ⚠ No inpaint: not measured. */
         val IDEOGRAM46 = SdSampler("ideogram46.sample", Family.IDEOGRAM46, inpaint = false)
         /** ⭐ Krea 2 Edit and Krea 2 Identity Edit (`dit/324`): one picture in, no inpaint ([onePicture]). */
         val KREA2_EDIT = SdSampler("krea2edit.sample", Family.KREA2_EDIT, inpaint = false)

@@ -50,16 +50,20 @@ internal fun stepModes(states: List<MossModes.State>): List<StepMode> = states.m
         MossModes.Kind.SIX -> R.string.mode_8_steps to R.string.mode_8_steps_detail
         MossModes.Kind.FULL -> R.string.mode_full to R.string.mode_full_detail
         MossModes.Kind.FAST -> R.string.mode_fast to R.string.mode_fast_detail
+        MossModes.Kind.THREE -> R.string.mode_3_steps to R.string.mode_3_steps_detail
+        MossModes.Kind.TWELVE -> R.string.mode_12_steps to R.string.mode_12_steps_detail
     }
     StepMode(
         s.id, stringResource(label), stringResource(detail), s.fetch,
         wait = s.fraction?.let { stringResource(R.string.mode_downloading, (it * 100).toInt()) } ?: if (s.queued) stringResource(R.string.download_queued) else null,
-        bar = stringResource(if (s.kind == MossModes.Kind.FULL) R.string.mode_full_bar else label),
+        bar = stringResource(if (s.kind == MossModes.Kind.FULL || s.kind == MossModes.Kind.TWELVE) R.string.mode_full_bar else label),
         short = stringResource(when (s.kind) {
             MossModes.Kind.FOUR -> R.string.mode_4_short
             MossModes.Kind.SIX -> R.string.mode_8_short
             MossModes.Kind.FULL -> R.string.mode_full_short
             MossModes.Kind.FAST -> R.string.mode_fast_short
+            MossModes.Kind.THREE -> R.string.mode_3_short
+            MossModes.Kind.TWELVE -> R.string.mode_12_short
         }),
     )
 }

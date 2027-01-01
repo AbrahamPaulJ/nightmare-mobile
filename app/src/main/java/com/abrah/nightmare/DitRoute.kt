@@ -98,7 +98,7 @@ object DitRoute {
      * blocks are fused with it (engine `dit/285`, `dit/286`; [BackendProcess.fusedEnv]). FLUX.3 and Fibo 2.0 Edit Turbo ran on
      * the S25, 2026-12-26: text to image passed by eye. Fibo 2.0 Dev has not run in INT8. v75 and up, as the families of [INT8_FAMILIES].
      */
-    val INT8_PICKS: Set<String> = setOf("flux3_klein", "fibo2_edit_turbo", "fibo2_dev", "minimax_h3_image", "ideogram_46_dev", "ideogram_4_turbo", ModelCatalog.KREA2_EDIT, ModelCatalog.KREA2_IDENTITY)
+    val INT8_PICKS: Set<String> = setOf("flux3_klein", "fibo2_edit_turbo", "fibo2_dev", "minimax_h3_image", "ideogram_4_turbo", ModelCatalog.KREA2_EDIT, ModelCatalog.KREA2_IDENTITY) + MossModes.IDEOGRAM46_IDS
 
     /**
      * ⭐ The NPU generations where Auto runs an [INT8_PICKS] model in INT8, each with measured pairs whose pictures passed by eye. The S25,
@@ -116,7 +116,8 @@ object DitRoute {
      * ⚠ The two Krea edits are a pick alone until a phone has made their pair, although Krea 2 itself runs in INT8 ([INT8_FAMILIES]).
      * ⚠ With the fused blocks: an engine without `dit/285` and `dit/286` runs them on separate ops, unmeasured. ⚠ Not Fibo 2.0 Dev: never run.
      */
-    private val INT8_PICK_AUTO: Map<String, Set<Int>> = mapOf("flux3_klein" to setOf(79), "fibo2_edit_turbo" to setOf(79), "minimax_h3_image" to setOf(79), "ideogram_46_dev" to setOf(73, 75, 79), "ideogram_4_turbo" to setOf(79))
+    private val INT8_PICK_AUTO: Map<String, Set<Int>> = mapOf("flux3_klein" to setOf(79), "fibo2_edit_turbo" to setOf(79), "minimax_h3_image" to setOf(79), "ideogram_4_turbo" to setOf(79)) +
+        MossModes.IDEOGRAM46_IDS.associateWith { setOf(73, 75, 79) }
 
     /** ⭐ The models that run INT8 on v73 beside a right fp16 unit (8 Gen 2; Qwen on the 7+ Gen 3 too). */
     private fun int8OnV73(spec: ModelSpec): Boolean = spec.id in INT8_MODELS || 73 in INT8_PICK_AUTO[spec.id].orEmpty()

@@ -284,7 +284,7 @@ object ModelCatalog {
      */
     fun gen2LargestMeasured(modelId: String, caps: DeviceProbe.Caps = DeviceProbe.caps()): Int? =
         when {
-            modelId == "ideogram_46_dev" && (caps.gen2 || caps.sChip) -> 1280 * 960
+            modelId in MossModes.IDEOGRAM46_IDS && (caps.gen2 || caps.sChip) -> 1280 * 960
             !caps.gen2 -> null
             modelId == "krea2_turbo" -> 1216 * 1216
             modelId == "fibo2_edit_turbo" -> 1472 * 1472
@@ -2375,6 +2375,22 @@ object ModelCatalog {
                 RemoteFile(HF + "zhiyuanasad/flux2_klein_adreno/resolve/233d195563e9f3edeb7c85c6f2b46cb9e7315411/vae.safetensors", "vae.safetensors", 336_213_556L),
                 RemoteFile(HF + "Qwen/Qwen3-VL-8B-Instruct/resolve/0c351dd01ed87e9c1b53cbc748cba10e6187ff3b/tokenizer.json", "tokenizer.json", 7_032_403L),
                 RemoteFile(HF + "lvladikov/Ideogram-4.6-dev-Distill-3steps-eDMD-LADD-LoRA/resolve/0e0a21847a1848ba62ecf9ed8d95a83db64b01df/ideogram46_3steps_edmd_ladd_rank_64_lora_comfyui.safetensors", IDEOGRAM46_LORA, 501_413_728L),
+            ),
+        ),
+        // ⭐ …and with no speed-up LoRA: 12 steps without guidance, as its maker runs it (TG-104). Every file is the 3-step one's ([MossModes]).
+        dit(
+            MossModes.IDEOGRAM_TWELVE, "Ideogram 4.6 (12 steps)", Family.IDEOGRAM46, KREA2, steps = 12,
+            ownDitParts = true,
+            partsFrom = MossModes.IDEOGRAM_THREE,
+            minRamBytes = Prefs.RAM_12GB_CLASS_BYTES,
+            minArch = DIT_V73_MIN_ARCH,  // ⭐ below v75 experimental ([ModelSpec.v73ExperimentalOn], [ModelSpec.ideogram46OnSChip])
+            startRes = Res(768, 768),
+            prompt = "a cozy bookshop storefront at dusk, a wide wooden sign above the window reads OPEN LATE, warm light, realistic photograph",
+            files = listOf(
+                RemoteFile(HF + "simota1987/Ideogram-4.6-dev-Q4_0-GGUF/resolve/3769de714f61c9a34f59ff43fcd09b8592d8c6fd/ideogram_4.6-Q4_0.gguf", "dit.gguf", 5_413_569_376L),
+                RemoteFile(HF + "unsloth/Qwen3-VL-8B-Instruct-GGUF/resolve/b93a7ee713758252c555be4210c00540df954dc2/Qwen3-VL-8B-Instruct-Q4_0.gguf", "llm.gguf", 4_787_333_984L),
+                RemoteFile(HF + "zhiyuanasad/flux2_klein_adreno/resolve/233d195563e9f3edeb7c85c6f2b46cb9e7315411/vae.safetensors", "vae.safetensors", 336_213_556L),
+                RemoteFile(HF + "Qwen/Qwen3-VL-8B-Instruct/resolve/0c351dd01ed87e9c1b53cbc748cba10e6187ff3b/tokenizer.json", "tokenizer.json", 7_032_403L),
             ),
         ),
         // ⭐ MiniMax H3 Image ([Family.H3IMAGE], `docs/MINIMAX-H3.md` §7): our Q4_0 of Comfy-Org's pruned bf16 DiT (40.2 GB:

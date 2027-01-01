@@ -2,7 +2,7 @@ package com.abrah.nightmare
 
 /**
  * ⭐⭐ **One model, several ways to run it** (Abraham, 2026-12-27): MOSS-Image SFT is one card and one name, and 4 steps, 6 to 8 steps and
- * Fast are picked per flow in the run bar's window ([com.abrah.nightmare.ui.ModeDialog]).
+ * Fast are picked per flow in the run bar's window ([com.abrah.nightmare.ui.ModeDialog]). ⭐ Ideogram 4.6 too, 3 steps or 12 (TG-104).
  *
  * ⭐ A mode IS a catalogue id, the one the node's `model` always carried: every old flow, result, chat, API call and queue names one
  * already, nothing is converted, and no second setting can contradict it. The files stay in the folders they are in; inside a group the
@@ -14,6 +14,13 @@ object MossModes {
     const val FULL = "moss_image_full"
     const val FAST = ModelCatalog.MOSS_FAST
     const val TURBO = "moss_image_turbo"
+    const val IDEOGRAM_THREE = "ideogram_46_dev"
+
+    /** ⭐ Ideogram 4.6 as its maker runs it, 12 steps with no speed-up LoRA: every file of it is the 3-step one's. */
+    const val IDEOGRAM_TWELVE = "ideogram_46_12step"
+
+    /** ⭐ Both: one set of weights, so one rule wherever a chip or a run mode is measured. ⚠ Here and not in [ModelCatalog], whose list asks [DitRoute]. */
+    val IDEOGRAM46_IDS = setOf(IDEOGRAM_THREE, IDEOGRAM_TWELVE)
 
     /**
      * ⭐ The ONE switch for Full (50 steps at CFG 3, no speed-up). ⚠ On the newer weights alone ([ModelCatalog.MOSS_SFT_DIT]): on the older
@@ -22,20 +29,24 @@ object MossModes {
     const val OFFERS_FULL = true
 
     /** What a mode is, for its row in the window. */
-    enum class Kind { FOUR, SIX, FULL, FAST }
+    enum class Kind { FOUR, SIX, FULL, FAST, THREE, TWELVE }
 
     /** ⭐ [name] is what every card and list says. [ids] in the window's order; the first that runs here is what a new download gets. */
     class Group(val name: String, val ids: List<String>)
 
     private val SFT = Group("MOSS-Image SFT", listOfNotNull(FOUR, SIX, FULL.takeIf { OFFERS_FULL }, FAST))
 
-    fun groupOf(id: String): Group? = SFT.takeIf { id in it.ids }
+    private val IDEOGRAM46 = Group("Ideogram 4.6", IDEOGRAM46_IDS.toList())
+
+    fun groupOf(id: String): Group? = SFT.takeIf { id in it.ids } ?: IDEOGRAM46.takeIf { id in it.ids }
 
     fun kindOf(id: String): Kind? = when (id) {
         FOUR -> Kind.FOUR
         SIX -> Kind.SIX
         FULL -> Kind.FULL
         FAST -> Kind.FAST
+        IDEOGRAM_THREE -> Kind.THREE
+        IDEOGRAM_TWELVE -> Kind.TWELVE
         else -> null
     }
 

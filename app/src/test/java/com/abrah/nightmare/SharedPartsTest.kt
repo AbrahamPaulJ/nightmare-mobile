@@ -63,7 +63,7 @@ class SharedPartsTest {
         }
         // ⚠ Two groups never lend each other weights.
         assertFalse(ModelCatalog.weightsGroup("krea2_edit") == ModelCatalog.weightsGroup(MossModes.FOUR))
-        assertNull(ModelCatalog.weightsGroup("ideogram_46_dev"))
+        assertNull(ModelCatalog.weightsGroup("ideogram_4_turbo"))
     }
 
     /** ⭐ H3, not Fibo's declared donor (Krea 2), holds it: Fibo borrows it, and an install does not fetch it. */

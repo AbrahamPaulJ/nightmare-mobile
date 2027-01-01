@@ -120,6 +120,23 @@ class StepModesScreenshotTest {
     @Test fun partsMissingLight() = window("modes-missing-light", 0, false, eight = bytes(ModelCatalog.MOSS_SFT_LORA), fast = bytes("dit.gguf"))
     @Test @Config(qualifiers = "w320dp-h1000dp-xxhdpi") fun partsMissingAt320() = window("modes-missing-w320", 0, true, eight = bytes(ModelCatalog.MOSS_SFT_LORA), fast = bytes("dit.gguf"))
 
+    /** ⭐ Ideogram 4.6 (TG-104): its window over its run bar, 12 steps chosen. */
+    private fun ideogram(name: String) = drawGolden(filePath = goldenPath(this, name)) {
+        NightmareTheme(darkTheme = true) { Surface {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                val m = com.abrah.nightmare.ui.stepModes(listOf(
+                    MossModes.State(MossModes.IDEOGRAM_THREE, MossModes.Kind.THREE, 0L, null, false), MossModes.State(MossModes.IDEOGRAM_TWELVE, MossModes.Kind.TWELVE, 0L, null, false),
+                ))
+                val spec = ModelCatalog.byId(MossModes.IDEOGRAM_TWELVE)!!
+                ModeContent(spec, S25_CAPS, RunOn.AUTO, false, m, spec.id, 0, {}, {}, {}, {}, {})
+                for (id in MossModes.IDEOGRAM46_IDS) TestBar(listOf(SeedState("1312268168", nodeId = "a")), RunCards(ModelCatalog.byId(id)!!, "NPU INT8", modes = m, modesOf = "Ideogram 4.6"))
+            }
+        } }
+    }
+    @Test fun ideogramsSteps() = ideogram("modes-ideogram")
+    @Test @Config(qualifiers = "ru-w320dp-h1000dp-xxhdpi") fun ideogramsStepsInRussianAt320() = ideogram("modes-ideogram-w320-ru")
+    @Test @Config(qualifiers = "ja-w360dp-h1000dp-xxhdpi") fun ideogramsStepsInJapanese() = ideogram("modes-ideogram-ja")
+
     /** ⭐ One is coming and one waits behind it. */
     @Test fun downloading() = window("modes-downloading", 0, true, eight = bytes(ModelCatalog.MOSS_SFT_LORA), fast = bytes("dit.gguf"), coming = 0.42f)
     @Test @Config(qualifiers = "ru-w360dp-h1000dp-xxhdpi") fun missingInRussian() = window("modes-missing-ru", 0, true, eight = bytes(ModelCatalog.MOSS_SFT_LORA), fast = bytes("dit.gguf"))

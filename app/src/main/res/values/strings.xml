@@ -2218,6 +2218,12 @@
     <string name="mode_fast">4-step model, Fast</string>
     <string name="mode_fast_detail" formatted="false">About 10 % quicker than the 4-step model.</string>
     <string name="mode_full_bar">Full model</string>
+    <string name="mode_3_steps">3-step model</string>
+    <string name="mode_3_steps_detail">With a speed-up LoRA made for 3 steps.</string>
+    <string name="mode_12_steps">Full model, 12 steps</string>
+    <string name="mode_12_steps_detail">The original, no speed-up LoRA. Slower than the 3-step model.</string>
+    <string name="mode_3_short">3 steps</string>
+    <string name="mode_12_short">12 steps</string>
     <!-- The same on the run bar of a narrow phone, beside a long seed. -->
     <string name="mode_4_short">4 steps</string>
     <string name="mode_8_short">6-8 steps</string>

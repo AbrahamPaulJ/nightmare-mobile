@@ -2192,6 +2192,12 @@
     <string name="mode_fast">4ステップモデル、Fast</string>
     <string name="mode_fast_detail" formatted="false">4ステップモデルより約 10 % 速くなります。</string>
     <string name="mode_full_bar">フルモデル</string>
+    <string name="mode_3_steps">3ステップモデル</string>
+    <string name="mode_3_steps_detail">3ステップ用の高速化 LoRA を使います。</string>
+    <string name="mode_12_steps">フルモデル、12ステップ</string>
+    <string name="mode_12_steps_detail">元のモデルで、高速化 LoRA なし。3ステップモデルより遅くなります。</string>
+    <string name="mode_3_short">3ステップ</string>
+    <string name="mode_12_short">12ステップ</string>
     <string name="mode_4_short">4ステップ</string>
     <string name="mode_8_short">6〜8ステップ</string>
     <string name="mode_full_short">25〜50ステップ</string>

@@ -207,6 +207,65 @@ class MossModesTest {
         assertTrue(MossModes.states("z_image_turbo", rows(gen3)).isEmpty())
     }
 
+    // ---- Ideogram 4.6: 3 steps or 12 (TG-104) ----
+
+    private val three get() = spec(MossModes.IDEOGRAM_THREE)
+    private val twelve get() = spec(MossModes.IDEOGRAM_TWELVE)
+    private fun ideogramRows(caps: DeviceProbe.Caps = elite) = listOf(three, twelve).map { s ->
+        val here = s.installed(ctx)
+        ModelRow(s, s.buildFor(caps), installed = here, selected = false, onDisk = if (here) s.bytesOnDisk(ctx) else 0L, fetchBytes = s.buildFor(caps)?.let { s.fetchBytes(ctx, it) } ?: 0L)
+    }
+
+    /** ⭐ 12 steps is the same model with no speed-up: every file of it is the 3-step one's, and a phone with that one has nothing to download. */
+    @Test fun ideogramsTwelveStepsNeedNoFileOfTheirOwn() {
+        assertEquals(Triple(12, 1.0, null), Triple(twelve.steps, twelve.cfg, twelve.ownLora))
+        assertEquals(three.files.filter { it.name != three.ownLora }, twelve.files)
+        install(spec("ideogram_4_turbo"))
+        assertEquals(listOf("dit.gguf", ModelCatalog.IDEOGRAM46_LORA), install(three))
+        assertEquals(emptyList<String>(), install(twelve))
+        assertEquals(three.ownDir(ctx), twelve.launchDir(twelve.ownDir(ctx)))
+        assertNull("no LoRA goes along", twelve.ownLoraFile(twelve.ownDir(ctx)))
+        assertEquals(listOf(MossModes.Kind.THREE to 0L, MossModes.Kind.TWELVE to 0L), MossModes.states(three.id, ideogramRows()).map { it.kind to it.fetch })
+        val card = MossModes.oneCard(ideogramRows()).single()
+        assertEquals("Ideogram 4.6" to three.id, card.name to card.spec.id)
+    }
+
+    /** ⭐ Downloaded first, 12 steps lends its weights to 3, which adds its LoRA alone. ⚠ Ideogram 4's weights are another model's. */
+    @Test fun ideogramsThreeStepsAddTheirLoraAlone() {
+        install(twelve)
+        assertEquals(listOf(ModelCatalog.IDEOGRAM46_LORA), install(three))
+        assertEquals(twelve.ownDir(ctx), three.launchDir(three.ownDir(ctx)))
+        ModelCatalog.root(ctx).deleteRecursively()
+        install(spec("ideogram_4_turbo"))
+        assertEquals(listOf("dit.gguf"), twelve.toFetch(ctx).map { it.name })
+    }
+
+    /** ⚠ Wherever 3 steps runs, 12 does, by the same route: the 8-bit mode, the chips below the 8 Gen 3, the largest edit that was measured. */
+    @Test fun bothIdeogramModesRunAlike() {
+        val chips = listOf(elite, gen3, DeviceProbe.Caps(73, 8, true, "SM8550", ramBytes = 11L shl 30), DeviceProbe.Caps(73, 4, true, "SM8635", ramBytes = 11L shl 30), DeviceProbe.Caps(79, 8, true, "SM8750", ramBytes = 7L shl 30))
+        for (c in chips) {
+            DeviceProbe.measuredForTest(c)
+            fun of(s: ModelSpec) = listOf(s.buildFor(c) != null, DitRoute.rows(s), DitRoute.int8(s, c), BackendProcess.hmxEnv(s, c), ModelCatalog.gen2LargestMeasured(s.id, c), s.hiddenHere(c, here = false))
+            assertEquals(c.soc, of(three), of(twelve))
+        }
+        DeviceProbe.measuredForTest(elite)
+        assertEquals(three.id, MossModes.head(MossModes.groupOf(twelve.id)!!, elite))
+    }
+
+    /** ⭐ The window's tap: the node goes to 12 steps and back, its picture to edit stays wired. */
+    @Test fun ideogramChangesItsSteps() {
+        val vm = HarnessViewModel(ctx).also { vm ->
+            vm.editCanvas { CanvasState(Workflow(Graph(listOf(
+                Node("p", PromptNode.name, params = mapOf("prompt" to "a sign that reads OPEN", "negative" to "")),
+                Node("s", SdSampler.IDEOGRAM46.name, params = mapOf("width" to "768", "height" to "768", "model" to three.id, "steps" to "3", "cfg" to "1.0"), inputs = mapOf("prompt" to Source("p", "prompt"))),
+            )), emptyMap())) }
+        }
+        vm.setRunMode(twelve.id)
+        assertEquals(twelve.id to "12", vm.p("model") to vm.p("steps"))
+        vm.setRunMode(three.id)
+        assertEquals(three.id to "3", vm.p("model") to vm.p("steps"))
+    }
+
     // ---- one test per old id ----
 
     /** The 4-step model of before: nothing moves, nothing is downloaded. */
