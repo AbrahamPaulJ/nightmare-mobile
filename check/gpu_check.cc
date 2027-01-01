@@ -5,6 +5,8 @@
 //   gpu_check check tokens=256 type=int8|fp16|fp32|int8f32 [blocks=2]
 //   gpu_check real model=<anima .safetensors> in=<folder> type=.. [gelu=tanh] [watch=1] [sum=0.0625] [save=<file>]
 //     one whole step of the real model: <folder> holds latent, timestep, text and output of the ggml engine as .f32
+//   gpu_check picture model=<neutral .safetensors> words=<prepared words> decoder=<taew2_1 .safetensors> png=<file> type=.. [parts=2 store=<file>]
+//     a whole picture with nothing of the ggml engine beside it
 #ifdef __ANDROID__
 #include <sys/system_properties.h>
 #endif
@@ -51,6 +53,7 @@
 #include "ml_drift/common/task/weights_conversion.h"
 #include "ml_drift/common/task/weights_layout.h"
 #include "ml_drift/common/tensor.h"
+#include "ml_drift/samples/check/picture.h"
 #include "ml_drift/samples/check/weights_file.h"
 
 namespace md = ml_drift;
@@ -292,6 +295,7 @@ struct Options {
   // The sum that runs through the blocks is carried at this size: at full size it reaches 257,000, and 16 bit ends at 65,504. The norm before each layer takes it out.
   float sum = 1.0f;
   std::string model, in, save;
+  std::string words, decoder, png;  // a picture on its own: the words as numbers with their noise, the small decoder, and where the picture goes
   bool Int8() const { return type.rfind("int8", 0) == 0; }           // int8f32: int8 weights with the rest in 32 bit
   bool F32() const { return type.size() > 2 && type.compare(type.size() - 2, 2, "32") == 0; }
 };
@@ -1110,7 +1114,9 @@ int main(int argc, char** argv) {
   }
   o.check = std::string(argv[1]) == "check";
   const bool proof = std::string(argv[1]) == "scales";
-  o.real = std::string(argv[1]) == "real";
+  const bool alone = std::string(argv[1]) == "picture";
+  o.real = alone || std::string(argv[1]) == "real";
+  if (alone) o.steps = 10, o.tanh = o.lift = true, o.sum = 0.0625f;
   if (o.real) o.passes = 0, o.profile = false;
   if (o.check) o.tokens = 256, o.blocks = 2, o.passes = 1, o.profile = false;
   for (int i = 2; i < argc; ++i) {
@@ -1123,6 +1129,9 @@ int main(int argc, char** argv) {
     else if (k == "model") o.model = v;
     else if (k == "in") o.in = v;
     else if (k == "save") o.save = v;
+    else if (k == "words") o.words = v;
+    else if (k == "decoder") o.decoder = v;
+    else if (k == "png") o.png = v;
     else if (k == "gelu") o.tanh = v == "tanh";
     else if (k == "steps") o.steps = atoi(v.c_str());
     else if (k == "sum") o.sum = atof(v.c_str());
@@ -1151,6 +1160,10 @@ int main(int argc, char** argv) {
       Say("unknown argument %s", a.c_str());
       return 1;
     }
+  }
+  if (alone != !o.words.empty() || alone != !o.png.empty() || alone != !o.decoder.empty() || (alone && o.steps < 2)) {
+    Say("picture needs words=, decoder= and png=, and nothing else takes them");
+    return 1;
   }
   const int side = static_cast<int>(std::lround(std::sqrt(static_cast<double>(o.tokens))));
   if (o.tokens < 16 || side * side != o.tokens || o.blocks < 1) {
@@ -1223,7 +1236,8 @@ int main(int argc, char** argv) {
     fflush(stdout);
     _exit(0);
   }
-  WeightsFile file;
+  WeightsFile file, words, decoder;
+  Vec after1, last;
   Inputs in;
   std::vector<float> latent, wanted;
   if (o.real) {
@@ -1231,18 +1245,30 @@ int main(int argc, char** argv) {
     if (!bad.empty()) Stop("weights", bad);
     g_file = &file;
     const size_t points = static_cast<size_t>(o.tokens) * 64;
-    latent = ReadFloats(o.in + "/latent.f32", points);
-    const float time = ReadFloats(o.in + "/timestep.f32", 1)[0];
-    wanted = ReadFloats(o.in + "/output.f32", points);
+    float time = 1;
+    if (alone) {
+      const std::vector<long> picture = {16, 2 * side, 2 * side};
+      std::string wrong = decoder.Open(o.decoder);
+      if (wrong.empty()) wrong = words.Open(o.words);
+      if (wrong.empty()) wrong = words.Read("noise", picture, &latent);
+      if (wrong.empty()) wrong = words.Read("text", {kTextTokens, kText}, &in.text);
+      if (wrong.empty() && words.Has("after1")) wrong = words.Read("after1", picture, &after1);
+      if (wrong.empty() && words.Has("final")) wrong = words.Read("final", picture, &last);
+      if (!wrong.empty()) Stop("words", wrong);
+    } else {
+      latent = ReadFloats(o.in + "/latent.f32", points);
+      time = ReadFloats(o.in + "/timestep.f32", 1)[0];
+      wanted = ReadFloats(o.in + "/output.f32", points);
+      in.text = ReadFloats(o.in + "/text.f32", static_cast<size_t>(kTextTokens) * kText);
+    }
     in.x = Patches(latent, side);
-    in.text = ReadFloats(o.in + "/text.f32", static_cast<size_t>(kTextTokens) * kText);
     in.t = TimeWave(time);
     Say("the real model, %zu tensors; time %.4f", file.Count(), time);
   } else {
     in = MakeInputs(o.tokens);
   }
   const Rope rope = MakeRope(o.tokens, o.real ? std::pow(4.0, 42.0 / 40) : 1);
-  if (o.real) {  // the engine's own table: [cos, -sin, sin, cos] for every pair
+  if (o.real && !alone) {  // the engine's own table: [cos, -sin, sin, cos] for every pair
     const std::vector<float> r = ReadFloats(o.in + "/rope.f32", static_cast<size_t>(o.tokens) * 256);
     float off = 0;
     for (size_t i = 0; i < rope.c.size(); ++i) off = std::max({off, std::fabs(rope.c[i] - r[4 * i]), std::fabs(rope.s[i] - r[4 * i + 2])});
@@ -1328,8 +1354,10 @@ int main(int argc, char** argv) {
     std::string ms;
     for (int i = 0; i < (o.stop ? std::min(o.stop, o.steps) : o.steps); ++i) {
       const std::string n = i ? "." + std::to_string(i) : "";
-      const float want_at = ReadFloats(o.in + "/timestep" + n + ".f32", 1)[0];
-      if (std::fabs(want_at - at[i]) > 1e-4f) Stop("schedule", "step " + std::to_string(i) + " is at " + std::to_string(at[i]) + ", the engine's at " + std::to_string(want_at));
+      if (!alone) {
+        const float want_at = ReadFloats(o.in + "/timestep" + n + ".f32", 1)[0];
+        if (std::fabs(want_at - at[i]) > 1e-4f) Stop("schedule", "step " + std::to_string(i) + " is at " + std::to_string(at[i]) + ", the engine's at " + std::to_string(want_at));
+      }
       if (i > 0) {
         if (whole) whole->Next(Patches(latent, side), TimeWave(at[i]));
         ms += " " + std::to_string(static_cast<long>(whole ? whole->Pass() : Step(Patches(latent, side), TimeWave(at[i]))));
@@ -1338,12 +1366,29 @@ int main(int argc, char** argv) {
       Looks(got);
       const Vec v = Unpatch(got, side);
       for (size_t j = 0; j < latent.size(); ++j) latent[j] += (at[i + 1] - at[i]) * v[j];
+      for (float x : latent)
+        if (!std::isfinite(x)) Stop("the picture", "step " + std::to_string(i + 1) + " gave numbers that are not finite");
+      if (alone) {
+        const Vec& there = i == 0 ? after1 : i + 1 == o.steps && o.steps == 10 ? last : none;
+        if (&there != &none && !there.empty()) Say("step %d of %d, against the prepared numbers: %.1f dB", i + 1, o.steps, SnrDb(there, latent, none));
+        else Say("step %d of %d", i + 1, o.steps);
+        continue;
+      }
       const Vec there = ReadFloats(o.in + (i + 1 < o.steps ? "/latent." + std::to_string(i + 1) : std::string("/final")) + ".f32", latent.size());
       Say("after step %d of %d, against the ggml engine: %.1f dB", i + 1, o.steps, SnrDb(there, latent, none));
     }
     Say("steps after the first:%s ms; all of them %.0f s", ms.c_str(), (Ms(p0) + first) / 1000);
     FILE* f = o.save.empty() ? nullptr : fopen(o.save.c_str(), "wb");
     if (!o.save.empty() && (!f || fwrite(latent.data(), 4, latent.size(), f) != latent.size() || fclose(f) != 0)) Stop("save", "cannot write " + o.save);
+    if (alone && !o.stop) {
+      kept.clear(), whole.reset(), swap.reset();  // the GPU gives everything back before the picture is made
+      const auto d0 = Clock::now();
+      Vec rgb;
+      std::string wrong = SmallDecoder().Decode(decoder, latent, 2 * side, &rgb);
+      if (wrong.empty()) wrong = WritePng(o.png, rgb, 16 * side, 16 * side);
+      if (!wrong.empty()) Stop("the picture", wrong);
+      Say("picture: %d x %d, made of the numbers in %.1f s; the whole %.1f s", 16 * side, 16 * side, Ms(d0) / 1000, Ms(g_start) / 1000);
+    }
     Say("memory: %ld MB less free at the lowest point, %ld MB peak in the program itself", free0 - g_min_free.load(), ProcMb("/proc/self/status", "VmHWM:"));
     Say("DONE");
     fflush(stdout);

@@ -1,0 +1,62 @@
+# A whole picture by one program: prepared words in, a .png out, with nothing of the ggml engine beside it. Software GPU; the words come from run RUN. Nothing is uploaded.
+name: gpu-alone
+on:
+  push:
+    branches: [gpu-ready]
+    paths: ["anima/words.py", ".github/workflows/gpu-alone.yml"]
+permissions:
+  contents: read
+  actions: read
+env:
+  MLD: 0a90993b6d9eb877bd99530e235a2b91c802dcb5
+  ANIMA: https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files
+  RUN: "52933268734"
+  TAEHV: fa579a9a726b0a55951998d73e309bfdf0abd342
+jobs:
+  alone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: engine, path: ref, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - name: ML Drift at the pinned commit
+        run: |
+          set -euo pipefail
+          git init -q mld; cd mld; git fetch -q --depth 1 https://github.com/google-ai-edge/ml-drift "$MLD"; git checkout -q FETCH_HEAD
+          sudo apt-get update -q; sudo apt-get install -yq ninja-build ccache clang pocl-opencl-icd ocl-icd-opencl-dev clinfo
+          cp -r ../check ml_drift/samples/check; echo 'add_subdirectory(samples/check)' >> ml_drift/CMakeLists.txt
+          sed -i 's/CL_DEVICE_TYPE_GPU/CL_DEVICE_TYPE_ALL/' ml_drift/cl/cl_device.cc  # as in gpu-check.yml
+          sed -i '/^bool GpuInfo::SupportsImageBuffer/,/^}/s/return opencl_info.cl_version >= OpenClVersion::kCl1_2;/return false;/' ml_drift/common/gpu_info.cc
+          sed -i '/{"intel", GpuVendor::kIntel},/d' ml_drift/common/gpu_info.cc
+          test "$(git diff --name-only | wc -l)" = 3
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "gpu-check-host-alone-${{ github.sha }}", restore-keys: gpu-check-host- }
+      - name: Build
+        run: |
+          set -euo pipefail
+          cd mld/ml_drift; cmake --preset host-release-cl -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMLD_BUILD_SAMPLES=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -B ../build/host > cmake.log 2>&1 || { tail -30 cmake.log; exit 1; }
+          cd ../build/host; ninja gpu_check > b.log 2>&1 || { grep -E 'error' -A4 b.log | head -60; exit 1; }
+      - name: One picture
+        run: |
+          set -uo pipefail; T="$RUNNER_TEMP"; F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); mkdir -p got
+          python3 -c 'import numpy, PIL' 2>/dev/null || pip install -q --break-system-packages numpy pillow
+          curl -sfL --retry 5 -o $T/dit.safetensors "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors" && g++ -O2 -std=c++17 -o neutral check/neutral.cc && ./neutral $T/dit.safetensors $T/n.safetensors && rm $T/dit.safetensors || exit 1
+          curl -fsSL --retry 5 -o $T/tae.safetensors "https://raw.githubusercontent.com/madebyollin/taehv/$TAEHV/safetensors/taew2_1.safetensors" || exit 1
+          python3 anima/words.py ref/512-1 $T/words.safetensors || exit 1
+          cp ref/512-1/final.f32 $T/final.f32; mv ref $T/away   # from here on nothing of the engine's folder can be read
+          M="type=int8f32 prio=normal seconds=3000 model=$T/n.safetensors store=$T/ready.bin parts=2"
+          "$F" picture $M words=$T/words.safetensors decoder=$T/tae.safetensors png=got/a.png save=got/a.f32 2>&1 | grep -v '^output'; [ ${PIPESTATUS[0]} = 0 ] || exit 1
+          # the same ten steps the way they ran until today
+          "$F" real $M gelu=tanh sum=0.0625 lift=1 tokens=1024 steps=10 in=$T/away/512-1 save=got/b.f32 2>&1 | grep -E 'after step|DONE|STOPPED|memory:'; cmp got/a.f32 got/b.f32 || exit 1
+          # what must not work
+          "$F" picture $M words=$T/tae.safetensors decoder=$T/tae.safetensors png=got/x.png; [ $? = 2 ] && [ ! -e got/x.png ] || exit 1
+          "$F" picture $M words=$T/words.safetensors png=got/x.png; [ $? = 1 ] || exit 1
+          g++ -O2 -std=c++17 -pthread -o decode check/decode.cc && ./decode $T/tae.safetensors $T/final.f32 got/engine.png || exit 1
+          python3 - <<'P'
+          import numpy as np
+          from PIL import Image
+          a, e = (np.asarray(Image.open(f'got/{n}.png').convert('RGB')).astype('f8') for n in ('a', 'engine'))
+          db = lambda x, y: 10 * np.log10(255 ** 2 / max(((x - y) ** 2).mean(), 1e-9)); d, c = db(e, a), db(e, np.roll(e, 1, 1))
+          print(f"=== the picture against the ggml engine's latent through the same decoder: {d:.1f} dB; control, one point to the side: {c:.1f} dB; {a.shape}"); assert a.shape == (512, 512, 3) and d > c + 6
+          P
