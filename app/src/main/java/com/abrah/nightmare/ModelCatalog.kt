@@ -272,10 +272,11 @@ object ModelCatalog {
      */
     fun gen2EditMaxPixels(modelId: String, caps: DeviceProbe.Caps = DeviceProbe.caps()): Int? =
         when {
-            // ⚠ Every chip, until 1024x1024 has run on a phone. Reckoned: a photo doubles the tokens, 768x768 is 4,608 of them; 6,400 were refused
-            // on an 8 Gen 2, and 1024x1024 is 8,192.
+            // ⭐ General: 1024x1024 from the 8 Elite on (S25, 2027-01-02), at 4 GiB. ⚠ The Identity edit has not run there yet: 768x768.
+            // ⚠ The 8 Gen 3 has 2.75 GiB (2,816 MB) and stays at 768x768: reckoned, the first block asks for about 2,830 MB at 1024x1024.
             // ⚠ On an 8 Gen 2 640x640, the S25 held to it (2027-01-01): at 768x768 the first block asked for 2,349 of 2,048 MB.
-            modelId == KREA2_EDIT || modelId == KREA2_IDENTITY -> if (caps.gen2) 640 * 640 else 768 * 768
+            modelId == KREA2_EDIT || modelId == KREA2_IDENTITY ->
+                if (caps.gen2) 640 * 640 else if (modelId == KREA2_EDIT && caps.known && caps.arch >= DIT_MIN_ARCH) 1024 * 1024 else 768 * 768
             !caps.gen2 -> null
             modelId == "fibo2_edit_turbo" -> 1024 * 1024
             else -> null

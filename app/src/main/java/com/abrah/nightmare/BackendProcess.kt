@@ -1445,7 +1445,7 @@ object BackendProcess {
                 // ⭐ Klein 9B or a Krea edit short of its smallest parts ([DitMemoryPlan.leastNeeded]): what this app itself still holds goes first, and the engine just
                 // stopped gets its seconds, before anything is decided by that reading. ⚠ Not where the diagnostic budget file decides. Asked as the NPU's: so
                 // short of memory the GPU route has no room either.
-                val least = if (!dit || readDitMaxVramOverride(context) != null) null else DitMemoryPlan.leastNeeded(ditReq.copy(gpu = false), atFirst)
+                val least = if (!dit || readDitMaxVramOverride(context) != null) null else DitMemoryPlan.leastNeeded(ditReq.copy(gpu = false), atFirst, budget)
                 // ⭐ A large Krea 2 picture waits the same way, but is never refused here: short of it, it runs at 4 ([DitMemoryPlan.kreaLargeNeed]).
                 val waitFor = least?.let { it + DitMemoryPlan.LEAST_FLOOR } ?: if (!dit || readDitMaxVramOverride(context) != null) null else DitMemoryPlan.kreaLargeNeed(budget, ditReq)
                 val ditDevice = if (waitFor == null) atFirst else {

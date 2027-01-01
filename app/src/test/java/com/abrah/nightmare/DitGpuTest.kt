@@ -448,14 +448,19 @@ class DitGpuTest {
     @Test
     fun aKreaEditNodeAsksForTheSmallerPartsUpTo1024() {
         val s25 = DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11_500_000_000L)
-        fun small(id: String, w: Int, h: Int, vararg wires: String) = SdSampler.KREA2_EDIT.contextKey(
+        fun key(id: String, w: Int, h: Int, vararg wires: String) = SdSampler.KREA2_EDIT.contextKey(
             Node("a", SdSampler.KREA2_EDIT.name, mapOf("model" to id, "width" to "$w", "height" to "$h"), wires.associateWith { Source("p", "image") }),
-        ).smallParts
+        )
+        fun small(id: String, w: Int, h: Int, vararg wires: String) = key(id, w, h, *wires).smallParts
         for (id in listOf("krea2_edit", "krea2_identity_edit")) {
             DeviceProbe.measuredForTest(s25)
             assertTrue(id, small(id, 768, 768, "image"))
             assertTrue(id, small(id, 1024, 1024))
             assertFalse("$id, large without a photo", small(id, 1536, 1536))
+            assertFalse("$id, 1024x1024 with a photo", small(id, 1024, 1024, "image"))
+            // ⭐ The budget of an edit over 768x768 is in the key, and in no other Krea edit's.
+            assertEquals("$id, 1024x1024 with a photo", "4", key(id, 1024, 1024, "image").memoryBudget)
+            for (k in listOf(key(id, 768, 768, "image"), key(id, 1024, 1024), key(id, 1536, 1536))) assertNull(id, k.memoryBudget)
             DeviceProbe.measuredForTest(s25.copy(ramBytes = 15_500_000_000L))
             assertFalse("$id on 16 GB", small(id, 768, 768, "image"))
         }
@@ -481,8 +486,8 @@ class DitGpuTest {
     @Test
     fun klein9bAndTheKreaEditsAreRefusedOnlyUnderTheirSmallestParts() {
         val s25 = DitMemoryPlan.Device.of(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11_500_000_000L), 3_000_000_000L)
-        fun said(id: String, device: DitMemoryPlan.Device, gpu: Boolean = false, small: Boolean = false) = ModelCatalog.byId(id)!!.let { m ->
-            DitMemoryPlan.leastNeeded(DitMemoryPlan.Request(m, gpu = gpu, smallParts = small), device)
+        fun said(id: String, device: DitMemoryPlan.Device, gpu: Boolean = false, small: Boolean = false, budget: String? = null) = ModelCatalog.byId(id)!!.let { m ->
+            DitMemoryPlan.leastNeeded(DitMemoryPlan.Request(m, gpu = gpu, smallParts = small), device, budget)
                 ?.let { com.abrah.nightmare.music.MusicModel.ramRefusal(m.label, it, device.availBytes, DitMemoryPlan.LEAST_FLOOR) }
         }
         val k9 = "flux2_klein_9b"
@@ -493,7 +498,10 @@ class DitGpuTest {
         assertNull("the GPU route has its own rule", said(k9, s25, gpu = true))
         assertNull("nothing known below v79", said(k9, s25.copy(arch = 75)))
         assertNull("…nor of an unknown chip", said(k9, s25.copy(known = false)))
-        for (other in listOf("flux2_klein_4b", "krea2_turbo", "z_image_turbo", "anima_turbo_1_1", "moss_image")) assertNull(other, said(other, s25))
+        for (other in listOf("flux2_klein_4b", "krea2_turbo", "z_image_turbo", "anima_turbo_1_1", "moss_image")) {
+            assertNull(other, said(other, s25))
+            assertNull(other, said(other, s25, budget = "4"))
+        }
         // ⭐ …and the Krea edits, from what one took at 2.75 GiB (S25, 2027-01-01). ⚠ Not on 16 GB, where no edit was measured.
         for (edit in listOf("krea2_edit", "krea2_identity_edit")) {
             assertTrue(edit, "needs 4.5 GB of free memory and this phone has 3.0 GB now" in said(edit, s25, small = true)!!)
@@ -501,6 +509,9 @@ class DitGpuTest {
             assertNull(edit, said(edit, s25.copy(availBytes = 4_500_000_000L), small = true))
             assertNull(edit, said(edit, s25.copy(ramBytes = 15_500_000_000L), small = true))
             assertNull(edit, said(edit, s25.copy(arch = 75), small = true))
+            // ⭐ …and one over 768x768 from what it took at 4 GiB (S25, 2027-01-02).
+            assertTrue(edit, "needs 5.6 GB of free memory and this phone has 3.0 GB now" in said(edit, s25, budget = "4")!!)
+            assertNull(edit, said(edit, s25.copy(availBytes = 5_600_000_000L), budget = "4"))
         }
     }
 

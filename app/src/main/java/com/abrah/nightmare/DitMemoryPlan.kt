@@ -105,7 +105,7 @@ object DitMemoryPlan {
     fun keyBudget(req: Request, device: Device, learnedCap: String? = null): String? {
         val clip = req.clip
         val own = if (clip != null) videoBudget(clip.pinnedBytes, device.ramBytes, device.knownArch, clip.stream, clip.profile)
-        else req.family?.let { kleinEditBudget(it, req.pictures, req.width, req.height, device.ramBytes, device.knownArch) } ?: oldGpuBudget(req, device.knownArch) ?: kreaLargeBudget(req, device)
+        else req.family?.let { kleinEditBudget(it, req.pictures, req.width, req.height, device.ramBytes, device.knownArch) } ?: oldGpuBudget(req, device.knownArch) ?: kreaEditBudget(req, device) ?: kreaLargeBudget(req, device)
         if (clip == null && req.family?.dit != true) return own
         if (learnedCap?.toDoubleOrNull() == null) return own
         // ⭐ The budget this launch would get without the cap (audit §4 item 3): the request's own, else the chip's.
@@ -544,6 +544,21 @@ object DitMemoryPlan {
     private val KREA_EDIT = Footprint(null, listOf("2.75" to KREA_EDIT_COST), KREA12_FLOOR)
 
     /**
+     * ⭐ …and an edit over 768x768, on a 16 GB phone too: 4 GiB, never 5 or whole, whose costs were measured without a photo. In the launch KEY, as Klein's ([kleinEditBudget]): a large picture from text looks the same to the
+     * launch, and keeps Krea 2's rule.
+     * S25, 2027-01-02, General at 1024x1024, 8 steps, one photo, outside the app: 237 s, a clean picture; 4.30 GB on the NPU and 0.72 of its own at their highest, 4.81
+     * at most together, and free memory fell by 4.62, 6.49 GB to 1.87. ⚠ The Identity edit has not run at that size and is not offered it ([ModelCatalog.gen2EditMaxPixels]).
+     */
+    private fun kreaEditBudget(req: Request, device: Device): String? =
+        KREA_EDIT_BUDGET.takeIf {
+            req.family == Family.KREA2_EDIT && req.pictures > 0 && !req.gpu && !device.belowV79 && device.ramBytes > 0 &&
+                req.width.toLong() * req.height > KREA_EDIT_PIXELS
+        }
+
+    private const val KREA_EDIT_BUDGET = "4"
+    private const val KREA_EDIT_LARGE_COST = 4_600_000_000L
+
+    /**
      * ⭐⭐ Krea 2 over [KREA_LARGE_PIXELS], image to image too (the photo is only its start): 4.25 GiB in place of 4. At 2048x2048, which is offered, the first block asked for 4,104 MB of 4,096 and
      * the engine refused after 2.5 s (S25, 2027-01-01). In the launch KEY, for only that knows the picture's size. ⚠ A phone short of it stays at 4 and the
      * person reads which size fits ([ModelCatalog.largestMeasured]).
@@ -641,16 +656,18 @@ object DitMemoryPlan {
     private const val SMALL_PARTS_PIXELS = 1024L * 1024
     private const val SMALL_EDIT_PIXELS = 768L * 1024
 
-    /** ⭐ A Krea edit as measured ([KREA_EDIT]), and all that is offered with a photo ([ModelCatalog.gen2EditMaxPixels]). */
+    /** ⭐ A Krea edit as measured in the small parts ([KREA_EDIT]); a larger one has its own budget ([kreaEditBudget]). */
     private const val KREA_EDIT_PIXELS = 768L * 768
 
     /**
      * ⭐ What the NPU launch of Klein 9B, or of a Krea edit ([KREA_EDIT]), takes at the very least, for the sentence that stops one Android would close in the middle
      * ([com.abrah.nightmare.music.MusicModel.ramRefusal], with [LEAST_FLOOR]); null for every other launch. ⚠ One number for all its runs, the smallest measured:
      * a larger picture or an edit takes more, but what it takes short of memory is not measured, so it is not refused for that.
+     * ⭐ A Krea edit over 768x768 has its own number: [keyBudget] tells it from a large picture out of text ([kreaEditBudget]).
      */
-    fun leastNeeded(req: Request, device: Device): Long? =
+    fun leastNeeded(req: Request, device: Device, keyBudget: String? = null): Long? =
         if (!device.known || device.belowV79 || req.gpu) null
+        else if (req.family == Family.KREA2_EDIT && keyBudget == KREA_EDIT_BUDGET && !req.smallParts) KREA_EDIT_LARGE_COST
         else footprint(req, device).let { if (it == null) null else if (it in KLEIN9_ALL) KLEIN9_LEAST else if (it === KREA_EDIT) KREA_EDIT_COST else null }
 
     /** ⚠ A choice, not a measurement, and YuE2's too ([com.abrah.nightmare.music.MusicModel.YUE_FLOOR]): Android closed the app at 0.53 GB free, 0.86 went well. */

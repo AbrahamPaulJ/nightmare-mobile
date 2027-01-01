@@ -64,10 +64,16 @@ class KreaTurboBesideAnEditTest {
         assertTrue("the edit keeps its files", edit.installed(ctx))
     }
 
-    /** ⚠ On every chip until a larger one has run on a phone. */
-    @Test fun anEditStopsAt768() {
+    /** ⭐ Edit: 1024x1024 where the chip's budget is 4 GiB. ⚠ Identity Edit stays at 768x768 until it has run larger. The start size is 768x768 everywhere. */
+    @Test fun anEditStopsWhereItWasRun() {
         for (id in listOf(ModelCatalog.KREA2_EDIT, ModelCatalog.KREA2_IDENTITY)) {
-            assertEquals(id, 768 * 768, ModelCatalog.gen2EditMaxPixels(id))
+            fun most(arch: Int, soc: String) = ModelCatalog.gen2EditMaxPixels(id, DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = true, soc = soc, ramBytes = 12_000_000_000L))
+            val elite = if (id == ModelCatalog.KREA2_EDIT) 1024 * 1024 else 768 * 768
+            assertEquals(id, elite, most(79, "SM8750"))
+            assertEquals(id, elite, most(81, "SM8850"))
+            assertEquals("$id on an 8 Gen 3", 768 * 768, most(75, "SM8650"))
+            assertEquals("$id, a chip not read", 768 * 768, ModelCatalog.gen2EditMaxPixels(id, DeviceProbe.Caps(arch = DeviceProbe.FLOOR_ARCH, vtcmMb = 2, measured = false, soc = "")))
+            assertEquals(Res(768, 768), ModelCatalog.byId(id)!!.startRes)
             assertEquals("$id on an 8 Gen 2", 640 * 640, ModelCatalog.gen2EditMaxPixels(id, DeviceProbe.Caps(arch = 73, vtcmMb = 8, measured = true, soc = "SM8550", ramBytes = 12_000_000_000L)))
         }
         assertEquals(null, ModelCatalog.gen2EditMaxPixels(ModelCatalog.KREA2_TURBO))
