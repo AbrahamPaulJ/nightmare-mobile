@@ -297,7 +297,11 @@ open class ModelsTabTest {
 
     /** ⭐ The tools' own menu, only with their list open, at the right as the models' one (Abraham, 2027-01-02); the tool that ran last is first, without a tap. */
     @Test @AlsoNarrow
-    fun theToolThatRanLastIsFirst() {
+    fun theToolThatRanLastIsFirst() = toolsSort("models-tab-tools-sort")
+
+    @Test @Config(qualifiers = "w384dp-h832dp-xxhdpi") fun theToolsSortAt384() = toolsSort("models-tab-tools-sort-w384")
+
+    private fun toolsSort(shot: String) {
         com.abrah.nightmare.LastUse.mark(app, com.abrah.nightmare.pose.PoseDetector.ID, 1_000L)
         com.abrah.nightmare.LastUse.mark(app, "canny", 9_000L)
         val rows = ModelCatalog.all.filter { it.builds.isNotEmpty() }.take(2).mapIndexed { i, s -> video(s, here = true).copy(selected = i == 0) }
@@ -311,7 +315,7 @@ open class ModelsTabTest {
         // ⚠ The tools' heading has its arrow at the edge, the models' has none.
         assertTrue("at the right: $models, $tools", models.right - tools.right in 0f..(40 * rule.density.density))
         assertTrue(top("Canny ControlNet") < top("Pose Detector (MoveNet)"))
-        capture("models-tab-tools-sort")
+        capture(shot)
         openTools()
         rule.onAllNodesWithText("Recently used first").assertCountEquals(1)
     }
