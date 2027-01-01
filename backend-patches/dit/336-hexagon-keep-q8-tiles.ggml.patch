@@ -1,5 +1,5 @@
 diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
-index aaeddc1..ad54f3f 100644
+index aaeddc1..30e0761 100644
 --- a/src/ggml-hexagon/ggml-hexagon.cpp
 +++ b/src/ggml-hexagon/ggml-hexagon.cpp
 @@ -117,6 +117,7 @@ static std::atomic<int> nm_w8a8_force{0};
@@ -10,19 +10,20 @@ index aaeddc1..ad54f3f 100644
  static int              opt_w8a8_keep = 1;
  static std::atomic<int> nm_keep_wasted{0};  // weights stored and reloaded before anything fetched them: streamed, so storing only costs
  #define NM_KEEP_MAX_WASTED 16
-@@ -419,9 +420,20 @@ struct ggml_hexagon_tensor_extra {
+@@ -419,9 +420,21 @@ struct ggml_hexagon_tensor_extra {
      ~ggml_hexagon_tensor_extra() { drop_kept(); }
  };
  
 -// The memory behind an fp8 weight for what does not fit in its tiles, 0 when it is never kept.
 +// dit/336: kept, a Q8_0 weight is Q8_0 no more, and another kernel (few rows: a short text) could not read it. So only those the picture's rows pass:
-+// a DiT's blocks without the text's side of the cross attention and without a text adapter's own blocks. An fp8 weight has no other kernel.
++// a DiT's blocks without the text's side of the cross attention and without a text adapter's own blocks. Nor inputs over 65,535 bytes a row, which go to
++// HVX below v75 while a LoRA is live (dit/107). An fp8 weight has no other kernel.
 +static bool ggml_hexagon_keep_name(const struct ggml_tensor * w) {
 +    if (w->type != GGML_TYPE_Q8_0) {
 +        return true;
 +    }
 +    const char * n = w->name;
-+    return strstr(n, "diffusion_model.") && strstr(n, ".blocks.") && !strstr(n, "adapter") &&
++    return w->ne[0] * sizeof(float) <= 65535 && strstr(n, "diffusion_model.") && strstr(n, ".blocks.") && !strstr(n, "adapter") &&
 +           (strstr(n, ".self_attn.") || strstr(n, ".mlp.") || strstr(n, ".cross_attn.q_proj.") || strstr(n, ".cross_attn.output_proj."));
 +}
 +
@@ -33,7 +34,17 @@ index aaeddc1..ad54f3f 100644
          return 0;
      }
      return (size_t) (t->ne[1] / 32) * htp_mm_w8a8_keep_tail_bytes((uint32_t) t->ne[0]);
-@@ -2316,7 +2328,7 @@ static void ggml_hexagon_keep_weights(const htp_opnode & node, htp_op_desc & o)
+@@ -1897,7 +1910,8 @@ static void ggml_backend_hexagon_buffer_get_tensor(ggml_backend_buffer_t buffer,
+                                                    size_t                offset,
+                                                    size_t                size) {
+     auto extra = (ggml_hexagon_tensor_extra *)  tensor->extra;
+-    if (!extra->kept.empty()) {  // dit/166
++    const auto * whole = tensor->view_src ? (const ggml_hexagon_tensor_extra *) tensor->view_src->extra : nullptr;  // dit/336: a view has a record of its own
++    if (!extra->kept.empty() || (whole && !whole->kept.empty())) {  // dit/166
+         GGML_ABORT("ggml-hex: %s was read back, but its INT8 tiles are kept: set GGML_HEXAGON_W8A8_KEEP=0\n", tensor->name);
+     }
+     auto sbuf  = (ggml_hexagon_shared_buffer *) buffer->context;
+@@ -2316,7 +2330,7 @@ static void ggml_hexagon_keep_weights(const htp_opnode & node, htp_op_desc & o)
      bool   several  = false;
      for (size_t i = 0; i < inputs.size(); i++) {
          const ggml_tensor * t = inputs[i];
@@ -42,7 +53,7 @@ index aaeddc1..ad54f3f 100644
              continue;
          }
          const ggml_tensor * w     = t->view_src ? t->view_src : t;
-@@ -2327,14 +2339,14 @@ static void ggml_hexagon_keep_weights(const htp_opnode & node, htp_op_desc & o)
+@@ -2327,14 +2341,14 @@ static void ggml_hexagon_keep_weights(const htp_opnode & node, htp_op_desc & o)
          const bool mine = i8 && (i == 0 || (gate && i == gate));
          if (!mine) {
              if (!extra->kept.empty()) {
@@ -60,7 +71,7 @@ index aaeddc1..ad54f3f 100644
              if (!extra->kept.empty()) {
                  GGML_ABORT("ggml-hex: %s is kept in INT8, and an op cannot take it so\n", w->name);
 diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
-index 6600a46..83330f1 100644
+index 6600a46..004f90b 100644
 --- a/src/ggml-hexagon/htp/hmx-mm-ex.h
 +++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
 @@ -1219,9 +1219,10 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
@@ -71,7 +82,7 @@ index 6600a46..83330f1 100644
 +    if (keep && wtype != HTP_TYPE_F8_E4M3 && wtype != HTP_TYPE_Q8_0) {
          return -1;
      }
-+    const size_t ct_bytes = keep ? (size_t) n_k_tiles * (size_t) kparams->tile_size : (size_t) k * 32;  // dit/336
++    const size_t ct_bytes = keep ? (size_t) n_k_tiles * (size_t) kparams->tile_size : (size_t) k * 32;  // dit/336. Above dit/334's block, which sets keep for a buffer of its own
      // dit/252: a batch's squares, then its norms, and a row of theta that turns nothing: [1, 0, 0, 1] a pair
      float * const row_sums = rownorm || (qknorm && !theta) ? (float *) memalign(128, (hex_align_up(mc, 32) + 2 * head_dim) * sizeof(float)) : NULL;
      float * const no_rope  = row_sums ? row_sums + hex_align_up(mc, 32) : NULL;

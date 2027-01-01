@@ -156,6 +156,7 @@ int main() {
         snprintf(s, sizeof s, "Q8_0, read by text: %s stays as it was", s1.c_str());
         is(s, use(w, 512) == 0 && w.extra->kept.empty());
     }
+    { Weight w(16384, 6144, "model.diffusion_model.blocks.3.mlp.down.weight"); is("Q8_0, 65,536 bytes a row (HVX below v75 with a LoRA): stays as it was", use(w, 4096) == 0 && w.extra->kept.empty()); }
     opt_w8a8_keep = 1;
 
     fresh();
