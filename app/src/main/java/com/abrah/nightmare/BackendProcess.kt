@@ -1470,7 +1470,7 @@ object BackendProcess {
                 launchedKeepNeeds = memPlan?.keepNeeds?.takeIf { !memPlan.keepDit }
                 launchedNotKept = launchedKeepNeeds?.let { Residency.whyNotKept(ditDevice.availBytes, it) }
                 if (launchedKeptBytes > 0L) askedToKeep = false
-                if (launchedKeptBytes > 0L) say("the model stays loaded between pictures (${"%.1f".format(ditDevice.availBytes / 1e9)} GB free)")
+                if (launchedKeptBytes > 0L) say("the model ${RunFacts.KEPT_FOR_PROMPT} (${"%.1f".format(ditDevice.availBytes / 1e9)} GB free)")
                 launchedDitCeiling = if (dit) DeviceProbe.caps().let { c ->
                     DitMemoryPlan.lowArchDitBudget(spec, c.arch).takeIf { c.known && c.arch < ModelCatalog.DIT_MIN_ARCH && spec?.family != Family.WAN }
                 } else null

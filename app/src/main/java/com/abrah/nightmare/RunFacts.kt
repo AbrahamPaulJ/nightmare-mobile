@@ -286,6 +286,9 @@ object RunFacts {
     /** ⚠ Pure: the mode's name as Run on says it, from [BackendProcess.routeWhere]'s longer words. */
     fun modeName(where: String): String = where.replace("NPU, INT8 HMX", "NPU INT8")
 
+    /** ⭐ MOSS ([DitMemoryPlan.keepsDit]): the engine lets its DiT go for the encoder of a new prompt, so "between pictures" was true only for the same one. */
+    const val KEPT_FOR_PROMPT = "stays loaded for the same prompt, a new prompt reads it again"
+
     /**
      * ⚠ Pure: a DiT launch's memory, from its plan. ⭐ [availBytes]: what was free when the plan was made, beside what it counted
      * for loading the model whole (GitHub #206: a report had only the RAM free after the run, so a wrong count could not be seen).
@@ -299,7 +302,8 @@ object RunFacts {
         },
         "weights read from storage for each stage".takeIf { plan.allDisk },
         "model let go before the decode".takeIf { plan.releaseDit },
-        "stays loaded between pictures".takeIf { plan.keepDit || keepsRunners },
+        "stays loaded between pictures".takeIf { keepsRunners },
+        KEPT_FOR_PROMPT.takeIf { plan.keepDit && !keepsRunners },
         "decoded in tiles".takeIf { plan.vaeTile != null },
         plan.refCapPixels?.let { "references at ${"%.1f".format(java.util.Locale.ROOT, it / 1e6)} MP at most" },
         "Spectrum on".takeIf { spectrum },
