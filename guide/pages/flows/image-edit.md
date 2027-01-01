@@ -8,8 +8,8 @@ description: "Change a photo by instruction, on the phone, with FLUX.2 Klein, FL
 *A photo and a prompt: the whole picture is re-rendered to follow it, rather than nudged.*
 
 **Nodes:** Prompt and Image → Image edit → Output. **Needs a Snapdragon 8 Gen 3 or newer** and
-one of the edit models: **FLUX.2 Klein** (4B or 9B), **FLUX.3 Klein**, **Qwen Image 2.1**, **Fibo 2.0 Edit**, **Ideogram 4.6** (experimental), **Krea 2 Edit** or **Krea 2 Identity Edit** (experimental) or **MiniMax H3 Image**.
-On an **8 Gen 2** it opens with **Fibo 2.0 Edit** (12 GB of RAM, up to 1024x1024), **Ideogram 4.6** and the two **Krea 2** edits (12 GB of RAM, up to 640x640), all experimental.
+one of the edit models: **FLUX.2 Klein** (4B or 9B), **FLUX.3 Klein**, **Qwen Image 2.1**, **Fibo 2.0 Edit**, **Ideogram 4.6**, **Krea 2 Edit** or **Krea 2 Identity Edit** or **MiniMax H3 Image**.
+On an **8 Gen 2** with 12 GB of RAM it opens with **Ideogram 4.6**, **Fibo 2.0 Edit** (experimental, up to 1024x1024) and the two **Krea 2** edits (experimental, up to 640x640).
 FLUX.3 Klein follows direct changes best ("Change the text on the sign to say Fibo, and make the scarf blue");
 for a change to the whole scene ("make it winter"), use Fibo 2.0 Edit.
 

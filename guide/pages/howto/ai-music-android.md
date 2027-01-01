@@ -14,7 +14,7 @@ Checked against app version 1.6.486, December 2026.
 ## What you need
 
 - **Chip:** the app makes ACE-Step songs on the NPU (the phone's AI chip) of the Snapdragon 8 Gen 2, 8 Gen 3, 8 Elite and 8 Elite
-  Gen 5. On the 8s Gen 3, 8s Gen 4 and 7 Gen 4 it uses the NPU's 8-bit mode, which we have not tried on a real one yet. Older Snapdragons use
+  Gen 5. On the 8s Gen 3, 8s Gen 4 and 7 Gen 4 it uses the NPU's 8-bit mode. Older Snapdragons use
   the processor; we have not timed a song on one. Music does not work on the 888 and 888+ yet.
 - **Storage:** about 4.4 GB.
 - **System:** Android 12 or newer.
@@ -60,9 +60,8 @@ Every setting is explained in [Music](../flows/music.md).
 - 3 minutes is the longest song.
 - The same words can come out sung better or worse. Leave **Seed** at 0 for a new version each time, and keep the number of
   the one you like.
-- ACE-Step 1.5 XL and YuE2 are new on the 8 Gen 2 and 8 Gen 3. We have not run them on a real phone with those chips yet.
-- ACE-Music V1 Flash runs on the 8 Elite, 8 Elite Gen 5 and 8 Gen 5 and, experimental and not tried on a real one yet, on the
-  8 Gen 3 and 8 Gen 2. It has its own licence, which you accept before you use it.
+- ACE-Music V1 Flash runs on the 8 Elite, 8 Elite Gen 5, 8 Gen 5, 8 Gen 3 and 8 Gen 2. It has its own licence, which you
+  accept before you use it.
 
 ## See also
 
