@@ -3534,6 +3534,8 @@ object MediaOutputNode : NodeType {
         Widget(CONTRAST, "float", "0", -1.0, 1.0),
         Widget(SATURATION, "float", "0", -1.0, 1.0),
         Widget(WARMTH, "float", "0", -1.0, 1.0, hintRes = R.string.hint_warmth),
+        // ⭐ Of a 3D object alone ([takesObject]), the only step there.
+        Widget(com.abrah.nightmare.three.ObjectNode.REPAINT, "bool", "false", hintRes = R.string.hint_repaint_object),
         // ⚠⚠ **No `name` box.** It was the filename prefix for the gallery
         // write this node used to do, and that write is gone — autosave keeps
         // into Results, which names things by seed and prompt. A text box whose
@@ -3571,6 +3573,7 @@ object MediaOutputNode : NodeType {
         // own because a flow already ends here.
         // ⚠ A clip passes through: the upscaler takes RGB frames.
         val params = effectiveParams(node)
+        if (media is Value.Object) return com.abrah.nightmare.three.ObjectNode.finished(ctx, node, media)
         val out = enlarged(ctx, node, media, params)
         return if (out is Value.Image) colour(ctx, params, out) else out
     }

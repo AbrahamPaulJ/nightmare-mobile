@@ -942,6 +942,7 @@
     <string name="upscale_failed">放大失败：%1$s</string>
     <string name="upscale_kept">已放大：作为新结果保留</string>
     <string name="info_time_upscale">时间 · 放大</string>
+    <string name="info_time_repaint">时间 · 重新上色</string>
     <string name="info_time_ultrafix">时间 · UltraFix</string>
     <string name="info_node">节点</string>
     <string name="info_fixed_prompt">固定提示词</string>

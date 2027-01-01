@@ -91,24 +91,36 @@ class ObjectScreensTest {
     fun thePageBeforeARun() {
         page(made = false)
         assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText("TRELLIS.2"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
-        assertTrue("no switch where nothing can repaint", !says(R.string.knob_repaint_object))
+        assertTrue("no switch where nothing can repaint, and no empty fold", !says(R.string.knob_repaint_object) && !says(R.string.post_processing))
         shoot("page-empty")
     }
 
     private fun withRepaint(block: () -> Unit) {
         com.abrah.nightmare.DeviceProbe.measuredForTest(com.abrah.nightmare.DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11_500_000_000L))
         ObjectBrush.inBuild = true
-        try { block() } finally { ObjectBrush.inBuild = SolidEngine.paints(SolidEngine.PACK); com.abrah.nightmare.DeviceProbe.measuredForTest(null) }
+        com.abrah.nightmare.Prefs.setPostOpen(rule.activity, true)
+        try { block() } finally { com.abrah.nightmare.Prefs.setPostOpen(rule.activity, false); ObjectBrush.inBuild = SolidEngine.paints(SolidEngine.PACK); com.abrah.nightmare.DeviceProbe.measuredForTest(null) }
     }
 
     private fun says(id: Int) = rule.onAllNodes(androidx.compose.ui.test.hasText(text(id)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
-    /** ⭐ The switch in the Output's own row, and the seed as the image models have it: closed, and random. */
+    /** ⭐ The switch in the Output's Post-processing, alone there, and the seed as the image models have it: closed, and random. */
     @Test
     fun thePageOffersTheRepainting() = withRepaint {
         page(made = false)
-        assertTrue(says(R.string.knob_repaint_object)); assertTrue(says(R.string.inspector_seed_random))
+        assertTrue(says(R.string.post_processing) && says(R.string.knob_repaint_object)); assertTrue(says(R.string.inspector_seed_random))
+        assertTrue("nothing of a picture's", !says(R.string.post_upscale_title) && !says(R.string.post_colour_title) && !says(R.string.post_adjust_title))
         shoot("page-repaint")
+    }
+
+    /** ⭐ Closed, the fold names it while it is on, as with the picture steps. */
+    @Test
+    fun theClosedFoldSaysThatItRepaints() = withRepaint {
+        com.abrah.nightmare.Prefs.setPostOpen(rule.activity, false)
+        state = state.setParam("output", ObjectNode.REPAINT, "true")
+        page(made = false)
+        assertTrue(says(R.string.post_processing) && says(R.string.knob_repaint_object))
+        shoot("page-repaint-closed")
     }
 
     @Test
