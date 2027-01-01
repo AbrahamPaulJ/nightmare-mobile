@@ -39,12 +39,12 @@ jobs:
           cd ../build/host; ninja gpu_check > b.log 2>&1 || { grep -E 'error' -A4 b.log | head -60; exit 1; }
       - name: One picture
         run: |
-          set -uo pipefail; T="$RUNNER_TEMP"; F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); mkdir -p got
+          set +e -uo pipefail; T="$RUNNER_TEMP"; F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); mkdir -p got
           python3 -c 'import numpy, PIL' 2>/dev/null || pip install -q --break-system-packages numpy pillow
           curl -sfL --retry 5 -o $T/dit.safetensors "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors" && g++ -O2 -std=c++17 -o neutral check/neutral.cc && ./neutral $T/dit.safetensors $T/n.safetensors && rm $T/dit.safetensors || exit 1
           curl -fsSL --retry 5 -o $T/tae.safetensors "https://raw.githubusercontent.com/madebyollin/taehv/$TAEHV/safetensors/taew2_1.safetensors" || exit 1
           python3 anima/words.py ref/512-1 $T/words.safetensors || exit 1
-          cp ref/512-1/final.f32 $T/final.f32; mv ref $T/away   # from here on nothing of the engine's folder can be read
+          cp ref/512-1/final.f32 $T/final.f32; mv ref $T/away || exit 1   # from here on nothing of the engine's folder can be read
           M="type=int8f32 prio=normal seconds=3000 model=$T/n.safetensors store=$T/ready.bin parts=2"
           "$F" picture $M words=$T/words.safetensors decoder=$T/tae.safetensors png=got/a.png save=got/a.f32 2>&1 | grep -v '^output'; [ ${PIPESTATUS[0]} = 0 ] || exit 1
           # the same ten steps the way they ran until today

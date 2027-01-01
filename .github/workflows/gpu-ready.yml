@@ -50,7 +50,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/anima/neutral_check.py" dit.safetensors n.safetensors
       - name: Today's way, the neutral file, and the stored weights
         run: |
-          set -uo pipefail; T="$RUNNER_TEMP"; F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); mkdir -p got
+          set +e -uo pipefail; T="$RUNNER_TEMP"; F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); mkdir -p got
           go() { n=$1; shift; echo "=== $n"; "$F" real prio=normal seconds=2000 tokens=1024 type=int8f32 gelu=tanh sum=0.0625 lift=1 steps=10 parts=2 in=ref/512-1 save=got/$n.f32 "$@" > $n.txt 2>&1; r=$?; grep -vE '^output' $n.txt; echo "exit $r"; return $r; }
           say() { grep -q "$2" $1.txt || { echo "MISSING in $1: $2"; exit 1; }; }
           go today model=$T/dit.safetensors swap=$T/swap.bin stop=2 || exit 1
@@ -61,13 +61,13 @@ jobs:
           m=$(sed -n 's/^read from the model.s file: \([0-9]*\) MB.*/\1/p' second.txt); [ "$m" -lt 100 ] || { echo "the second start read $m MB of the model"; exit 1; }
           ls -l $T/ready.bin; [ ! -e $T/ready.bin.part ] || exit 1
           # one number changed: told, taken away, and not used
-          python3 - "$T/ready.bin" <<'P'
+          python3 - "$T/ready.bin" <<'P' || exit 1
           import sys
           f = open(sys.argv[1], 'r+b'); f.seek(700_000_000); b = f.read(1)[0]; f.seek(700_000_000); f.write(bytes([b ^ 1]))
           P
           go changed model=$T/n.safetensors store=$T/ready.bin stop=2; [ $? = 7 ] && [ ! -e $T/ready.bin ] || exit 1
           # a file that is not ours is left alone
-          echo "somebody's file, longer than the sixteen first letters" > $T/other.bin; cp $T/other.bin $T/other.was
+          echo "somebody's file, longer than the sixteen first letters" > $T/other.bin; cp $T/other.bin $T/other.was || exit 1
           go other model=$T/n.safetensors store=$T/other.bin stop=1; [ $? = 2 ] && cmp $T/other.bin $T/other.was || exit 1
           # written for one way of calculating, asked for another: made anew
           go third model=$T/n.safetensors store=$T/ready.bin stop=1 || exit 1
