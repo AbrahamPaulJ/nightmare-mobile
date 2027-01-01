@@ -1,5 +1,5 @@
 diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
-index 4f54aed..b01f02b 100644
+index 4f54aed..ad45492 100644
 --- a/src/ggml-hexagon/ggml-hexagon.cpp
 +++ b/src/ggml-hexagon/ggml-hexagon.cpp
 @@ -6865,7 +6865,7 @@ static bool ggml_hexagon_supported_qknorm_rope(const struct ggml_tensor * op) {
@@ -11,6 +11,57 @@ index 4f54aed..b01f02b 100644
             ggml_nelements(theta) >= src->ne[2] * 2 * head_dim &&
             src->nb[0] == sizeof(float) &&
             src->nb[1] % sizeof(float) == 0 &&
+@@ -8051,6 +8051,19 @@ static const char * nm_hmx_selftest_verdict(const nm_hmx_selftest_result & r) {
+                            : "WRONG";
+ }
+ 
++// nightmare: a unit that fails its self-test is not used. The test runs when the session's first backend is made, before a weight is stored in
++// the unit's own layout, so the switches still count: a wrong fp16 unit leaves the INT8 one, tested next, and a wrong INT8 one leaves HVX.
++// Only for what the unit computed wrongly or not at all, not for a missing buffer. NM_HMX_SELFTEST_ACT=0 goes on as before; 1 or 2 in
++// NM_HMX_SELFTEST_BAD takes that many tests for wrong, to see the way out on a phone whose unit is right.
++static bool nm_hmx_selftest_bad(const nm_hmx_selftest_result & r, int nth) {
++    const char * act = getenv("NM_HMX_SELFTEST_ACT");
++    const char * bad = getenv("NM_HMX_SELFTEST_BAD");
++    if (act && atoi(act) == 0) {
++        return false;
++    }
++    return (bad && atoi(bad) >= nth) || r.status == -2 || r.status == -3 || (r.status == 0 && !(r.rel < 0.05));
++}
++
+ static void ggml_hexagon_hmx_selftest(ggml_backend_t backend, ggml_backend_dev_t dev, ggml_hexagon_session * sess) {
+     static std::mutex                               mtx;
+     static std::unordered_set<ggml_hexagon_session *> done;
+@@ -8077,6 +8090,18 @@ static void ggml_hexagon_hmx_selftest(ggml_backend_t backend, ggml_backend_dev_t
+             GGML_LOG_INFO("ggml-hex: %s HMX self-test: %s, rel-err %.4f, out/ref %.3f, max-err %.3g\n", sess->c_name(),
+                           nm_hmx_selftest_verdict(r), r.rel, r.ratio, r.maxerr);
+         }
++        if (nm_hmx_selftest_bad(r, 1)) {
++            if (opt_arch >= 73 && opt_arch <= 81) {
++                opt_hmx_i8only = opt_w8a8 = 1;
++                setenv("NM_CONV3D_I8", "0", 0);  // dit/302: not looked at on such a chip yet
++                GGML_LOG_WARN("ggml-hex: %s the fp16 matrix unit is not used: INT8 alone from here\n", sess->c_name());
++            } else {
++                opt_nhmx    = 0;
++                sess->n_hmx = 0;
++                GGML_LOG_WARN("ggml-hex: %s the matrix unit is not used: HVX alone from here\n", sess->c_name());
++                return;
++            }
++        }
+     }
+ 
+     const char * env8 = getenv("NM_HMX_I8_SELFTEST");
+@@ -8098,6 +8123,11 @@ static void ggml_hexagon_hmx_selftest(ggml_backend_t backend, ggml_backend_dev_t
+     const nm_hmx_selftest_result & w = (r4.status != 0) ? r4 : (r8.status != 0) ? r8 : (r8.rel > r4.rel ? r8 : r4);
+     GGML_LOG_INFO("ggml-hex: %s HMX int8 self-test: %s, rel-err %.4f, out/ref %.3f, max-err %.3g, q4_0 %.4f, q8_0 %.4f\n",
+                   sess->c_name(), nm_hmx_selftest_verdict(w), w.rel, w.ratio, w.maxerr, r4.rel, r8.rel);
++    if (nm_hmx_selftest_bad(w, 2)) {
++        opt_nhmx = opt_w8a8 = opt_hmx_i8only = 0;
++        sess->n_hmx = 0;
++        GGML_LOG_WARN("ggml-hex: %s the matrix unit is not used: HVX alone from here\n", sess->c_name());
++    }
+ }
+ 
+ static ggml_backend_t ggml_backend_hexagon_device_init(ggml_backend_dev_t dev, const char * params) {
 diff --git a/src/ggml-hexagon/htp/qknorm-rope-ops.c b/src/ggml-hexagon/htp/qknorm-rope-ops.c
 index 9ef99f3..e94e0e1 100644
 --- a/src/ggml-hexagon/htp/qknorm-rope-ops.c
