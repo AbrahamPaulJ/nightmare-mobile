@@ -89,11 +89,14 @@ Galaxy S25 Ultra (Snapdragon 8 Elite, 12 GB). Pictures are 1024x1024 unless the 
 | Qwen Image 2.1 Turbo ³ | 8 | 60 s | Dec 2026 |
 | FLUX.3 Klein ³ | 16 | 72 to 83 s | Dec 2026 |
 | Krea 2 Turbo ² | 8 | 89 s | Jan 2027 |
+| Krea 2 Identity Edit (640x896) ⁴ | 8 | 2 min 49 s | Jan 2027 |
+| Krea 2 Edit (768x768) ⁴ | 8 | 2 min 59 s | Jan 2027 |
 
-**Video, music and upscaling**
+**3D, video, music and upscaling**
 
 | Model | What | Time | Measured |
 |---|---|--:|---|
+| TRELLIS.2 ⁴ | 3D model with colours from one picture | 5 min 55 s | Jan 2027 |
 | Wan 2.2 Turbo | 2 s clip, 832x480 | 1 min | Dec 2026 |
 | Wan 2.2 Turbo | 5 s clip, 832x480 | 2 min 43 s | Oct 2026 |
 | Wan 2.2 Turbo | 1 s clip, 1280x704 | 1 min 10 s | Dec 2026 |
@@ -109,7 +112,8 @@ Galaxy S25 Ultra (Snapdragon 8 Elite, 12 GB). Pictures are 1024x1024 unless the 
 
 ¹ Model already loaded.  
 ² Since version 1.6.501: whole picture right after opening the app, loading included, on a cooled phone.  
-³ The engine timed on its own, outside the app.
+³ The engine timed on its own, outside the app.  
+⁴ One run in version 1.6.501, loading included.
 
 **[Everything it does](https://abrahampaulj.github.io/nightmare-mobile/features/)**, with measurements, and the **[user guide](https://abrahampaulj.github.io/nightmare-mobile/)**, which explains each part.
 
