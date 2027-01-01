@@ -31,3 +31,4 @@
 312-anima-lllite the GPU engines come later: not timed there yet
 312b-anima-lllite-abi114 its interface: the backend asks the GPU engine for 112
 331-hexagon-int8-chunks-by-cost NPU only
+333-cut-handoff not timed on a GPU yet

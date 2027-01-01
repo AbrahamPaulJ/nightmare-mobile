@@ -125,6 +125,11 @@ jobs:
         run: |
           if ! grep -q '/326-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
           JOBS=$(nproc) bash backend-patches/dit/tests/326-anima-text-once/run.sh /tmp/k253
+      - name: 333, parts that write into the next part's input, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/333-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          bash backend-patches/dit/tests/333-cut-handoff/run.sh /tmp/k253
       - name: 327, Anima's empty text rows as a few with a weight, no model file
         if: ${{ !cancelled() }}
         run: |

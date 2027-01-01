@@ -1,0 +1,300 @@
+diff --git a/src/core/ggml_runner.cpp b/src/core/ggml_runner.cpp
+index bd173e6..479f110 100644
+--- a/src/core/ggml_runner.cpp
++++ b/src/core/ggml_runner.cpp
+@@ -1,5 +1,6 @@
+ #include <algorithm>
+ #include <cstdlib>
++#include <cstring>
+ #include <map>
+ #include <thread>
+ #include <utility>
+@@ -689,6 +690,12 @@ void GGMLRunner::set_runtime_backends(const std::vector<ggml_backend_t>& backend
+     graph_cut_layer_split_primary_notice_logged_ = false;
+ }
+ 
++// nightmare (dit/333): a segment writes its outputs straight into the buffers the next segments read; NM_CUT_HANDOFF=0 copies them.
++static bool nm_cut_handoff() {
++    const char* value = std::getenv("NM_CUT_HANDOFF");
++    return value == nullptr || std::strcmp(value, "0") != 0;
++}
++
+ static size_t add_bytes(size_t a, size_t b) {
+     return b > SIZE_MAX - a ? SIZE_MAX : a + b;
+ }
+@@ -872,6 +879,7 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+     enum { T_BIND, T_MEASURE, T_WEIGHTS, T_ALLOC, T_RESERVE, T_EXEC, T_STALL, T_CAPTURE, T_LOAD, T_N };
+     int64_t seg_us[T_N] = {};
+     int preloads        = 0;
++    cut_cache_.counts   = {};
+     const int64_t seg_t0 = ggml_time_us();
+     int64_t seg_tq       = seg_t0;
+     auto lap             = [&](int i) { const int64_t n = ggml_time_us(); seg_us[i] += n - seg_tq; seg_tq = n; };
+@@ -911,8 +919,8 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+         if (!workspace_.prepare(measurement)) {
+             return fail_segment("workspace preparation");
+         }
+-        const size_t cut_bytes       = last ? 0 : cut_cache_.estimate_output_bytes(graph, segment);
+-        const size_t new_cache_bytes = add_bytes(cut_bytes, cache_.pending_bytes(segment_graph));
++        const size_t cut_bytes = last ? 0 : cut_cache_.estimate_output_bytes(graph, segment);
++        size_t new_cache_bytes = add_bytes(cut_bytes, cache_.pending_bytes(segment_graph));
+         auto ensure_capacity         = [&]() {
+             sync_runtime_residency();
+             auto requests = memory_requests(measurement.buffers, new_cache_bytes);
+@@ -934,6 +942,13 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+         if (!workspace_.prepare(measurement) || !ensure_capacity()) {
+             return fail_segment("workspace capacity check");
+         }
++        // dit/333: not with a scheduler, whose ops on the processor would have to write into the backend's memory.
++        if (segmented && !last && !measurement.scheduler && nm_cut_handoff()) {
++            if (!cut_cache_.hand_over(graph, segment)) {
++                return fail_segment("output buffers");
++            }
++            new_cache_bytes = add_bytes(cut_cache_.estimate_output_bytes(graph, segment), cache_.pending_bytes(segment_graph));
++        }
+         if (!workspace_.allocate(segment_graph, [&](ggml_backend_sched_t scheduler, ggml_cgraph* current) {
+                 pin_multi_device_nodes(scheduler, current);
+             })) {
+@@ -1009,6 +1024,10 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+                  get_desc().c_str(), (ggml_time_us() - seg_t0) / 1e6, seg_us[T_EXEC] / 1e6, seg_us[T_STALL] / 1e6,
+                  seg_us[T_WEIGHTS] / 1e6, seg_us[T_RESERVE] / 1e6, seg_us[T_CAPTURE] / 1e6, seg_us[T_ALLOC] / 1e6, seg_us[T_MEASURE] / 1e6,
+                  seg_us[T_BIND] / 1e6, preloads, seg_us[T_LOAD] / 1e6);
++        const auto& cuts = cut_cache_.counts;  // dit/333: of `capture` and `alloc`, what the outputs themselves took
++        LOG_INFO("%s outputs between segments: %d handed over, %d copied (%d through the heap), %.0f MB in %.3fs, %d new buffers in %.3fs",
++                 get_desc().c_str(), cuts.handed, cuts.copied, cuts.host, cuts.bytes / (1024.0 * 1024.0), cuts.copy_us / 1e6,
++                 cuts.made, cuts.make_us / 1e6);
+     }
+     if (segments_changed || peak_compute_bytes != logged_compute_bytes_) {
+         for (const auto& entry : peak_compute_bytes) {
+diff --git a/src/core/runner_cache.cpp b/src/core/runner_cache.cpp
+index bf5c33e..68d1364 100644
+--- a/src/core/runner_cache.cpp
++++ b/src/core/runner_cache.cpp
+@@ -24,12 +24,9 @@ namespace sd {
+         ggml_free(context);
+     }
+ 
+-    std::unique_ptr<CachedTensor> CachedTensor::copy(ggml_backend_t backend,
++    std::unique_ptr<CachedTensor> CachedTensor::make(ggml_backend_t backend,
+                                                      const std::string& name,
+-                                                     ggml_tensor* source) {
+-        if (ggml_graph_cut::tensor_buffer(source) == nullptr) {
+-            return nullptr;
+-        }
++                                                     const ggml_tensor* source) {
+         auto entry     = std::make_unique<CachedTensor>();
+         entry->context = ggml_init({2 * ggml_tensor_overhead(), nullptr, true});
+         if (entry->context == nullptr) {
+@@ -43,7 +40,19 @@ namespace sd {
+         if (entry->buffer == nullptr) {
+             return nullptr;
+         }
+-        entry->fill(source);
++        return entry;
++    }
++
++    std::unique_ptr<CachedTensor> CachedTensor::copy(ggml_backend_t backend,
++                                                     const std::string& name,
++                                                     ggml_tensor* source) {
++        if (ggml_graph_cut::tensor_buffer(source) == nullptr) {
++            return nullptr;
++        }
++        auto entry = make(backend, name, source);
++        if (entry != nullptr) {
++            entry->fill(source);
++        }
+         return entry;
+     }
+ 
+@@ -138,18 +147,17 @@ namespace sd {
+         return bytes;
+     }
+ 
+-    // A same-shape spare on the backend's default buffer type, refilled from `source` and renamed; null if none fits.
++    // A same-shape spare on the backend's default buffer type, renamed, its old content still in it; null if none fits.
+     static std::unique_ptr<CachedTensor> take_spare(std::vector<std::unique_ptr<CachedTensor>>& spares,
+                                                     ggml_backend_t backend,
+                                                     const std::string& name,
+-                                                    ggml_tensor* source) {
++                                                    const ggml_tensor* source) {
+         ggml_backend_buffer_type_t buffer_type = ggml_backend_get_default_buffer_type(backend);
+         for (auto spare = spares.begin(); spare != spares.end(); ++spare) {
+             if ((*spare)->fits(source) && ggml_backend_buffer_get_type((*spare)->buffer) == buffer_type) {
+                 auto entry = std::move(*spare);
+                 spares.erase(spare);
+                 ggml_set_name(entry->tensor, name.c_str());
+-                entry->fill(source);
+                 return entry;
+             }
+         }
+@@ -173,7 +181,9 @@ namespace sd {
+             }
+             GGML_ASSERT(ggml_is_contiguous(output.second));
+             auto entry = take_spare(spare_, backend_, output.first, output.second);
+-            if (entry == nullptr) {
++            if (entry != nullptr) {
++                entry->fill(output.second);
++            } else {
+                 entry = CachedTensor::copy(backend_, output.first, output.second);
+             }
+             if (entry == nullptr) {
+@@ -212,7 +222,7 @@ namespace sd {
+     }
+ 
+     size_t GraphCutTensorCache::resident_bytes(ggml_backend_dev_t device) const {
+-        return sd::resident_bytes(tensors_, device) + spare_bytes(spare_, device);
++        return sd::resident_bytes(tensors_, device) + sd::resident_bytes(handed_, device) + spare_bytes(spare_, device);
+     }
+ 
+     size_t GraphCutTensorCache::estimate_output_bytes(
+@@ -231,7 +241,8 @@ namespace sd {
+         for (size_t output_idx = 0; output_idx < segment.output_node_indices.size(); ++output_idx) {
+             ggml_tensor* output = ggml_graph_cut::output_tensor(graph, segment, output_idx);
+             if (output == nullptr || !ggml_graph_cut::is_graph_cut_tensor(output) ||
+-                !segment.future_cut_names.count(output->name)) {
++                !segment.future_cut_names.count(output->name) ||
++                handed_.count(output->name)) {  // dit/333: in resident_bytes() already
+                 continue;
+             }
+             ggml_tensor* source      = ggml_graph_cut::cache_source_tensor(output);
+@@ -265,6 +276,50 @@ namespace sd {
+         }
+     }
+ 
++    bool GraphCutTensorCache::hand_over(ggml_cgraph* graph, const ggml_graph_cut::Segment& segment) {
++        handed_.clear();
++        std::unordered_set<const ggml_tensor*> inside;
++        for (int index : segment.internal_node_indices) {
++            inside.insert(ggml_graph_node(graph, index));
++        }
++        // ggml flattens view chains: the tensor that owns the bytes is the view's source or the tensor itself.
++        auto owner = [](ggml_tensor* tensor) { return tensor->view_src != nullptr ? tensor->view_src : tensor; };
++        std::map<const ggml_tensor*, int> outputs_of;
++        for (int index : segment.output_node_indices) {
++            ++outputs_of[owner(ggml_graph_node(graph, index))];
++        }
++        for (int index : segment.output_node_indices) {
++            ggml_tensor* output = ggml_graph_node(graph, index);
++            if (!ggml_graph_cut::is_graph_cut_tensor(output) || !segment.future_cut_names.count(output->name) ||
++                handed_.count(output->name)) {
++                continue;
++            }
++            ggml_tensor* target = owner(output);
++            // Copied as before: bytes that are not this segment's own (an input, a weight or an earlier cut passed on), that two
++            // outputs share, or that have a place already.
++            if (!inside.count(target) || target->op == GGML_OP_NONE || target->view_src != nullptr || outputs_of[target] != 1 ||
++                target->buffer != nullptr || target->data != nullptr || !ggml_is_contiguous(target)) {
++                continue;
++            }
++            // A spare is a buffer prune() gave up: no segment still to come reads it.
++            auto entry = take_spare(spare_, backend_, output->name, target);
++            if (entry == nullptr) {
++                const int64_t t0 = ggml_time_us();
++                entry            = CachedTensor::make(backend_, output->name, target);
++                counts.make_us += ggml_time_us() - t0;
++                if (entry == nullptr) {
++                    return false;
++                }
++                ++counts.made;
++            }
++            target->buffer         = entry->tensor->buffer;
++            target->data           = entry->tensor->data;
++            target->extra          = entry->tensor->extra;
++            handed_[output->name] = std::move(entry);
++        }
++        return true;
++    }
++
+     bool GraphCutTensorCache::capture(ggml_cgraph* graph,
+                                       const ggml_graph_cut::Segment& segment,
+                                       const char* log_desc) {
+@@ -277,9 +332,27 @@ namespace sd {
+                 continue;
+             }
+             ggml_tensor* source = ggml_graph_cut::cache_source_tensor(output);
++            auto handed         = handed_.find(output->name);
++            if (handed != handed_.end() && handed->second->tensor->data == source->data) {
++                tensors_[output->name] = std::move(handed->second);
++                handed_.erase(handed);
++                ++counts.handed;
++                continue;
++            }
++            const int64_t t0                    = ggml_time_us();
+             std::unique_ptr<CachedTensor> entry = take_spare(spare_, backend_, output->name, source);
+-            if (entry == nullptr) {
+-                entry = CachedTensor::copy(backend_, output->name, source);
++            if (entry == nullptr && ggml_graph_cut::tensor_buffer(source) != nullptr) {
++                entry = CachedTensor::make(backend_, output->name, source);
++                ++counts.made;
++            }
++            const int64_t t1 = ggml_time_us();
++            if (entry != nullptr) {
++                entry->fill(source);
++                counts.make_us += t1 - t0;
++                counts.copy_us += ggml_time_us() - t1;
++                counts.bytes += ggml_nbytes(source);
++                counts.host += source->view_src != nullptr || !ggml_is_contiguous(source) || source->buffer == nullptr;
++                ++counts.copied;
+             }
+             if (entry == nullptr) {
+                 LOG_ERROR("%s failed to capture graph cut tensor: %s", log_desc, output->name);
+@@ -290,6 +363,7 @@ namespace sd {
+             ++copied_count;
+             tensors_[output->name] = std::move(entry);
+         }
++        handed_.clear();
+         ggml_backend_synchronize(backend_);
+         if (copied_count > 0) {
+             LOG_DEBUG("%s graph cut cache added %6.2f MB (%zu tensors)",
+diff --git a/src/core/runner_cache.h b/src/core/runner_cache.h
+index db1f338..bf941be 100644
+--- a/src/core/runner_cache.h
++++ b/src/core/runner_cache.h
+@@ -19,6 +19,10 @@ namespace sd {
+         ggml_backend_buffer_t buffer = nullptr;
+         ggml_tensor* tensor          = nullptr;
+         ~CachedTensor();
++        // nightmare (dit/333): a buffer for what `source` will hold, nothing written yet.
++        static std::unique_ptr<CachedTensor> make(ggml_backend_t backend,
++                                                  const std::string& name,
++                                                  const ggml_tensor* source);
+         static std::unique_ptr<CachedTensor> copy(ggml_backend_t backend,
+                                                   const std::string& name,
+                                                   ggml_tensor* source);
+@@ -65,19 +69,36 @@ namespace sd {
+         // every segment's output, the same shape each time; a fresh entry was a new backend buffer (on Hexagon an
+         // rpcmem allocation and a DSP mapping) and the pruned one was freed.
+         std::vector<std::unique_ptr<CachedTensor>> spare_;
++        // nightmare (dit/333): buffers the running segment writes its outputs into, by output name, until capture takes them.
++        CachedTensors handed_;
+ 
+     public:
++        // nightmare (dit/333): what the outputs of a step's segments cost, for the step's line.
++        struct Counts {
++            int handed      = 0;  // written where the next segment reads them
++            int copied      = 0;
++            int host        = 0;  // of these, through a buffer on the heap: a view or not contiguous
++            int made        = 0;  // new backend buffers
++            size_t bytes    = 0;  // copied
++            int64_t copy_us = 0;
++            int64_t make_us = 0;
++        } counts;
++
+         explicit GraphCutTensorCache(ggml_backend_t backend)
+             : backend_(backend) {}
+         ggml_tensor* get(const std::string& name) const;
+         size_t resident_bytes(ggml_backend_dev_t device) const;
+         size_t estimate_output_bytes(ggml_cgraph* graph,
+                                      const ggml_graph_cut::Segment& segment) const;
++        // nightmare (dit/333): before the segment is allocated, give its outputs the buffers the later segments will read, so that
++        // capture has nothing to copy. An output this cannot be done for is left alone and copied as before.
++        bool hand_over(ggml_cgraph* graph, const ggml_graph_cut::Segment& segment);
+         bool capture(ggml_cgraph* graph, const ggml_graph_cut::Segment& segment, const char* log_desc);
+         void prune(const std::unordered_set<std::string>& keep_names);
+         void clear() {
+             tensors_.clear();
+             spare_.clear();
++            handed_.clear();
+         }
+     };
+ }
