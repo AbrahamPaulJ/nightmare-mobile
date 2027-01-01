@@ -164,6 +164,7 @@ fun PictureActions(
     // viewer on a new picture is a new download.
     var lastDownload by remember(pictureKey) { mutableStateOf(0L) }
     var confirming by remember { mutableStateOf(false) }
+    IconAreas {
     // ⚠⚠ **CLEAR, not delete** (the user's call, 2026-09-17): on a node this
     // empties the node; the picture is gone only if nothing else holds it. An
     // AUTOSAVED History copy goes with it; a hand-kept one stays.
@@ -294,6 +295,7 @@ fun PictureActions(
             )
         }
     } }
+    }
 
     if (confirming && onDelete != null) {
         ConfirmDelete(
@@ -312,3 +314,22 @@ fun PictureActions(
         )
     }
 }
+
+/**
+ * ⭐ Side by side, an icon takes the taps of its own width and of the gap beside it. ⚠ Each asked for 48dp: the areas lay over one another, and
+ * Android was told only what the next icon left of each, so a tool that taps the middle of it hit the one before (at half size, 2027-01-02).
+ * Up and down it stays 48dp.
+ */
+@Composable
+internal fun IconAreas(content: @Composable () -> Unit) {
+    val of = androidx.compose.ui.platform.LocalViewConfiguration.current
+    val narrow = remember(of) {
+        object : androidx.compose.ui.platform.ViewConfiguration by of {
+            override val minimumTouchTargetSize get() = androidx.compose.ui.unit.DpSize(ICON_STEP, of.minimumTouchTargetSize.height)
+        }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalViewConfiguration provides narrow, content = content)
+}
+
+/** An icon and the gap to the next. */
+private val ICON_STEP = 34.dp
