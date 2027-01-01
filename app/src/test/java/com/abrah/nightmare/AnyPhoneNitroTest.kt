@@ -67,7 +67,7 @@ class AnyPhoneNitroTest {
             assertEquals(said, 3_506_423_872L, nitro.buildFor(caps)!!.files.first().bytes)
             assertEquals(said, "CPU", routeOf(nitro, caps))
             DitRoute.setForTest(emptyMap())
-            assertEquals(said, if (openCl) DitRoute.No.GPU_FAILED else DitRoute.No.NO_OPENCL, DitRoute.whyNot(nitro, RunOn.GPU, caps))
+            assertEquals(said, if (openCl) DitRoute.No.UNTESTED else DitRoute.No.NO_OPENCL, DitRoute.whyNot(nitro, RunOn.GPU, caps))
             // Klein 4B is offered where it was, on the CPU now; 9B nowhere.
             assertEquals(said, openCl, klein4.buildFor(caps) != null)
             assertEquals(said, "CPU", routeOf(klein4, caps))
@@ -90,6 +90,51 @@ class AnyPhoneNitroTest {
             // Klein 4B had no RAM limit there and has none now.
             assertNotNull(soc, klein4.buildFor(small))
         }
+    }
+
+    /** ⭐ A copy that is on the phone stays usable, under the RAM limit and with the other weights file too, and nothing is asked for again. */
+    @Test
+    fun anInstalledCopyIsKept() {
+        for (openCl in listOf(true, false)) for (ram in listOf(5.5, 11.0)) for (build in nitro.builds) {
+            onChip("Google", "Tensor G4")
+            DitGpu.openClForTest = openCl
+            DeviceProbe.measuredForTest(gb(ram))
+            val said = "OpenCL $openCl, $ram GB, ${build.files.first().bytes} bytes"
+            assertTrue("the control: nothing is here", nitro.missing(ctx).isNotEmpty())
+            for (f in build.files) java.io.File(nitro.ownDir(ctx), f.name).apply { parentFile!!.mkdirs() }.let { java.io.RandomAccessFile(it, "rw").use { r -> r.setLength(f.bytes) } }
+            assertEquals(said, emptyList<String>(), nitro.missing(ctx))
+            assertTrue(said, nitro.keptHere(DeviceProbe.caps()))
+            // ⚠ Half a file is no copy.
+            java.io.RandomAccessFile(java.io.File(nitro.ownDir(ctx), "dit.gguf"), "rw").use { it.setLength(1000) }
+            assertEquals(said, listOf("dit.gguf"), nitro.missing(ctx))
+            nitro.ownDir(ctx).deleteRecursively()
+        }
+        onChip("QTI", "SM8750")
+        assertFalse(nitro.keptHere(DeviceProbe.caps()))
+    }
+
+    /** ⚠ The run log's long CPU warning names an NPU, a GPU and another model's 96 minutes: not for one step at 512x512. Klein 4B keeps it. */
+    @Test
+    fun theRunLogSaysNothingOfAnotherModel() {
+        onChip("Google", "Tensor G4")
+        DitGpu.openClForTest = true
+        val caps = gb(11.0)
+        fun words(s: ModelSpec, sampler: SdSampler) = sampler.cpuWords(Node("s", sampler.name, params = mapOf("model" to s.id)), s, caps)
+        assertNull(words(nitro, SdSampler.ZIMAGE))
+        assertEquals(R.string.run_dit_all_cpu, words(klein4, SdSampler.FLUX2))
+    }
+
+    /** ⚠ Only for a model that takes this route: Z-Image itself is not offered there, and its launch fetched a file nothing reads. */
+    @Test
+    fun onlyItsOwnDecoderIsFetched() {
+        onChip("Google", "Tensor G4")
+        DitGpu.openClForTest = false
+        val caps = gb(11.0)
+        val asked = mutableListOf<String>()
+        fun launch(s: ModelSpec) { DitGpu.taeTried.clear(); DitGpu.launchTinyDecoder(ctx, s, caps, background = { it() }) { asked += s.id } }
+        for (s in ModelCatalog.builtIn.filter { it.isDit }) launch(s)
+        assertEquals(listOf(nitro.id), asked)
+        DitGpu.taeTried.clear()
     }
 
     /** ⚠ Told before the download: an engine for these cores exists only as the one that links an OpenCL driver. */

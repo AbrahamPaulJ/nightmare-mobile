@@ -176,7 +176,8 @@ object DitRoute {
         RunOn.CPU -> if (spec.hexOnly) No.UNTESTED else null
         RunOn.GPU -> when {
             !DitGpu.hasOpenCl -> No.NO_OPENCL
-            DitGpu.onCpu(caps) -> No.GPU_FAILED
+            DitGpu.failed -> No.GPU_FAILED
+            DitGpu.offSnapdragon(caps) -> No.UNTESTED  // ⚠ nobody tried to start it there
             spec.hexOnly -> No.UNTESTED
             !spec.gpu && !spec.gpuNoHmx && !gpuFamily(spec.family) -> No.UNTESTED
             !gpuFile(spec) -> No.NOT_GGUF

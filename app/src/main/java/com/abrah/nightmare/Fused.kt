@@ -1531,6 +1531,8 @@ class SdSampler(
     /** ⚠ Pure: which words a render on the CPU is told ([ditAllOnCpu]), or null when it is not on it. */
     internal fun cpuWords(node: Node, spec: ModelSpec, caps: DeviceProbe.Caps): Int? = when {
         !ditAllOnCpu(spec, caps, offHexAnima(node, spec)) -> null
+        // ⚠ One step at 512x512 on its card already: the words are of an NPU, a GPU and minutes a step of another model.
+        spec.anyPhone && DitGpu.offSnapdragon(caps) -> null
         offHexAnima(node, spec) -> R.string.run_moss_off_npu
         else -> R.string.run_dit_all_cpu
     }

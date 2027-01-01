@@ -4661,7 +4661,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val caps = DeviceProbe.caps()
         return ModelCatalog.all
             .filter { it.family == t.family && !it.matte && SdSampler.takes(t.inpaint, it, caps) }
-            .filter { (it.isCustom || it.buildFor(caps) != null) && !it.int8Blocked(caps) && !it.coresTooOld && it.installed(ctx) }
+            .filter { (it.isCustom || it.buildFor(caps) != null || it.keptHere(caps)) && !it.int8Blocked(caps) && !it.coresTooOld && it.installed(ctx) }
             .minByOrNull { if (it.id == SelectedModel.id) 0 else if (it.id == first?.id) 1 else if (it.id != com.abrah.nightmare.MossModes.FULL) 2 else 3 }
     }
 

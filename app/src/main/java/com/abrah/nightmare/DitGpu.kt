@@ -259,7 +259,7 @@ object DitGpu {
     ): String? {
         int8TinyDecoder(context, spec)?.let { return it }
         val tae = int8Tae(spec) ?: return null
-        if (DitDecoder.full(spec!!.id) || !spec.i8HmxOn(caps) && !offSnapdragon(caps)) return null
+        if (DitDecoder.full(spec!!.id) || !spec.i8HmxOn(caps) && !(offSnapdragon(caps) && runs(spec, caps))) return null
         synchronized(taeTried) {
             if (taeTried[tae.file]?.let { now - it < TAE_RETRY_MS } == true) return null
             taeTried[tae.file] = now

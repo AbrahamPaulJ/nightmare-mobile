@@ -948,6 +948,12 @@ data class ModelSpec(
     private fun gpuBuild(): Build? =
         builds.filter { b -> b.files.any { it.name == "dit.gguf" } }.let { l -> if (offersUpdate) l.firstOrNull() else l.minByOrNull { it.bytes } }
 
+    /**
+     * ⭐ Off a Snapdragon an [anyPhone] model that is on the phone is used whatever [buildFor] offers: the RAM closes its download alone, and
+     * either of its files does, for the CPU reads both. ⚠ The Q8_0 one was never run on such a phone: it is kept, and never offered.
+     */
+    fun keptHere(caps: DeviceProbe.Caps): Boolean = anyPhone && !coresTooOld && DitGpu.offSnapdragon(caps)
+
     /** ⭐ ...with the RAM an [anyPhone] model asks for off a Snapdragon. */
     private fun gpuBuildOn(caps: DeviceProbe.Caps): Build? =
         gpuBuild()?.let { if (anyPhone && DitGpu.offSnapdragon(caps)) it.copy(minRamBytes = ModelCatalog.SMALL_RAM) else it }
@@ -1257,12 +1263,12 @@ data class ModelSpec(
         if (!d.isDirectory && MossModes.groupOf(id) == null && ModelCatalog.weightsGroup(id) != null) return active.map { it.name }
         // ⭐ The small decoder alone is no reason for Repair: the launch fetches it ([DitGpu.launchTinyDecoder]) and decodes with the full one meanwhile.
         val want = missingIn(d, filesHere(d)).let { if (it == listOf(ModelCatalog.QWEN21_TAE.name)) emptyList() else it }
-        if (want.isEmpty() || !isDit || builds.size < 2 || DitGpu.runs(this)) return want
         val caps = DeviceProbe.caps()
+        if (want.isEmpty() || !isDit || builds.size < 2 || DitGpu.runs(this) && !keptHere(caps)) return want
         // ⚠ A build made for this chip has no stand-in: the other one lacks the small decoder, and only that is fetched (31 MB).
         if (chipBlocked(caps) || buildFor(caps)?.fp16WrongOnly == true) return want
         val standIn = builds.firstOrNull { b ->
-            b.files.isNotEmpty() && b.files != active && b.runsOn(caps) && missingIn(d, b.files).isEmpty()
+            b.files.isNotEmpty() && b.files != active && (keptHere(caps) || b.runsOn(caps)) && missingIn(d, b.files).isEmpty()
         }
         return if (standIn != null) emptyList() else want
     }
