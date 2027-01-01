@@ -33,6 +33,7 @@
 # 329 (engine only, host side of ggml-hexagon): a test switch for 107, GGML_HEXAGON_WIDE_ROW_RULE=0 leaves its rule out; unset, nothing changes. Set at all, the log names where products with rows over 65,535 bytes go.
 # 333 (engine only, sd.cpp, NOT in a release): a model in parts writes each part's output straight into the buffer the next part reads, where 064 copied it (Z-Image 32 x 60 MB a step). NM_CUT_HANDOFF=0 copies as before. Copied still: two outputs in one piece of memory, bytes that are not the part's own, parts with ops on the processor. One more line a step says how many, and what the copies took.
 # 334 (engine only, NOT in a release): an INT8 product whose rows take several batches makes its weight's INT8 tiles in the first one only, as 166 does for fp8 weights, and keeps them in the DSP's own memory while the op runs. ⚠ Off unless GGML_HEXAGON_W8A8_ONCE=N (N batches or more): the same bytes, its gain is not measured yet, and it may cost time where the passes are many, as a tile in INT8 is nearly twice a 4-bit one. Test: sim-mm-ex.
+# 335 (engine only, NOT in a release): Z-Image's norm after attention and after the feed-forward, its gate and the residual in one pass (GATED_RESIDUAL with the norm's weight in it), where the norm wrote the whole picture to memory and the gate read it again. The same bytes as the two ops; NM_ZIMAGE_NORMED_RESIDUAL=0 keeps them. Its gain is not measured yet. Tests: sim-ops/normtest, blocks-cpu zimagem.
 # 331 (engine only, host side of ggml-hexagon, NOT in a release): GGML_HEXAGON_W8A8_MIN_COLS = 64, 96, 128 or 256 lets the INT8 products choose rows and columns by a cost; unset, nothing changes. 256 should choose as today. Same bytes: sim-mm-ex runs each INT8 case with its other chunks. Wan's whole-row norm (252) keeps its chunks whatever the switch says: it rounds by chunk.
 # 330 (engine only): NM_DIT_REF_ARGS, e.g. "preset=krea2_edit,ref_boost=2", takes the place of "preset=default" for an own-files model (Krea 2). Unset: as before. The log names what every edit was sent with.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
@@ -284,3 +285,5 @@ backend-patches/dit/330-ref-args-from-the-app.patch
 backend-patches/dit/331-hexagon-int8-chunks-by-cost.ggml.patch
 backend-patches/dit/333-cut-handoff.sdcpp.patch
 backend-patches/dit/334-hexagon-int8-tiles-once.ggml.patch
+backend-patches/dit/335-gated-residual-normed.ggml.patch
+backend-patches/dit/335-z-image-normed-residual.sdcpp.patch

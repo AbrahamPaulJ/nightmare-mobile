@@ -5,7 +5,7 @@ set -euo pipefail
 D=$(cd "$(dirname "$0")" && pwd) O=$(mktemp -d); trap 'rm -rf "$O"' EXIT
 g++ -std=c++17 -O2 -w -DGGML_MAX_NAME=160 -I"$SD_TREE/include" -I"$SD_TREE/src" -I"$SD_TREE" -I"$SD_TREE/ggml/include" -I"$SD_TREE/ggml/src" -I"$SD_TREE/thirdparty" "$D/blocktest.cpp" \
   -o "$O/t" -Wl,--start-group $(find "$SD_BUILD" -name '*.a') -Wl,--end-group -lpthread -ldl -lm
-OFF="NM_LORA_FUSED=0 NM_FLUX_FUSED=0 NM_ZIMAGE_FUSED=0 NM_ANIMA_QKV_FUSED=0 NM_ANIMA_FFN_FUSED=0 NM_KREA_FFN_FUSED=0"
+OFF="NM_LORA_FUSED=0 NM_FLUX_FUSED=0 NM_ZIMAGE_FUSED=0 NM_ZIMAGE_NORMED_RESIDUAL=0 NM_ANIMA_QKV_FUSED=0 NM_ANIMA_FFN_FUSED=0 NM_KREA_FFN_FUSED=0"
 rms() { python3 - "$1" "$2" <<'P'
 import struct, sys
 a, b = (struct.unpack('<%df' % (len(d) // 4), d) for d in (open(f, 'rb').read() for f in sys.argv[1:3]))
@@ -38,6 +38,7 @@ for t in q4_0 q8_0 fp8; do s=$([ $t = fp8 ] && echo s || true)
   check zimage $t 0 all "$X:2$s+0=1 $X:7$s+0=2 $X:6$s+0=1"
   for n in 1 2; do check zimage $t $n all "$X:2$s+$n=1 $X:7$s+$n=2 SWIGLU=1"; done
   check zimage $t 1 attn "$X:7$s+1=2 $X:6$s+0=1"
+  for n in 0 1; do check zimagem $t $n all "GATED_RESIDUAL=2 RMS_NORM=2"; done   # dit/335: of the four norms on whole rows only the two before the modulation are left
 done
 for t in q4_0 q8_0; do for n in 0 1 2; do check anima $t $n all "$X:2+$n=1 $X:3+$n=2 $X:5+$n=1"; done; check krea $t 0 all "$X:6+0=1"; check krea $t 1 attn "$X:6+0=1"; for n in 1 2; do check krea $t $n all "$X:0+$n=8 SWIGLU=1"; done; done
 for n in 0 1; do check anima fp8 $n all "RMS_NORM=4 GELU=1"; done; check krea fp8 0 all "SWIGLU=1"   # Anima and Krea take no scaled fp8 into the ops with an activation
