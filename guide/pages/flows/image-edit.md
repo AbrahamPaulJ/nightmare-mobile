@@ -83,11 +83,12 @@ non-commercial use only.
 | Use it to | change something in a photo, such as a jacket or the season | put the person in a photo into a new scene |
 | Write | what should change | the new scene, with the person in it |
 | Time for one edit at 768x768, loading included (Galaxy S25 Ultra, cooled) | 2 min 18 s | 2 min 21 s |
+| Time in the app at 640x896, loading included (Galaxy S25 Ultra, one run) | not measured | 2 min 49 s |
 
 In the one comparison made so far, Edit changed a whole jacket where Identity Edit changed only its sleeves, and Identity Edit
 kept the face closest in a new scene.
 
-- **One photo at a time.** With a photo, the size goes up to 768x768 in any shape, on an 8 Gen 2 up to 640x640. Without one, both make pictures from text, up to 2048x2048.
+- **One photo at a time.** With a photo, the size goes up to 768x768 in any shape, on an 8 Gen 2 up to 640x640. For a picture from text alone, use Krea 2 Turbo.
 - **Phones:** 12 GB of memory and an 8 Gen 3 or newer, or an 8 Gen 2. On the 8 Gen 2 they are experimental. Not on the 8s chips today.
 - On an 8 Elite or newer with less than 16 GB of memory, an edit needs about 4.5 GB of it free. With less, the app says so before it starts.
 

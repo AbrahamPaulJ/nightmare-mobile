@@ -999,6 +999,15 @@ class SdSampler(
         fun canInpaint(family: Family): Boolean =
             ALL.any { it.family == family && it.inpaint }
 
+        /**
+         * ⭐ Made to change a picture and nothing else: no Text to image on it (Abraham, 2027-01-01). Krea 2 Turbo is the two Krea edits' own weights
+         * without the edit LoRA; FLUX.2, Qwen Image and Ideogram 4.6 do both jobs with one model. ⚠ A saved flow that runs one without a picture still opens and runs.
+         */
+        fun editsOnly(family: Family): Boolean = family == Family.KREA2_EDIT
+
+        /** ⭐ …so the Model list of a sampler with no picture wired leaves [family] out, unless it is the one in use. */
+        fun listed(family: Family, pictureWired: Boolean, current: Boolean): Boolean = pictureWired || current || !editsOnly(family)
+
         /** ⭐ Whether a sampler that paints a mask ([inpaint]), or one that does not, can run on [m]: the node's Model list and Run's own offer. */
         fun takes(inpaint: Boolean, m: ModelSpec, caps: DeviceProbe.Caps): Boolean =
             // ⚠ A background remover never paints (RMBG 3.0 is Fibo's family since `fibo2.inpaint`, GitHub #179), and a Fill model only

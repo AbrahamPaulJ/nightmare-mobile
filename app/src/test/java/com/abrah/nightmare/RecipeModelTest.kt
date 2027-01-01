@@ -440,4 +440,24 @@ class RecipeModelTest {
         assertEquals("moss.inpaint", node.type)
         assertEquals("moss_image", (NODE_TYPES[node.type] as SdSampler).effectiveParams(node)["model"])
     }
+
+    /** ⭐ (Abraham, 2027-01-01) Why are the Krea 2 edits offered in Text to image? They are Krea 2 Turbo with an edit LoRA on it. */
+    @Test
+    fun theKreaEditsAreNotOfferedInTextToImage() {
+        fun flows(id: String) = com.abrah.nightmare.canvas.RECIPES.filter { it.runsOn(ModelCatalog.byId(id)!!) }.map { it.id }
+        for (id in listOf(ModelCatalog.KREA2_EDIT, ModelCatalog.KREA2_IDENTITY)) {
+            assertFalse(id, "txt2img" in flows(id)); assertTrue(id, "flux_edit" in flows(id))
+            SelectedModel.set(ctx, id)
+            val w = com.abrah.nightmare.canvas.defaultWorkflow()
+            assertEquals("its card opens on Krea 2 itself", ModelCatalog.KREA2_TURBO, samplerOf(w).params["model"])
+            assertEquals(SdSampler.KREA2.name, samplerOf(w).type)
+            assertEquals("with a prompt for a new picture", ModelCatalog.byId(ModelCatalog.KREA2_TURBO)!!.starterPrompt, w.graph.nodes.first { it.type == "core.prompt" }.params["prompt"])
+            assertEquals("the control: Image edit keeps it", id, samplerOf(com.abrah.nightmare.canvas.fluxEditWorkflow()).params["model"])
+        }
+        for (id in listOf("flux2_klein_4b", "ideogram_46_dev", ModelCatalog.KREA2_TURBO)) assertTrue("$id does both", "txt2img" in flows(id))
+        assertFalse(SdSampler.listed(Family.KREA2_EDIT, pictureWired = false, current = false))
+        assertTrue("a saved flow keeps the one it has", SdSampler.listed(Family.KREA2_EDIT, pictureWired = false, current = true))
+        assertTrue(SdSampler.listed(Family.KREA2_EDIT, pictureWired = true, current = false))
+        assertTrue(SdSampler.listed(Family.FLUX2, pictureWired = false, current = false))
+    }
 }

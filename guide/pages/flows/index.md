@@ -14,7 +14,7 @@ The list is ordered by **what the flow asks of your phone**, lightest first:
 
 | flow | what it does | needs |
 |---|---|---|
-| [Text to image](text-to-image.md) | A prompt in, a picture out | any model |
+| [Text to image](text-to-image.md) | A prompt in, a picture out | any picture model except the two Krea 2 edits |
 | [Image to image](image-to-image.md) | A photo re-imagined at the strength you choose | most picture models (not the edit ones: FLUX.2, FLUX.3 Klein, Qwen Image, Fibo 2.0, Ideogram 4.6, Krea 2 Edit) |
 | [Inpaint](inpaint.md) | Redo only the area you paint | most picture models (not Ideogram, FLUX.3 Klein or MiniMax H3 Image) |
 | [Upscale a photo](upscale.md) | A picture enlarged up to 4× | an upscaler (8–64 MB) |
