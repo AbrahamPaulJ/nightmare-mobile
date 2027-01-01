@@ -2299,6 +2299,9 @@
     <string name="knob_repaint_object">Перекрасить с Klein 4B</string>
     <string name="hint_repaint_object">FLUX.2 Klein 4B раскрашивает готовый объект с нескольких сторон. Занимает больше времени.</string>
     <string name="status_view">Раскраска\u00A0%1$d\u00A0из\u00A0%2$d</string>
+    <string name="solid_needs_memory">Для %1$s нужно %2$s ГБ свободной памяти, а сейчас на телефоне %3$s ГБ. Закройте другие приложения и запустите ещё раз</string>
+    <string name="solid_update_app">3D-движок и приложение не подходят друг к другу. Обновите приложение</string>
+    <string name="solid_storage_full">3D-объект не удалось сохранить целиком. Возможно, закончилось место в хранилище</string>
     <string name="solid_no_answer">3D-движок перестал отвечать и был остановлен. Запустите ещё раз. Если это повторится, перезагрузите телефон</string>
     <string name="solid_ended_memory">Android завершил 3D-движок: на телефоне закончилась память. Закройте другие приложения и запустите ещё раз</string>
     <string name="solid_no_memory">Не хватило свободной памяти для 3D-объекта. Закройте другие приложения и запустите ещё раз</string>

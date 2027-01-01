@@ -2253,6 +2253,9 @@
     <string name="knob_repaint_object">用 Klein 4B 重新上色</string>
     <string name="hint_repaint_object">FLUX.2 Klein 4B 会从多个角度为做好的物体上色。需要更长时间。</string>
     <string name="status_view">上色\u00A0%1$d/%2$d</string>
+    <string name="solid_needs_memory">%1$s 需要 %2$s GB 空闲内存，这部手机现在有 %3$s GB。请关闭其他应用后重新运行</string>
+    <string name="solid_update_app">3D 引擎与应用版本不匹配。请更新应用</string>
+    <string name="solid_storage_full">3D 物体没有完整保存。存储空间是否已满？</string>
     <string name="solid_no_answer">3D 引擎没有响应，已被结束。请重新运行。如果再次出现，请重启手机</string>
     <string name="solid_ended_memory">手机内存不足，Android 结束了 3D 引擎。请关闭其他应用后重新运行</string>
     <string name="solid_no_memory">空闲内存不足，无法生成 3D 物体。请关闭其他应用后重新运行</string>

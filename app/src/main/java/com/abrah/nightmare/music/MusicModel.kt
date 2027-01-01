@@ -96,6 +96,8 @@ object MusicModel {
      */
     const val YUE_FLOOR = 1_000_000_000L
 
+    internal fun gb(b: Long): String = String.format(java.util.Locale.ROOT, "%.1f", b / 1e9)
+
     /**
      * ⚠ Pure: null when a model taking [need] bytes leaves [floor] of [avail] free, else the
      * one line that says what to do. Without it Android closed the app in the middle of a song. 0 is an unread [avail]: let it run.
@@ -103,7 +105,6 @@ object MusicModel {
     fun ramRefusal(label: String, need: Long, avail: Long, floor: Long = com.abrah.nightmare.DitMemoryPlan.FLOOR): String? {
         val total = need + floor
         if (avail <= 0L || avail >= total) return null
-        fun gb(b: Long) = String.format(java.util.Locale.ROOT, "%.1f", b / 1e9)
         return "$label needs ${gb(total)} GB of free memory and this phone has ${gb(avail)} GB now: close other apps and run it again"
     }
 

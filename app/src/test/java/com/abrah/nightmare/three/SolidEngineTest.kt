@@ -3,7 +3,6 @@ package com.abrah.nightmare.three
 import com.abrah.nightmare.BackendProcess
 import com.abrah.nightmare.Ops
 import com.abrah.nightmare.R
-import com.abrah.nightmare.music.MusicNode
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStream
@@ -65,17 +64,17 @@ class SolidEngineTest {
     private val log = java.util.Collections.synchronizedList(mutableListOf<String>())
     private val free = AtomicLong(8_000_000_000L)
 
-    private fun run(room: Long = 200, silent: Long = 60_000, stuck: Long = 60_000, program: Program): SolidEngine.Made = runBlocking {
-        withTimeout(20_000) { withContext(Dispatchers.IO) { drive(program, room, silent, stuck) } }
+    private fun run(room: Long = 200, silent: Long = 60_000, stuck: Long = 60_000, unit: Map<String, String> = emptyMap(), program: Program): SolidEngine.Made = runBlocking {
+        withTimeout(20_000) { withContext(Dispatchers.IO) { drive(program, room, silent, stuck, unit) } }
     }
 
     private suspend fun drive(program: Program, room: Long = 200, silent: Long = 60_000, stuck: Long = 60_000, unit: Map<String, String> = emptyMap()) = SolidEngine.drive(
         { program }, out, { free.get() }, { log += it }, { p: Ops.Progress -> seen += Triple(p.phase, p.step, p.total) },
-        roomWaitMs = room, silentMs = silent, stuckMs = stuck, end = { it.destroy(); it.waitFor(5, TimeUnit.SECONDS) }, unit = unit, text = { "text $it" },
+        roomWaitMs = room, silentMs = silent, stuckMs = stuck, end = { it.destroy(); it.waitFor(5, TimeUnit.SECONDS) }, unit = unit, text = { id, args -> if (id == R.string.solid_needs_memory) "needs ${args.toList()}" else "text $id" },
     )
 
-    private fun failure(room: Long = 200, silent: Long = 60_000, stuck: Long = 60_000, program: Program): String =
-        runCatching { run(room, silent, stuck, program) }.exceptionOrNull().let { assertTrue("$it", it is IllegalStateException); it!!.message!! }
+    private fun failure(room: Long = 200, silent: Long = 60_000, stuck: Long = 60_000, unit: Map<String, String> = emptyMap(), program: Program): String =
+        runCatching { run(room, silent, stuck, unit, program) }.exceptionOrNull().let { assertTrue("$it", it is IllegalStateException); it!!.message!! }
 
     private fun Program.whole(): Int {
         say("a line of the log")
@@ -122,7 +121,7 @@ class SolidEngineTest {
         var went = false
         val p = Program { say("@3d stage 5/8 shape_decode need=2200 steps=0"); went = go(); 0 }
         val said = failure(program = p)
-        assertTrue(said, said.startsWith("TRELLIS.2 needs 3.3 GB of free memory and this phone has 2.0 GB now"))
+        assertEquals("needs ${listOf(Trellis.LABEL, "3.3", "2.0")}", said)
         assertTrue(p.killed); assertFalse(went)
     }
 
@@ -173,7 +172,7 @@ class SolidEngineTest {
     fun itsOwnReasonIsSaid() {
         assertEquals("text ${R.string.solid_no_memory}", failure(program = Program { say("@3d error memory need 1600 MB, 900 MB free"); 1 }))
         assertTrue("$log", log.any { "need 1600 MB" in it })
-        assertTrue(failure(program = Program { say("@3d start version=2 stages=8"); 0 }).endsWith("update the app"))
+        assertEquals("text ${R.string.solid_update_app}", failure(program = Program { say("@3d start version=2 stages=8"); 0 }))
     }
 
     @Test
@@ -189,7 +188,8 @@ class SolidEngineTest {
     @Test
     fun aFileThatIsNotWholeIsNoObject() {
         val said = failure(program = Program { out.writeBytes("glTF".toByteArray()); say("@3d done triangles=5 bytes=8 seconds=9 file=x"); 0 })
-        assertTrue(said, "4 of 8 bytes" in said)
+        assertEquals("text ${R.string.solid_storage_full}", said)
+        assertTrue("$log", log.any { "4 of 8 bytes" in it })
         val none = failure(program = Program { out.writeBytes("glTF0123".toByteArray()); say("@3d done triangles=0 bytes=8 seconds=9 file=x"); 0 })
         assertEquals("text ${R.string.solid_empty}", none)
     }
@@ -203,28 +203,24 @@ class SolidEngineTest {
     @Test
     fun anEmptyFormIsThePicturesFaultOnlyWhereTheNpuIsRight() {
         assertEquals("text ${R.string.solid_empty}", failure(program = Program { empty("HMX self-test: ok, rel-err 0.0021") }))
-        assertEquals("text ${R.string.solid_npu_wrong}", failure(program = Program { empty("HMX self-test: FAILED (no answer)") }))
+        assertEquals("text ${R.string.solid_npu_wrong}", failure(program = Program { empty("HMX self-test: FAILED (no answer)") }, unit = none))
     }
 
-    /** ⭐ The engine's word against the unit it was launched on ends the run before any stage, and the launch after it leaves that unit. */
-    @Test
-    fun aFailedSelfTestStartsItAgainOnAnotherUnit() = runBlocking {
-        val int8 = BackendProcess.matrixUnit(int8 = true)
-        val said = mutableListOf<Boolean>()
+    private val int8 = BackendProcess.matrixUnit(int8 = true)
+    private val none = BackendProcess.matrixUnit(int8 = false)
+
+    /** What the program is started on when its self-tests say [tests] in turn, and what of it is remembered. */
+    private fun launches(vararg tests: String, int8Left: Boolean = true): Pair<List<Map<String, String>>, List<Boolean>> = runBlocking {
         val launched = mutableListOf<Map<String, String>>()
+        val kept = mutableListOf<Boolean>()
         val made = withTimeout(20_000) {
             withContext(Dispatchers.IO) {
-                MusicNode.routed({ said += it.int8 }) { noUnit ->
-                    val unit = if (noUnit) BackendProcess.matrixUnit(int8 = false) else if (said.isEmpty()) emptyMap() else int8
+                SolidEngine.onUnits(emptyMap(), { int8Left }, { kept += it.remember }) { unit ->
                     launched += unit
+                    val n = launched.size
                     drive(
                         Program {
-                            when (launched.size) {
-                                1 -> say("ggml-hex: HTP0 HMX self-test: WRONG (zeros), rel-err 1.0000")
-                                2 -> say("ggml-hex: HTP0 HMX int8 self-test: WRONG, rel-err 0.5000")
-                                else -> say("ggml-hex: HTP0 HMX self-test: skipped (HMX off)")
-                            }
-                            if (launched.size < 3) Thread.sleep(60_000)
+                            tests.getOrNull(n - 1)?.let { say("ggml-hex: HTP0 $it"); Thread.sleep(60_000) }
                             out.writeBytes("glTF0123".toByteArray()); say("@3d done triangles=5 bytes=8 seconds=9 file=x"); 0
                         },
                         unit = unit,
@@ -233,8 +229,29 @@ class SolidEngineTest {
             }
         }
         assertEquals(5, made.triangles)
-        assertEquals(listOf(false, true), said)
-        assertEquals(listOf(emptyMap(), int8, mapOf(BackendProcess.NO_HMX_KEY to "0")), launched)
+        launched to kept
+    }
+
+    /** ⭐ The engine's word against the unit it was launched on ends the run, and the launch after it is on the next one. */
+    @Test
+    fun aFailedSelfTestStartsItAgainOnTheNextUnit() {
+        val wrong = "HMX self-test: WRONG (zeros), rel-err 1.0000"
+        assertEquals(listOf(emptyMap(), int8) to listOf(true), launches(wrong))
+        assertEquals(listOf(emptyMap(), none) to listOf(true), launches(wrong, int8Left = false))
+        assertEquals(listOf(emptyMap(), int8, none) to listOf(true, true), launches(wrong, "HMX int8 self-test: WRONG, rel-err 0.5000"))
+        // May be this moment's memory: another unit for this run, and nothing is remembered.
+        assertEquals(listOf(emptyMap(), int8, none) to listOf(false, false), launches("HMX self-test: FAILED, rel-err 0.0000", "HMX int8 self-test: no buffer"))
+        assertEquals(listOf(emptyMap(), int8, none) to listOf(false, false), launches("HMX lock failed: 1", "HMX lock failed: 1"))
+    }
+
+    /** ⭐ A phone whose 8-bit unit failed in 3D starts without it, and its pictures keep theirs. */
+    @Test
+    fun aFailedInt8UnitIsLeftBy3dAlone() {
+        val s3 = com.abrah.nightmare.DeviceProbe.Caps(arch = 73, vtcmMb = 4, measured = true, soc = "SM8635")
+        assertEquals(int8, SolidEngine.firstUnit(s3, i8Bad = false))
+        assertEquals(none, SolidEngine.firstUnit(s3, i8Bad = true))
+        assertEquals(int8, BackendProcess.programHmxEnv(s3))
+        assertEquals(emptyMap<String, String>(), SolidEngine.firstUnit(s3.copy(arch = 79, vtcmMb = 8, soc = "SM8750"), i8Bad = true))
     }
 
     @Test

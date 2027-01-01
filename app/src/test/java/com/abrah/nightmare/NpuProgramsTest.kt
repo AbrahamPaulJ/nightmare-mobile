@@ -1,6 +1,7 @@
 package com.abrah.nightmare
 
 import com.abrah.nightmare.music.MusicNode
+import com.abrah.nightmare.three.SolidEngine
 import com.abrah.nightmare.vlm.VisionDescriber
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -26,7 +27,8 @@ class NpuProgramsTest {
         }
         return mapOf(
             "pictures" to unit(BackendProcess.hmxEnv(ModelCatalog.all.first { it.family == Family.ZIMAGE && it.isDit }, c)),
-            "upscaler and 3D" to unit(BackendProcess.programHmxEnv(c)),
+            "upscaler" to unit(BackendProcess.programHmxEnv(c)),
+            "3D" to unit(SolidEngine.firstUnit(c, i8Bad = false)),
             "music" to when (MusicNode.aceRoute(c)) {
                 MusicNode.Route.CPU -> "none"
                 MusicNode.Route.INT8 -> unit(MusicNode.routeEnv(int8 = true))
@@ -38,7 +40,7 @@ class NpuProgramsTest {
 
     @Test
     fun noProgramStartsOnAUnitThatReturnsZeros() {
-        val int8 = mapOf("pictures" to "int8", "upscaler and 3D" to "int8", "music" to "int8", "chat" to "none")
+        val int8 = mapOf("pictures" to "int8", "upscaler" to "int8", "3D" to "int8", "music" to "int8", "chat" to "none")
         for (soc in DeviceProbe.DIT_FP16_WRONG_SOCS.keys) assertEquals(soc, int8, table(caps(soc)))
         val right = int8.mapValues { "fp16" }
         assertEquals(right, table(caps("SM8750", 79, 8)))
@@ -61,7 +63,7 @@ class NpuProgramsTest {
         val asks = mapOf(
             "BackendProcess.kt" to "putAll(hmxEnv(",
             "MusicNode.kt" to "putAll(routeEnv(",
-            "SolidEngine.kt" to "BackendProcess.programHmxEnv(",
+            "SolidEngine.kt" to "putAll(unit)",
             "VlmService.kt" to "BackendProcess.NO_HMX_KEY",
         )
         val found = root.walk().filter { it.extension == "kt" }.map { it.name to it.readText() }.filter { opens.containsMatchIn(it.second) }.toMap()

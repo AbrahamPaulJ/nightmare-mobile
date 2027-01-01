@@ -2267,6 +2267,9 @@
     <string name="knob_repaint_object">Klein 4B で塗り直す</string>
     <string name="hint_repaint_object">FLUX.2 Klein 4B が完成した物体を複数の方向から塗り直します。時間は長くなります。</string>
     <string name="status_view">塗り直し\u00A0%1$d/%2$d</string>
+    <string name="solid_needs_memory">%1$sには%2$s GBの空きメモリが必要ですが、この端末には今%3$s GBしかありません。他のアプリを閉じて、もう一度実行してください</string>
+    <string name="solid_update_app">3Dエンジンとアプリのバージョンが合っていません。アプリを更新してください</string>
+    <string name="solid_storage_full">3Dオブジェクトを完全に保存できませんでした。ストレージがいっぱいではありませんか？</string>
     <string name="solid_no_answer">3Dエンジンが応答しなくなったため終了しました。もう一度実行してください。繰り返す場合は端末を再起動してください</string>
     <string name="solid_ended_memory">メモリが不足したため、Androidが3Dエンジンを終了しました。他のアプリを閉じて、もう一度実行してください</string>
     <string name="solid_no_memory">3Dオブジェクトを作るための空きメモリが足りませんでした。他のアプリを閉じて、もう一度実行してください</string>
