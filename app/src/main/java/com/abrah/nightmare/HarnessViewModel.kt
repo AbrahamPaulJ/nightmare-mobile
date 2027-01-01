@@ -9029,6 +9029,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun retargetCanvas(spec: ModelSpec, res: Res = spec.native) {
         val graph = canvas.workflow.graph
         val types = typesFor(graph)
+        // ⚠ A model that only changes pictures does not go onto a flow that has none ([SdSampler.listed]): only the choice moves.
+        if (graph.nodes.any { n -> types[n.type] is SdSampler && !SdSampler.listed(spec.family, n.inputs["image"] != null, n.params["model"] == spec.id) })
+            return say("  ${spec.label} changes a picture and this flow has none wired: left as it is")
         val changes = contextKeyRetarget(graph, types, spec, res)
         if (changes.isNotEmpty()) {
             // ⚠⚠⚠ **The FAMILY moves WITH the model, here too.** A sampler's

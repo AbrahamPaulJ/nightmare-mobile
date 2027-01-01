@@ -1554,12 +1554,7 @@ internal fun NodeInspectorBody(
                 // hardcoded in the UI.
                 // ⚠⚠ [SdSampler.canInpaint], not a copy of it: the Use dialog
                 // asks the same question and the two must give one answer.
-                installed = ((type as? com.abrah.nightmare.SdSampler)?.inpaint == true).let { inpaint ->
-                    installedModels.filter { c ->
-                        com.abrah.nightmare.ModelCatalog.byId(c.id)?.let { com.abrah.nightmare.SdSampler.takes(inpaint, it, com.abrah.nightmare.DeviceProbe.caps()) }
-                            ?: (!inpaint || com.abrah.nightmare.SdSampler.canInpaint(c.family))
-                    }.filter { c -> com.abrah.nightmare.SdSampler.listed(c.family, node.inputs["image"] != null, c.id == node.params["model"]) }
-                },
+                installed = modelsListed(installedModels, node, type),
                 currentId = node.params["model"].orEmpty(),
                 onPick = { onSetModel(nodeId, it) },
             )
@@ -3716,5 +3711,15 @@ private fun JumpToResult(
                 modifier = Modifier.size(32.dp),
             )
         }
+    }
+}
+
+/** ⭐ The Model list of sampler [node]: what its type can run ([com.abrah.nightmare.SdSampler.takes]), and with no picture wired no model that only changes one. ⚠ Outside [NodeInspectorBody], as every block that can be. */
+internal fun modelsListed(installed: List<CheckpointChoice>, node: com.abrah.nightmare.Node, type: com.abrah.nightmare.NodeType?): List<CheckpointChoice> {
+    val inpaint = (type as? com.abrah.nightmare.SdSampler)?.inpaint == true
+    return installed.filter { c ->
+        val takes = com.abrah.nightmare.ModelCatalog.byId(c.id)?.let { com.abrah.nightmare.SdSampler.takes(inpaint, it, com.abrah.nightmare.DeviceProbe.caps()) }
+            ?: (!inpaint || com.abrah.nightmare.SdSampler.canInpaint(c.family))
+        takes && com.abrah.nightmare.SdSampler.listed(c.family, node.inputs["image"] != null, c.id == node.params["model"])
     }
 }
