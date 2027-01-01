@@ -77,6 +77,7 @@ int main(int argc, char** argv) {
     if (!sd_version_is_anima(loader.get_sd_version())) return stop("this is no Anima model");
     // The file's weights are bf16, and ggml rounds the other side of such a product to bf16 as well, 8 bits of each number: 44 dB. In f16 they lose nothing.
     loader.set_wtype_override(GGML_TYPE_COUNT, "llm_adapter=f16");
+    if (getenv("WORDS_F32")) loader.set_wtype_override(GGML_TYPE_F32);  // for a test: everything in 32 bit, to judge the faster ways by
     const auto& tensors = loader.get_tensor_storage_map();
     const auto in_ram   = ModelManager::ResidencyMode::ParamBackend;
 
