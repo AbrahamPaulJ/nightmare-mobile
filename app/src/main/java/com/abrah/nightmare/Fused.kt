@@ -3647,7 +3647,8 @@ object MediaOutputNode : NodeType {
                 // ⚠ Its settings say enlarged: the plain picture must not be served for them.
                 ctx.dontCache()
                 ctx.log("not enlarged: Upscale was switched off during this Run")
-                if (stop) ctx.freeEngine?.invoke()
+                // ⚠ Also when a Cancel comes just now: it finds no request any more, and the upscaler would go on beside the next Run.
+                if (stop) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { ctx.freeEngine?.invoke() }
             }
         }
         return media
