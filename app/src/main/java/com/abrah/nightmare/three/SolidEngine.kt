@@ -160,7 +160,7 @@ object SolidEngine {
     private fun engine(context: Context): List<String> {
         val pack = PACK
         if (!Trellis.isInstalled(context) || pack == null || !MusicEngine.isInstalled(context, pack)) {
-            throw NeedsDownload(NeedsDownload.OBJECT, "Image to 3D needs ${Trellis.LABEL} (${Trellis.BYTES / 1_000_000} MB): download it in Models, 3D")
+            throw NeedsDownload(NeedsDownload.OBJECT, "Image to 3D needs ${Trellis.LABEL} (${(Trellis.missingBytes(context) + 500_000) / 1_000_000} MB): download it in Models, 3D")
         }
         return starting(context, pack, PROGRAM)
     }
