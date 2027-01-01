@@ -102,7 +102,7 @@ class ObjectScreensTest {
         try { block() } finally { com.abrah.nightmare.Prefs.setPostOpen(rule.activity, false); ObjectBrush.inBuild = ObjectBrush.asBuilt; com.abrah.nightmare.DeviceProbe.measuredForTest(null) }
     }
 
-    private fun says(id: Int) = rule.onAllNodes(androidx.compose.ui.test.hasText(text(id)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    private fun says(id: Int, within: Boolean = false) = rule.onAllNodes(androidx.compose.ui.test.hasText(text(id), substring = within), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     /** ⭐ The switch in the Output's Post-processing, alone there, and the seed as the image models have it: closed, and random. */
     @Test
@@ -119,7 +119,7 @@ class ObjectScreensTest {
         com.abrah.nightmare.Prefs.setPostOpen(rule.activity, false)
         state = state.setParam("output", ObjectNode.REPAINT, "true")
         page(made = false)
-        assertTrue(says(R.string.post_processing) && says(R.string.knob_repaint_object))
+        assertTrue(says(R.string.post_processing) && says(R.string.knob_repaint_object, within = true))
         shoot("page-repaint-closed")
     }
 

@@ -131,7 +131,7 @@ class ObjectRepaintTest {
         }
         val out = object : NodeType by MediaOutputNode {
             override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value { assertEquals(plain, inputs["media"]); return painted }
-            override suspend fun runPorts(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Map<String, Value> = mapOf("media" to run(ctx, node, inputs))
+            override suspend fun runPorts(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Map<String, Value> = mapOf(outputs.firstOrNull()?.name.orEmpty() to run(ctx, node, inputs))
         }
         val seen = mutableListOf<Value>()
         Executor(WholeRenderHost(), types = mapOf(ObjectNode.name to type, MediaOutputNode.name to out)).run(
