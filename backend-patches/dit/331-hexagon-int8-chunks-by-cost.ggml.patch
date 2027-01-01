@@ -63,15 +63,17 @@ index 6ec0cf4..7c38ff4 100644
      HEX_VERBOSE("ggml-hex: %s W8A8 MUL_MAT %s m %u k %u n %u mc %u nc %u pipe %d fwht %d vtcm %zu\n", sess->c_name(),
                  ggml_type_name(src0->type), m, k, n, mc, nc, (int) pipeline, (int) fwht, total);
      return true;
-@@ -5838,9 +5876,10 @@ static bool ggml_hexagon_precompute_mul_mat_ex_params(
+@@ -5838,9 +5876,12 @@ static bool ggml_hexagon_precompute_mul_mat_ex_params(
      int act_threads = 0;
      const uint32_t unit = act == GGML_MUL_MAT_EX_SITU || swiglu ? 64 : act == GGML_MUL_MAT_EX_NONE || act == GGML_MUL_MAT_EX_GELU_QUICK || act == GGML_MUL_MAT_EX_GELU ? 32 : (uint32_t) op->ne[0];
      const bool i8 = opt_w8a8 != 0 && ggml_hexagon_mul_mat_w8a8_shape_ok(w, x) &&
 -                    htp_mm_ex_i8_solve(k, r_tot, n, unit, m, sess->n_threads, ats, sess->vtcm_size, &mc, &nc, &vtcm_size);
-+                    htp_mm_ex_i8_solve_by(k, r_tot, n, unit, m, sess->n_threads, ats, sess->vtcm_size, nm_w8a8_choice(), &mc, &nc, &vtcm_size);
++                    htp_mm_ex_i8_solve_by(k, r_tot, n, unit, m, sess->n_threads, ats, sess->vtcm_size,
++                                          act == GGML_MUL_MAT_EX_HEADS_ROWNORM ? htp_mm_w8a8_choice{ 0, 0 } : nm_w8a8_choice(),  // dit/252 sums a row chunk by chunk: other chunks, other rounding
++                                          &mc, &nc, &vtcm_size);
      if (i8) {
          act_threads = (int) sess->n_threads;
-+        nm_w8a8_log_choice("joined product", w, m, k, n, mc, nc, vtcm_size);
++        if (act != GGML_MUL_MAT_EX_HEADS_ROWNORM) nm_w8a8_log_choice("joined product", w, m, k, n, mc, nc, vtcm_size);
          HEX_VERBOSE("ggml-hex: %s W8A8 MUL_MAT_EX %s m %u k %u n %u act %d mc %zu nc %zu vtcm %zu\n", sess->c_name(), ggml_type_name(w->type), m, k, n, act, mc, nc, vtcm_size);
      } else if (!htp_mm_ex_solve(wtype, k, r_tot, n, unit, m, (int) sess->n_threads, ats, sess->vtcm_size, &mc, &nc, &act_threads, &vtcm_size)) {
          return false;
