@@ -4,7 +4,7 @@ name: klein-step
 on:
   push:
     branches: [gpu-kinds]
-    paths: ["check/klein.h", "check/klein_check.cc", "check/neutral.cc", ".github/workflows/klein-step.yml"]
+    paths: ["check/klein.h", "check/klein_check.cc", "check/weights_file.h", "check/neutral.cc", ".github/workflows/klein-step.yml"]
 permissions:
   contents: read
 env:

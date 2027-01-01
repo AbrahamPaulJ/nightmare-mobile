@@ -90,7 +90,7 @@ int main(int argc, char** argv) {
         ConditionerParams p;
         p.text = argv[7];
         c      = text.get_learned_condition(threads, p);
-        manager->release_all();  // the manager writes into the model's tensors when it lets go, and they go first
+        if (!manager->unregister_param_tensors(ModelComponent::Conditioner)) return stop("the text model is still in use");  // the manager writes into the model's tensors when it lets go, and without this they go first
     }
     printf("text model: %.2f s, %ld MB peak\n", since(t0), peak_mb());
     if (c.c_crossattn.empty()) return stop("the text model gave nothing");
@@ -103,7 +103,7 @@ int main(int argc, char** argv) {
         TextLayers layers(cpu, tensors, manager);
         if (!manager->register_runner_params(ModelComponent::Diffusion, layers, in_ram, cpu, cpu) || !manager->validate_registered_tensors()) return stop("the model's text layers");
         x = layers.run(threads, c);
-        manager->release_all();
+        if (!manager->unregister_param_tensors(ModelComponent::Diffusion)) return stop("the text layers are still in use");
     }
     if (x.empty() || x.numel() % 1024) return stop("the text layers gave nothing");
     std::vector<float> text(512 * 1024, 0.f);

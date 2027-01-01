@@ -40,7 +40,7 @@ class WeightsFile {
     for (;;) {
       const size_t a = h.find('"', at);
       if (a == std::string::npos) break;
-      const size_t b = h.find('"', a + 1), open = h.find('{', b), close = h.find('}', open);
+      const size_t b = h.find('"', a + 1), open = h.find('{', b), close = Closing(h, open);
       if (b == std::string::npos || open == std::string::npos || close == std::string::npos) return "the header makes no sense";
       const std::string name = h.substr(a + 1, b - a - 1), body = h.substr(open, close - open + 1);
       at = close + 1;
@@ -62,6 +62,20 @@ class WeightsFile {
       all_[name] = e;
     }
     return all_.empty() ? "no tensors in it" : "";
+  }
+  // Where the bracket at `open` closes: those inside a text do not count (the file's own words may hold a whole list of layers).
+  static size_t Closing(const std::string& h, size_t open) {
+    int depth = 0;
+    bool text = false;
+    for (size_t i = open; i < h.size(); ++i) {
+      if (text) {
+        if (h[i] == '\\') ++i;
+        else if (h[i] == '"') text = false;
+      } else if (h[i] == '"') text = true;
+      else if (h[i] == '{') ++depth;
+      else if (h[i] == '}' && --depth == 0) return i;
+    }
+    return std::string::npos;
   }
   size_t Count() const { return all_.size(); }
   const std::map<std::string, Entry>& All() const { return all_; }
