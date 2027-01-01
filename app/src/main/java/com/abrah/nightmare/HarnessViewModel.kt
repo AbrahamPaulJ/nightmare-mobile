@@ -2380,6 +2380,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * honoured in one place of four, and in half of that one.
      */
     private fun downloadSucceeded(label: String) {
+        downloadOver()
         DownloadNotice.done(getApplication(), label, ok = true)
         toast(text(R.string.model_downloaded_named, label))
     }
@@ -2391,6 +2392,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun downloadFailed(label: String, why: String) {
+        downloadOver()
         DownloadNotice.done(getApplication(), label, ok = false, detail = why)
         failed(MODELS, text(R.string.model_download_failed, label, why))
     }
@@ -2400,7 +2402,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         ModelInstaller.whyFailed(getApplication(), e, said)
 
     /** ⚠ Stopped by the user: no outcome to report, so the row simply goes. */
-    private fun downloadCancelled() = DownloadNotice.clear(getApplication())
+    private fun downloadCancelled() {
+        downloadOver()
+        DownloadNotice.clear(getApplication())
+    }
+
+    /** ⚠ TG-103: what the app was doing is over, or a crash hours later is blamed on this download ([CrashReport.pending]). A run beside it keeps its own note. */
+    private fun downloadOver() { if (!busy) CrashReport.clear(getApplication()) }
 
     /**
      * ⚠ Reads the disk on every call. The alternative is a cache that has to be
@@ -5875,7 +5883,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠⚠ Never offered where it would run on the CPU ([com.abrah.nightmare.music.MusicModel.flashRuns]).
             supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.FLASH, DeviceProbe.caps()),
             npuWrong = com.abrah.nightmare.music.MusicNode.saysNotHere(com.abrah.nightmare.music.MusicNode.FLASH, DeviceProbe.caps(), ok),
-            experimentalOn = DeviceProbe.caps().let { c -> if (m.flashExperimental(c)) DeviceProbe.chipName(c.soc) else null },
         )
     }
 

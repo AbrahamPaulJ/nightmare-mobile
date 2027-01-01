@@ -84,7 +84,7 @@ class KandinskyUpscalerTest {
         fun gen2(ram: Long) = DeviceProbe.Caps(73, 8, measured = true, soc = "SM8550", ramBytes = ram)
         assertFalse("8 GB", spec.runsOn(gen2(7_400L shl 20)))
         assertTrue("12 GB", spec.runsOn(gen2(11_200L shl 20)))
-        assertTrue("said to be experimental", spec.buildFor(gen2(11_200L shl 20))!!.gen2RunsOn(gen2(11_200L shl 20)))
+        assertTrue("by its name", spec.buildFor(gen2(11_200L shl 20))!!.gen2RunsOn(gen2(11_200L shl 20)))
         assertFalse("not on an 8 Gen 3", spec.builds.single().gen2RunsOn(DeviceProbe.Caps(75, 8, measured = true, soc = "SM8650")))
         assertEquals(3_600_000, Ops.restoreTimeoutMs(gen2(0)))
         assertEquals(1_800_000, Ops.restoreTimeoutMs(DeviceProbe.Caps(75, 8, measured = true, soc = "SM8650")))

@@ -233,10 +233,6 @@ object MusicModel {
     /** ⚠ Pure: whether Flash's launch checks [FLASH_RAM] first, as XL's does ([xlChecksRam]): on the chips below v79, where no real phone has run it yet. */
     fun flashChecksRam(arch: Int): Boolean = arch < 79
 
-    /** ⚠ Pure: whether Flash's card says it is experimental: run on an S25 held to that chip, never on a real one. */
-    fun flashExperimental(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
-        caps.arch < 79 && flashRuns(caps.arch, caps.known, caps.musicNpuWrong, caps.gen2)
-
     fun isFlashInstalled(context: Context): Boolean = FLASH_FILES.isInstalled(context)
 
     fun flashFile(context: Context): File = FLASH_FILES.file(context, FLASH_FILE)

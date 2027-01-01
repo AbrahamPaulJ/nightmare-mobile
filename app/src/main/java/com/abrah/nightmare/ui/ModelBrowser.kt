@@ -958,7 +958,7 @@ internal fun recommendedRows(
 
 /**
  * ⭐ Wan 2.2 on the 8 Gen 1 ([com.abrah.nightmare.HexAnima]): what it makes there and the copy it adds.
- * ⭐ On the v73 chips: one plain line, or why it is blocked ([com.abrah.nightmare.ModelSpec.int8VideoBlocked]); null elsewhere.
+ * ⭐ On the v73 chips: why it is blocked ([com.abrah.nightmare.ModelSpec.int8VideoBlocked]); null elsewhere.
  * ⚠ Both cards call it: a video model is drawn by [AddonCard], never by [StatusLine], and 1.6.471 had it in the wrong one.
  */
 @Composable
@@ -974,13 +974,7 @@ internal fun int8VideoLine(spec: ModelSpec, caps: com.abrah.nightmare.DeviceProb
     // ⭐ GitHub #219: no 8-bit route for this model, and this phone's fp16 failed its self-test ([com.abrah.nightmare.ModelSpec.videoFp16Blocked]).
     if (spec.videoFp16Blocked(caps)) return Refusal(R.string.video_fp16_blocked, listOf(spec.label))
     if (spec.int8VideoBlocked(caps)) return Refusal(R.string.wan_int8_blocked, listOf(chip))
-    // ⚠ GitHub #226: how a model runs is said only where it does run.
-    if (spec.buildFor(caps) == null) return null
-    return when {
-        spec.int8VideoOn(caps) -> Refusal(R.string.wan_int8_experimental, listOf(chip))
-        spec.v73ExperimentalOn(caps) -> Refusal(R.string.moss_experimental, listOf(chip))
-        else -> null
-    }
+    return null
 }
 
 /**
@@ -995,11 +989,12 @@ internal fun cardLine(row: ModelRow, caps: com.abrah.nightmare.DeviceProbe.Caps)
         here && spec.int8VideoOn(caps) -> int8VideoLine(spec, caps)
         // ⭐ Qwen Image 2.1 Turbo (GitHub #226) and Ideogram 4.6 on the 8s chips, installed or not where its 8-bit unit is off or failed.
         (spec.qwenOnSChip(caps) || spec.ideogram46OnSChip(caps)) && spec.int8Blocked(caps) -> Refusal(R.string.int8_blocked, listOf(spec.label))
-        here && (spec.qwenOnSChip(caps) || spec.ideogram46OnSChip(caps)) -> Refusal(R.string.wan_int8_experimental, listOf(chip))
-        // ⭐ SD 1.5 with no NPU: no chip that is offered it has run it yet.
-        here && caps.noNpu && spec.backendType == com.abrah.nightmare.ModelCatalog.SD15_CPU && chip.isNotEmpty() -> Refusal(R.string.moss_experimental, listOf(chip))
-        // ⭐ A model that runs on the 8 Gen 2 and 7+ Gen 3 but has not been on a real one.
-        here && spec.v73ExperimentalOn(caps) -> Refusal(R.string.moss_experimental, listOf(chip))
+        here && (spec.qwenOnSChip(caps) || spec.ideogram46OnSChip(caps)) -> null
+        // ⭐ SD 1.5 with no NPU.
+        here && caps.noNpu && spec.backendType == com.abrah.nightmare.ModelCatalog.SD15_CPU && chip.isNotEmpty() -> Refusal(R.string.experimental_on, listOf(chip))
+        // ⭐ Krea 2 and Fibo 2.0 alone say it on the 8 Gen 2; MOSS, Qwen Image 2.1 Turbo, Ideogram 4.6 and Wan say nothing of the kind (the owner, 2027-01-01).
+        here && spec.v73ExperimentalOn(caps) ->
+            Refusal(R.string.experimental_on, listOf(chip)).takeIf { spec.family == Family.KREA2 || spec.family == Family.KREA2_EDIT || spec.family == Family.FIBO2 }
         // ⚠ Not before the NPU has been measured: a 7 Gen 4 reads as the v68 floor until then, and the line for phones below v73 is not true of it.
         here && row.noHmx && caps.known -> Refusal(
             // ⭐ The 8 Gen 1: HVX only by design (`dit/034`), with no ⋮ Test the NPU to offer.

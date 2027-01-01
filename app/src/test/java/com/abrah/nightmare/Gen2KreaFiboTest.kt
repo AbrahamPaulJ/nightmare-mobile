@@ -53,7 +53,7 @@ class Gen2KreaFiboTest {
                 val c = caps(soc)
                 assertNotNull("${m.id} on $soc", m.buildFor(c))
                 assertTrue(m.v73ExperimentalOn(c))
-                assertEquals(Refusal(R.string.moss_experimental, listOf("8 Gen 2")), cardLine(ModelRow(m, m.buildFor(c), false, false), c))
+                assertEquals(Refusal(R.string.experimental_on, listOf("8 Gen 2")), cardLine(ModelRow(m, m.buildFor(c), false, false), c))
                 assertEquals(GEN2_LABEL, modelChipLabel(m, c))
                 assertFalse("16-bit there", DitRoute.int8(m, c, RunOn.AUTO))
             }

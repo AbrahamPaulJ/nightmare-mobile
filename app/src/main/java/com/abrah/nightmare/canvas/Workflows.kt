@@ -664,7 +664,7 @@ val RECIPES: List<Recipe> = listOf(
         // ⚠ The requirement is IN the copy, the way the video flows state
         // theirs. This list is not filtered by device or by checkpoint, so a
         // card that cannot run here has to say so itself.
-        "FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit, Ideogram 4.6, Krea 2 Edit or MiniMax H3 Image, on an 8 Gen 3 or newer (alpha on 8 Gen 3). " +
+        "FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit, Ideogram 4.6, Krea 2 Edit or MiniMax H3 Image, on an 8 Gen 3 or newer. " +
             "A photo and a prompt: the " +
             "whole picture is re-rendered to follow it, rather than nudged. " +
             "Wire a second picture into the reference port and name them as " +

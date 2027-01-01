@@ -84,7 +84,7 @@ data class ToolRow(
     val npuWrong: Boolean = false,
     /** ⭐ On the processor here with no NPU to blame: the engine has no file for it ([com.abrah.nightmare.music.MusicNode.saysCpuOnly]). */
     val cpuOnly: Boolean = false,
-    /** ⭐ The chip's name where the model is offered but has never run on a real one ([com.abrah.nightmare.music.MusicModel.flashExperimental]): the card says so, as a picture model's. */
+    /** ⭐ The chip's name where the model is offered as experimental ([com.abrah.nightmare.three.Trellis.experimentalOn]): the card says so, as a picture model's. */
     val experimentalOn: String? = null,
     /**
      * ⭐ downloads-5: a stopped download's bytes are here ([com.abrah.nightmare.ModelFiles.partial]): the card says
@@ -167,7 +167,7 @@ private fun MusicModelCard(
     terms: Int? = null,
     onMusicRunOn: () -> Unit = {},
 ) {
-    val note = musicNote(row.onCpu, row.npuWrong, row.cpuOnly) ?: row.experimentalOn?.let { stringResource(R.string.moss_experimental, it) }
+    val note = musicNote(row.onCpu, row.npuWrong, row.cpuOnly) ?: row.experimentalOn?.let { stringResource(R.string.experimental_on, it) }
     val offer = musicCardOffer(row.supported, row.installed, saysWhy = row.npuWrong)
     AddonCard(
         title = row.label,
@@ -1849,9 +1849,6 @@ private fun UpscalerCard(
         onDelete = { onDelete(row.spec) },
         onUse = { onUse(row.spec) },
         unsupportedNote = if (row.unsupported()) stringResource(R.string.cannot_run_it) else null,
-        note = com.abrah.nightmare.DeviceProbe.caps().let { c ->
-            if (row.build?.gen2RunsOn(c) == true) stringResource(R.string.moss_experimental, com.abrah.nightmare.DeviceProbe.chipName(c.soc)) else null
-        },
     )
 }
 

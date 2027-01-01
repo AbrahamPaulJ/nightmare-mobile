@@ -265,10 +265,10 @@ class DitRouteTest {
         for (soc in listOf("SM8735", "SM8635")) {
             val c = s8g4.copy(soc = soc, vtcmMb = if (soc == "SM8635") 4 else 8)
             assertTrue(soc, ideogram46.buildFor(c) != null)
-            assertEquals(soc, R.string.wan_int8_experimental, card(c))
+            assertEquals(soc, null, card(c))
         }
         assertTrue(ideogram46.buildFor(g2) != null)
-        assertEquals(R.string.moss_experimental, card(g2))
+        assertEquals(null, card(g2))
         assertEquals("8 GB", null, ideogram46.buildFor(g2.copy(ramBytes = 7L shl 30)))
         for (soc in listOf("SM7675", "SM7750", "SM9999")) {
             val c = s25.copy(arch = 73, soc = soc)

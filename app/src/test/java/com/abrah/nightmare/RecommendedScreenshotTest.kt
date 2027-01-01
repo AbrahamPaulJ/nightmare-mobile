@@ -100,10 +100,10 @@ open class RecommendedScreenshotTest {
         assertEquals("not in Available as well", 1, count("DreamShaper XL"))
     }
 
-    /** ⭐ Wan 2.2 as an 8s Gen 3 shows it (1.6.471): Turbo and Fun Control offered with one plain line, the 14B dimmed as before. */
+    /** ⭐ Wan 2.2 as an 8s Gen 3 shows it (1.6.471): Turbo and Fun Control offered with no line about it, the 14B dimmed as before. */
     @Test
     @Config(qualifiers = "+h1500dp")
-    fun wanOnAnSChipSaysItIsExperimental() {
+    fun wanOnAnSChipIsOfferedPlainly() {
         val s8 = DeviceProbe.Caps(73, 4, true, "SM8635", ramBytes = 11L shl 30)
         try {
             DeviceProbe.measuredForTest(s8)
@@ -117,7 +117,7 @@ open class RecommendedScreenshotTest {
                     )
                 })
             }
-            assertEquals(2, count(text(R.string.wan_int8_experimental, "8s Gen 3")))
+            assertEquals(0, count(text(R.string.experimental_on, "8s Gen 3")))
             assertEquals(0, count(text(R.string.dit_i8_hmx_short, "8s Gen 3")))
             capture("models-video-8s")
         } finally {
@@ -125,7 +125,7 @@ open class RecommendedScreenshotTest {
         }
     }
 
-    /** ⭐ GitHub #226: on an 8s Gen 3 Qwen Image 2.1 Turbo is offered as experimental; the base, under "Not for this phone", names that chip and says nothing of how it runs. */
+    /** ⭐ GitHub #226: on an 8s Gen 3 Qwen Image 2.1 Turbo is offered, with no line about it; the base, under "Not for this phone", names that chip and says nothing of how it runs. */
     @Test
     @Config(qualifiers = "+h1500dp")
     fun qwenOnAnSChipOffersTurboAlone() {
@@ -149,7 +149,7 @@ open class RecommendedScreenshotTest {
                 rule.waitForIdle()
                 assertEquals(shown, count(text(R.string.not_on_chip, "8s Gen 3")))
             }
-            assertEquals(1, count(text(R.string.wan_int8_experimental, "8s Gen 3")))
+            assertEquals(0, count(text(R.string.experimental_on, "8s Gen 3")))
             assertEquals(0, count(text(R.string.dit_i8_hmx_short, "8s Gen 3")))
             assertEquals(1, count("8 Gen 2+"))
         } finally {

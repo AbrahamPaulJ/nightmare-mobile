@@ -27,7 +27,7 @@ class CardAgreesTest {
         Triple("SM8550", 73, 8), Triple("SM7675", 73, 4), Triple("SM8450", 69, 8),
         Triple("SM8650", 75, 8), Triple("SM8750", 79, 8), Triple("SM8850", 81, 8),
     )
-    private val runs = setOf(R.string.dit_i8_hmx, R.string.dit_no_hmx, R.string.dit_hvx_only, R.string.moss_experimental, R.string.wan_int8_experimental, R.string.wan_gen1_note)
+    private val runs = setOf(R.string.dit_i8_hmx, R.string.dit_no_hmx, R.string.dit_hvx_only, R.string.experimental_on, R.string.wan_gen1_note)
     private val models = (ModelCatalog.all + ModelCatalog.video).distinctBy { it.id }
 
     private fun phones() = chips.flatMap { (soc, arch, vtcm) ->
@@ -62,18 +62,21 @@ class CardAgreesTest {
     fun aModelThatRunsKeepsItsLine() {
         val s = DeviceProbe.Caps(73, 8, measured = true, soc = "SM8735", ramBytes = 16L shl 30)
         val seen = models.map { row(it, s) }.filter { !it.unsupported() }.mapNotNull { cardLine(it, s)?.res }.toSet()
-        assertTrue("$seen", R.string.dit_i8_hmx in seen && R.string.wan_int8_experimental in seen)
+        assertTrue("$seen", R.string.dit_i8_hmx in seen)
     }
 
-    /** ⭐ An 8 Gen 2 has the plain line on built-in MOSS (one card for its modes, and Base) and on Wan Turbo and Fun Control, and MOSS is not a pick there. */
+    /** ⭐ On an 8 Gen 2 Krea 2 and Fibo 2.0 alone say "experimental"; built-in MOSS, Wan, Qwen Turbo and Ideogram 4.6 say nothing of the kind. MOSS is not a pick there. */
     @Test
-    fun an8Gen2SaysWhatNobodyRanYet() {
+    fun an8Gen2SaysItOfKreaAndFiboAlone() {
         val g2 = DeviceProbe.Caps(73, 8, measured = true, soc = "SM8550", ramBytes = 11L shl 30)
         val moss = MossModes.oneCard(ModelCatalog.builtIn.filter { it.family == Family.MOSS && !it.hiddenHere(g2, here = false) }.map { row(it, g2) }, g2)
-        val wan = ModelCatalog.video.map { row(it, g2) }.filter { cardLine(it, g2)?.res == R.string.moss_experimental }
         assertEquals(listOf(MossModes.FOUR, "moss_image_base"), moss.map { it.spec.id })
-        assertEquals(setOf(ModelCatalog.WAN22.id, ModelCatalog.WAN22_FUN.id), wan.map { it.spec.id }.toSet())
-        assertEquals(List(4) { Refusal(R.string.moss_experimental, listOf("8 Gen 2")) }, (moss + wan).map { cardLine(it, g2) })
+        val said = models.map { row(it, g2) }.filter { cardLine(it, g2)?.res == R.string.experimental_on }.map { it.spec.family }.toSet()
+        assertEquals(setOf(com.abrah.nightmare.Family.KREA2, com.abrah.nightmare.Family.KREA2_EDIT, com.abrah.nightmare.Family.FIBO2), said)
+        val quiet = (moss.map { it.spec } + ModelCatalog.WAN22 + ModelCatalog.WAN22_FUN + listOf("qwen_image_2_1_turbo", "ideogram_46_dev").map { ModelCatalog.byId(it)!! }).map { row(it, g2) }
+        assertTrue("they run there", quiet.none { it.unsupported() })
+        assertEquals(List(6) { null }, quiet.map { cardLine(it, g2) })
+        for (wan in ModelCatalog.video) assertNull(wan.id, int8VideoLine(wan, g2))
         assertTrue("Z-Image stays the pick", Recommended.picks(g2).none { it.spec.family == Family.MOSS })
     }
 
@@ -83,7 +86,8 @@ class CardAgreesTest {
         for ((soc, name) in listOf("SM8635" to "8s Gen 3", "SM8735" to "8s Gen 4", "SM7750" to "7 Gen 4")) {
             val caps = DeviceProbe.Caps(73, 4, measured = true, soc = soc, ramBytes = 16L shl 30)
             assertEquals(soc, "8 Gen 2+", modelChipLabel(turbo, caps))
-            assertEquals(soc, Refusal(R.string.wan_int8_experimental, listOf(name)), cardLine(row(turbo, caps), caps))
+            assertNull(soc, cardLine(row(turbo, caps), caps))
+            assertNull(soc, int8VideoLine(ModelCatalog.WAN22, caps))
             // ⭐ The base model stays closed there.
             val base = ModelCatalog.byId("qwen_image_2_1")!!
             assertNull(soc, base.buildFor(caps))
@@ -101,9 +105,9 @@ class CardAgreesTest {
     @Test
     fun withNoSnapdragonTheCardNamesTheChip() {
         val caps = DeviceProbe.Caps(DeviceProbe.FLOOR_ARCH, 0, measured = true, soc = "MT6989", ramBytes = 16L shl 30, qualcomm = false)
-        // ⭐ SD 1.5's CPU files run there, and the card says that nobody ran them on that chip yet.
+        // ⭐ SD 1.5's CPU files run there, and the card says "experimental", no more.
         val cpu = ModelCatalog.builtInFor(caps).single { it.id == com.abrah.nightmare.V1_MODEL }
-        assertEquals(Refusal(R.string.moss_experimental, listOf(com.abrah.nightmare.DeviceProbe.chipName("MT6989"))), cardLine(row(cpu, caps), caps))
+        assertEquals(Refusal(R.string.experimental_on, listOf(com.abrah.nightmare.DeviceProbe.chipName("MT6989"))), cardLine(row(cpu, caps), caps))
         assertEquals("no chip badge beside the CPU pill", null, modelChipLabel(cpu, caps))
         val m = ModelCatalog.byId(com.abrah.nightmare.V1_MODEL)!!
         assertEquals(Refusal(R.string.models_no_snapdragon, listOf(m.label, "MT6989")), cardLine(row(m, caps), caps))
