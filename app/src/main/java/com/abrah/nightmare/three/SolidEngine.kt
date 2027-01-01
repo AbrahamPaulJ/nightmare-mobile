@@ -245,7 +245,6 @@ object SolidEngine {
         // ⚠ Not inside the block: there `start` is this function's own parameter, and the program would be launched twice.
         reader.start()
         val began = System.nanoTime()
-        val tail = ArrayDeque<String>()
         var stage: SolidLine.Stage? = null
         var low = freeRam()
         var done: SolidLine.Done? = null
@@ -271,11 +270,10 @@ object SolidEngine {
                 if (line != null) heardAt = now
                 if (silent.over(heardAt, now) or stuck.over(movedAt, now)) {
                     log("[$PROGRAM did nothing for ${(now - minOf(heardAt, movedAt)) / 1_000_000_000} s and is ended]")
-                    throw IllegalStateException(NO_ANSWER)
+                    throw IllegalStateException(text(R.string.solid_no_answer))
                 }
                 if (line == null) continue
                 log(line)
-                tail.addLast(line); while (tail.size > 40) tail.removeFirst()
                 MusicNode.wrongUnit(line, int8 = BackendProcess.I8ONLY_KEY in unit)?.let { throw it }
                 if (failedSelfTest(line)) unitBad = true
                 val said = SolidLine.of(line)
@@ -304,7 +302,7 @@ object SolidEngine {
             log("[$PROGRAM exited ${runCatching { p.exitValue() }.getOrNull() ?: "?"}; lowest free memory ${low shr 20} MB]")
         }
         error?.let { throw IllegalStateException(text(words(it, unitBad))) }
-        val made = done ?: throw IllegalStateException(killedWords(low, stage, p.exitValue(), tail.toList()))
+        val made = done ?: throw IllegalStateException(text(killedWords(low, p.exitValue())))
         // ⚠ A file with nothing in it is a whole file too.
         if (made.triangles <= 0) throw IllegalStateException(text(words(SolidLine.Error("empty", ""), unitBad)))
         // ⚠ After "done" the file is whole, whatever the program does while closing ([MusicNode] kept no song of one that crashed there).
@@ -322,8 +320,6 @@ object SolidEngine {
         }
     }
 
-    internal const val NO_ANSWER = "the 3D engine did not answer any more and was ended. Run it again; if it happens again, restart the phone"
-
     /** ⚠ Pure: what ended the program, in words that say what to do; its own reason is a line of the log. ⚠ [unitBad]: the NPU computes wrongly, so an empty form is not the picture's fault. */
     internal fun words(e: SolidLine.Error, unitBad: Boolean): Int = when (e.word) {
         "memory" -> R.string.solid_no_memory
@@ -338,15 +334,8 @@ object SolidEngine {
         kind == "hmx" && DeviceProbe.hmxSelfTestFailed(verdict) || kind == "hmx8" && DeviceProbe.hmxI8SelfTestFailed(verdict)
     } == true
 
-    /** ⚠ Pure: a program that ended without a word: Android took it for its memory, or it crashed. */
-    internal fun killedWords(low: Long, stage: SolidLine.Stage?, exit: Int, lines: List<String>): String {
-        val at = stage?.let { " while ${it.words}" }.orEmpty()
-        return if (exit == 137 && low in 1 until FLOOR) {
-            "Android ended the 3D engine$at because the phone ran out of memory: close other apps and run it again"
-        } else {
-            "the 3D engine stopped$at (exit $exit): " + lines.takeLast(6).joinToString(" | ")
-        }
-    }
+    /** ⚠ Pure: a program that ended without a word: Android took it for its memory, or it crashed. Its last lines are in the log. */
+    internal fun killedWords(low: Long, exit: Int): Int = if (exit == 137 && low in 1 until FLOOR) R.string.solid_ended_memory else R.string.solid_stopped
 
     private fun isGlb(f: File) = f.inputStream().use { s -> ByteArray(4).let { s.read(it) == 4 && String(it, Charsets.US_ASCII) == "glTF" } }
 }

@@ -2247,6 +2247,8 @@
     <string name="knob_repaint_object">Klein 4B로 다시 칠하기</string>
     <string name="hint_repaint_object">FLUX.2 Klein 4B가 완성된 물체를 여러 방향에서 다시 칠합니다. 시간이 더 걸립니다.</string>
     <string name="status_view">칠하기\u00A0%1$d/%2$d</string>
+    <string name="solid_no_answer">3D 엔진이 응답하지 않아 종료했습니다. 다시 실행하세요. 또 그러면 폰을 다시 시작하세요</string>
+    <string name="solid_ended_memory">폰의 메모리가 부족해 Android가 3D 엔진을 종료했습니다. 다른 앱을 닫고 다시 실행하세요</string>
     <string name="solid_no_memory">3D 물체를 만들 여유 메모리가 부족했습니다. 다른 앱을 닫고 다시 실행하세요</string>
     <string name="solid_empty">이 그림에서는 3D 물체가 나오지 않았습니다. 배경과 뚜렷이 구분되는 물체 하나만 있는 그림으로 해 보세요</string>
     <string name="solid_npu_wrong">이 폰의 NPU가 잘못 계산해서 3D 물체가 나오지 않았습니다. 그림 때문이 아닙니다. 로그를 공유해 주세요</string>

@@ -162,28 +162,27 @@ class SolidEngineTest {
     @Test
     fun aKilledProgramIsToldByItsMemory() {
         val dies = { Program { say("@3d stage 7/8 colour_decode need=2400 steps=0"); go(); free.set(400_000_000L); Thread.sleep(900); 137 } }
-        assertEquals("Android ended the 3D engine while adding the colours because the phone ran out of memory: close other apps and run it again", failure(program = dies()))
+        assertEquals("text ${R.string.solid_ended_memory}", failure(program = dies()))
         free.set(8_000_000_000L)
         val crash = failure(program = Program { say("@3d stage 1/8 look need=1500 steps=0"); go(); say("GGML_ASSERT here"); 134 })
-        assertTrue(crash, crash.startsWith("the 3D engine stopped while reading the picture (exit 134)") && "GGML_ASSERT here" in crash)
+        assertEquals("text ${R.string.solid_stopped}", crash)
+        assertTrue("$log", "GGML_ASSERT here" in log && log.any { "exited 134" in it })
     }
 
     @Test
     fun itsOwnReasonIsSaid() {
-        assertEquals(
-            "there was not enough free memory for the 3D object: close other apps and run it again (need 1600 MB, 900 MB free)",
-            failure(program = Program { say("@3d error memory need 1600 MB, 900 MB free"); 1 }),
-        )
+        assertEquals("text ${R.string.solid_no_memory}", failure(program = Program { say("@3d error memory need 1600 MB, 900 MB free"); 1 }))
+        assertTrue("$log", log.any { "need 1600 MB" in it })
         assertTrue(failure(program = Program { say("@3d start version=2 stages=8"); 0 }).endsWith("update the app"))
     }
 
     @Test
     fun oneThatSaysNothingOrGetsNowhereIsEnded() {
         val mute = Program { Thread.sleep(60_000); 0 }
-        assertEquals(SolidEngine.NO_ANSWER, failure(silent = 600, program = mute))
+        assertEquals("text ${R.string.solid_no_answer}", failure(silent = 600, program = mute))
         assertTrue(mute.killed)
         val lost = Program { while (!killed) { say("@3d alive"); Thread.sleep(50) }; 143 }
-        assertEquals(SolidEngine.NO_ANSWER, failure(stuck = 600, program = lost))
+        assertEquals("text ${R.string.solid_no_answer}", failure(stuck = 600, program = lost))
         assertTrue(lost.killed)
     }
 
