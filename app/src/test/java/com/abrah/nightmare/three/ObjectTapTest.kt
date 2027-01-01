@@ -5,11 +5,14 @@ import android.graphics.Bitmap
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.DeviceProbe
+import com.abrah.nightmare.Graph
 import com.abrah.nightmare.HarnessViewModel
 import com.abrah.nightmare.MediaOutputNode
 import com.abrah.nightmare.HarnessViewModel.MissingModel
 import com.abrah.nightmare.NODE_TYPES
 import com.abrah.nightmare.Value
+import com.abrah.nightmare.canvas.CanvasState
+import com.abrah.nightmare.canvas.Workflow
 import com.abrah.nightmare.canvas.imageTo3dWorkflow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -20,12 +23,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import java.io.File
 
 /** ⭐ "Repaint with Klein 4B" switched on a finished object repaints that one, and off brings the unpainted one back (Abraham, 2027-01-01). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
 class ObjectTapTest {
     private val app: Application get() = ApplicationProvider.getApplicationContext()
     private lateinit var vm: HarnessViewModel
@@ -53,11 +54,13 @@ class ObjectTapTest {
     private fun made(plain: Value.Object, shown: Value.Object) {
         val w = imageTo3dWorkflow()
         val g = w.graph.withParams("object", mapOf(ObjectNode.SEED to "7")).withParams("output", mapOf(ObjectNode.REPAINT to "${shown != plain}"))
-        vm.openWorkflow(w.copy(graph = g))
+        // ⚠ From an empty canvas: of a node that is there already, the clips handed in are not taken ([HarnessViewModel.updateCanvas]).
+        vm.openWorkflow(Workflow(Graph(emptyList()), emptyMap()))
+        vm.updateCanvas(CanvasState(w.copy(graph = g)).copy(videos = mapOf("object" to plain.path, "output" to shown.path)))
         vm.noteObjects(g, mapOf("object" to plain, "output" to shown))
         vm.keepLanded(mapOf("output" to shown), w.copy(graph = g))
-        vm.updateCanvas(vm.canvas.copy(videos = mapOf("object" to plain.path, "output" to shown.path)))
         settle()
+        assertEquals("control: the object is on the Output", shown.path, vm.canvas.videos["output"])
     }
 
     private fun switch(on: Boolean) { vm.updateCanvas(vm.canvas.setParam("output", ObjectNode.REPAINT, "$on")); settle() }
