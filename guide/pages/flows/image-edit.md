@@ -9,7 +9,7 @@ description: "Change a photo by instruction, on the phone, with FLUX.2 Klein, FL
 
 **Nodes:** Prompt and Image → Image edit → Output. **Needs a Snapdragon 8 Gen 3 or newer** and
 one of the edit models: **FLUX.2 Klein** (4B or 9B), **FLUX.3 Klein**, **Qwen Image 2.1**, **Fibo 2.0 Edit**, **Ideogram 4.6** (experimental), **Krea 2 Edit** or **Krea 2 Identity Edit** (experimental) or **MiniMax H3 Image**.
-On an **8 Gen 2** it opens with **Fibo 2.0 Edit** (12 GB of RAM, up to 1024x1024), **Ideogram 4.6** and the two Krea edits (up to 768x768), all experimental.
+On an **8 Gen 2** it opens with **Fibo 2.0 Edit** (12 GB of RAM, up to 1024x1024) and **Ideogram 4.6**, both experimental.
 FLUX.3 Klein follows direct changes best ("Change the text on the sign to say Fibo, and make the scarf blue");
 for a change to the whole scene ("make it winter"), use Fibo 2.0 Edit.
 
@@ -72,6 +72,26 @@ this picture*.
     On a Snapdragon 8 Gen 3, a reference is read at about half a megapixel (around 724 × 724)
     whatever the output size, so a 1024 × 1024 output fits; the output keeps its size. Where a size was measured not to fit (Klein 9B, Qwen Image 2.1 Turbo), the run log says so before rendering and
     names a size that does.
+
+## Krea 2: which of the two edits
+
+Both run on Krea 2 Turbo's own files: 0.9 GB each if you have Krea 2 Turbo, about 10.4 GB without it. 8 steps, for personal and
+non-commercial use only.
+
+| | Krea 2 Edit | Krea 2 Identity Edit |
+|---|---|---|
+| Use it to | change something in a photo, such as a jacket or the season | put the person in a photo into a new scene |
+| Write | what should change | the new scene, with the person in it |
+| Time for one edit at 768x768, loading included (Galaxy S25 Ultra, cooled) | 2 min 18 s | 2 min 21 s |
+
+In the one comparison made so far, Edit changed a whole jacket where Identity Edit changed only its sleeves, and Identity Edit
+kept the face closest in a new scene.
+
+- **One photo at a time.** With a photo, the size goes up to 768x768 in any shape. Without one, both make pictures from text, up to 2048x2048.
+- **Phones:** 12 GB of memory and an 8 Gen 3 or newer. Not on the 8 Gen 2 or the 8s chips today.
+- On a phone with less than 16 GB of memory an edit needs about 4.5 GB of it free. With less, the app says so before it starts.
+
+**[OPEN: both were run on a Galaxy S25 Ultra by the engine alone, not in the app yet. The 8 Gen 3 and the 8 Elite Gen 5 have not been tried.]**
 
 ## MiniMax H3 Image: large edits
 

@@ -1,40 +1,77 @@
 ---
 title: "Image to 3D on Android, offline"
-description: "Make a 3D object (a GLB file) from one picture on the phone with TRELLIS.2: steps, settings, and where the file goes."
+description: "Make a 3D model (a GLB file) from one picture on the phone with TRELLIS.2: what to download, how long it takes, turning it, saving it, and repainting it with FLUX.2 Klein."
 ---
 
 # Image to 3D
 
-*One picture in, a 3D object you can turn, save and share.*
+*One picture in, a 3D model you can turn, save and share. Made on the phone, without the internet.*
 
 **Nodes:** Image → Image to 3D → Output.
 
+## What you need
+
+- **A phone with 12 GB of memory** and an 8 Elite, 8 Elite Gen 5, 8 Gen 5, 8 Gen 3, 8 Gen 2, 8s Gen 3 or 8s Gen 4. Every chip
+  but the 8 Elite is experimental: nobody has run it there yet.
+- **TRELLIS.2**, 6.4 GB, once.
+- **The background remover**, 0.2 GB, once. If you have used **Remove background** before, it may be there already.
+- **Only for repainting:** FLUX.2 Klein 4B and the face and hand detector (25 MB). See below.
+
 ## Steps
 
-1. **Flows → Image to 3D.** The first Run asks to download TRELLIS.2 and the background remover, once each.
-2. Pick a **picture**. One thing that stands out from its background works best; the background is removed for you, and a
+1. **Flows → Image to 3D.** The first Run asks for the downloads that are still missing.
+2. Pick a **picture**. One thing that stands out from its background works best. The background is removed for you, and a
    picture that is already cut out is used as it is.
-3. **Run.** The object lands on the output node and in Results.
-4. **Drag sideways** to turn it. Tap it for full screen: one finger turns it, two fingers zoom and move it. In Results the arrows
-   beside the count go to the next result.
+3. **Run.** The line above Run names the stage it is on. The 3D model lands on the output node and in Results.
 
-**Download** puts the object as a `.glb` file into `Download/Nightmare`; **Share** sends the same file. 3D programs, printing
-tools and many web viewers open it.
+## Turn it, save it
+
+- **On the page:** drag sideways to turn it. Dragging up or down scrolls the page.
+- **Full screen:** tap it. One finger turns it in every direction, two fingers zoom and move it, a tap closes it. In Results
+  the arrows beside the count go to the next result.
+- **Download** puts it as a `.glb` file into `Download/Nightmare`. **Share** sends the same file. 3D programs, printing tools
+  and many web viewers open it.
+
+## How long it takes
+
+Measured on a Galaxy S25 Ultra (8 Elite), one run each, with the picture already cut out:
+
+| picture | time | lowest free memory (at the start) |
+|---|---|---|
+| a person | 3 min 57 s | 3.3 GB (5.2 GB) |
+| a drawn character | 4 min 8 s | 3.3 GB (5.1 GB) |
+| a teapot | 6 min 38 s | 2.6 GB (5.3 GB) |
+
+The more of its space a thing fills, the longer it takes.
+
+**[OPEN: these three are runs of the 3D program alone, in an earlier state. A whole run in the app, with the cutting out and the newer colour steps, is still to be measured.]**
+
+**[OPEN: no other chip has been measured.]**
 
 ## Settings
 
 | setting | what it does |
 |---|---|
 | **Model** | TRELLIS.2 |
-| **Seed** | 0 makes a new object each run; keep a number to make the same one again |
+| **Repaint with Klein 4B** | See below. Shown where the phone can run it |
+| **Seed** | Random: a new 3D model each run. Open it and keep a number to make the same one again |
 
-The info button on a result shows its triangles, seed and the time it took.
+The info button on a result shows its triangles, its seed and the time it took.
+
+## Repaint with Klein 4B
+
+**[OPEN: this section stays only if the repainting is in the release. It has not run in the app on a phone yet.]**
+
+The shape comes out better than its colours: eyes are blurred, and small things such as buttons and trims are missing. With
+this switch on, FLUX.2 Klein 4B paints the finished 3D model from five sides, and the app lays that paint onto it.
+
+- You see the 3D model before the repainting starts. If you cancel, or if a step fails, you keep it.
+- A view that comes out wrong is painted again, up to twice. If it is still wrong, that side keeps its old colours.
+- Klein 4B is a download of its own (6.7 GB on an 8 Elite, see [Models](../models/index.md)).
+- **[OPEN: how much longer it takes. Measured so far on a Galaxy S25 Ultra: 36 s for one of the five views, and 15 to 19 s for all the steps that are not Klein's.]**
 
 ## What to expect
 
 - Things come out best: toys, tools, furniture, food, characters with a clear shape.
 - The side the picture does not show is made up.
-- Faces of people come out soft, and flat drawings may come out flat.
-
-It needs a phone with 12 GB of memory and an 8 Elite, 8 Elite Gen 5, 8 Gen 5, 8 Gen 3 or 8 Gen 2, or an 8s chip.
-Every chip but the 8 Elite is experimental.
+- Faces of people come out soft, and flat drawings may come out flat or lose their eyes.
