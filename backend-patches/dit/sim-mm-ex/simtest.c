@@ -134,6 +134,24 @@ static void same_bytes(const char * what, const uint8_t * a, uint8_t * b, size_t
     if (memcmp(a, b, n) != 0) { printf("FARF chunks, %s: %d rows x %d columns give other bytes\n", what, mc, nc); keep_bad++; }
     if (sim_w != sim_r) { printf("FARF chunks, %s: %u DMAs pushed, %u popped\n", what, sim_w, sim_r); keep_bad++; }
 }
+// dit/252 norms a whole row (Wan, act 8): its squares are summed chunk by chunk, in floats, so other chunks round the sum another way. There
+// the values are held to 0.2 % of the value or of the rms, whichever is more; an fp16 step is up to 0.1 %
+static void same_values(const uint8_t * a, uint8_t * b, size_t n, bool f16, int mc, int nc) {
+    double r2 = 0, worst = 0; size_t differ = 0;
+#define AT(p, i) (f16 ? (double) ((const __fp16 *) (p))[i] : (double) ((const float *) (p))[i])
+#ifdef CHUNK_CONTROL
+    if (f16) { ((__fp16 *) b)[n / 2] *= 1.01f; } else { ((float *) b)[n / 2] *= 1.01f; }
+#endif
+    for (size_t i = 0; i < n; i++) r2 += AT(a, i) * AT(a, i) / n;
+    for (size_t i = 0; i < n; i++) {
+        const double d = fabs(AT(a, i) - AT(b, i)) / fmax(fabs(AT(a, i)), sqrt(r2));
+        differ += d != 0; if (!(d <= worst)) worst = d;
+    }
+#undef AT
+    chunks_tried++;
+    printf("chunks, row norm: %d x %d: %u of %u differ, at most %.1e\n", mc, nc, (unsigned) differ, (unsigned) n, worst);
+    if (!(worst <= 2e-3) || sim_w != sim_r) { printf("FARF chunks, row norm: %d rows x %d columns too far off\n", mc, nc); keep_bad++; }
+}
 static void chunks_2d(struct htp_tensor * w, struct htp_tensor * x, bool fwht) {
     const size_t out = (size_t) w->ne[1] * x->ne[1] * 4; const uint32_t ats = htp_mm_get_weight_aligned_tile_size(w->type);
     uint8_t * first = NULL;
@@ -335,6 +353,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
             kp->m_chunk = mc2; kp->n_chunk = nc2;
             memset((void *) (uintptr_t) dst->data, 0, out); memset(vtcm, 0x5a, vsize); sim_w = sim_r = 0;
             if (op_matmul_ex(&o) != HTP_STATUS_OK) { printf("FARF chunks: %d x %d failed\n", mc2, nc2); keep_bad++; }
+            if (act == 8) { same_values(first, (uint8_t *) (uintptr_t) dst->data, (size_t) ND * M, f16_out, mc2, nc2); continue; }
             same_bytes("joined", first, (uint8_t *) (uintptr_t) dst->data, out, mc2, nc2);
         }
         *kp = was; memcpy((void *) (uintptr_t) dst->data, first, out); free(first);
