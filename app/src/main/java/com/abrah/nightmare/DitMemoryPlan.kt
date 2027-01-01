@@ -516,14 +516,26 @@ object DitMemoryPlan {
     /**
      * ⭐ Klein 4B's text to image, whole: ~5.13 GB plus ~0.66 GB a megapixel. Measured in the app on the S25 (12 GB, 1024², 2026-12-19) with
      * its encoder released (`te=disk`, [ModelSpec.lowram]): 7.90 GB free to 2.08. The 4.58 before it (2026-12-09) was too low. Below that plus [FLOOR] it streams at 2.75 GiB with `all=disk`.
-     * Null for Klein 9B (its DiT alone is 5.6 GB; its edits have their own budget) and for an unknown size.
+     * Klein 9B has its own, [KLEIN9]. Null for an unknown size and for a DiT bigger than the built-in 9B's: an import, by its size ([importFootprint]).
      */
     private fun kleinFootprint(req: Request, spec: ModelSpec): Footprint? {
         val dit = req.ditBytes.takeIf { it > 0 } ?: catalogueDitBytes(spec)
+        if (dit in KLEIN4_DIT_MAX..builtInDitBytes(Family.FLUX2)) return KLEIN9
         if (dit !in 1 until KLEIN4_DIT_MAX || req.width <= 0 || req.height <= 0) return null
         val mp = req.width.toLong() * req.height / 1_000_000.0
         return Footprint((KLEIN4_BASE + KLEIN4_PER_MP * mp).toLong(), listOf("2.75" to 0L))
     }
+
+    /**
+     * ⭐⭐ Klein 9B's text to image on the NPU. It had no entry here, so it was held whole at ANY free memory: on the S25 (12 GB, 1024², 1.6.501, 2027-01-01)
+     * 7.24 GB free fell to 0.97 at the first step and 5.36 to 1.40 while loading; both were stopped by hand.
+     * In parts, same day, one picture each, the same bytes (engine next18): 4 GiB took 4.12 GB, 30.6 s; 2.75 took 3.57, 33.6 s. Both counts hold the
+     * text encoder, which keeps its layers until the budget is full, so a smaller budget lowers it too. The last rung is what the 8 Gen 2 runs at
+     * ([lowArchDitBudget]): 1.5 made the same bytes as 2.0 at 1024² on the S25 forced to v73; its memory on v79 is not measured.
+     * ⚠ The whole cost is RECKONED, not measured: 6.3 GB is only what it had taken when it was stopped, so the DiT plus what Klein 4B took over its own (1.7 GB).
+     * ⚠ An import of the same file is the same run: it failed at 4 GiB on the engine of 2026-11-04 (S#7755), and next18 renders it there.
+     */
+    private val KLEIN9 = Footprint(7_300_000_000L, listOf("4" to 4_120_000_000L, "2.75" to 3_570_000_000L, "1.5" to 0L))
 
     /**
      * ⭐ Anima with a character reference ([SnapRef]), whole: ~4.1 GB plus ~0.5 GB a megapixel, the most it took. Measured in the app on the S25 (12 GB,
@@ -777,8 +789,8 @@ object DitMemoryPlan {
         if (!spec.isCustom || !spec.isDit || ditBytes <= IMPORT_STREAM_FROM) return null
         // ⚠⚠ An import no bigger than its family's largest built-in runs as that built-in does (S#7755, 2026-11-04): a
         // tester's Klein 9B Q4_0 import (5,616 MB, leejet's own file) failed at 4 GiB on a 12 GB S25, segment 16/34 short
-        // by 0.9 MB (the graph-cut cache keeps 44 MB a segment; 5 GiB failed at 25/34). The built-in 9B renders whole
-        // there: S25, 768², 45 s, 857 MB free at the worst. This rule is for the fp16 MOSS kind, not a file we ship.
+        // by 0.9 MB (the graph-cut cache keeps 44 MB a segment; 5 GiB failed at 25/34). Text to image has the built-in's
+        // own footprint since 2027-01-01 ([KLEIN9]). This rule is for the fp16 MOSS kind, not a file we ship.
         if (ditBytes <= builtInDitBytes(spec.family)) return null
         return Footprint(ditBytes + IMPORT_OVERHEAD, listOf("4" to 0L))
     }
