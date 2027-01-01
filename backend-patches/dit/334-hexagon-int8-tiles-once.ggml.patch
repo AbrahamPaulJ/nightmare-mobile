@@ -158,14 +158,14 @@ index 03f6204..9450cd5 100644
      if (ctx->ddr_spad_base) {
          free(ctx->ddr_spad_base);
 diff --git a/src/ggml-hexagon/htp/matmul-ops.h b/src/ggml-hexagon/htp/matmul-ops.h
-index e453c2b..21dbfd3 100644
+index e453c2b..5918d7b 100644
 --- a/src/ggml-hexagon/htp/matmul-ops.h
 +++ b/src/ggml-hexagon/htp/matmul-ops.h
 @@ -802,6 +802,8 @@ static inline bool htp_mm_hmx_solve_2d_params(
  // upstream llama.cpp, MIT). The kparams blob is full (128 B), so the W8A8 flags ride in `n_prefetch`, which no HMX
  // kernel reads.
  #define HTP_MM_W8A8_FLAG_FWHT  1u   // online block-32 FWHT rotation along K (upstream's default for Q8_0 and F8_E4M3)
-+#define HTP_MM_W8A8_ONCE_ROOM  (4u << 20)  // what the heap must still give after them, for the ops that follow
++#define HTP_MM_W8A8_ONCE_ROOM  4194432u  // what the heap must still give after them, for the ops that follow: 4 MB and 128, a number dit-engine.yml finds in the library
 +#define HTP_MM_W8A8_FLAG_ONCE  2u   // dit/334: the first batch of rows keeps its INT8 tiles in the DSP's own memory, the next ones of this op fetch them
  #define HTP_MM_W8A8_KGROUP     2048u
  #define HTP_MM_W8A8_ACT_ROWS   4u   // rows one HVX thread quantizes per step

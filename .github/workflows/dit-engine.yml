@@ -311,20 +311,18 @@ jobs:
           done
           df -h /
 
-      - name: The DSP library asks the heap twice (334)
+      # Linked with LTO, so the finished library is read: the size of the room test (HTP_MM_W8A8_ONCE_ROOM) stands nowhere else.
+      - name: The DSP library still has 334's room test
         run: |
           set -euo pipefail
-          cd local-dream/app/src/main/cpp/dit/build/android
-          grep -rqs HTP_MM_W8A8_ONCE_ROOM --include=matmul-w8a8.c "$GITHUB_WORKSPACE/local-dream/app/src/main/cpp" || { echo "no 334 in this build"; exit 0; }
-          D=$(find "$RUNNER_TEMP/hexsdk" -name hexagon-llvm-objdump | head -1); [ -x "$D" ] || { echo "::error::no hexagon-llvm-objdump"; exit 1; }
-          n=0
-          for O in $(find . -name 'matmul-w8a8.c.o*' | sort); do
-            A=$(grep -oE 'v(73|75|79|81|85)' <<< "$O" | tail -1); B=$("$D" -dr --mcpu=hexagon$A "$O" | sed -n '/<nm_w8a8_once>:/,/^$/p')
-            C=$(grep -cE 'B22_PCREL.*memalign' <<< "$B" || true); echo "$O ($A): $C calls of memalign in nm_w8a8_once"
-            [ "$C" = 0 ] && ! grep -q free <<< "$B" && continue  # the stand-in where the arch has no INT8 products
-            [ "$C" -ge 2 ] || { echo "::error::the room test was compiled away"; exit 1; }; n=$((n+1))
+          cd local-dream/app/src/main/cpp/dit/build/android/sdcpp/ggml/src/ggml-hexagon
+          grep -rqs "ONCE_ROOM  4194432u" --include=matmul-ops.h "$GITHUB_WORKSPACE/local-dream/app/src/main/cpp" || { echo "no 334 in this build"; exit 0; }
+          D=$(find "$RUNNER_TEMP/hexsdk" -name hexagon-llvm-objdump | head -1)
+          for S in libggml-htp-v*.so; do
+            A=$(grep -oE 'v[0-9]+' <<< "$S" | tail -1); "$D" -d --mcpu=hexagon$A --mattr=+hvx$A,+hvx-length128b "$S" > "$RUNNER_TEMP/dis.txt"
+            C=$(grep -cE '#(4194432|0x400080)\b' "$RUNNER_TEMP/dis.txt" || true); echo "$S: $(wc -l < "$RUNNER_TEMP/dis.txt") lines, the room test $C times"; grep -E -A4 '#(4194432|0x400080)\b' "$RUNNER_TEMP/dis.txt" | head -8 || true
+            [ "$C" -ge 1 ] || { echo "::error::$S: 334's room test was compiled away"; exit 1; }
           done
-          [ $n -ge 2 ] || { echo "::error::only $n libraries looked at"; exit 1; }
 
       # The app downloads a zip and takes the single entry named
       # libdit_engine.so (`DitEngine.install`), so the archive is exactly that
