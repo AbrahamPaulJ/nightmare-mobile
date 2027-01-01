@@ -39,8 +39,24 @@ object SolidEngine {
     /** ⭐ The program that colours and paints an object ([ObjectPainter]): small, no model, no NPU. */
     internal const val PAINTER = "painter"
 
-    /** ⭐ The program with its NPU parts. ⚠ Null until it is hosted: then only a stand-in ([standIn]) runs. */
-    internal val PACK: MusicEngine.Pack? = null
+    /**
+     * ⭐ The programs with their NPU parts, as the music engines' archives: on a release and on Hugging Face, never replaced (a new one gets the next
+     * number). Built by the engine CI's run 53083589801. ⚠ For cores with the int8 matrix instructions, which every chip of [Trellis.offeredOn] has.
+     * ⚠ The next number names this one in `before` and is fetched by [MusicEngine.refresh]: else a phone without network makes no object after the update.
+     */
+    internal val PACK: MusicEngine.Pack? = MusicEngine.Pack(
+        "3D engine", "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/solid-engine-1/solid-engine-1.zip", 4_254_014L,
+        "f5569239d99d92aca0a26a01d468358760ef6a296dc2ee7fd19f075ed67ee915",
+        listOf(
+            Triple(PROGRAM, 3_418_200L, "025f23f38f98b9f85f34ca4bf41092b20ab99265f723ed984de0e2268be69547"),
+            Triple(PAINTER, 568_536L, "1c44c9830b1ec11895b158c3d503249a497cef6d019ce10fa7d144101ed01458"),
+            Triple("libggml-htp-v73.so", 1_053_552L, "2c39a81cd8f9e1d3b9997875db04a55612cab11aaec005b70cfea8bce262c4d9"),
+            Triple("libggml-htp-v75.so", 1_142_384L, "52dd787bf5a56c8d8db9e02c00db6efea2706658e40c53264221a8efed70ac31"),
+            Triple("libggml-htp-v79.so", 1_171_120L, "8955d6ffeb68ab48c81b4ed63166bdfb51cac005c90379102dbb63d414d76920"),
+            Triple("libggml-htp-v81.so", 1_171_152L, "3a67ae47b98389e13166c87550f26ed3c1f92ad644ab085762012e881cdf0d06"),
+        ),
+        "engine-3d-step 67e4a91", "solid-engine", ".solid-engine", { "lib3d_" + it.removePrefix("lib").removeSuffix(".so") + ".so" },
+    )
 
     /** ⚠ What stays free beside a stage: 1 GB, YuE2's ([MusicModel.YUE_FLOOR]). */
     internal const val FLOOR = MusicModel.YUE_FLOOR

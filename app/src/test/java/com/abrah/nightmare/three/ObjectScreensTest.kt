@@ -98,7 +98,7 @@ class ObjectScreensTest {
     private fun withRepaint(block: () -> Unit) {
         com.abrah.nightmare.DeviceProbe.measuredForTest(com.abrah.nightmare.DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11_500_000_000L))
         ObjectBrush.inBuild = true
-        try { block() } finally { ObjectBrush.inBuild = false; com.abrah.nightmare.DeviceProbe.measuredForTest(null) }
+        try { block() } finally { ObjectBrush.inBuild = SolidEngine.paints(SolidEngine.PACK); com.abrah.nightmare.DeviceProbe.measuredForTest(null) }
     }
 
     private fun says(id: Int) = rule.onAllNodes(androidx.compose.ui.test.hasText(text(id)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
