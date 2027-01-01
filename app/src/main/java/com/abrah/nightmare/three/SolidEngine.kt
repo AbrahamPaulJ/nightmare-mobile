@@ -41,21 +41,21 @@ object SolidEngine {
 
     /**
      * ⭐ The programs with their NPU parts, as the music engines' archives: on a release and on Hugging Face, never replaced (a new one gets the next
-     * number). Built by the engine CI's run 53083589801. ⚠ For cores with the int8 matrix instructions, which every chip of [Trellis.offeredOn] has.
+     * number). Built by the engine CI's run 53119969589; number 1 was in no public version. ⚠ For cores with the int8 matrix instructions, which every chip of [Trellis.offeredOn] has.
      * ⚠ The next number names this one in `before` and is fetched by [MusicEngine.refresh]: else a phone without network makes no object after the update.
      */
     internal val PACK: MusicEngine.Pack? = MusicEngine.Pack(
-        "3D engine", "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/solid-engine-1/solid-engine-1.zip", 4_254_014L,
-        "f5569239d99d92aca0a26a01d468358760ef6a296dc2ee7fd19f075ed67ee915",
+        "3D engine", "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/solid-engine-2/solid-engine-2.zip", 4_321_146L,
+        "9193846a287abbb85abdd99f1b05e7d7196c69b9eaed31e6905f0d9aef9104ab",
         listOf(
-            Triple(PROGRAM, 3_418_200L, "025f23f38f98b9f85f34ca4bf41092b20ab99265f723ed984de0e2268be69547"),
-            Triple(PAINTER, 568_536L, "1c44c9830b1ec11895b158c3d503249a497cef6d019ce10fa7d144101ed01458"),
-            Triple("libggml-htp-v73.so", 1_053_552L, "2c39a81cd8f9e1d3b9997875db04a55612cab11aaec005b70cfea8bce262c4d9"),
-            Triple("libggml-htp-v75.so", 1_142_384L, "52dd787bf5a56c8d8db9e02c00db6efea2706658e40c53264221a8efed70ac31"),
-            Triple("libggml-htp-v79.so", 1_171_120L, "8955d6ffeb68ab48c81b4ed63166bdfb51cac005c90379102dbb63d414d76920"),
-            Triple("libggml-htp-v81.so", 1_171_152L, "3a67ae47b98389e13166c87550f26ed3c1f92ad644ab085762012e881cdf0d06"),
+            Triple(PROGRAM, 3_445_320L, "fe5a28a181d385854fff76e997c83a759a26750ede937608f75621eb70765ef0"),
+            Triple(PAINTER, 651_384L, "40200f4650f2d4b631b26c16953e221eaf5e6c3336c5bf051efeec6c8f86a952"),
+            Triple("libggml-htp-v73.so", 1_061_968L, "71b684aa85b6327e34542dbfeabde6c54ce4da33dbf71743a4448cb63d99cf4b"),
+            Triple("libggml-htp-v75.so", 1_150_832L, "c935f2d226887070078dd4b8ec8e511f2c214c839a094a7ccd9f139f327528d7"),
+            Triple("libggml-htp-v79.so", 1_183_664L, "ba2562f29748e3cca8e4f24b9882042952464579ba0c5df7409269a302941eb6"),
+            Triple("libggml-htp-v81.so", 1_179_600L, "377b9543dc8894cba965a4adc1f7c960fc9c9e5a8f4526ce09be1a4314040a09"),
         ),
-        "engine-3d-step 67e4a91", "solid-engine", ".solid-engine", { "lib3d_" + it.removePrefix("lib").removeSuffix(".so") + ".so" },
+        "engine-3d-step 776ca80", "solid-engine", ".solid-engine", { "lib3d_" + it.removePrefix("lib").removeSuffix(".so") + ".so" },
     )
 
     /** ⚠ What stays free beside a stage: 1 GB, YuE2's ([MusicModel.YUE_FLOOR]). */
