@@ -44,7 +44,11 @@ jobs:
             -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8-a -DGGML_OPENMP=OFF -DSD_BUILD_EXAMPLES=OFF -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > cmake.log 2>&1 || { tail -40 cmake.log; exit 1; }
           cmake --build "$B" --target stable-diffusion -j "$(nproc)" > build.log 2>&1 || { grep -E 'error|Error' -A3 build.log | head -60; exit 1; }
           mkdir -p out
-          "$L/aarch64-linux-android28-clang++" -std=c++17 -O2 -w -static -march=armv8-a -DGGML_MAX_NAME=160 -I"$SD/include" -I"$SD/src" -I"$SD" -I"$SD/ggml/include" -I"$SD/ggml/src" -I"$SD/thirdparty" anima/prompt.cpp \
+          # A program in one piece loads no libraries; ggml's loader of them is linked in and never asked.
+          printf '%s\n' '#include <dlfcn.h>' 'void* dlopen(const char* f, int m) { return 0; }' 'void* dlsym(void* h, const char* n) { return 0; }' 'int dlclose(void* h) { return 0; }' \
+            'char* dlerror(void) { return (char*)"no libraries in this program"; }' 'int dladdr(const void* a, Dl_info* i) { return 0; }' > nodl.c
+          "$L/aarch64-linux-android28-clang" -O2 -w -c nodl.c -o nodl.o
+          "$L/aarch64-linux-android28-clang++" -std=c++17 -O2 -w -static -march=armv8-a -DGGML_MAX_NAME=160 -I"$SD/include" -I"$SD/src" -I"$SD" -I"$SD/ggml/include" -I"$SD/ggml/src" -I"$SD/thirdparty" anima/prompt.cpp nodl.o \
             -o out/prompt -Wl,--start-group $(find "$B" -name '*.a') -Wl,--end-group -lm 2> link.log || { grep -E 'error|undefined' link.log | head -40; exit 1; }
           "$L/aarch64-linux-android28-clang++" -std=c++17 -O2 -static -march=armv8-a -o out/neutral check/neutral.cc
           "$L/llvm-strip" out/*; ls -l out; file out/*
@@ -150,7 +154,7 @@ jobs:
         with: { name: tools, path: tools, if-no-files-found: error, retention-days: 7 }
   picture:
     needs: [words, drift]
-    if: ${{ !cancelled() && needs.drift.result == 'success' }}  # also when a comparison of the words failed: then the pictures tell how much it matters
+    if: ${{ !cancelled() && needs.drift.result == 'success' && needs.words.result != 'skipped' }}  # also when a comparison of the words failed: then the pictures tell how much it matters
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
