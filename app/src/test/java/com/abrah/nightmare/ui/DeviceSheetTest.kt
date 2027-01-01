@@ -89,11 +89,12 @@ class DeviceSheetTest {
     @Test
     fun eachKindFollowsItsOwnRule() {
         val all = runs(s25)
-        assertEquals(listOf(true, true, true, true), listOf(all.pictures, all.videos, all.music, all.chat))
+        assertEquals(listOf(true, true, true, true, true), listOf(all.pictures, all.videos, all.music, all.objects, all.chat))
         val none = runs(mediatek)
         assertTrue("SD 1.5 runs on its CPU and GPU", none.pictures && none.models in 1 until none.total)
         assertFalse("no Hexagon, no video", none.videos)
         assertTrue("ACE-Step runs on every processor", none.music)
+        assertFalse("no Hexagon, no 3D", none.objects)
         assertFalse(none.chat)
         assertFalse("the Chat needs the 8 Gen 3's two sessions", runs(Caps(73, 8, true, "SM8550", 11_700_000_000)).chat)
         assertFalse("...and the engine's cores and RAM", DeviceRuns.on(s25, neodragonNo = false, chatEngine = false).chat)
@@ -121,7 +122,7 @@ class DeviceSheetTest {
         var said = ""
         show(s25) { said = it }
         rule.onNodeWithText(app.getString(R.string.err_share)).performClick()
-        for (w in listOf("Snapdragon 8 Elite", "SM8750", "v79 (measured)", "4.7 GB free of 11.7 GB", "19.4 GB free of 234 GB", "Android ", com.abrah.nightmare.BuildConfig.VERSION_NAME, "chat model: yes"))
+        for (w in listOf("Snapdragon 8 Elite", "SM8750", "v79 (measured)", "4.7 GB free of 11.7 GB", "19.4 GB free of 234 GB", "Android ", com.abrah.nightmare.BuildConfig.VERSION_NAME, "3D: yes", "chat model: yes"))
             assertTrue("$w in\n$said", w in said)
         assertTrue("(from the chip table)" in deviceWords(s25.copy(measured = false), room, runs(s25)))
         assertFalse("no phone's name", android.os.Build.MODEL in said)

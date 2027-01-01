@@ -69,7 +69,7 @@ data class DeviceRoom(val memoryFree: Long, val memoryTotal: Long, val storageFr
 }
 
 /** ⭐ What of the app runs on a phone: the models Models lists counted, videos too, and each kind by the rule its cards in Models, and the Chat, go by. */
-data class DeviceRuns(val models: Int, val total: Int, val pictures: Boolean, val videos: Boolean, val music: Boolean, val chat: Boolean) {
+data class DeviceRuns(val models: Int, val total: Int, val pictures: Boolean, val videos: Boolean, val music: Boolean, val objects: Boolean, val chat: Boolean) {
     companion object {
         /** [neodragonNo] is the canary's own refusal, [chatEngine] whether the engine behind the Chat runs on these cores and this RAM. */
         fun on(
@@ -89,6 +89,7 @@ data class DeviceRuns(val models: Int, val total: Int, val pictures: Boolean, va
                 pictures = here.any { it.family != Family.WAN },
                 videos = here.any { it.family == Family.WAN } || !(neodragonNo || VideoGate.belowFloor(caps)),
                 music = listOf(MusicNode.TURBO, MusicNode.XL, MusicNode.YUE, MusicNode.FLASH).any { MusicNode.runsOn(it, caps) },
+                objects = com.abrah.nightmare.three.Trellis.offeredOn(caps),
                 chat = PhoneChat.offeredOn(chatEngine, caps),
             )
         }
@@ -118,7 +119,7 @@ internal fun deviceWords(caps: DeviceProbe.Caps, room: DeviceRoom, runs: DeviceR
     free("memory", room.memoryFree, room.memoryTotal)
     free("storage", room.storageFree, room.storageTotal)
     appendLine("runs here: ${runs.models} of ${runs.total} models")
-    append("pictures: ${yes(runs.pictures)}, videos: ${yes(runs.videos)}, music: ${yes(runs.music)}, chat model: ${yes(runs.chat)}")
+    append("pictures: ${yes(runs.pictures)}, videos: ${yes(runs.videos)}, music: ${yes(runs.music)}, 3D: ${yes(runs.objects)}, chat model: ${yes(runs.chat)}")
 }
 
 /**
@@ -243,7 +244,8 @@ private fun RunsCard(runs: DeviceRuns) = StudioCard(onDialog = true) {
     // ⚠ "Chat model", not "Chat": with a key the Chat works on every phone.
     val kinds = listOf(
         stringResource(R.string.flows_section_pictures) to runs.pictures, stringResource(R.string.device_videos) to runs.videos,
-        stringResource(R.string.mb_kind_music) to runs.music, stringResource(R.string.device_chat_model) to runs.chat,
+        stringResource(R.string.mb_kind_music) to runs.music, stringResource(R.string.mb_kind_objects) to runs.objects,
+        stringResource(R.string.device_chat_model) to runs.chat,
     )
     BoxWithConstraints {
         // ⚠ Two beside each other only where every name has its room on ONE line: "Изображения" broke in the middle of the word.
@@ -254,6 +256,8 @@ private fun RunsCard(runs: DeviceRuns) = StudioCard(onDialog = true) {
         Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
             for (row in kinds.chunked(if (two) 2 else 1)) Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 for ((name, on) in row) Kind(name, on, Modifier.weight(1f))
+                // ⚠ The last one alone keeps its half.
+                if (two && row.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             }
         }
     }

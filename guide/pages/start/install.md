@@ -27,7 +27,7 @@ Open the sidebar (☰ at the top left) and tap **Device**. The window **This dev
 - your chip by its name, and under it, on a Snapdragon the app knows, its NPU generation (for example v79 for a Snapdragon 8 Elite)
   and the NPU's own fast memory;
 - how much memory and storage is free;
-- how many of the app's picture and video models run on your phone, and whether pictures, videos, music and the chat model do.
+- how many of the app's picture and video models run on your phone, and whether pictures, videos, music, 3D objects and the chat model do.
 
 **Share** hands this on as a short text, which helps when you ask for help. It holds the app's and Android's version too,
 but no phone name and no serial number.
