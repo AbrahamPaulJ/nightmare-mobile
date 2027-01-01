@@ -179,21 +179,21 @@ public class Main extends Activity {
     private void parts(long t0) throws Exception {
         put("GPU check " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName + " on " + Build.MANUFACTURER + " " + Build.MODEL
                 + ", Android " + Build.VERSION.RELEASE + ", " + freeMb() + " MB of memory free");
-        String a = part(t0, "1 of 5: is the answer right, 8 bit", "check tokens=1024 blocks=1 type=int8 profile=1 top=0");
+        String a = part(t0, "1 of 5: is the answer right", "check tokens=1024 blocks=1 type=int8 sum32=1 lift=1 profile=1 top=0");
         if (a.contains("LoadOpenCL")) {
             put("This phone does not let apps use its graphics chip through OpenCL, so there is nothing to measure.");
             return;
         }
-        String f = part(t0, "2 of 5: is the answer right, 16 bit", "check tokens=1024 blocks=1 type=fp16 head=0 profile=1 top=0");
-        String s = part(t0, "3 of 5: speed at 512, 8 bit", "speed tokens=1024 type=int8 passes=3 top=6 head=0" + cut(a, 1024, 1024));
+        part(t0, "2 of 5: are small numbers kept", "scales tokens=1024 type=int8 sum32=1 head=0");
+        part(t0, "3 of 5: is the quicker way right too", "check tokens=1024 blocks=1 type=int8 lift=1 head=0 profile=0 top=0");
+        String s = part(t0, "4 of 5: speed at 512", "speed tokens=1024 type=int8 sum32=1 lift=1 passes=3 top=6 head=0" + cut(a, 1024, 1024));
         double load = num(s, "load: ([0-9.]+) s"), pass = num(s, "one pass: ([0-9.]+) ms");
         if (stopped != null || broken) return;
         long left = LIMIT_MS - (SystemClock.elapsedRealtime() - t0);
         double need = load * 1600 + pass * 13;  // 1024 has four times the tokens and takes about six times as long; two passes
-        if (pass <= 0) put("\n4 of 5: speed at 1024, 8 bit\nNot run, because the smaller size did not finish.");
-        else if (need > left) put("\n4 of 5: speed at 1024, 8 bit\nNot run, it would take about " + Math.round(need / 1000) + " more seconds.");
-        else part(t0, "4 of 5: speed at 1024, 8 bit", "speed tokens=4096 type=int8 passes=3 top=6 head=0" + cut(s, 1024, 4096));
-        part(t0, "5 of 5: speed at 512, 16 bit", "speed tokens=1024 type=fp16 passes=2 top=0 head=0" + cut(f, 1024, 1024));
+        if (pass <= 0) put("\n5 of 5: speed at 1024\nNot run, because the smaller size did not finish.");
+        else if (need > left) put("\n5 of 5: speed at 1024\nNot run, it would take about " + Math.round(need / 1000) + " more seconds.");
+        else part(t0, "5 of 5: speed at 1024", "speed tokens=4096 type=int8 sum32=1 lift=1 passes=3 top=6 head=0" + cut(s, 1024, 4096));
     }
 
     /** From the longest jobs of an earlier part to the cut of the next one. Without a measurement, the finest cut. */
@@ -271,9 +271,10 @@ public class Main extends Activity {
     /** One line a person understands, above the details. */
     private synchronized void headline() {
         String all = read(file);  // the screen gets its lines a moment later
-        String i8 = section(all, "1 of 5"), f16 = section(all, "2 of 5");
-        String line = "Result: " + (i8.contains("is RIGHT") && f16.contains("is RIGHT") ? "right answers" : answer(i8, "8 bit") + ", " + answer(f16, "16 bit"))
-                + ", " + step(section(all, "3 of 5"), "512") + ", " + step(section(all, "4 of 5"), "1024") + "\n\n";
+        String way = section(all, "1 of 5"), small = section(all, "2 of 5"), quick = section(all, "3 of 5");
+        String line = "Result: " + (way.contains(" is RIGHT") && small.contains(" are RIGHT") && !small.contains(" are WRONG") ? "right answers"
+                : verdict(way, "answers") + ", " + verdict(small, "small numbers")) + ", quicker way " + (quick.contains(" is RIGHT") ? "right" : quick.contains(" is WRONG") ? "WRONG" : "not checked")
+                + ", " + step(section(all, "4 of 5"), "512") + ", " + step(section(all, "5 of 5"), "1024") + "\n\n";
         String t = line + all;
         File next = new File(getFilesDir(), "result.tmp");
         try (FileOutputStream o = new FileOutputStream(next)) {
@@ -298,8 +299,8 @@ public class Main extends Activity {
         return b < 0 ? all.substring(a) : all.substring(a, b);
     }
 
-    private static String answer(String s, String bits) {
-        return s.contains("is RIGHT") ? "right in " + bits : s.contains("is WRONG") ? "WRONG in " + bits : bits + " not checked";
+    private static String verdict(String s, String what) {
+        return what + (s.contains("WRONG") ? " WRONG" : s.contains("RIGHT") ? " right" : " not checked");
     }
 
     private static String step(String s, String size) {

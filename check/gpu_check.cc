@@ -283,14 +283,14 @@ struct Options {
   bool head = true, low = true, i8conv = true, profile = true, check = false;
   bool real = false, tanh = false, watch = false;
   // 16 bit imitated on a GPU that has only 32: these kinds of values are rounded as a half number would be, "all" for every kind, "-kind" to leave one out.
-  // in, time, mod, norm, qkv, att, mlp, gated, sum, last, scale; zero: scales under the smallest normal half become 0, as on a GPU without the tiny ones.
+  // in, time, mod, norm, qkv, att, mlp, gated, sum, last, scale; zero: scales under the smallest normal half become 0, as on a GPU without the tiny ones; zerobig: under 1e-4, worse than any GPU seen, so that the check of them can fail.
   std::string round;
   bool sum32 = false;  // 16-bit values whose products are added up in 32 bit
   bool lift = false;  // no row scale of the 8-bit weights under the smallest normal half
   bool Half(const std::string& kind) const {
     const std::string all = "," + round + ",";
     if (all.find(",-" + kind + ",") != std::string::npos) return false;
-    return all.find("," + kind + ",") != std::string::npos || (kind != "zero" && all.find(",all,") != std::string::npos);
+    return all.find("," + kind + ",") != std::string::npos || (kind != "zero" && kind != "zerobig" && all.find(",all,") != std::string::npos);
   }
   // The sum that runs through the blocks is carried at this size: at full size it reaches 257,000, and 16 bit ends at 65,504. The norm before each layer takes it out.
   float sum = 1.0f;
@@ -673,17 +673,20 @@ class Gpu {
     MUST(ctx_.AddToQueue(env_->queue()));
     MUST(env_->queue()->WaitForCompletion());
     const std::vector<float> a = Value(row), c = Value(alone);
-    int gone_a = 0, gone_c = 0;
+    int gone_a = 0, gone_c = 0, lost = 0;
     float top_a = 0, top_c = 0, off = 0;
     for (int i = 0; i < kDim; ++i) {
       if (a[i] == 0) ++gone_a, top_a = scales[i];
       else off = std::max(off, std::fabs(a[i] / (kDim * 127 * scales[i]) - 1));
+      if (scales[i] >= kLeastScale && std::fabs(a[i] / (kDim * 127 * scales[i]) - 1) > 0.02f) ++lost;
       if (c[i] == 0) ++gone_c, top_c = scales[i];
       const bool near = std::fabs(scales[i] - 6.1035e-5f) < 1.5e-7f;
       if (near || i % 200 == 0) Say("  scale %.3e: the layer's row gives %.3f of what it should, the scale alone %.3f", scales[i], a[i] / (kDim * 127 * scales[i]), c[i] / (4096 * scales[i]));
     }
     Say("rows that are 0: %d of %d, the largest scale among them %.4e; the others at most %.2f %% off", gone_a, kDim, top_a, 100 * off);
     Say("scales alone that are 0: %d, the largest %.4e", gone_c, top_c);
+    // The model's rows never go under kLeastScale (lift=1), so only what is lost from there on spoils a picture.
+    Say("the small numbers over %d tokens are %s: %d rows of a size the model uses came out wrong", tokens, lost ? "WRONG" : "RIGHT", lost);
   }
   static std::vector<float> Vec1(size_t n) { return std::vector<float>(n, 1.0f); }
 
@@ -906,7 +909,7 @@ class Gpu {
       s.shape = OHWI(out, 1, 1, 1);
       s.data = raw.scale;
       for (float& x : s.data) {
-        if (o_.Half("zero") && std::fabs(x) < 6.103515625e-5f) x = 0;
+        if ((o_.Half("zero") && std::fabs(x) < 6.103515625e-5f) || (o_.Half("zerobig") && std::fabs(x) < 1e-4f)) x = 0;
         if (o_.Half("scale")) x = std::fabs(x) < 6.103515625e-5f ? std::nearbyint(x * 16777216.0f) / 16777216.0f : static_cast<float>(HalfOf(x));
       }
       h.scale = md::ScaleOrZeroPointToTensorDesc(info_, s, type_);

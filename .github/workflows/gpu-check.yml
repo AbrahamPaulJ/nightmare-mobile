@@ -2,7 +2,7 @@
 name: gpu-check
 on:
   push:
-    branches: [gpu-check]
+    branches: [gpu-check, gpu-kinds]
     paths: ["check/**", "gpuapp/**"]
 permissions:
   contents: read
@@ -67,7 +67,11 @@ jobs:
           F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); R=0
           for a in "check tokens=64 type=fp32 blocks=1" "check tokens=256 type=fp32 blocks=2" "check tokens=4096 type=fp32 blocks=1 job=200" "check tokens=256 type=fp32 blocks=1 chunk=100 att=1000 profile=1 top=0" "check tokens=1024 type=fp32 blocks=1 att=100" "check tokens=256 type=int8f32 blocks=2" "check tokens=256 type=int8f32 i8conv=0 blocks=1" "speed tokens=256 type=int8f32 blocks=4 sets=2 passes=3" "scales tokens=64 type=int8f32" "scales tokens=64 type=int8f32 round=zero"; do
             echo "=== tokens $a"; "$F" $a prio=normal || { echo "exit $?"; R=1; }
-          done; exit $R
+          done
+          # the check of the small numbers says right where the model's repair is enough, and wrong where it is not
+          "$F" scales tokens=64 type=int8f32 round=zero prio=normal > z1; "$F" scales tokens=64 type=int8f32 round=zerobig prio=normal > z2; grep -h 'small numbers' z1 z2
+          [ "$(grep -c 'are RIGHT' z1)" = 2 ] && ! grep -q 'are WRONG' z1 && grep -q 'are WRONG' z2 || { echo "the check of the small numbers does not tell right from wrong"; R=1; }
+          exit $R
   app:
     needs: android
     runs-on: ubuntu-24.04
