@@ -39,6 +39,42 @@ import java.io.File
  */
 @RunWith(RobolectricTestRunner::class)
 class WorkflowRestoreTest {
+    private val opened = mutableListOf<HarnessViewModel>()
+    private fun opened() = HarnessViewModel(app).also { opened += it }
+
+    /** ⭐ As Android closes them: left open, each went on reading the disk under the next test. */
+    @org.junit.After
+    fun close() = opened.forEach { it.viewModelScope.cancel() }
+
+    /** ⭐ The app opened and closed again and again: a closed one stops reading the model list, so the next has the phone to itself. */
+    @Test
+    fun aClosedAppStopsReadingTheModelList() {
+        fun reading() = Thread.getAllStackTraces().values.count { st -> st.any { it.className.contains("HarnessViewModel") && it.methodName.contains("refreshModels") } }
+        fun within(ms: Long, ok: () -> Boolean): Boolean {
+            val until = System.currentTimeMillis() + ms
+            while (!ok() && System.currentTimeMillis() < until) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(2) }
+            return ok()
+        }
+        val six = List(6) { opened() }
+        assertTrue("they read", within(5_000) { reading() > 1 })
+        six.forEach { it.viewModelScope.cancel() }
+        assertTrue("and stop", within(1_000) { reading() == 0 })
+    }
+
+    /** ⭐ Several downloads finishing, an import: each refresh stops the read before it, and the last one's list comes, never a part of one. */
+    @Test
+    fun manyRefreshesInARowEndWithTheWholeList() {
+        val vm = opened()
+        val sizes = mutableSetOf<Int>()
+        fun turn() { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); sizes += vm.modelRows.size; Thread.sleep(20) }
+        repeat(30) { vm.refreshModels(); turn() }
+        val until = System.currentTimeMillis() + 10_000
+        while (vm.modelRows.isEmpty() && System.currentTimeMillis() < until) turn()
+        val whole = ModelCatalog.all.filterNot { it.mature || it.hiddenHere(DeviceProbe.caps(), here = false) }.map { it.id }
+        assertEquals(whole, vm.modelRows.map { it.spec.id })
+        assertEquals("nothing or all of it", emptySet<Int>(), sizes - setOf(0, whole.size))
+    }
+
 
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
 
@@ -97,7 +133,7 @@ class WorkflowRestoreTest {
     @Test
     fun theSavedCanvasComesBackEvenThoughTheBackendProbeWentFirst() {
         seed()
-        val vm = HarnessViewModel(app)
+        val vm = opened()
         vm.checkBackend()
         vm.restoreWorkflow()
         settle()
@@ -113,7 +149,7 @@ class WorkflowRestoreTest {
     @Test
     fun theSavedCanvasComesBackOnItsOwn() {
         seed()
-        val vm = HarnessViewModel(app)
+        val vm = opened()
         vm.restoreWorkflow()
         settle()
         assertTrue("only_mine" in vm.canvas.workflow.graph.byId)
@@ -131,7 +167,7 @@ class WorkflowRestoreTest {
     @Test
     fun comingBackToTheCanvasDoesNotRereadTheFileOverLiveEdits() {
         seed()
-        val vm = HarnessViewModel(app)
+        val vm = opened()
         vm.restoreWorkflow()
         settle()
         assertTrue("the restore never ran, so this proves nothing",
@@ -160,7 +196,7 @@ class WorkflowRestoreTest {
     @Test
     fun aWorkflowOpenedByHandSurvivesTheRestore() {
         seed()
-        val vm = HarnessViewModel(app)
+        val vm = opened()
         val chosen = Workflow(
             Graph(listOf(Node("chosen", "sd.clip_encode", mapOf("prompt" to "x", "negative" to "")))),
             mapOf("chosen" to Pt(0f, 0f)),
@@ -175,7 +211,7 @@ class WorkflowRestoreTest {
     /** ⚠ Nothing saved is not an error, and must leave the default in place. */
     @Test
     fun aFirstEverRunKeepsTheDefaultWorkflow() {
-        val vm = HarnessViewModel(app)
+        val vm = opened()
         vm.restoreWorkflow()
         settle()
         assertTrue("generate" in vm.canvas.workflow.graph.byId)
@@ -199,7 +235,7 @@ class WorkflowRestoreTest {
      */
     @Test
     fun aDownloadDoesNotPutACancelOnTheCanvas() {
-        val vm = HarnessViewModel(app)
+        val vm = opened()
         assertTrue("nothing is happening yet", !vm.busy && !vm.working)
 
         // ⚠ An import is the cheapest install to start: it needs no network,
@@ -221,7 +257,7 @@ class WorkflowRestoreTest {
      */
     @Test
     fun runDuringADownloadSaysWhatIsDownloading() {
-        val vm = HarnessViewModel(app)
+        val vm = opened()
         val own = vm.canvasModels().first()
         vm.importModel(android.net.Uri.parse("content://nothing/here"), own)
         vm.runCanvas()
@@ -241,7 +277,7 @@ class WorkflowRestoreTest {
      */
     @Test
     fun leavingAFlowKeepsItsEditsAndReopeningRestoresThem() {
-        val vm = HarnessViewModel(app)
+        val vm = opened()
         vm.openRecipe(com.abrah.nightmare.canvas.RECIPES.first { it.id == "txt2img" })
         settle()
         vm.updateCanvas(vm.canvas.setParam("prompt", "prompt", "mine, typed by hand"))
@@ -265,7 +301,7 @@ class WorkflowRestoreTest {
     /** ⚠ A CLEAN canvas leaves no draft: reopening an unedited flow is its fresh build. */
     @Test
     fun anUneditedFlowLeavesNoDraft() {
-        val vm = HarnessViewModel(app)
+        val vm = opened()
         vm.openRecipe(com.abrah.nightmare.canvas.RECIPES.first { it.id == "txt2img" })
         settle()
         assertTrue("an opened flow is its own baseline", !vm.activeFlow.dirty)
@@ -293,7 +329,7 @@ class WorkflowRestoreTest {
      */
     @Test
     fun aFreshViewModelAlreadyKnowsTheModelCatalogue() {
-        val vm = HarnessViewModel(app)
+        val vm = opened()
         // ⚠ Filled OFF the main thread since 2026-10-05 (the rows read cost a
         // 1 s freeze): still with nothing opened, just not synchronously. Wait
         // for it — a bounded wait, so a fill that never comes still fails.
@@ -317,7 +353,7 @@ class WorkflowRestoreTest {
     @Test
     fun anEditMadeBeforeTheRestoreLandsIsOnTheRestoredFlow() {
         seed()
-        val vm = HarnessViewModel(app)
+        val vm = opened()
         vm.editAfterRestore { s -> s.setParam("only_mine", "prompt", "picked") }
         vm.restoreWorkflow()
         settle()
@@ -336,7 +372,7 @@ class WorkflowRestoreTest {
     @Test
     fun anEarlyEditDoesNotSaveTheStarterFlowOverTheSavedOne() {
         seed()
-        val vm = HarnessViewModel(app)
+        val vm = opened()
         val first = vm.canvas.workflow.graph.nodes.first().id
         vm.editCanvas { s -> s.setParam(first, "audit_marker", "1") }
         vm.restoreWorkflow()
@@ -351,7 +387,7 @@ class WorkflowRestoreTest {
     /** ⭐ FIXREVIEW-2 on A08-6: a flow opened with no restore ever started is still autosaved. */
     @Test
     fun aFlowOpenedBeforeAnyRestoreIsStillAutosaved() {
-        val vm = HarnessViewModel(app)
+        val vm = opened()
         vm.openWorkflow(mine())
         vm.editCanvas { s -> s.setParam("only_mine", "prompt", "kept") }
         vm.flushAutosave()

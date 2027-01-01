@@ -315,10 +315,7 @@ class ResultsLooksTest {
     private fun shows(vm: HarnessViewModel, id: String) {
         shadowOf(Looper.getMainLooper()).idle()
         // ⚠ Set as a Run sets it: [HarnessViewModel.updateCanvas] keeps the previews it has.
-        @Suppress("UNCHECKED_CAST")
-        val state = HarnessViewModel::class.java.getDeclaredField("canvas\$delegate").apply { isAccessible = true }
-            .get(vm) as androidx.compose.runtime.MutableState<com.abrah.nightmare.canvas.CanvasState>
-        state.value = state.value.copy(previews = state.value.previews + (out to (id to 1f)))
+        vm.openDesk.canvas = vm.canvas.copy(previews = vm.canvas.previews + (out to (id to 1f)))
         assertEquals(id, vm.canvas.previews[out]!!.first)
     }
 
@@ -729,11 +726,8 @@ class ResultsLooksTest {
     fun aLookOnAPictureResultsAlreadyHadRewritesThatItem() = onTheCanvas(autosave = true) { vm, s, id ->
         // ⚠ As a Run with a colour step leaves it: the sampler's picture is the original, the kept one is what is shown.
         images(vm).put(images(vm).get("base")!!, id = "sampled")
-        @Suppress("UNCHECKED_CAST")
-        val state = HarnessViewModel::class.java.getDeclaredField("canvas\$delegate").apply { isAccessible = true }
-            .get(vm) as androidx.compose.runtime.MutableState<com.abrah.nightmare.canvas.CanvasState>
-        val from = state.value.workflow.graph.byId[out]!!.inputs["media"]!!.node
-        state.value = state.value.copy(rendered = state.value.rendered + (from to "sampled"))
+        val from = vm.canvas.workflow.graph.byId[out]!!.inputs["media"]!!.node
+        vm.openDesk.canvas = vm.canvas.copy(rendered = vm.canvas.rendered + (from to "sampled"))
         assertEquals("the control", "sampled", vm.postLooks.of(out)!!.original.imageId)
         vm.bindKept(out, "base")
         colourOn(vm)

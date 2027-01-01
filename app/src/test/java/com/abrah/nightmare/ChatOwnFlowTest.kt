@@ -46,6 +46,9 @@ class ChatOwnFlowTest {
         AgentTools(app, core, VmCanvasHost(vm) { it() }, ask = { q, _ -> throw AssertionError("asked: $q") }).call(name, JSONObject(args))
             .also { assertTrue(it.json.toString(), it.ok) }
 
+    /** ⚠ An SD 1.5 one is a zip: what it unpacks to makes it installed, not what is fetched. */
+    private fun ModelSpec.put() = dir(app).let { d -> d.mkdirs(); for (f in requiredFiles) File(d, f).writeText("") }
+
     private fun prompt(s: CanvasState) = s.workflow.graph.nodes.first { it.type == PromptNode.name }.let { it.id to it.params["prompt"] }
     private fun model(s: CanvasState) = s.workflow.graph.nodes.first { it.type in IMAGE_SAMPLER_TYPES }.params["model"]
     private fun type(text: String) = vm.editCanvas { it.setParam(prompt(it).first, "prompt", text) }
@@ -122,7 +125,7 @@ class ChatOwnFlowTest {
         assertNotNull("nothing is here: it asks", vm.missingModel)
         assertEquals(gone.id, model(vm.chatDesk.canvas))
         vm.dismissMissingModel()
-        for (f in here.toFetch(app)) sparseFile(File(here.ownDir(app), f.name), f.bytes)
+        here.put()
         ModelCatalog.refreshInstalled(app)
         vm.useIfNoneHere(here, first = true)
         vm.ops.start = { false }
@@ -170,7 +173,7 @@ class ChatOwnFlowTest {
     @Test
     fun theChatsStarterFlowTakesTheModelItUsedLast() {
         val (mine, chats) = ModelCatalog.builtIn.filter { it.family == ModelCatalog.byId(V1_MODEL)!!.family && !it.isInpaint && !it.matte && !it.fill }.take(2)
-        for (s in listOf(mine, chats)) for (f in s.toFetch(app)) sparseFile(File(s.ownDir(app), f.name), f.bytes)
+        for (s in listOf(mine, chats)) s.put()
         ModelCatalog.refreshInstalled(app)
         assertTrue("the control: ${chats.id} is here", chats.installed(app))
         SelectedModel.set(app, mine.id)

@@ -151,9 +151,7 @@ class ObjectRepaintTest {
             val plain = Value.Object(glb.path, 2, 8, 8, id)
             assertEquals("an Output that has its own keeps it", mapOf("output" to plain), MediaOutputNode.withSoFar(g, mapOf("output" to plain), mapOf("object" to plain.copy(path = "/x/other.glb"))))
             // As [NodeCtx.onSoFar] shows it during the Run.
-            @Suppress("UNCHECKED_CAST")
-            val state = HarnessViewModel::class.java.getDeclaredField("canvas\$delegate").apply { isAccessible = true }.get(vm) as androidx.compose.runtime.MutableState<com.abrah.nightmare.canvas.CanvasState>
-            state.value = vm.canvas.copy(videos = vm.canvas.videos + ("output" to glb.path), previews = vm.canvas.previews + ("output" to (id to 1f)))
+            vm.openDesk.canvas = vm.canvas.copy(videos = vm.canvas.videos + ("output" to glb.path), previews = vm.canvas.previews + ("output" to (id to 1f)))
             vm.keepLanded(MediaOutputNode.withSoFar(g, emptyMap(), mapOf("object" to plain)), vm.canvas.workflow, stopped = true)
             for (k in 1..200) {
                 shadowOf(Looper.getMainLooper()).idle()

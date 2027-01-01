@@ -40,12 +40,9 @@ class ImageTrimKeepsLooksTest {
     private fun threeLooks(vm: HarnessViewModel) {
         val out = vm.canvas.workflow.graph.nodes.first { it.type == MediaOutputNode.name }.id
         for ((i, id) in listOf("orig", "mid", "now", "loose").withIndex()) vm.ops.images.put(pic(0xFF102030.toInt() + i), id = id)
-        @Suppress("UNCHECKED_CAST")
-        val canvas = HarnessViewModel::class.java.getDeclaredField("canvas\$delegate").apply { isAccessible = true }
-            .get(vm) as androidx.compose.runtime.MutableState<CanvasState>
-        canvas.value = canvas.value.copy(
-            previews = canvas.value.previews + (out to ("now" to 1f)),
-            rendered = canvas.value.rendered + (out to "now"),
+        vm.openDesk.canvas = vm.canvas.copy(
+            previews = vm.canvas.previews + (out to ("now" to 1f)),
+            rendered = vm.canvas.rendered + (out to "now"),
         )
         @Suppress("UNCHECKED_CAST")
         val looks = PostLooks::class.java.getDeclaredField("looks\$delegate").apply { isAccessible = true }

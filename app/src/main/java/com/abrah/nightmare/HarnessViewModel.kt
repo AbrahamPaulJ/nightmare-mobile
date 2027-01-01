@@ -2539,6 +2539,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⚠ Which [refreshModels] may publish — the newest one. */
     private var rowsGen = 0
 
+    /** ⭐ The read behind it. A newer one, or a closed app, stops it: its rows would be dropped, and the thousands of file checks it still had held the new one up. */
+    private var rowsRead: kotlinx.coroutines.Job? = null
+
     /**
      * @param offMain ⭐ read the disk for the rows, the installed set and the
      *   video row on a worker, and publish them when done — for OPENING the
@@ -2658,10 +2661,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val selected = SelectedModel.id
         val caps = DeviceProbe.caps()
         val gen = ++rowsGen
-        val read: () -> Triple<List<com.abrah.nightmare.ui.ModelRow>, List<String>, VideoDisk> = {
+        val read: (() -> Unit) -> Triple<List<com.abrah.nightmare.ui.ModelRow>, List<String>, VideoDisk> = { goOn ->
             ModelCatalog.reclaimObsolete(ctx)
             val rows =
             specs.map { spec ->
+                goOn()
                 val here = spec.installed(ctx)
                 val repair = if (here || !spec.isCustom) null else CustomModels.repairBytes(ctx, spec)
                 com.abrah.nightmare.ui.ModelRow(
@@ -2719,14 +2723,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ The tapped chip shows its tick NOW; sizes and files follow.
             modelRows = modelRows.map { it.copy(selected = it.spec.id == selected) }
             wanRows = wanRows.map { it.copy(progress = if (installing == it.spec.id) installProgress else null) }
-            viewModelScope.launch {
+            rowsRead?.cancel()
+            rowsRead = viewModelScope.launch {
                 val t1 = System.nanoTime()
-                val got = withContext(Dispatchers.IO) { read() }
+                val got = withContext(Dispatchers.IO) { read { ensureActive() } }
                 publish(got)
                 android.util.Log.i(Perf.TAG, "refreshModels rows off main: ${(System.nanoTime() - t1) / 1_000_000} ms")
             }
         } else {
-            publish(read())
+            publish(read {})
         }
         lap("rows")
         android.util.Log.i(Perf.TAG, "refreshModels${if (offMain) " (rows off main)" else ""} ${(System.nanoTime() - t0) / 1_000_000} ms:$laps")

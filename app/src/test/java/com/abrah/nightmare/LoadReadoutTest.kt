@@ -288,6 +288,8 @@ class LoadReadoutTest {
     fun aSecondAgentRunIntoTheSamePopupIsAnErrorToo() {
         aTappedMaskAsksForTheSegmenter { vm ->
             val host = com.abrah.nightmare.agent.VmCanvasHost(vm)
+            // ⚠ The Chat runs its own flow: the same one stands there.
+            vm.chatDesk.canvas = vm.chatDesk.canvas.copy(workflow = vm.canvas.workflow)
             assertTrue("the first popup is still open", vm.missingModel is HarnessViewModel.MissingModel.Segment)
             var said: String? = null
             val t = Thread { said = host.run() }.apply { start() }

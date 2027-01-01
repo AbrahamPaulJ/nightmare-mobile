@@ -707,7 +707,7 @@ private fun SearchSetup(
         visualTransformation = PasswordVisualTransformation(),
         modifier = Modifier.fillMaxWidth(),
     )
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         StudioTextButton(onClick = { runCatching { uri.openUri(service.keyPage) } }) { Text(stringResource(R.string.agent_get_key, service.label)) }
         if (saved) StudioTextButton(onClick = { removing = service }, colors = dangerOutlinedColors()) { Text(stringResource(R.string.agent_search_key_delete)) }
     }

@@ -150,7 +150,7 @@ class BatchParamsTest {
         assertTrue(BatchParams.isRange("seed"))
         val sweep = BatchParams.sweepFor("seed", null, null, true)
         assertEquals(1.0, sweep.min, 1e-9)
-        assertEquals(10.0, sweep.max, 1e-9)
+        assertEquals(100.0, sweep.max, 1e-9)
         assertEquals(1.0, sweep.step, 1e-9)
         assertTrue(sweep.int)
         assertEquals(listOf("1", "2", "3"), BatchParams.valuesOf("seed", "1..3"))
