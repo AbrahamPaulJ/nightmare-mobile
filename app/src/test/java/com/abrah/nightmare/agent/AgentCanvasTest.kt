@@ -951,6 +951,8 @@ class AgentCanvasTest {
         }
         val red = android.graphics.Color.RED; val blue = android.graphics.Color.BLUE
         land("one", 11, red)
+        // ⚠ As the Chat takes it in, while its Output still shows it.
+        vm.rememberForChat(out, "one")
         val file = java.io.File(app.cacheDir, "one.png").apply { outputStream().use { pixels(red).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
         land("two", 22, blue)
         vm.ops.images.remove("one")
