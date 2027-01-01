@@ -16,4 +16,4 @@ for k, name in (('text', 'text'), ('noise', 'latent')):
         mine, theirs = to(a, judge), to(b, judge); print(f'text against 32 bit: {mine:.1f} dB, the engine\'s own {theirs:.1f} dB'); bad |= mine < theirs - 1 or theirs < 20
         continue
     bad |= db < 60
-sys.exit(bad)
+sys.exit(int(bad))  # a numpy 0 would count as a failure
