@@ -9599,7 +9599,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun autoFraming(node: Node, photo: android.graphics.Bitmap): Map<String, String> =
         autoFraming(node, photo.width, photo.height)
 
-    private fun autoFraming(node: Node, photoW: Int, photoH: Int): Map<String, String> {
+    internal fun autoFraming(node: Node, photoW: Int, photoH: Int): Map<String, String> {
         val out = LinkedHashMap<String, String>()
         val spec = ModelCatalog.byId(node.params["model"].orEmpty())
         val photoAspect = photoW.toFloat() / photoH.coerceAtLeast(1)
@@ -9626,7 +9626,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 node.params["height"]?.toIntOrNull() ?: spec.native.height,
             )
             // ⭐ MiniMax H3 Image edits no smaller than [H3ImageEdit.MIN_PIXELS], so the sheet shows that size from the start.
-            val best = if (!H3ImageEdit.edits(node)) ModelCatalog.ditFit(photoAspect, cur, ModelCatalog.gen2EditMaxPixels(spec.id)) else
+            val best = if (!H3ImageEdit.edits(node)) ModelCatalog.ditFit(photoAspect, cur, ModelCatalog.shapeMost(spec.id, cur, ModelCatalog.gen2EditMaxPixels(spec.id))) else
                 ModelCatalog.ditFit(photoAspect, H3ImageEdit.canvas(cur.width, cur.height)).let { H3ImageEdit.canvas(it.width, it.height) }
             out["width"] = best.width.toString()
             out["height"] = best.height.toString()

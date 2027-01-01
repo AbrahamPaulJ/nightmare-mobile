@@ -275,7 +275,7 @@ private fun shapedSizes(g: Graph, types: Map<String, NodeType>, req: RunRequest,
     return nodes.associate { (n, spec) ->
         val now = Res(n.params["width"]?.toIntOrNull() ?: spec.native.width, n.params["height"]?.toIntOrNull() ?: spec.native.height)
         if (sent.isNotEmpty()) return@associate n.id to now
-        val fit = ModelCatalog.ditFit(ratio, now, ModelCatalog.editMaxPixels(n))
+        val fit = ModelCatalog.ditFit(ratio, now, ModelCatalog.shapeMost(spec.id, now, ModelCatalog.editMaxPixels(n)))
         if (off(fit.width.toDouble(), fit.height.toDouble())) refuse("no size near $now has this shape")
         // ⚠ Through [ModelCatalog.keptSize], as a run does: a family's own area, or the sizes on a model's list.
         n.id to ModelCatalog.keptSize(spec, fit.width, fit.height)

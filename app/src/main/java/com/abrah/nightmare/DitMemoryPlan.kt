@@ -547,16 +547,17 @@ object DitMemoryPlan {
      * ⭐ …and an edit over 768x768, on a 16 GB phone too: 4 GiB, never 5 or whole, whose costs were measured without a photo. In the launch KEY, as Klein's ([kleinEditBudget]): a large picture from text looks the same to the
      * launch, and keeps Krea 2's rule.
      * S25, 2027-01-02, General at 1024x1024, 8 steps, one photo, outside the app: 237 s, a clean picture; 4.30 GB on the NPU and 0.72 of its own at their highest, 4.81
-     * at most together, and free memory fell by 4.62, 6.49 GB to 1.87. ⚠ The Identity edit has not run at that size and is not offered it ([ModelCatalog.gen2EditMaxPixels]).
+     * at most together, and free memory fell by 4.62, 6.49 GB to 1.87. ⚠ One run: [KREA_EDIT_LARGE_COST] is the larger of the two.
+     * ⚠ The Identity edit has not run at that size and is not offered it ([ModelCatalog.KREA_LARGE_EDITS]).
      */
     private fun kreaEditBudget(req: Request, device: Device): String? =
         KREA_EDIT_BUDGET.takeIf {
-            req.family == Family.KREA2_EDIT && req.pictures > 0 && !req.gpu && !device.belowV79 && device.ramBytes > 0 &&
+            req.spec?.id in ModelCatalog.KREA_LARGE_EDITS && req.pictures > 0 && !req.gpu && !device.belowV79 && device.ramBytes > 0 &&
                 req.width.toLong() * req.height > KREA_EDIT_PIXELS
         }
 
     private const val KREA_EDIT_BUDGET = "4"
-    private const val KREA_EDIT_LARGE_COST = 4_600_000_000L
+    private const val KREA_EDIT_LARGE_COST = 4_800_000_000L
 
     /**
      * ⭐⭐ Krea 2 over [KREA_LARGE_PIXELS], image to image too (the photo is only its start): 4.25 GiB in place of 4. At 2048x2048, which is offered, the first block asked for 4,104 MB of 4,096 and
@@ -657,7 +658,7 @@ object DitMemoryPlan {
     private const val SMALL_EDIT_PIXELS = 768L * 1024
 
     /** ⭐ A Krea edit as measured in the small parts ([KREA_EDIT]); a larger one has its own budget ([kreaEditBudget]). */
-    private const val KREA_EDIT_PIXELS = 768L * 768
+    const val KREA_EDIT_PIXELS = 768L * 768
 
     /**
      * ⭐ What the NPU launch of Klein 9B, or of a Krea edit ([KREA_EDIT]), takes at the very least, for the sentence that stops one Android would close in the middle

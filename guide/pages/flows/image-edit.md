@@ -90,7 +90,7 @@ kept the face closest in a new scene.
 
 - **One photo at a time.** With a photo, the size goes up to 768x768 in any shape, on an 8 Gen 2 up to 640x640. **Edit** goes up to 1024x1024 on an 8 Elite or newer. For a picture from text alone, use Krea 2 Turbo.
 - **Phones:** 12 GB of memory and an 8 Gen 3 or newer, or an 8 Gen 2. On the 8 Gen 2 they are experimental. Not on the 8s chips today.
-- On an 8 Elite or newer with less than 16 GB of memory, an edit needs about 4.5 GB of it free. Above 768x768 it needs about 5.6 GB free, on a 16 GB phone too. With less, the app says so before it starts.
+- On an 8 Elite or newer with less than 16 GB of memory, an edit needs about 4.5 GB of it free. Above 768x768 it needs about 5.8 GB free, on a 16 GB phone too. With less, the app says so before it starts.
 
 ## MiniMax H3 Image: large edits
 

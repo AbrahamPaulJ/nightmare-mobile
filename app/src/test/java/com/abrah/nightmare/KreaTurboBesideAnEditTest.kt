@@ -64,6 +64,26 @@ class KreaTurboBesideAnEditTest {
         assertTrue("the edit keeps its files", edit.installed(ctx))
     }
 
+    /** ⚠ A 3:2 photo brought the start size to 960x640, over 768x768: another memory budget, and a refusal where it had run. Only a person's own size goes over. */
+    @Test fun aPhotosShapeAloneNeverTakesTheLargerRun() {
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(79, 8, true, "SM8750", ramBytes = 11_500_000_000L))
+        val vm = HarnessViewModel(ctx)
+        fun fitted(w: Int, h: Int, from: Int): Node {
+            val n = Node("s", SdSampler.KREA2_EDIT.name, mapOf("model" to edit.id, "width" to "$from", "height" to "$from"), mapOf("image" to Source("photo")))
+            return n.copy(params = n.params + vm.autoFraming(n, w, h))
+        }
+        fun area(n: Node) = n.params["width"]!!.toInt() * n.params["height"]!!.toInt()
+        for ((w, h) in listOf(3000 to 2000, 2000 to 3000, 2500 to 2000, 2000 to 2500, 2400 to 1080, 1080 to 2400, 1000 to 1000, 4000 to 3000, 1920 to 1080)) {
+            val start = fitted(w, h, 768)
+            assertTrue("$w:$h from 768x768: ${start.params}", area(start) <= 768 * 768)
+            assertEquals("$w:$h", null, SdSampler.KREA2_EDIT.contextKey(start).memoryBudget)
+            assertTrue("$w:$h from 1024x1024", area(fitted(w, h, 1024)) <= 1024 * 1024)
+        }
+        val larger = fitted(3000, 2000, 1024)
+        assertTrue("a size the person chose stays large: ${larger.params}", area(larger) > 768 * 768)
+        assertEquals("4", SdSampler.KREA2_EDIT.contextKey(larger).memoryBudget)
+    }
+
     /** ⭐ Edit: 1024x1024 where the chip's budget is 4 GiB. ⚠ Identity Edit stays at 768x768 until it has run larger. The start size is 768x768 everywhere. */
     @Test fun anEditStopsWhereItWasRun() {
         for (id in listOf(ModelCatalog.KREA2_EDIT, ModelCatalog.KREA2_IDENTITY)) {

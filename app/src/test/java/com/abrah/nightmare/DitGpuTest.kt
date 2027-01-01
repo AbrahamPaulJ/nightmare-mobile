@@ -459,7 +459,7 @@ class DitGpuTest {
             assertFalse("$id, large without a photo", small(id, 1536, 1536))
             assertFalse("$id, 1024x1024 with a photo", small(id, 1024, 1024, "image"))
             // ⭐ The budget of an edit over 768x768 is in the key, and in no other Krea edit's.
-            assertEquals("$id, 1024x1024 with a photo", "4", key(id, 1024, 1024, "image").memoryBudget)
+            assertEquals("$id, 1024x1024 with a photo", if (id == "krea2_edit") "4" else null, key(id, 1024, 1024, "image").memoryBudget)
             for (k in listOf(key(id, 768, 768, "image"), key(id, 1024, 1024), key(id, 1536, 1536))) assertNull(id, k.memoryBudget)
             DeviceProbe.measuredForTest(s25.copy(ramBytes = 15_500_000_000L))
             assertFalse("$id on 16 GB", small(id, 768, 768, "image"))
@@ -510,8 +510,8 @@ class DitGpuTest {
             assertNull(edit, said(edit, s25.copy(ramBytes = 15_500_000_000L), small = true))
             assertNull(edit, said(edit, s25.copy(arch = 75), small = true))
             // ⭐ …and one over 768x768 from what it took at 4 GiB (S25, 2027-01-02).
-            assertTrue(edit, "needs 5.6 GB of free memory and this phone has 3.0 GB now" in said(edit, s25, budget = "4")!!)
-            assertNull(edit, said(edit, s25.copy(availBytes = 5_600_000_000L), budget = "4"))
+            assertTrue(edit, "needs 5.8 GB of free memory and this phone has 3.0 GB now" in said(edit, s25, budget = "4")!!)
+            assertNull(edit, said(edit, s25.copy(availBytes = 5_800_000_000L), budget = "4"))
         }
     }
 

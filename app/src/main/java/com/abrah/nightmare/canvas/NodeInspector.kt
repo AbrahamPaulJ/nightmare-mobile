@@ -1762,7 +1762,8 @@ internal fun NodeInspectorBody(
                 current = com.abrah.nightmare.ModelCatalog.ratioOf(shown).orEmpty(),
                 onPick = { r ->
                     com.abrah.nightmare.ModelCatalog.ratioValue(r)?.let { a ->
-                        onSetResolution(com.abrah.nightmare.ModelCatalog.ditFit(a, shown, com.abrah.nightmare.ModelCatalog.editMaxPixels(node)))
+                        val most = com.abrah.nightmare.ModelCatalog.shapeMost(node.params["model"].orEmpty(), shown, com.abrah.nightmare.ModelCatalog.editMaxPixels(node))
+                        onSetResolution(com.abrah.nightmare.ModelCatalog.ditFit(a, shown, most))
                     }
                 },
             )

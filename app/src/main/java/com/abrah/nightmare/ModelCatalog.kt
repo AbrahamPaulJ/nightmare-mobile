@@ -276,7 +276,7 @@ object ModelCatalog {
             // ⚠ The 8 Gen 3 has 2.75 GiB (2,816 MB) and stays at 768x768: reckoned, the first block asks for about 2,830 MB at 1024x1024.
             // ⚠ On an 8 Gen 2 640x640, the S25 held to it (2027-01-01): at 768x768 the first block asked for 2,349 of 2,048 MB.
             modelId == KREA2_EDIT || modelId == KREA2_IDENTITY ->
-                if (caps.gen2) 640 * 640 else if (modelId == KREA2_EDIT && caps.known && caps.arch >= DIT_MIN_ARCH) 1024 * 1024 else 768 * 768
+                if (caps.gen2) 640 * 640 else if (modelId in KREA_LARGE_EDITS && caps.known && caps.arch >= DIT_MIN_ARCH) 1024 * 1024 else 768 * 768
             !caps.gen2 -> null
             modelId == "fibo2_edit_turbo" -> 1024 * 1024
             else -> null
@@ -304,6 +304,16 @@ object ModelCatalog {
     /** ⭐ [gen2EditMaxPixels] for [node] as it is wired: null while it reads no picture. An area, not a side: memory grows with the pixels. */
     fun editMaxPixels(node: Node): Int? = gen2EditMaxPixels(node.params["model"].orEmpty())
         ?.takeIf { node.type in INPAINT_TYPES || (listOf("image", "reference") + SdSampler.EXTRA_REFS).any { node.inputs[it] != null } }
+
+    /** ⭐ The Krea edits that go over 768x768 where the chip can ([gen2EditMaxPixels]): the ones that have run so. */
+    val KREA_LARGE_EDITS = setOf(KREA2_EDIT)
+
+    /**
+     * ⭐ The most a new SHAPE may make of a node at [around] ([ditFit]), where [most] is the model's own limit: a Krea edit at 768x768 or less stays there, for over it the
+     * run takes more memory ([DitMemoryPlan.keyBudget]), and a 3:2 photo alone would have brought it to 960x640. The sliders go on to [most].
+     */
+    fun shapeMost(modelId: String, around: Res, most: Int?): Int? =
+        if (most != null && modelId in KREA_LARGE_EDITS && around.width.toLong() * around.height <= DitMemoryPlan.KREA_EDIT_PIXELS) minOf(most, DitMemoryPlan.KREA_EDIT_PIXELS.toInt()) else most
 
     /** ⭐ Does [w]x[h] fit [family]'s area ([ditMaxPixels])? */
     fun ditAreaFits(family: Family?, w: Int, h: Int): Boolean = ditMaxPixels(family)?.let { w.toLong() * h <= it } ?: true
