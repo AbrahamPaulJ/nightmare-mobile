@@ -847,7 +847,7 @@
 <string name="models_family_zimage">8 Elite 以降では約 8.8 GB。8 Gen 3 と 8 Gen 2 ではより小さい Q4_0 ビルド。Wi-Fi をお使いください。</string>
 <string name="models_family_qwen">約 10.8 GB。8 Gen 3 以降（Turbo は 8 Gen 2、7+ Gen 3、8s Gen 3、8s Gen 4、7 Gen 4 でも可、試験的）。編集と生成ができます。FLUX.2 より低速です。Wi-Fi をお使いください。</string>
 <string name="models_family_krea">約 9.5 GB。RAM 12 GB 以上の端末、8 Gen 3 以降。12 GB の端末では部分ごとにレンダリングします。テキストから画像、画像から画像、インペイントに対応し、画像編集には Krea 2 Edit をお使いください。Wi-Fi をお使いください。</string>
-<string name="models_family_krea2edit">約 10.4 GB、Krea 2 Turbo があれば 0.9 GB（ファイルを共有します）。RAM 12 GB 以上の端末、8 Gen 3 以降（8 Gen 2 は試験的）。Krea 2 Edit は言葉の指示で写真を変更し、Krea 2 Identity Edit は写真の人物を新しい場面に置きます。写真は一度に 1 枚、開始サイズは 768x768。非商用利用のみ。Wi-Fi をお使いください。</string>
+<string name="models_family_krea2edit">約 10.4 GB、Krea 2 Turbo があれば 0.9 GB（ファイルを共有します）。RAM 12 GB 以上の端末、8 Gen 3 以降。Krea 2 Edit は言葉の指示で写真を変更し、Krea 2 Identity Edit は写真の人物を新しい場面に置きます。写真は一度に 1 枚、開始サイズは 768x768。非商用利用のみ。Wi-Fi をお使いください。</string>
 <string name="models_family_animadit">約 3.2 GB。Anima の公式 4.2 GB ファイルをダウンロードして端末上で変換するため、インストール中は約 7.5 GB の空きが必要です。8 Elite では 1024² で画像1枚あたり約 30 秒、512 からの任意のサイズ。8 Gen 1 以降（8 Gen 1 では 512x768 で約 1 分）。編集用モデルではありません。Wi-Fi をお使いください。</string>
 <string name="models_family_moss">約 10 GB。8 Gen 2 以降（8 Gen 3 より前は低速で試験的）。丁寧で精細な画像モデルです。MOSS-Image SFT の4ステップモデルは 8 Elite で 1024x1024 が約 30 秒。6〜8ステップモデルは少しの追加ダウンロードで使えます。実行ボタンの横で選びます。テキストから画像、画像から画像、インペイント。8 Gen 1 / 8+ Gen 1 では MOSS-Image SFT が HexAnima のカーネルで NPU 上で動きます。最初の実行でモデルの 12 GB のコピーを作り(数分、一度だけ。合計約 22 GB)、ストリーミングで読み込むので 8 GB のスマートフォンでも動きます。Wi-Fi をお使いください。</string>
 <string name="models_family_ideogram">約 11.6 GB。RAM 12 GB 以上の端末、8 Elite 以降。画像内の読みやすい文字が最も得意です：看板、ポスター、ラベル。8ステップ高速化が常時適用されます。8 Elite で 768x768、約 1 分。テキストから画像のみ。非商用利用のみ（Ideogram のライセンス）。Wi-Fi をお使いください。</string>
@@ -1085,7 +1085,7 @@
 <string name="flow_swap_i2i_name">画像から画像: LoRA、ControlNet、IP-Adapter</string>
 <string name="flow_swap_i2i_about">Swap モデルで写真を描き直します。同じ3つが使えます。ControlNet は、別の画像を与えない限り写真自体を読みます。</string>
 <string name="flow_flux_edit_name">画像編集</string>
-<string name="flow_flux_edit_about">写真のどこを変えるかを言葉で伝えます：「冬にして」「車を消して」。Snapdragon 8 Gen 3 以降で使えます。8 Gen 2 では Fibo 2.0 Edit、Ideogram 4.6、Krea 2 Edit / Identity Edit のみ、8s Gen 3 と 8s Gen 4 では Ideogram 4.6 のみです。</string>
+<string name="flow_flux_edit_about">写真のどこを変えるかを言葉で伝えます：「冬にして」「車を消して」。Snapdragon 8 Gen 3 以降で使えます。8 Gen 2 では Fibo 2.0 Edit と Ideogram 4.6 のみ、8s Gen 3 と 8s Gen 4 では Ideogram 4.6 のみです。</string>
 <string name="flow_remove_bg_name">背景を削除</string>
 <string name="flow_remove_bg_about">写真の背景を透明にして PNG で保存します。髪や柔らかい輪郭はそのまま柔らかく残ります。どのスマホでも使え、8 Elite なら数秒です。</string>
 <string name="flow_snapref_name">1枚の画像からキャラクター</string>

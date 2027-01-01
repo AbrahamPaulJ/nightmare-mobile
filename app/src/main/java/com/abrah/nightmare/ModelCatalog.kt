@@ -202,6 +202,11 @@ object ModelCatalog {
     const val KREA2_TURBO = "krea2_turbo"
     const val KREA2_EDIT = "krea2_edit"
     const val KREA2_IDENTITY = "krea2_identity_edit"
+    /**
+     * ⭐ Whether the Krea edits open on the 8 Gen 2, as Krea 2 Turbo does. ⚠ Not now: on the S25 held to one (2027-01-01) 768x768 did not fit, and at 640x640 one
+     * step of 8 took 220 s. To open them: true here, and the chip lines of `models_family_krea2edit` and `flow_flux_edit_about` with them.
+     */
+    internal const val KREA_EDITS_ON_GEN2 = false
     const val KREA2_EDIT_LORA = "krea2_general_edit_v2_r64.safetensors"
     const val KREA2_IDENTITY_LORA = "krea2_identity_edit_v2_r64.safetensors"
     /** The part that makes an editor of a Krea 2 launch ([ModelSpec.notMineIn]). */
@@ -1986,14 +1991,14 @@ object ModelCatalog {
         // files, borrowed with its DiT ([ModelSpec.launchDir]), Qwen3-VL's vision tower and one LoRA each on every render ([ModelSpec.ownLora]).
         // Edit changes a photo by instruction; Identity puts the person of a photo into a new scene. ⚠ Never both LoRAs: together they give noise.
         // ⚠ The vision file lies in their own folders, never in Krea 2 Turbo's: the backend takes a `krea2` folder with one for an editor.
-        // ⚠ 8 Gen 2: up to 768x768 with a photo ([gen2EditMaxPixels]), reckoned: only an 8 Elite has run them. Sizes read off the files 2027-01-01.
+        // ⚠ Not on the 8 Gen 2 ([KREA_EDITS_ON_GEN2]). Up to 768x768 with a photo ([gen2EditMaxPixels]). Sizes read off the files 2027-01-01.
         *listOf(
             Triple(KREA2_EDIT, "Krea 2 Edit", KREA2_EDIT_LORA),
             Triple(KREA2_IDENTITY, "Krea 2 Identity Edit", KREA2_IDENTITY_LORA),
         ).map { (id, label, lora) ->
             dit(
                 id, label, Family.KREA2_EDIT, KREA2, steps = 8,
-                gen2Too = true,
+                gen2Too = KREA_EDITS_ON_GEN2,
                 ownDitParts = true,
                 partsFrom = KREA2_TURBO,
                 minRamBytes = Prefs.RAM_12GB_CLASS_BYTES,
