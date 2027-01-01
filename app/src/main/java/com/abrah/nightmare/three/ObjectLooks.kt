@@ -30,12 +30,12 @@ internal class ObjectLooks {
     companion object {
         private const val MOST = 8
 
-        /** ⭐ [now] would make the very object [made] did: the same but for the seed of [source], which is pinned, and [out]'s repainting. */
+        /** ⭐ [now] would make the very object [made] did: the same but for the seed of [source], which is pinned, and whatever [out] is set to, which comes after it. */
         fun sameObject(made: Graph, now: Graph, source: String, out: String, types: Map<String, NodeType>): Boolean {
             fun bare(g: Graph) = Graph(g.nodes.map { n ->
                 when (n.id) {
                     source -> n.copy(params = n.params - ObjectNode.SEED)
-                    out -> n.copy(params = n.params - ObjectNode.REPAINT)
+                    out -> n.copy(params = emptyMap())
                     else -> n
                 }
             })

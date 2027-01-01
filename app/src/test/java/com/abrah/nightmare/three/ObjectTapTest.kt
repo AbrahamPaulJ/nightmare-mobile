@@ -6,6 +6,8 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.DeviceProbe
 import com.abrah.nightmare.HarnessViewModel
+import com.abrah.nightmare.MediaOutputNode
+import com.abrah.nightmare.HarnessViewModel.MissingModel
 import com.abrah.nightmare.NODE_TYPES
 import com.abrah.nightmare.Value
 import com.abrah.nightmare.canvas.imageTo3dWorkflow
@@ -81,6 +83,34 @@ class ObjectTapTest {
         switch(true)
         assertEquals(painted.path, vm.canvas.videos["output"]); assertEquals(painted.posterId, vm.canvas.previews["output"]!!.first)
         assertTrue("nothing was made again", asked.isEmpty()); assertTrue(isOn())
+    }
+
+    /** ⚠ Everybody's first use: Klein 4B is not here yet, and a plain Run after its download would roll a seed and make another object. */
+    @Test
+    fun theRunAfterTheDownloadRepaintsTheSameObject() {
+        val plain = value("solid_4_coloured.glb")
+        made(plain, plain)
+        vm.updateCanvas(vm.canvas.setParam("object", ObjectNode.SEED, "0").setParam("output", MediaOutputNode.AUTOSAVE, "false")); settle()
+        vm.repaintRuns = { asked += it; vm.missingModel = MissingModel.Engine; null }
+        switch(true)
+        assertTrue("the switch waits with the window", isOn())
+        vm.repaintRuns = { asked += it; null }
+        vm.runFromWindow(); settle()
+        assertEquals("the same object, twice asked", List(2) { mapOf("object" to mapOf("seed" to "7")) }, asked)
+        assertFalse("no other Run", vm.busy)
+    }
+
+    /** ⭐ Not now: the window's wish ends with it. */
+    @Test
+    fun notNowForgetsTheRepainting() {
+        val plain = value("solid_5_coloured.glb")
+        made(plain, plain)
+        vm.repaintRuns = { asked += it; vm.missingModel = MissingModel.Engine; null }
+        switch(true)
+        vm.dismissMissingModel()
+        vm.missingModel = MissingModel.Engine
+        vm.runFromWindow(); settle()
+        assertEquals("only the first", 1, asked.size)
     }
 
     @Test

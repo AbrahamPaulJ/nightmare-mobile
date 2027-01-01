@@ -4852,6 +4852,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun dismissMissingModel() {
+        repaintWaits = null
         chatWish = null
         // ⭐ The face model landed for a Results picture: its editor opens now ([askFaceModel]). Hidden mid-download,
         // it still waits; Not now forgets it.
@@ -8017,7 +8018,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ Run in a download's window: the Run that stopped at it, begun again. ⚠ A Chat's is one plain Run, whatever batch is armed. */
     fun runFromWindow() {
         val wish = chatWish
+        val repaint = repaintWaits
         dismissMissingModel()
+        // ⭐ It was asked for an object that is there: that one is repainted. ⚠ A plain Run rolls a seed and makes another.
+        if (repaint != null && syncObject(repaint)) return
         if (wish == null) return runCanvasOrBatch()
         chatWish = wish
         runCanvas()
@@ -14927,12 +14931,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     private var retryAfterLearning = false
     private var autoRetry = false
+    private var lastPinned: Map<String, Map<String, String>> = emptyMap()
 
     fun runCanvas(): String? = runCanvas(auto = false)
 
     /** [pinned]: seeds for this Run alone ([HarnessOps.runWorkflow]). */
     private fun runCanvas(auto: Boolean, pinned: Map<String, Map<String, String>> = emptyMap()): String? = run("canvas", ::canvasModels) {
         autoRetry = auto
+        // ⚠ The same Run begun again by itself keeps its seeds.
+        val pinned = if (auto) lastPinned else pinned
+        lastPinned = pinned
         BackendProcess.runStarts(repeat = auto)
         lookKeeper.flush()
         releaseBeforeRun()
@@ -15301,49 +15309,64 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ The Output whose object a Run of [syncObject]'s own repaints. */
     private var repainting: String? = null
 
+    /** ⭐ …switched on again while its Run was being stopped. */
+    private var repaintAgain = false
+
+    /** ⭐ The Output whose repainting stopped at a download's window, for that window's Run ([runFromWindow]). Null once it is closed. */
+    private var repaintWaits: String? = null
+
     /**
      * ⭐⭐ "Repaint with Klein 4B" works on the object that is THERE, as the picture switches do (Abraham, 2027-01-01): on, it is repainted now; off,
      * the unpainted one is back, and on again the painted one. The repainting is a Run on that object's own seed, so the object comes
      * from the node cache and progress and Cancel are a Run's. ⚠ Only while the flow is still the one that made it: with anything
      * else changed the switch waits for the next Run, for this one would make another object.
      */
-    internal fun syncObject(out: String) {
+    internal fun syncObject(out: String): Boolean {
         val g = canvas.workflow.graph
-        val n = g.byId[out]?.takeIf { MediaOutputNode.takesObject(g, it) } ?: return
+        val n = g.byId[out]?.takeIf { MediaOutputNode.takesObject(g, it) } ?: return false
         val source = n.inputs.getValue("media").node
-        val plain = canvas.videos[source] ?: return
-        val shown = canvas.videos[out] ?: return
+        val plain = canvas.videos[source] ?: return false
+        val shown = canvas.videos[out] ?: return false
         val on = com.abrah.nightmare.three.ObjectNode.repaints(g, n)
-        if (!on && repainting == out) { cancelRun(); return }
+        if (repainting == out) {
+            repaintAgain = on
+            if (!on) cancelRun()
+            return false
+        }
         // ⚠ A Run is going: asked again once it has landed ([syncPostAfter]).
-        if (busy) return
+        if (busy) return false
         objectLooks.of(plain, painted = on)?.let { look ->
             if (look.file != shown) showObject(out, look)
-            return
+            return false
         }
-        if (!on || shown != plain) return
+        if (!on || shown != plain) return false
         // ⚠ The Output's: a stopped Run notes what landed there alone.
-        val poster = canvas.rendered[out] ?: return
-        val made = ranFlows[poster]?.graph ?: return
-        if (!com.abrah.nightmare.three.ObjectLooks.sameObject(made, g, source, out, typesFor(g))) return
-        val seed = objectLooks.seeds[plain] ?: seedShownOn(out, setOf(com.abrah.nightmare.three.ObjectNode.name)) ?: return
+        val poster = canvas.rendered[out] ?: return false
+        val made = ranFlows[poster]?.graph ?: return false
+        if (!com.abrah.nightmare.three.ObjectLooks.sameObject(made, g, source, out, typesFor(g))) return false
+        val seed = objectLooks.seeds[plain] ?: seedShownOn(out, setOf(com.abrah.nightmare.three.ObjectNode.name)) ?: return false
         objectLooks.seeds[plain] = seed
         // ⚠ A seed typed since wins over a pinned one: that is another object too.
         val typed = g.byId.getValue(source).params["seed"]?.trim().orEmpty()
-        if (typed.isNotEmpty() && typed != "0" && typed != seed) return
+        if (typed.isNotEmpty() && typed != "0" && typed != seed) return false
         runStartsOn = canvas.editing
-        if (repaintRuns(mapOf(source to mapOf("seed" to seed))) != null) return
+        if (repaintRuns(mapOf(source to mapOf("seed" to seed))) != null) return false
         repainting = out
+        repaintAgain = false
         val job = runJob
         viewModelScope.launch {
             job?.join()
             repainting = null
-            // ⭐ Stopped or failed: the object is as it was, and the switch says so. ⚠ Not while a download it needs is offered.
-            if (missingModel == null && canvas.videos[out] == plain && canvas.workflow.graph.byId[out] != null) {
+            // ⚠ A download it needs is offered: the switch stays on for that window's Run.
+            if (missingModel != null) { repaintWaits = out; return@launch }
+            if (repaintAgain && syncObject(out)) return@launch
+            // ⭐ Stopped or failed: the object is as it was, and the switch says so.
+            if (canvas.videos[out] == plain && canvas.workflow.graph.byId[out] != null) {
                 canvas = canvas.setParam(out, com.abrah.nightmare.three.ObjectNode.REPAINT, "false")
                 saveWorkflow()
             }
         }
+        return true
     }
 
     private fun showObject(out: String, look: com.abrah.nightmare.three.ObjectLooks.Look) {
