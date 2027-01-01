@@ -15328,6 +15328,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (!com.abrah.nightmare.three.ObjectLooks.sameObject(made, g, source, out, typesFor(g))) return
         val seed = objectLooks.seeds[plain] ?: seedShownOn(out, setOf(com.abrah.nightmare.three.ObjectNode.name)) ?: return
         objectLooks.seeds[plain] = seed
+        // ⚠ A seed typed since wins over a pinned one: that is another object too.
+        val typed = g.byId.getValue(source).params["seed"]?.trim().orEmpty()
+        if (typed.isNotEmpty() && typed != "0" && typed != seed) return
         runStartsOn = canvas.editing
         if (repaintRuns(mapOf(source to mapOf("seed" to seed))) != null) return
         repainting = out

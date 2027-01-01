@@ -88,11 +88,17 @@ class ObjectTapTest {
         val plain = value("solid_3_coloured.glb")
         made(plain, plain)
         vm.updateCanvas(vm.canvas.setParam("object", ObjectNode.SEED, "8")); settle()
+        switch(true)
+        assertTrue("another seed typed: it would make another object", asked.isEmpty()); assertTrue(isOn())
+        switch(false)
+        vm.updateCanvas(vm.canvas.setParam("object", ObjectNode.SEED, "0")); settle()
+        switch(true)
+        assertEquals("random: its own seed is pinned", 1, asked.size)
         val g = vm.canvas.workflow.graph
         assertTrue("another seed is no other flow", ObjectLooks.sameObject(g, g.withParams("object", mapOf(ObjectNode.SEED to "9")), "object", "output", NODE_TYPES))
         val image = g.nodes.first { it.type == "core.image" }.id
         vm.updateCanvas(vm.canvas.setParam(image, "uri", "another.png")); settle()
         switch(true)
-        assertTrue("it would make another object", asked.isEmpty()); assertTrue("on, for the next Run", isOn())
+        assertEquals("it would make another object", 1, asked.size); assertTrue("on, for the next Run", isOn())
     }
 }
