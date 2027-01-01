@@ -286,7 +286,6 @@ object MusicNode : NodeType {
         // (OpService, a restart) has not read them yet.
         if (MusicImports.nameOf(params[MODEL]) != null && MusicImports.kinds.isEmpty()) MusicImports.refresh(android)
         val req = requestOf(params, caption)
-        com.abrah.nightmare.LastUse.mark(android, lastUseId(params[MODEL].orEmpty().ifBlank { TURBO }))
         if (!req.yue && !req.flash && !req.xl && com.abrah.nightmare.LoraSpec.parse(params[com.abrah.nightmare.SdSampler.LORAS]).size > 1) {
             ctx.note(ctx.text(R.string.run_music_one_lora, "ACE-Step takes one LoRA: only %1\$s is used", req.loras.first().first))
         }
@@ -340,6 +339,10 @@ object MusicNode : NodeType {
 
     /** ⭐ A music model's key in [com.abrah.nightmare.LastUse], by its Model value; [COVER] for the covers' own download. */
     internal fun lastUseId(model: String): String = "music:$model"
+
+    /** ⭐ Pure: the Model value [r] was asked with. */
+    internal fun modelOf(r: MusicAudio.Request): String =
+        r.imported?.let { MusicImports.idOf(it) } ?: when { r.flash -> FLASH; r.yue -> YUE; r.xl -> XL; else -> TURBO }
 
     /**
      * ⭐ Run on in ⋮ of [model]'s card, the pick in force or null where there is no choice. Only where Auto is the INT8 route: the one place a
@@ -864,6 +867,7 @@ object MusicNode : NodeType {
         val out = File(dir, "music_$key.mp4")
         // ⭐ The same request made before: its clip is still here (a content address), only the poster is redrawn.
         keptSong(context, r, key, out, images, say, onProgress)?.let { return@withContext it }
+        com.abrah.nightmare.LastUse.mark(context, lastUseId(modelOf(r)))
         needEngine(context, MusicEngine.music)
         if (r.xl && caps != null && MusicModel.xlChecksRam(caps.arch, chipDevice(caps))) requireRam(context, MusicModel.XL_LABEL, MusicModel.XL_RAM, say)
         else freeMemoryFor(context, say, if (r.xl) MusicModel.unloadBelow(MusicModel.XL_RAM) else 4L shl 30)
@@ -966,6 +970,7 @@ object MusicNode : NodeType {
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         val out = File(dir, "music_$key.mp4")
         keptSong(context, r, key, out, images, say, onProgress)?.let { return@withContext it }
+        com.abrah.nightmare.LastUse.mark(context, lastUseId(modelOf(r)))
         needEngine(context, MusicEngine.FLASH_PACK)
         // ⭐ Archive 1 could stop in the middle of a song for good ([MusicEngine.FLASH]): everyone moves to the repaired one.
         newestEngine(context, MusicEngine.FLASH_PACK, say, onProgress)
@@ -1052,6 +1057,7 @@ object MusicNode : NodeType {
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         val out = File(dir, "music_$key.mp4")
         keptSong(context, r, key, out, images, say, onProgress)?.let { return@withContext it }
+        com.abrah.nightmare.LastUse.mark(context, lastUseId(modelOf(r)))
         needEngine(context, MusicEngine.music)
         requireRam(context, MusicModel.YUE_LABEL, MusicModel.yueRam((yueModel ?: MusicModel.yueFile(context, MusicModel.YUE_LM)).length(), MusicAudio.yueCacheBytes(r)), say, MusicModel.YUE_FLOOR)
         val adapters = adaptersFor(context, r, dir, key, say)
@@ -1123,7 +1129,6 @@ object MusicNode : NodeType {
                 "A cover needs ${MusicModel.COVER_LABEL} (${MusicModel.COVER_FILES.bytes / 1_000_000} MB): download it in Models, Music",
             )
         }
-        com.abrah.nightmare.LastUse.mark(context, lastUseId(COVER))
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         // ⚠ A picked song is a file of the app's own now ([com.abrah.nightmare.PickedFiles]); an older flow still holds its address.
         val parsed = com.abrah.nightmare.PickedFiles.uriOf(uri)
@@ -1137,6 +1142,7 @@ object MusicNode : NodeType {
             say("the cover's score, transcribed before")
             return abc.readText().also { RunFacts.keepPrivate(it) }
         }
+        com.abrah.nightmare.LastUse.mark(context, lastUseId(COVER))
         needEngine(context, MusicEngine.music)
         // ⚠ `yue-transcribe` reads WAV only ("Not a valid WAV buffer" on a tester's MP3s, 1.6.409), and not every WAV: any other song is
         // streamed into a 16-bit WAV file here first ([MusicAudio.decodeToWav]).

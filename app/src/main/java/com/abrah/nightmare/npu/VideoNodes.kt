@@ -204,7 +204,6 @@ object VideoSampleNode : NodeType {
         // ⭐ Every video model warns when the battery is already warm ([com.abrah.nightmare.BatteryHeat]); Neodragon's
         // ~25 s render runs in this process, so it has no pause.
         com.abrah.nightmare.BatteryHeat.warnIfWarm(android, ctx)
-        com.abrah.nightmare.LastUse.mark(android, LAST_USE)
 
         // ⚠⚠ Checked BEFORE anything expensive, and by NAME. A missing binary
         // otherwise surfaces 20 s in as "Create From Binary failure", which
@@ -274,6 +273,7 @@ object VideoSampleNode : NodeType {
         check(inFlight.compareAndSet(false, true)) {
             "node \"${node.id}\": another video render is already running"
         }
+        com.abrah.nightmare.LastUse.mark(android, LAST_USE)
         val runner = QnnRunner(android)
         val frames: List<Bitmap>
         try {

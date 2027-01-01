@@ -44,6 +44,14 @@ class LastUseTest {
         marks(PromptPacks.useKey("anima")) { PromptPacks.roll(app, pack) }
     }
 
+    /** ⭐ A song is filed under the key its model's card asks with, an imported one too. */
+    @Test
+    fun aSongsModelIsTheNodesOwnValue() {
+        val m = com.abrah.nightmare.music.MusicNode
+        val imported = com.abrah.nightmare.music.MusicImports.idOf("mine.gguf")
+        for (model in listOf(m.TURBO, m.XL, m.YUE, m.FLASH, imported)) assertEquals(model, m.modelOf(m.requestOf(mapOf(m.MODEL to model), "a song")))
+    }
+
     @Test
     fun theNewestTimeIsKept() {
         LastUse.mark(app, "x", 10_000L)

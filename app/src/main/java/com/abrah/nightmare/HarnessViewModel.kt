@@ -3575,6 +3575,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     failed("upscale", text(R.string.upscale_backend_failed))
                     return@run
                 }
+                // ⚠ No executor on this way, nor in the auto mask: each marks its own.
+                LastUse.mark(getApplication(), spec.id)
                 val input = withContext(Dispatchers.IO) {
                     val src = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return@withContext null
                     val (w, h) = UltraFix.snap(src.width, src.height)
@@ -9850,6 +9852,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val refused = run("auto mask", uses = { listOf(spec.id) }) {
             try {
                 if (!ops.ensureBackend(key)) { failed("mask", text(R.string.upscale_backend_failed)); return@run done("") }
+                LastUse.mark(getApplication(), spec.id)
                 val png = withContext(Dispatchers.Default) {
                     ImageStore.encodePng(android.graphics.Bitmap.createScaledBitmap(photo, w, h, true))
                 }
