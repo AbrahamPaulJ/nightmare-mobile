@@ -188,7 +188,7 @@ object ObjectNode : NodeType {
             if (out?.renameTo(to) == true) return to
             // ⚠ The next Run tries again.
             ctx.dontCache()
-            ctx.note(ctx.text(R.string.run_object_no_details, "The details of the image were not added to the 3D object: %1\$s", why))
+            ctx.failed(ctx.text(R.string.run_object_no_details, "The details of the image were not added to the 3D object: %1\$s", why))
             return null
         } finally { work.deleteRecursively() }
     }
@@ -220,15 +220,15 @@ object ObjectNode : NodeType {
             r.failed?.let {
                 ctx.dontCache()
                 val why = it.message ?: it.javaClass.simpleName
-                if (r.file == null) ctx.note(ctx.text(R.string.run_object_not_repainted, "The 3D object was not repainted: %1\$s", why))
-                else ctx.note(ctx.text(R.string.run_object_repainted_part, "The repainting of the 3D object stopped: %1\$s. What was painted is kept", why))
+                if (r.file == null) ctx.failed(ctx.text(R.string.run_object_not_repainted, "The 3D object was not repainted: %1\$s", why))
+                else ctx.failed(ctx.text(R.string.run_object_repainted_part, "The repainting of the 3D object stopped: %1\$s. What was painted is kept", why))
             }
             val kept = File(made.parentFile, made.nameWithoutExtension + PAINTED + ".glb")
             return r.file?.let { f -> if (!f.renameTo(kept)) f.copyTo(kept, overwrite = true); kept }
         } catch (e: Exception) {
             if (ObjectPainter.cancelled(e)) throw e
             ctx.dontCache()
-            ctx.note(ctx.text(R.string.run_object_not_repainted, "The 3D object was not repainted: %1\$s", e.message ?: e.javaClass.simpleName))
+            ctx.failed(ctx.text(R.string.run_object_not_repainted, "The 3D object was not repainted: %1\$s", e.message ?: e.javaClass.simpleName))
             return null
         } finally {
             work.deleteRecursively()

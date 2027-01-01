@@ -55,4 +55,13 @@ class KeepFailureTest {
         assertNotNull("and the run bar says so", vm.runError)
         assertNull(vm.reviewOffer)
     }
+
+    /** ⭐ A run that went on without one of its parts (the details of a 3D object, its repainting) says so in the notice with the share icon. */
+    @Test
+    fun aPartThatFailedIsSaidWithTheShareIcon() {
+        vm.said("object", Said.Note("a LoRA was left out"))
+        assertNull("the control: an ordinary note is no failure", vm.failure)
+        vm.said("object", Said.Note("The details were not added: no memory", failed = true))
+        assertEquals("The details were not added: no memory", vm.failure?.text)
+    }
 }
