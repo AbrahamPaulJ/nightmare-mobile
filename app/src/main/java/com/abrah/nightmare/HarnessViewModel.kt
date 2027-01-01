@@ -2064,7 +2064,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun dismissCrashReport() { crashReport = null }
 
     /** ⭐ What the crash window shares, without a prompt ([CrashReport.words]). */
-    fun crashWords(r: CrashReport.Report): String = CrashReport.words(getApplication(), r, RunFacts.privateTexts(canvas.workflow.graph))
+    fun crashWords(r: CrashReport.Report): String = CrashReport.words(getApplication(), r, privateTexts())
 
     /** ⭐ The crash notice's "Run carries on" line ([com.abrah.nightmare.npu.RunResume]). Read when it is drawn. */
     val resumePending: Boolean get() = com.abrah.nightmare.npu.RunResume.pending(getApplication())
@@ -6817,9 +6817,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⭐⭐ The log behind a prompt model's failure ([ErrorReport.ofPromptModel]). [words]: the person's own texts, which are never in it. */
-    private fun promptModelReport(what: String, said: String, e: Throwable, words: List<String>): String = ErrorReport.ofPromptModel(
+    internal fun promptModelReport(what: String, said: String, e: Throwable, words: List<String>): String = ErrorReport.ofPromptModel(
         getApplication(), what, said, com.abrah.nightmare.vlm.PromptModelLog.of(e) ?: com.abrah.nightmare.vlm.VisionDescriber.lastLog(chat = false), e,
-        words + RunFacts.privateTexts(canvas.workflow.graph),
+        words + privateTexts(),
     )
 
     private fun enhanceFailed(what: String, e: Throwable, words: List<String>) {
@@ -8056,7 +8056,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     internal fun runLinesToShare(): List<String> {
         val g = canvas.workflow.graph
         val prompts = g.nodes.filter { it.type == PromptNode.name }.map { logName(it.id) }.toSet()
-        val words = history.privateTexts() + RunFacts.privateTexts(g) + RunFacts.privateTexts()
+        val words = privateTexts()
         val files = com.abrah.nightmare.agent.PickedForAgent.addressesIn(g)
         return history.nodeLines().map { l ->
             val line = if (prompts.any { l.removePrefix("⚠ ").startsWith("$it: ") }) l.substringBefore("  ·  ") else l
@@ -15736,6 +15736,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         return "$error. This checkpoint needs a different NPU buffer; the app has adjusted. Press Run again"
     }
 
+    /** ⭐ The Chat's flow; null: it has none yet. */
+    @Volatile internal var chatFlow: Workflow? = null
+
+    /**
+     * ⭐⭐ Every text a person wrote that no shared log may carry, in ONE place: the open flow's, the Chat's, and the run's (a prompt changed
+     * since the run is still in the engine's log). ⚠ Whatever leaves the phone asks here, never one flow alone ([ErrorReport.redact]).
+     */
+    internal fun privateTexts(): List<String> =
+        listOfNotNull(canvas.workflow, chatFlow).flatMap { RunFacts.privateTexts(it.graph) } + RunFacts.privateTexts() + history.privateTexts()
+
     /**
      * ⭐⭐ The report behind an [com.abrah.nightmare.ui.ErrorNotice]'s share
      * icon ([ErrorReport]) — here because this is where the run log, the app
@@ -15743,9 +15753,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * canvas goes to the redactor, the user's call (2026-10-01). ⭐ [message] null: the full log of a run that did not fail.
      */
     fun errorReport(message: String?, lines: List<com.abrah.nightmare.canvas.RunHistory.Line> = history.run()): String {
-        // ⚠ The canvas's texts AND the run's: a prompt changed since the run is still in the engine's log.
-        val prompts = RunFacts.privateTexts(canvas.workflow.graph) + RunFacts.privateTexts() + history.privateTexts()
-        return ErrorReport.build(getApplication(), message, com.abrah.nightmare.canvas.RunHistory.written(lines), prompts) +
+        return ErrorReport.build(getApplication(), message, com.abrah.nightmare.canvas.RunHistory.written(lines), privateTexts()) +
             (lastDiagnosis?.let { "\n\n$it" } ?: "") +
             // ⭐ Said again as the last line, as Info says it: people cut a log and send its end.
             "\n\nChip: " + DeviceProbe.caps().name

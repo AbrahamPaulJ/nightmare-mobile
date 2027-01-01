@@ -153,13 +153,13 @@ class AgentSession(
      * ⭐⭐ An error with its log (Abraham, 2026-12-31: "Why error but no log share?"), made as it happens. ⚠⚠ Never in it: the conversation, the key,
      * a server's address ([com.abrah.nightmare.ErrorReport.ofPromptModel]); a provider's refusal may quote them.
      */
-    private fun withLog(item: ChatItem, a: Agent?, e: Throwable? = null): ChatItem {
+    internal fun withLog(item: ChatItem, a: Agent?, e: Throwable? = null): ChatItem {
         if (item !is ChatItem.Error) return item
         val c = config
         val history = a?.history
         // ⚠ The tools hand the canvas's prompts to the model, and the person's own instructions go with every request.
-        val canvas = runCatching { com.abrah.nightmare.RunFacts.privateTexts(host.workflow().graph) }.getOrDefault(emptyList()) + com.abrah.nightmare.RunFacts.privateTexts()
-        val words = listOf(said, c.instructions) + canvas + (0 until (history?.length() ?: 0)).mapNotNull { i ->
+        val flows = runCatching { host.privateTexts() }.getOrElse { com.abrah.nightmare.RunFacts.privateTexts() }
+        val words = listOf(said, c.instructions) + flows + (0 until (history?.length() ?: 0)).mapNotNull { i ->
             history?.optJSONObject(i)?.takeIf { it.optString("role") in setOf("user", "assistant") && !it.isNull("content") }?.optString("content")
         }
         val home = runCatching { java.net.URI(c.baseUrl).host }.getOrNull()

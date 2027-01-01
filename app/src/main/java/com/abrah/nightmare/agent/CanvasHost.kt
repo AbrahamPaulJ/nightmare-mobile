@@ -42,6 +42,8 @@ interface CanvasHost {
     fun lastRun(): Triple<String?, List<String>, Map<String, Bitmap>>
     /** ⭐ The last Run's lines for the log a person shares: no prompt, no folder, no address. */
     fun sharedLog(): List<String> = emptyList()
+    /** ⭐ Every text a person wrote that no shared log may carry (`HarnessViewModel.privateTexts`). */
+    fun privateTexts(): List<String> = com.abrah.nightmare.RunFacts.privateTexts(workflow().graph) + com.abrah.nightmare.RunFacts.privateTexts()
     /** ⭐ The clip or song each Output holds, by its id: its picture is only the still. */
     fun clips(): Map<String, String>
     /** ⭐ The id of the picture each Output shows, by the Output's. */
@@ -149,6 +151,8 @@ class VmCanvasHost(
     }
 
     override fun sharedLog() = main { vm.runLinesToShare() }
+
+    override fun privateTexts() = main { vm.privateTexts() }
 
     override fun clips() = main { vm.canvas.videos }
 
