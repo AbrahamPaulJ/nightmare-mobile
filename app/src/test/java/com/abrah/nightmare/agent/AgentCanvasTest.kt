@@ -16,14 +16,15 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * ⭐⭐ The agent's canvas tools against a REAL view model (`docs/AGENT-API.md` §4b): what it does
- * lands on the canvas the person sees, through the same rules, and it asks before throwing
- * away unsaved work or deleting a file (the user's two, 2026-10-08).
+ * lands on the Chat's own flow, through the same rules, and it asks before deleting or replacing
+ * a file (2026-10-08). What it leaves alone: `ChatOwnFlowTest`.
  */
 @RunWith(RobolectricTestRunner::class)
 class AgentCanvasTest {
 
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
     private val vm = HarnessViewModel(app)
+    @get:org.junit.Rule val chats = com.abrah.nightmare.onTheChatsFlow { vm }
     private val asked = mutableListOf<String>()
     private var answer = AgentTools.CANCEL
     private val attached = mutableMapOf<String, String>()
@@ -47,34 +48,13 @@ class AgentCanvasTest {
     private fun opened(id: String) = vm.openWorkflow(RECIPES.first { it.id == id }.build())
 
     @Test
-    fun aCleanCanvasIsReplacedWithoutAsking() {
+    fun aFlowIsReplacedWithoutAsking() {
         opened("txt2img")
+        call("set_params", """{"prompt":"a lighthouse"}""")
         val r = call("new_flow", """{"flow":"img2img"}""")
         assertTrue(r.json.toString(), r.ok)
         assertTrue(asked.isEmpty())
         assertTrue("the img2img recipe has an image node", vm.canvas.workflow.graph.nodes.any { it.type == "core.image" })
-    }
-
-    @Test
-    fun unsavedWorkIsAskedAboutAndCancelLeavesItAlone() {
-        opened("txt2img")
-        call("set_params", """{"prompt":"a lighthouse"}""")
-        assertTrue(vm.activeFlow.dirty)
-        answer = AgentTools.CANCEL
-        val r = call("new_flow", """{"flow":"img2img"}""")
-        assertFalse(r.ok)
-        assertEquals(1, asked.size)
-        assertEquals("a lighthouse", vm.canvas.workflow.graph.nodes.first { it.type == "core.prompt" }.params["prompt"])
-    }
-
-    @Test
-    fun saveFirstSavesThenOpens() {
-        opened("txt2img")
-        call("set_params", """{"prompt":"a lighthouse"}""")
-        answer = AgentTools.SAVE
-        assertTrue(call("new_flow", """{"flow":"img2img"}""").ok)
-        assertTrue("the old flow is in Saved", com.abrah.nightmare.canvas.WorkflowStore(java.io.File(app.filesDir, "workflows")).saved().isNotEmpty())
-        assertTrue(vm.canvas.workflow.graph.nodes.any { it.type == "core.image" })
     }
 
     /** ⭐ Save refuses a name another saved flow has; the chat has asked about it by then, so its Replace still replaces. */
@@ -629,7 +609,6 @@ class AgentCanvasTest {
     fun aFlowWithAModelThatIsNotInstalledLeavesTheCanvas() {
         opened("txt2img")
         call("set_params", """{"prompt":"a lighthouse"}""")
-        answer = AgentTools.DISCARD
         val before = vm.canvas.workflow.graph
         val r = call("new_flow", """{"flow":"img2img","model":"no-such-model"}""")
         assertFalse(r.ok)

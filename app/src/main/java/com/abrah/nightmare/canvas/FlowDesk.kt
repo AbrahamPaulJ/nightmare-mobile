@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.abrah.nightmare.AddObjects
 import com.abrah.nightmare.Graph
+import com.abrah.nightmare.LookKeeper
 import com.abrah.nightmare.PhotosRead
 import com.abrah.nightmare.PostLooks
 import kotlinx.coroutines.Job
@@ -17,7 +18,13 @@ import kotlinx.coroutines.Job
  * drawn from. ⚠ The rule for what goes in here: kept by NODE id, or said about "the flow" or "the last Run". Two flows have the same node ids.
  * What is kept by picture id or file, the run latch and the engine stay in [com.abrah.nightmare.HarnessViewModel], which holds the rules too.
  */
-class FlowDesk(ctx: () -> Context, makeLooks: (FlowDesk) -> PostLooks) {
+class FlowDesk(
+    ctx: () -> Context,
+    makeLooks: (FlowDesk) -> PostLooks,
+    makeKeeper: (FlowDesk) -> LookKeeper,
+    /** ⭐ The Chat's own flow; the other is the one Default and Advanced show. */
+    val chat: Boolean = false,
+) {
 
     // ---- the flow ----
     var canvas by mutableStateOf(CanvasState(defaultWorkflow()))
@@ -74,6 +81,8 @@ class FlowDesk(ctx: () -> Context, makeLooks: (FlowDesk) -> PostLooks) {
 
     // ---- the picture that is there ----
     val looks: PostLooks by lazy { makeLooks(this) }
+    /** ⭐ What writes the looks into Results: it knows an Output by its node. */
+    val keeper: LookKeeper by lazy { makeKeeper(this) }
     /** Pictures whose enlargement was stopped with its Run. */
     var stoppedPlain: Set<String> = emptySet()
     /** The Output whose 3D object is being repainted; switched on again meanwhile; stopped at a download's window. */

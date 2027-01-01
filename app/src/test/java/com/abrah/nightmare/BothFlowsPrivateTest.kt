@@ -39,7 +39,7 @@ class BothFlowsPrivateTest {
     fun bothFlowsHaveAPrompt() {
         RunFacts.begin(Graph(emptyList()))
         vm.updateCanvas(vm.canvas.copy(workflow = flow(open)))
-        vm.chatFlow = flow(chats)
+        vm.chatDesk.canvas = vm.chatDesk.canvas.copy(workflow = flow(chats))
     }
 
     @After

@@ -672,6 +672,9 @@ fun HarnessScreen(
         val swaps = androidx.compose.ui.platform.LocalContext.current.let { c ->
             androidx.compose.runtime.remember(c) { com.abrah.nightmare.vlm.VisionDescriber.offered && com.abrah.nightmare.vlm.SwapNames.here(c) }
         }
+        // ⭐⭐ The flow this view is about: the Chat has its own. ⚠ Taken here with the state, so a gesture that ends after the view has changed is
+        // written to the flow it was made on.
+        val d = if (vm.canvasView == MainView.AGENT) vm.chatDesk else vm.openDesk
         androidx.compose.runtime.CompositionLocalProvider(
             com.abrah.nightmare.ui.LocalCovered provides vm.canvasCovered,
             com.abrah.nightmare.canvas.LocalSwapPrompt provides if (swaps) vm::swapPrompt else null,
@@ -679,7 +682,7 @@ fun HarnessScreen(
             com.abrah.nightmare.canvas.LocalSpeedSwitch provides com.abrah.nightmare.canvas.SpeedSwitch(vm.modelRows, vm.working, vm::toggleMossSpeed),
             com.abrah.nightmare.canvas.LocalSeedBlinks provides vm.seedBlinking,
         ) { CanvasScreen(
-            state = vm.canvas,
+            state = d.canvas,
             types = vm.nodeTypes,
             // ⭐⭐ The SAME import the Settings tab runs, reachable from the
             // node that wants it — `canvas/LoraPicker.kt`. ⚠ A second launcher
@@ -693,12 +696,12 @@ fun HarnessScreen(
             loraEpoch = vm.loraEpoch,
             // ⭐⭐ Enlarge what an output made — it opens the SAME upscaler
             // chooser Results uses, then edits the flow and Runs.
-            onUpscaleNode = vm::offerUpscaleNode,
-            postLooks = vm.postLooks,
+            onUpscaleNode = { n -> vm.on(d) { vm.offerUpscaleNode(n) } },
+            postLooks = d.looks,
             upscaleButtons = com.abrah.nightmare.ui.UpscaleButtons(vm.upscaleButtonRows, vm::chooseUpscaler),
-            detailsOfNode = vm::detailsOfNode,
-            onDropEnlargement = vm::dropEnlargement,
-            onDropReceived = vm::dropReceived,
+            detailsOfNode = { n -> vm.on(d) { vm.detailsOfNode(n) } },
+            onDropEnlargement = { n -> vm.on(d) { vm.dropEnlargement(n) } },
+            onDropReceived = { n -> vm.on(d) { vm.dropReceived(n) } },
             // ⭐⭐ The segmenter, offered where the checkbox that needs it is.
             // ⚠ Re-read on `vm.working`, which is what changes while an install
             // runs — without a dependency the row would still say "not
@@ -740,12 +743,12 @@ fun HarnessScreen(
             paletteTypes = if (com.abrah.nightmare.npu.VideoGate.hidden) {
                 vm.nodeTypes.filterKeys { it != com.abrah.nightmare.npu.VideoGate.VIDEO_TYPE }
             } else vm.nodeTypes,
-            status = vm.canvasStatus,
+            status = d.status,
             busy = vm.busy,
             chatsRun = vm.agentRunning,
             image = vm.image,
-            onGesture = vm::updateCanvas,
-            onGestureStep = vm::gesture,
+            onGesture = { s -> vm.on(d) { vm.updateCanvas(s) } },
+            onGestureStep = { change -> vm.on(d) { vm.gesture(change) } },
             onRun = vm::runPressed,
             onBatch = vm::openBatch,
             batchProgress = vm.batchProgress,
@@ -754,19 +757,19 @@ fun HarnessScreen(
             armedSweeps = vm.armedSweeps,
             onReleaseSweep = vm::releaseSweep,
             onBack = { vm.setCanvasVisible(false) },
-            runError = vm.runError,
-            onDismissRunError = vm::dismissRunError,
-            runLog = vm.runLog,
-            runStatus = vm.runStatus,
-            onCloseRunLog = vm::closeRunStatus,
+            runError = d.runError,
+            onDismissRunError = { vm.on(d) { vm.dismissRunError() } },
+            runLog = d.runLog,
+            runStatus = d.statusLine.now,
+            onCloseRunLog = { vm.on(d) { vm.closeRunStatus() } },
             barShows = androidx.compose.ui.platform.LocalContext.current.resources.let { words ->
                 com.abrah.nightmare.canvas.BarShows(
                     ram = vm.lowRam.barRam, battery = vm.lowRam.barBattery, chips = vm.lowRam.chipTemps, chipsOffered = { ChipTemps.available },
-                    onSet = vm::chooseLowRam, load = { vm.load?.let { shellLoadOf(it, vm.modelLabel, words) } },
+                    onSet = vm::chooseLowRam, load = { vm.load?.let { shellLoadOf(it, vm.on(d) { vm.modelLabel }, words) } },
                 )
             },
             failedLog = vm::lastFailedLog,
-            modelLabel = vm.modelLabel,
+            modelLabel = vm.on(d) { vm.modelLabel },
             build = com.abrah.nightmare.ui.AppBuild.of(BuildConfig.VERSION_NAME, DeviceProbe.caps()),
             backendUp = vm.backend == BackendState.UP,
             // ⚠ A flow opened from Results has a name now, so the run bar
@@ -774,13 +777,13 @@ fun HarnessScreen(
             // somewhere. Saved name first, then the result's, then neither.
             flowName = vm.activeFlow.name ?: vm.openedResultName ?: stringResource(R.string.canvas_unsaved_flow),
             flowDirty = vm.activeFlow.dirty,
-            runCards = vm.runOnSpec.let { spec ->
+            runCards = vm.on(d) { vm.runOnSpec }.let { spec ->
                 com.abrah.nightmare.canvas.RunCards(
                     spec, route = spec?.let { com.abrah.nightmare.ui.routeOf(it, vm.deviceCaps) }.orEmpty(),
                     onRunOn = vm::setRunOn, onDecoder = vm::setDecoder,
                     canChoose = !vm.working,
-                    modes = com.abrah.nightmare.ui.stepModes(vm.runModes), modesOf = spec?.let { com.abrah.nightmare.MossModes.nameOf(it) }.orEmpty(),
-                    onMode = { vm.setRunMode(it.id) },
+                    modes = com.abrah.nightmare.ui.stepModes(vm.on(d) { vm.runModes }), modesOf = spec?.let { com.abrah.nightmare.MossModes.nameOf(it) }.orEmpty(),
+                    onMode = { vm.on(d) { vm.setRunMode(it.id) } },
                     onDownloadMode = { m -> com.abrah.nightmare.ModelCatalog.byId(m.id)?.let(vm::installModel) },
                 )
             },
@@ -811,7 +814,7 @@ fun HarnessScreen(
                         com.abrah.nightmare.ui.AgentUi(
                             items = a.items, busy = a.busy, config = a.config, mode = a.mode,
                             models = a.models, modelsLoading = a.modelsLoading, modelsError = a.modelsError,
-                            runLog = vm.runLog, profiles = a.profiles, attached = a.attached, draft = a.draft, atWork = a.atWork,
+                            runLog = vm.chatDesk.runLog, profiles = a.profiles, attached = a.attached, draft = a.draft, atWork = a.atWork,
                             // ⚠ Only while the agent is working: a download from the browser is not the chat's.
                             download = vm.loraDownload.takeIf { a.busy },
                             phoneModel = com.abrah.nightmare.vlm.PhoneChat.offered,
@@ -834,8 +837,8 @@ fun HarnessScreen(
             // time and written back late REVERTS the graph. See
             // `HarnessViewModel.editCanvas` -- it cost the chosen photo and the
             // dragged crop rect, both on sheet dismissal.
-            onEdit = vm::editCanvas,
-            onPickedEdit = vm::editAfterRestore,
+            onEdit = { change -> vm.on(d) { vm.editCanvas(change) } },
+            onPickedEdit = { change -> vm.on(d) { vm.editAfterRestore(change) } },
             onEditMask = vm::editMask,
             onTapMask = vm::tapMask,
             onPickMask = vm::pickMask,
@@ -848,26 +851,26 @@ fun HarnessScreen(
             onSetResolution = vm::setNodeResolution,
             onSetAspect = vm::selectAspect,
             validateWorkflowName = vm::workflowNameError,
-            onClearImage = vm::clearImage,
+            onClearImage = { n -> vm.on(d) { vm.clearImage(n) } },
             onSaveDrawing = vm::saveDrawing,
             onBlankPicture = { vm.blankPicture(it) },
             onSetVideoModel = vm::setVideoModel,
             swapFlows = androidx.compose.runtime.remember(vm.canvas.workflow.graph, vm.openedRecipeId) { vm.swapFlows() },
             onSwapFlow = vm::swapFlow,
             onInspectNode = vm::inspectNode,
-            onSaveImage = vm::saveImage,
-            onShareImage = vm::shareNodeImage,
+            onSaveImage = { id -> vm.on(d) { vm.saveImage(id) } },
+            onShareImage = { id -> vm.on(d) { vm.shareNodeImage(id) } },
             onSendImage = vm::offerSendImage,
-            onKeepImage = vm::toggleKeepResult,
+            onKeepImage = { id -> vm.on(d) { vm.toggleKeepResult(id) } },
             // ⭐ Same action, one flag different — [PictureActions] has the table.
-            onStarImage = { id -> vm.toggleKeepResult(id, favourite = true) },
-            isFavourite = { id -> vm.isFavourite(id) },
+            onStarImage = { id -> vm.on(d) { vm.toggleKeepResult(id, favourite = true) } },
+            isFavourite = { id -> vm.on(d) { vm.isFavourite(id) } },
             // ⚠⚠ Toasted as well as logged: a dimmed button whose reason
             // reached only the run log did nothing visible when tapped
             // (2026-09-27) — Results already toasts its own refusals.
             onDisabledAction = { why -> vm.say(why); vm.toast(why) },
-            isKept = vm::isKept,
-            onClearOutput = vm::clearOutput,
+            isKept = { id -> vm.on(d) { vm.isKept(id) } },
+            onClearOutput = { n -> vm.on(d) { vm.clearOutput(n) } },
             onSave = { name -> vm.saveWorkflowAs(name) },
             onSaveDismiss = vm::cancelOpenAfterSave,
             savedAs = vm.currentWorkflowName,
@@ -897,7 +900,7 @@ fun HarnessScreen(
                 },
             onSetModel = vm::setNodeModel,
             defaultsSaver = vm::defaultsSaver,
-            plannedLoads = vm.plannedLoads,
+            plannedLoads = vm.on(d) { vm.plannedLoads },
             pendingSwap = vm.pendingSwap,
             onConfirmSwap = vm::confirmSwap,
             onCancelSwap = vm::cancelSwap,

@@ -175,28 +175,19 @@ class AgentTools(
     private fun newFlow(args: JSONObject): ToolResult {
         val id = args.getString("flow")
         val wf = core.workflowFor(id)
-        // ⚠ Before the question and the replacing: a model that is not installed used to fail after both, the old canvas gone
-        // under an answer that said it had not worked.
+        // ⚠ Before the replacing: a model that is not installed used to fail after it, the old flow gone under an answer that said it had not worked.
         val model = args.optString("model").takeIf { it.isNotBlank() }?.also { installedModel(it) }
         // ⚠⚠ The rule of every other way to open a flow: a render writes its previews by node id, so with the canvas swapped
         // under it they landed on the new flow's nodes.
         if (host.rendering()) return ToolResult(JSONObject().put("error", RENDERING))
-        val (flowName, dirty) = host.flowState()
-        if (dirty) {
-            // ⭐ By the name the Flows list gives it, not the model's id for it.
-            val next = RECIPES.firstOrNull { it.id == id }?.let { r -> r.labelRes?.let { ctx.getString(it) } ?: r.label } ?: id.removePrefix("saved:")
-            val question = if (flowName != null) ctx.getString(R.string.agent_ask_unsaved_named, flowName, next) else ctx.getString(R.string.agent_ask_unsaved, next)
-            when (ask(question, listOf(SAVE, DISCARD, CANCEL))) {
-                SAVE -> host.save(null)
-                DISCARD -> Unit
-                else -> return ToolResult(JSONObject().put("error", "the person cancelled. The canvas was left as it was"))
-            }
-        }
         switchedOn = false
-        host.replace(wf, id.takeUnless { it.startsWith("saved:") || it == "current" })
-        model?.let { m ->
-            setParams(JSONObject().put("model", m)).takeIf { !it.ok }?.let { return it }
-        }
+        val starter = id.takeUnless { it.startsWith("saved:") || it == "current" }
+        // ⚠ Asked before the replacing, which is a save of the new flow's own model.
+        val last = starter?.takeIf { model == null }?.let { host.lastModelFor(wf) }
+        host.replace(wf, starter)
+        model?.let { m -> setParams(JSONObject().put("model", m)).takeIf { !it.ok }?.let { return it } }
+        // ⚠ Nobody asked for this one: where it does not fit, the flow stays as it opened.
+        last?.let { m -> runCatching { setParams(JSONObject().put("model", m)) } }
         return ToolResult(brief().put("opened", id))
     }
 
@@ -608,8 +599,6 @@ class AgentTools(
         const val LOG_LINES = 30
 
         // ⭐ The answers [ask] offers, the chat's buttons: string resources, each known by its place in the question.
-        val SAVE = R.string.agent_save_first
-        val DISCARD = R.string.agent_discard
         val DELETE = R.string.delete
         val REPLACE = R.string.agent_replace
         val DOWNLOAD = R.string.download

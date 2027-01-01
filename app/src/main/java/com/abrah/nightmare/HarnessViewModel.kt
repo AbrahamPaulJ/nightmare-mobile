@@ -40,10 +40,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.abrah.nightmare.canvas.opensWith
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
+import kotlinx.coroutines.async as plainAsync
+import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.launch as plainLaunch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -324,9 +327,64 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun text(@androidx.annotation.StringRes id: Int, vararg args: Any): String =
         getApplication<Application>().getString(id, *args)
 
-    /** ⭐⭐ The flow everything here is about, with its pictures and its last Run ([FlowDesk]). */
-    internal val openDesk = FlowDesk({ getApplication() }, ::looksFor)
-    private val desk: FlowDesk get() = openDesk
+    /**
+     * ⭐⭐ The two flows, each with its pictures and its last Run ([FlowDesk]): the one Default and Advanced show, and the Chat's own (Abraham,
+     * 2027-01-01). Everything here is about [desk]: the open one, unless the caller works [on] the Chat's. ⚠ What starts there stays there:
+     * every coroutine of this class takes its flow along ([launch]), so a Run's end finds the flow it began with, whatever is on screen.
+     */
+    private val onDesk = ThreadLocal<FlowDesk?>()
+    internal val openDesk = FlowDesk({ getApplication() }, ::looksFor, ::keeperFor)
+    private val chatLater = lazy { FlowDesk({ getApplication() }, ::looksFor, ::keeperFor, chat = true).also(::readChatsFlow) }
+    internal val chatDesk: FlowDesk get() = chatLater.value
+    private val desk: FlowDesk get() = onDesk.get() ?: openDesk
+    /** ⚠ The Chat's only once there is one: asking must not make it. */
+    private fun desks(): List<FlowDesk> = if (chatLater.isInitialized()) listOf(openDesk, chatDesk) else listOf(openDesk)
+
+    /** ⭐ Whose Run, sweep or enlargement has the latch, while [busy]. */
+    private var runDesk: FlowDesk? = null
+
+    /** ⭐ [block] about [d]'s flow. */
+    internal fun <T> on(d: FlowDesk, block: () -> T): T {
+        val was = onDesk.get()
+        onDesk.set(d)
+        try { return block() } finally { onDesk.set(was) }
+    }
+
+    /** ⚠⚠ Every `launch` and `async` in this class is one of these two (a member wins over the library's). */
+    private fun CoroutineScope.launch(
+        context: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
+        start: kotlinx.coroutines.CoroutineStart = kotlinx.coroutines.CoroutineStart.DEFAULT,
+        block: suspend CoroutineScope.() -> Unit,
+    ): kotlinx.coroutines.Job = plainLaunch(context + takenAlong(), start, block)
+
+    private fun <T> CoroutineScope.async(
+        context: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
+        start: kotlinx.coroutines.CoroutineStart = kotlinx.coroutines.CoroutineStart.DEFAULT,
+        block: suspend CoroutineScope.() -> T,
+    ): kotlinx.coroutines.Deferred<T> = plainAsync(context + takenAlong(), start, block)
+
+    private fun takenAlong(): kotlin.coroutines.CoroutineContext =
+        onDesk.get()?.let { onDesk.asContextElement(it) } ?: kotlin.coroutines.EmptyCoroutineContext
+
+    /** ⭐ The Chat's flow as it was left. ⚠ Read where it is first asked for, so nobody sees the starter flow in its place. */
+    private fun readChatsFlow(d: FlowDesk) {
+        val back = try {
+            chatStore.load(CURRENT)
+        } catch (e: Exception) {
+            android.util.Log.w("Harness", "the Chat's flow could not be read: ${e.message}")
+            runCatching { chatStore.keepUnreadable(CURRENT) }
+            null
+        }
+        d.restored = true
+        d.restoreLanded = true
+        if (back != null) d.canvas = CanvasState(back.workflow).withView(back.view)
+        d.baseline = d.canvas.workflow
+        d.untouched = d.canvas.workflow.graph
+        if (back != null) on(d) { refreshPreviews() }
+    }
+
+    /** ⚠ Beside the saved flows, not among them: it is no flow of the list. [PickedFiles.sweep] reads it for the photos it names. */
+    private val chatStore by lazy { WorkflowStore(java.io.File(getApplication<Application>().filesDir, PickedFiles.CHAT)) }
 
     val log = mutableStateListOf<LogLine>()
 
@@ -649,9 +707,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⚠ The image ids the canvas draws, which must outlive the store ([imageFor], [trimImageStore]). */
-    private fun shownImageIds(): Set<String> {
-        val c = canvas
-        return buildSet {
+    private fun shownImageIds(): Set<String> = buildSet {
+        for (d in desks()) {
+            val c = d.canvas
             c.previews.values.forEach { add(it.first) }
             c.beforePreviews.values.forEach { add(it.first) }
             // ⚠ The ControlNet hints too: they live only in the 12-entry store, and a pruned
@@ -661,7 +719,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             c.viewing?.let { add(it) }
             // ⚠ Each Output's original and the look before the one shown: [PostLooks.Host.show] keeps them in the
             // store on purpose, and the looks row and Compare read them only from here, never from [LookCache].
-            for (n in c.workflow.graph.nodes) if (n.type == MediaOutputNode.name) postLooks.of(n.id)?.let { l ->
+            for (n in c.workflow.graph.nodes) if (n.type == MediaOutputNode.name) d.looks.of(n.id)?.let { l ->
                 add(l.original.imageId)
                 l.previous?.let { add(it.imageId) }
             }
@@ -941,7 +999,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun renameWorkflow(from: String, to: String) {
         val why = store.rename(from, to)
         if (why != null) { workflowError = why; return }
-        if (currentWorkflowName == from) currentWorkflowName = to.trim()
+        for (d in desks()) if (d.name == from) d.name = to.trim()
         loadDraft("saved:$from")?.let { d ->
             runCatching { drafts.save(draftName("saved:${to.trim()}"), d.workflow, nodeTypes, d.view) }
             dropDraft("saved:$from")
@@ -981,11 +1039,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ Saving is the other thing that makes the canvas clean.
             savedBaseline = canvas.workflow
             // ⭐ Saved, a random prompt is the person's: no other model writes its own over it.
-            PromptPacks.closed(getApplication())
+            if (!desk.chat) PromptPacks.closed(getApplication())
             say("saved \"${name.trim()}\"")
             workflowError = null
             refreshWorkflows()
-            openAfterSave?.let { open -> openAfterSave = null; open() }
+            // ⚠ Default's question, which a save in the Chat does not answer.
+            if (!desk.chat) openAfterSave?.let { open -> openAfterSave = null; open() }
         } catch (e: Exception) {
             ErrorReport.record(e)
             workflowError = e.message ?: e.javaClass.simpleName
@@ -1044,7 +1103,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * in Results or a health check is no reason to keep "Done".
      */
     private fun changedByHand(was: Graph) {
-        val runs = runLog.running || busy && (runLabel == "canvas" || runLabel == "batch")
+        val runs = runLog.running || busy && runDesk === desk && (runLabel == "canvas" || runLabel == "batch")
         if (appWrites > 0 || runs || runStatus == null || was == canvas.workflow.graph) return
         closeRunStatus()
     }
@@ -1088,10 +1147,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * canvas from a result or a hand-built graph has no key and no draft: changed, it becomes a saved flow ([guardedOpen]). An import is
      * saved as it comes in, so it has a saved flow's key.
      * ⚠ Persisted, so the canvas restored at a cold start still knows which flow it is.
+     * ⚠ The Chat's flow has none: it is left by no list, and keeps its own file.
      */
     private var draftKey: String?
-        get() = swapPrefs.getString(DRAFT_KEY_PREF, null)
-        set(v) { swapPrefs.edit().putString(DRAFT_KEY_PREF, v).apply() }
+        get() = if (desk.chat) null else swapPrefs.getString(DRAFT_KEY_PREF, null)
+        set(v) { if (!desk.chat) swapPrefs.edit().putString(DRAFT_KEY_PREF, v).apply() }
 
     private val drafts by lazy {
         WorkflowStore(java.io.File(getApplication<Application>().filesDir, "drafts"))
@@ -1553,7 +1613,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private val residentSizes = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val residentSizing = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
-    fun refreshLoad() {
+    /** ⚠ Of the open flow, whoever asks. */
+    fun refreshLoad(): Unit = on(openDesk) {
         val ctx = getApplication<Application>()
         val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         val mi = android.app.ActivityManager.MemoryInfo()
@@ -1601,6 +1662,28 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun openWorkflow(saved: Workflow, view: com.abrah.nightmare.canvas.SavedView? = null) {
         // ⭐ A ControlNet type saved with no picture opens as off ([withoutEmptyControl]).
         val w = saved.withoutEmptyControl()
+        layOut(w, view)
+        // ⚠ And the prefixes folded by hand: starter flows share their node ids.
+        com.abrah.nightmare.canvas.PrefixFold.folded.clear()
+        TimedRun.ticked = null
+        timeAsks = null
+        // ⚠ …and a picture picked in Describe or Enhance.
+        com.abrah.nightmare.canvas.PromptFlow.opened++
+        failure = null
+        showWorkflows = false
+        PromptPacks.closed(getApplication())
+        // ⚠ A result's flow has no draft; [openRecipeNow], [openSaved], an import and Send to set theirs right after.
+        draftKey = null
+        adoptGraphModel(w)
+        laidOut(w)
+        // ⚠ Cleared here and set again by [openResultFlow] AFTER this runs, so
+        // opening anything else drops the result name rather than leaving the
+        // run bar naming a picture the canvas no longer shows.
+        openedResultName = null
+    }
+
+    /** ⭐ [w] in place of the flow on [desk], and nothing of the old one's left: what every way to open a flow does, the Chat's too. Then [laidOut]. */
+    private fun layOut(w: Workflow, view: com.abrah.nightmare.canvas.SavedView?) {
         // ⚠ Derived on the way in: a workflow written before the sizes existed,
         // or by hand, must arrive correct rather than at the first edit.
         // ⚠⚠ The view the file recorded, or a FRESH one -- never the view the
@@ -1618,27 +1701,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         pendingAutoFrame.clear()
         quietFrames.clear()
         blankImages.clear()
-        // ⚠ And the prefixes folded by hand: starter flows share their node ids.
-        com.abrah.nightmare.canvas.PrefixFold.folded.clear()
-        TimedRun.ticked = null
-        timeAsks = null
-        // ⚠ …and a picture picked in Describe or Enhance.
-        com.abrah.nightmare.canvas.PromptFlow.opened++
         autoMaskCheck.clear()
         // ⭐ The look he leaves is the one its item keeps.
         lookKeeper.flush()
         canvasStatus.clear()
         runError = null
-        failure = null
         clearRunLog()
-        showWorkflows = false
         // ⚠ A recipe or a hand-built graph is not a saved workflow, so Save
         // must not offer a name that belongs to a different file. [openSaved]
         // sets it again immediately after calling this.
         currentWorkflowName = null
-        PromptPacks.closed(getApplication())
-        // ⚠ A result's flow has no draft; [openRecipeNow], [openSaved], an import and Send to set theirs right after.
-        draftKey = null
         // ⚠ Nor is it a starter flow: [openRecipeNow] and the chat's open name theirs right after. A result's flow, an
         // imported file and a saved flow opened by Send to kept the LAST starter flow's id here, so Swap flow marked
         // that one "current" and its row did nothing, on a canvas that was another flow.
@@ -1651,17 +1723,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // for the life of the process. An edit kept for the restored flow belongs to the flow this one replaced.
         restoreLanded = true
         editsForRestored.clear()
-        adoptGraphModel(w)
+    }
+
+    private fun laidOut(w: Workflow) {
         saveWorkflow()
         refreshPreviews()
         // ⚠ The freshly opened graph IS the baseline. Without this every open
         // would leave the canvas instantly "dirty" against the previous flow.
         savedBaseline = w
         untouched = w.graph
-        // ⚠ Cleared here and set again by [openResultFlow] AFTER this runs, so
-        // opening anything else drops the result name rather than leaving the
-        // run bar naming a picture the canvas no longer shows.
-        openedResultName = null
     }
 
     fun openSaved(name: String) {
@@ -1847,7 +1917,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         dropDraft("saved:$name")
         if (draftKey == "saved:$name") draftKey = null
         // ⚠ Save must stop offering the name of a file that no longer exists.
-        if (currentWorkflowName == name) currentWorkflowName = null
+        for (d in desks()) if (d.name == name) d.name = null
         refreshWorkflows()
     }
 
@@ -3089,7 +3159,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         Prefs.setUpscalerFor(getApplication(), slot, id)
         say("${slot.name.lowercase()} upscaler: $id")
         refreshUpscalers()
-        postLooks.syncAll()
+        desks().forEach { it.looks.syncAll() }
     }
 
     /**
@@ -3155,7 +3225,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         // ⚠ Not beside a render, the canvas's or an API client's: the next end of a download, or the next start, asks.
-        if (renderingNow || RunLock.heldBy != null) { videoProbeWaits = true; return }
+        if (anyRendering || RunLock.heldBy != null) { videoProbeWaits = true; return }
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             askVideoCanary(ctx)
             viewModelScope.launch {
@@ -3181,7 +3251,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ May Neodragon be downloaded? Blocking, with the NPU runtime here: an unknown chip is measured first, then the canary runs. */
     private suspend fun videoRunsHere(ctx: Application): Boolean {
         val gate = com.abrah.nightmare.npu.VideoGate
-        if (gate.supported == null && !renderingNow && RunLock.heldBy == null) {
+        if (gate.supported == null && !anyRendering && RunLock.heldBy == null) {
             if (DeviceProbe.needsMeasuring()) { DeviceProbe.measure(ctx); gate.load(ctx, BuildConfig.VERSION_CODE) }
             askVideoCanary(ctx)
         }
@@ -3695,16 +3765,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         upscaleNodeSize = bmp?.let { it.width to it.height }
         upscaleNodePick = nodeId
+        upscaleNodeOn = desk
     }
-    fun cancelUpscaleNode() { upscaleNodePick = null }
+    /** ⚠ The flow [upscaleNodePick] is in: the chooser answers from a window of its own. */
+    private var upscaleNodeOn: FlowDesk? = null
+    fun cancelUpscaleNode() { upscaleNodePick = null; upscaleNodeOn = null }
 
     /** ⭐⭐⭐ **Upscale what an output node is showing** (2026-09-22): the chooser's pick, on the picture that is there. */
-    fun upscaleFromNode(nodeId: String, upscalerId: String, scale: Int = UpscaleNode.NATIVE_SCALE, creativity: Int = UpscalerChoice.CREATIVITY) {
+    fun upscaleFromNode(nodeId: String, upscalerId: String, scale: Int = UpscaleNode.NATIVE_SCALE, creativity: Int = UpscalerChoice.CREATIVITY): Unit = on(upscaleNodeOn ?: desk) {
         upscaleNodePick = null
-        val node = canvas.workflow.graph.byId[nodeId] ?: return
+        upscaleNodeOn = null
+        val node = canvas.workflow.graph.byId[nodeId] ?: return@on
         if (node.type != MediaOutputNode.name) {
             toast(text(R.string.upscale_output_checkbox))
-            return
+            return@on
         }
         // ⭐⭐⭐ **It turns the node's own Upscale on**, with this upscaler and scale, and that is applied to the picture
         // that is there ([PostLooks]). ⚠ It used to pin the seed and Run again, because a new Run on a random seed made a
@@ -3802,9 +3876,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⭐ What the Chat's icons do on a picture no Output shows any more ([com.abrah.nightmare.canvas.ChatResult]). */
-    val chatPictures = com.abrah.nightmare.canvas.ChatPictures(use = ::useChatPicture, drop = ::dropChatPicture, remove = { agent.remove(it) }, details = { p ->
-        detailsOf(p.node.orEmpty(), p.image, p.clip)
-    }, seed = { p -> p.image?.let { seedOf(flowBehind(it, p.node).graph, p.node.orEmpty(), p.node, it) } })
+    val chatPictures = com.abrah.nightmare.canvas.ChatPictures(use = { p, act -> on(chatDesk) { useChatPicture(p, act) } }, drop = { p -> on(chatDesk) { dropChatPicture(p) } },
+        remove = { agent.remove(it) }, details = { p -> on(chatDesk) { detailsOf(p.node.orEmpty(), p.image, p.clip) } },
+        seed = { p -> on(chatDesk) { p.image?.let { seedOf(flowBehind(it, p.node).graph, p.node.orEmpty(), p.node, it) } } })
 
     /**
      * ⭐ [p]'s pixels back in the store under its own id, from the Chat's file, then [act] on it. ⚠ A picture whose flow this session has
@@ -4158,10 +4232,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         internal set(value) {
             missingModelState = value
             missingForKnob = null
+            missingOn = value?.let { desk }
             // ⭐ Audit V1-6: a popup about anything else ends the wait of a Results picture for the face model, or its
             // editor opened later over the canvas, when that other popup was answered.
             if (value != null && (value as? MissingModel.Tool)?.key != com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT) pendingFaceEdit = null
         }
+
+    /** ⭐ The flow [missingModel] was asked for: what its window answers is about that one. */
+    private var missingOn: FlowDesk? = null
 
     /**
      * ⭐ The knob whose switching on asked for [missingModel], by its label; null for a Run's or a button's
@@ -4514,8 +4592,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⭐ Yes to "Use X for this flow?" ([MissingModel.Checkpoint.here]): the flow gets X ([flowOnto]) and runs. */
-    fun useModelHere() {
-        val m = (missingModel as? MissingModel.Checkpoint)?.takeIf { it.here } ?: return
+    fun useModelHere(): Unit = on(missingOn ?: desk) {
+        val m = (missingModel as? MissingModel.Checkpoint)?.takeIf { it.here } ?: return@on
         flowOnto(m)
         runFromWindow()
     }
@@ -4879,7 +4957,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    fun dismissMissingModel() {
+    fun dismissMissingModel(): Unit = on(missingOn ?: desk) {
         // ⚠ Not on Hide: the download goes on, and the window comes back for its Run.
         if (missingModel?.installId != installing) repaintWaits = null
         chatWish = null
@@ -8018,14 +8096,30 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     internal val installCancelled: Boolean get() = cancelInstall
     /** ⭐ A render has the canvas: no other flow replaces it ([refuseWhileRendering]). */
     // ⚠ A timed run that waits for a cooler battery has no picture's clock, and goes on with this flow all the same.
-    internal val renderingNow: Boolean get() = runLog.running || renderStarting || timedNow != null
-    internal fun openForAgent(w: Workflow, recipeId: String?) {
-        // ⭐ The Chat asks about edits, and neither a Run nor a moved node is one: kept as leaving the flow keeps it. ⚠ Not an edited flow:
-        // the person has just said that it may go.
-        if (!activeFlow.dirty && ranOrMoved() && keepsDraft(draftKey, Prefs.keepFlowEdits)) keepDraft()
-        openWorkflow(w)
+    internal val renderingNow: Boolean get() = rendersOn(desk)
+    private fun rendersOn(d: FlowDesk) = d.runLog.running || renderStarting && runDesk === d || timedNow != null && !d.chat
+    /** ⭐ …and either flow is being drawn: the engine is taken. */
+    private val anyRendering: Boolean get() = desks().any(::rendersOn)
+
+    /** ⭐⭐ The Chat opens [w] as its own flow. ⚠ The open one, its draft and the selected model are not touched. */
+    internal fun openForAgent(w: Workflow, recipeId: String?): Unit = on(chatDesk) {
+        val own = w.withoutEmptyControl()
+        layOut(own, null)
+        laidOut(own)
         openedRecipeId = recipeId
     }
+
+    /**
+     * ⭐ The model the Chat used last, for a starter flow [w] it opens without naming one (Abraham, 2027-01-01). Null where [w] does not follow the
+     * selected model, or cannot run that one.
+     */
+    internal fun chatsModelFor(w: Workflow): String? {
+        val ctx = getApplication<Application>()
+        val last = swapPrefs.getString(CHAT_MODEL_PREF, null)?.let { ModelCatalog.byId(it) }?.takeIf { it.id != SelectedModel.id && it.installed(ctx) } ?: return null
+        return last.id.takeIf { modelsNamed(w).singleOrNull() == SelectedModel.id && keepsWires(w.graph, last) }
+    }
+
+    private fun modelsNamed(w: Workflow): List<String> = runCatching { contextKeyModels(w.graph, typesFor(w.graph)) }.getOrDefault(emptyList()).distinct()
     internal fun runJobNow(): kotlinx.coroutines.Job? = runJob
 
     /** ⚠ True while the AGENT's `run` tool is waiting on a canvas Run — its tool reports the result. */
@@ -8044,13 +8138,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     internal fun chatStoppedAtWindow(upscale: Boolean) { if (missingModel != null) chatWish = upscale }
 
     /** ⭐ Run in a download's window: the Run that stopped at it, begun again. ⚠ A Chat's is one plain Run, whatever batch is armed. */
-    fun runFromWindow() {
+    fun runFromWindow(): Unit = on(missingOn ?: desk) {
         val wish = chatWish
         val repaint = repaintWaits
         dismissMissingModel()
         // ⭐ It was asked for an object that is there: that one is repainted. ⚠ A plain Run rolls a seed and makes another.
-        if (repaint != null && syncObject(repaint)) return
-        if (wish == null) return runCanvasOrBatch()
+        if (repaint != null && syncObject(repaint)) return@on
+        if (wish == null) return@on runCanvasOrBatch()
         chatWish = wish
         runCanvas()
         viewModelScope.launch {
@@ -8058,10 +8152,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             repeat(2) { runJob?.join() }
             if (missingModel == null) chatWish = null
         }
+        Unit
     }
 
     /** ⭐ [w] as this Run takes it: the Chat's own enlarges only when that was asked for. */
     private fun asRun(w: Workflow): Workflow {
+        if (!desk.chat) return w
         val asked = if (agentRunning) agentUpscales else chatWish ?: return w
         return w.copy(graph = MediaOutputNode.forChat(w.graph, asked, typesFor(w.graph)))
     }
@@ -8117,16 +8213,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (r.error != null || agentRunning) return
         val outs = canvas.workflow.graph.nodes.filter { it.type == MediaOutputNode.name && r.outputs[it.id] != null }
         val first = outs.firstOrNull() ?: return
-        when (mainView) {
-            MainView.NODES -> editCanvas { it.copy(editing = first.id) }
-            MainView.AGENT -> agent.showPictures(
-                outs.mapNotNull { n ->
-                    val id = canvas.previews[n.id]?.first ?: return@mapNotNull null
-                    ops.images.get(id)?.let { rememberForChat(n.id, id); com.abrah.nightmare.agent.AgentSession.Made(it, canvas.videos[n.id], n.id, id) }
-                },
-            )
-            else -> Unit
-        }
+        // ⚠ By the flow that ran, not by the view: a Run of Default's that ends while the Chat is open is none of the Chat's.
+        if (desk.chat) agent.showPictures(
+            outs.mapNotNull { n ->
+                val id = canvas.previews[n.id]?.first ?: return@mapNotNull null
+                ops.images.get(id)?.let { rememberForChat(n.id, id); com.abrah.nightmare.agent.AgentSession.Made(it, canvas.videos[n.id], n.id, id) }
+            },
+        ) else if (mainView == MainView.NODES) editCanvas { it.copy(editing = first.id) }
     }
     internal fun imageOf(id: String): android.graphics.Bitmap? = ops.images.get(id)
 
@@ -8814,6 +8907,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun selectModel(spec: ModelSpec) = selectModel(spec, afterRun = false)
 
     private fun selectModel(spec: ModelSpec, afterRun: Boolean) {
+        // ⚠ The selected model is Default's; the Chat's flow names its own.
+        if (desk.chat) return on(openDesk) { selectModel(spec, afterRun) }
         val ctx = getApplication<Application>()
         // ⭐ Audit V2-4: never under a run. A download or import that ended mid-render selected its model here: the run
         // panel's timer and lines went, every sampler on the canvas was retargeted under the render, and the backend
@@ -8963,6 +9058,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * exact opposite of what this is for.
      */
     private fun adoptGraphModel(w: Workflow) {
+        // ⚠ The Chat's flow moves no choice of the app's ([chatsModelFor]).
+        if (desk.chat) return
         // ⚠ Guarded: a graph naming a pack
         // resolves `nodeTypes`, which builds the QuickJS runtime and can throw
         // for reasons that have nothing to do with the model. Losing the user's
@@ -11646,9 +11743,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- the looks, in Results ([LookKeeper]) -------------------------------------------------------
 
-    private val lookKeeper by lazy {
+    private val lookKeeper get() = desk.keeper
+
+    private fun keeperFor(of: FlowDesk): LookKeeper =
         LookKeeper(
-            viewModelScope, results,
+            viewModelScope + onDesk.asContextElement(of), results,
             settled = { while (keeping.isNotEmpty()) kotlinx.coroutines.delay(20) },
             written = { r -> forgetCached(r.id); refreshResultsNow() },
             failed = { e -> say("the last look was not kept. ${e.message}", bad = true) },
@@ -11656,7 +11755,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ The item itself is asked: the list may still show one just deleted, or the picture it held before.
             holding = { id -> kept.filter { it.imageId == id }.mapNotNull { results.read(it.id) }.filter { it.imageId == id } },
         )
-    }
 
     /**
      * ⭐ The pixels of [id]: the store's, or the ones the screen still draws. ⚠ The store keeps 12 pictures and every mask or
@@ -13868,6 +13966,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (restored && !restoreLanded) return
         val snapshot = canvas.workflow
         val view = canvas.savedView
+        if (desk.chat) modelsNamed(snapshot).singleOrNull()?.let { swapPrefs.edit().putString(CHAT_MODEL_PREF, it).apply() }
         saveJob?.cancel()
         saveJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             kotlinx.coroutines.delay(150)
@@ -13882,7 +13981,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun writeWorkflow(w: Workflow, view: com.abrah.nightmare.canvas.SavedView? = null) {
         try {
-            store.save(CURRENT, w, nodeTypes, view)
+            (if (desk.chat) chatStore else store).save(CURRENT, w, nodeTypes, view)
             viewModelScope.launch { autosaveSaid = null; worked("autosave") }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -13907,7 +14006,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐ Write a pending autosave now. ⚠ Called from the activity's onStop as well: the view model lives for the
      * process ([AppViewModels]), so [onCleared] is no longer the moment the app closes.
      */
-    fun flushAutosave() {
+    fun flushAutosave() = desks().forEach { d -> on(d) { flushDesk() } }
+
+    private fun flushDesk() {
         lookKeeper.flush()
         val pending = saveJob
         saveJob = null
@@ -14158,10 +14259,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             while (true) {
                 kotlinx.coroutines.delay(1000)
                 val app = getApplication<Application>()
-                val log = runLog
-                statusLine.beside(besideTheRun())
+                // ⭐ The flow that is being drawn, the Chat's too.
+                val at = runDesk ?: openDesk
+                val log = at.runLog
+                for (d in desks()) on(d) { statusLine.beside(besideTheRun()) }
                 // ⭐ …and for an enlargement or a repair started in Results, which has no run log.
-                val status = runStatus.takeIf { log.running || timedNow != null || busy && runLabel in RESULTS_WORK }
+                val status = at.statusLine.now.takeIf { log.running || timedNow != null || busy && runLabel in RESULTS_WORK }
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (status == null) { workingSince = 0L; RunNotice.clear(app); continue }
                 if (workingSince == 0L) workingSince = log.startedAtMs.takeIf { it > 0L } ?: now
@@ -14857,6 +14960,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun runCanvasOrBatch() {
         chatWish = null
+        // ⚠ The Chat makes one picture at a time, whatever its flow has armed.
+        if (desk.chat) { runCanvas(); return }
         TimedRun.asks(canvas.workflow.graph)?.let { timeAsks = it; return }
         // ⭐ A Default view run focuses its output page, where the run's frame is drawn (2026-10-10): the other pages stay a swipe away.
         // Elsewhere a sweep shows the canvas ([runCanvas]'s rule). ⚠ The Chat has no Run and stays where it is (Abraham, 2027-01-01).
@@ -15070,6 +15175,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ TG-046: the Output pictures a live preview replaced, to put back if the run makes no picture there.
         val livePrior = HashMap<String, Pair<String, Float>?>()
         liveRunActive = true
+        val at = desk
         // ⭐ Audit V3-4: a Cancel leaves `runWorkflow` by exception, so the lines after it never ran and the Output kept
         // the forming frame as if it were the result. ⇒ In a `finally`, only when the run did not come back.
         var landed = false
@@ -15081,7 +15187,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             ran,
             fixed = fixed,
             pinned = pinned,
-            onPreview = { id, bytes -> showLivePreview(id, bytes, livePrior) },
+            // ⚠ From the thread that reads the engine's answer.
+            onPreview = { id, bytes -> on(at) { showLivePreview(id, bytes, livePrior) } },
             // ⭐ Named before it runs, so a 24 s sampler is a node with a name
             // rather than a frozen screen.
             onStart = { id, _ ->
@@ -15460,11 +15567,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐⭐ The looks tried on each Output's picture, and the one place that makes them ([PostLooks]). */
     val postLooks: PostLooks get() = desk.looks
 
-    private fun looksFor(of: FlowDesk): PostLooks = PostLooks(viewModelScope, object : PostLooks.Host {
+    private fun looksFor(of: FlowDesk): PostLooks = PostLooks(viewModelScope + onDesk.asContextElement(of), object : PostLooks.Host {
         override val canvas get() = of.canvas
         override val types get() = nodeTypes
         override fun stopped(imageId: String) = imageId in of.stoppedPlain
-        override val busy get() = this@HarnessViewModel.busy && !postRun
+        override val busy get() = this@HarnessViewModel.busy && !(postRun && runDesk === of)
         override fun model(upscaler: String) = UpscalerChoice.resolve(getApplication(), upscaler)?.id ?: upscaler
         override fun ready(params: Map<String, String>, original: Look): Boolean {
             if (!PostSteps.on(params, MediaOutputNode.UPSCALE)) return true
@@ -15480,7 +15587,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ A switch that went on with it has asked already ([offerSwitchedOn]).
             if (missingModel != null) return
             val spec = (if (MediaOutputNode.UPSCALER_MODEL in params) lookUpscaler(params) else UpscalerChoice.missing(getApplication(), params[MediaOutputNode.UPSCALER].orEmpty()))?.takeIf { it.buildFor(DeviceProbe.caps()) != null } ?: return
-            missingModel = MissingModel.Upscale(spec)
+            on(of) { missingModel = MissingModel.Upscale(spec) }
             missingForKnob = MediaOutputNode.UPSCALE.knobLabel(getApplication())
         }
         override fun ranWith(imageId: String, nodeId: String) = ranFlows[imageId]?.graph?.byId?.get(nodeId)?.let { n ->
@@ -15504,7 +15611,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
         override fun setSettings(nodeId: String, params: Map<String, String>) {
             of.canvas = of.canvas.setParams(nodeId, params)
-            saveWorkflow()
+            on(of) { saveWorkflow() }
         }
 
         override suspend fun image(id: String): Bitmap? {
@@ -15549,7 +15656,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             failed("look", text(R.string.post_failed, reason), why)
         }
 
-        override fun changed(nodeId: String, looks: Looks) = lookChanged(nodeId, looks)
+        override fun changed(nodeId: String, looks: Looks) = on(of) { lookChanged(nodeId, looks) }
     })
 
     /**
@@ -15648,7 +15755,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * over the library: a 25 s video render is long enough to have moved on.
      */
     private fun openOutputAfter(r: GraphRun) {
-        if (r.error != null || r.waiting != null || runError != null) return
+        // ⚠ The Chat shows its pictures in the conversation: no page of its flow opens.
+        if (desk.chat || r.error != null || r.waiting != null || runError != null) return
         if (canvas.editing != null || showWorkflows) return
         val out = canvas.workflow.graph.nodes
             .filter { it.type == MediaOutputNode.name }
@@ -15660,15 +15768,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
 
     internal val ops = HarnessOps(app, object : HarnessOps.Sink {
-        override fun say(text: String, bad: Boolean) = this@HarnessViewModel.say(text, bad)
+        // ⚠ These come from threads of the engine's own too: then they are about the flow that is being drawn.
+        private fun <T> there(block: () -> T): T = on(onDesk.get() ?: runDesk ?: openDesk, block)
+        override fun say(text: String, bad: Boolean) = there { this@HarnessViewModel.say(text, bad) }
         override fun image(bitmap: Bitmap) { this@HarnessViewModel.image = bitmap.asImageBitmap() }
         override fun progress(stepOfTotal: Pair<Int, Int>?) {
             this@HarnessViewModel.progress = stepOfTotal
-            if (runLabel != "canvas" && runLabel != "batch") statusLine.beside(besideTheRun())
+            if (runLabel != "canvas" && runLabel != "batch") there { statusLine.beside(besideTheRun()) }
         }
         override fun backend(state: BackendState) { this@HarnessViewModel.backend = state }
-        override fun loading(model: String?, copied: Float?) = statusLine.loading(model, copied)
-        override fun loaded(served: Boolean) = statusLine.loaded(served)
+        override fun loading(model: String?, copied: Float?) = there { statusLine.loading(model, copied) }
+        override fun loaded(served: Boolean) = there { statusLine.loaded(served) }
     })
 
     /**
@@ -15784,15 +15894,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         return "$error. This checkpoint needs a different NPU buffer; the app has adjusted. Press Run again"
     }
 
-    /** ⭐ The Chat's flow; null: it has none yet. */
-    @Volatile internal var chatFlow: Workflow? = null
-
     /**
      * ⭐⭐ Every text a person wrote that no shared log may carry, in ONE place: the open flow's, the Chat's, and the run's (a prompt changed
      * since the run is still in the engine's log). ⚠ Whatever leaves the phone asks here, never one flow alone ([ErrorReport.redact]).
      */
     internal fun privateTexts(): List<String> =
-        listOfNotNull(canvas.workflow, chatFlow).flatMap { RunFacts.privateTexts(it.graph) } + RunFacts.privateTexts() + history.privateTexts()
+        // ⚠ The Chat's is asked for whether it was opened in this start of the app or not: a crash's report comes before anything else.
+        listOf(openDesk, chatDesk).let { all -> all.flatMap { RunFacts.privateTexts(it.canvas.workflow.graph) } + RunFacts.privateTexts() + all.flatMap { it.history.privateTexts() } }
 
     /**
      * ⭐⭐ The report behind an [com.abrah.nightmare.ui.ErrorNotice]'s share
@@ -16028,6 +16136,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
         /** The one workflow the app keeps. Named because there will be more. */
         const val CURRENT = "current"
+        /** ⭐ [chatsModelFor]. */
+        private const val CHAT_MODEL_PREF = "chat_model"
 
         /**
          * How long the canvas must be still before a free preview is resolved.
@@ -16133,7 +16243,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun requestCancelRun() {
         // ⚠ A sweep's own start: its run log starts again at every run, so a long sweep was cancelled with no question.
-        val started = if (batchProgress != null) batchStartedAtMs else runLog.startedAtMs
+        val started = if (batchProgress != null) batchStartedAtMs else (runDesk ?: desk).runLog.startedAtMs
         if (busy && started > 0L &&
             android.os.SystemClock.elapsedRealtime() - started > CONFIRM_CANCEL_MS) confirmCancel = true
         else cancelRun()
@@ -16143,7 +16253,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** How long the run has gone, for the confirm's body. */
     fun runElapsedMs(): Long =
-        runLog.startedAtMs.takeIf { it > 0L }?.let { android.os.SystemClock.elapsedRealtime() - it } ?: 0L
+        (runDesk ?: desk).runLog.startedAtMs.takeIf { it > 0L }?.let { android.os.SystemClock.elapsedRealtime() - it } ?: 0L
 
     /**
      * ⚠ Returns WHY it did not start, or null when it did. The canvas shows
@@ -16221,6 +16331,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return why
         }
         busy = true
+        runDesk = desk
         // ⚠ A cancelled run leaves its last count behind.
         progress = null
         runLabel = label
@@ -16348,6 +16459,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 slowUpscaleAtCancel = false
                 renderStarting = false
                 busy = false
+                runDesk = null
                 runJob = null
                 // ⚠ Review four: the question dies with its run. Left up when the run ended by itself, "Stop this run?"
                 // opened again over the NEXT run the moment it started, with nobody having pressed Cancel.

@@ -12,8 +12,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 /**
- * ⭐⭐ What the agent may do to the app (`docs/AGENT-API.md` §4b) — the CANVAS the person is
- * looking at, its Run, and the LoRA files. One interface so [AgentTools] is tested against a
+ * ⭐⭐ What the agent may do to the app (`docs/AGENT-API.md` §4b): the CHAT's own flow (the one on the
+ * canvas is the person's, and never touched), its Run, and the LoRA files. One interface so [AgentTools] is tested against a
  * fake, and [VmCanvasHost] is the only code that touches the view model.
  *
  * ⚠ Called from the agent's IO thread; every method is blocking.
@@ -23,10 +23,12 @@ interface CanvasHost {
     fun workflow(): Workflow
     /** The flow's saved name (null = never saved) and whether it has unsaved edits. */
     fun flowState(): Pair<String?, Boolean>
-    /** Whether a render has the canvas: it is then not replaced. */
+    /** Whether the Chat's flow is being drawn: it is then not replaced. */
     fun rendering(): Boolean
-    /** ⚠ Asks nothing: the agent asked the person first ([AgentTools] `new_flow`). Refused while [rendering]. */
+    /** ⚠ Refused while [rendering]. */
     fun replace(w: Workflow, recipeId: String?)
+    /** ⭐ The model the Chat used last, for the starter flow [w] opened with none named; null: [w] as it is (`HarnessViewModel.chatsModelFor`). */
+    fun lastModelFor(w: Workflow): String? = null
     /**
      * A transform on the LIVE canvas (`HarnessViewModel.editCanvas`'s rule). [placed]: the image nodes it gave a new picture,
      * [own]: what it set on a node itself (`HarnessViewModel.editFitted`).
@@ -72,17 +74,18 @@ class VmCanvasHost(
 ) : CanvasHost {
 
     @Suppress("UNCHECKED_CAST")
-    private fun <T> main(block: () -> T): T = onMain(block) as T
+    private fun <T> main(block: () -> T): T = onMain { vm.on(vm.chatDesk, block) } as T
 
     override val types get() = vm.nodeTypes
     override fun workflow() = main { vm.canvas.workflow }
     override fun flowState() = main { vm.activeFlow.let { it.name to it.dirty } }
     override fun rendering() = main { vm.renderingNow }
     override fun replace(w: Workflow, recipeId: String?) = main {
-        // ⚠ Again here: a Run can be pressed while the question about unsaved edits waits.
+        // ⚠ Again here: a Run in a download's window can begin meanwhile.
         check(!vm.renderingNow) { AgentTools.RENDERING }
         vm.openForAgent(w, recipeId)
     }
+    override fun lastModelFor(w: Workflow) = main { vm.chatsModelFor(w) }
     override fun edit(placed: Set<String>, own: (String) -> Set<String>, change: (CanvasState) -> CanvasState) =
         main { vm.notByHand { vm.editFitted(placed, own, change) } }
 
