@@ -29,19 +29,24 @@ object LoraRowRule {
     fun holds(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(HOLDS, false)
 
     /**
-     * ⚠ Pure: the NPU stopped in the newest request of [launch] ([BackendProcess.newestLaunch], oldest first), and that one had a LoRA. ⚠ The app keeps 400
-     * lines, fewer than eight steps in parts print: with the request's own line gone, its LoRA's is too, and the stop counts. Wrong, that costs time, no picture.
+     * ⭐ The newest request has a LoRA: noted as the engine's lines come in ([BackendProcess]). ⚠ Not looked up afterwards: the app keeps 400 lines and one
+     * step of Krea 2 in parts prints 550, so the line is gone long before a stop (the S25 held to v73, its NPU process ended on purpose, 2027-01-01).
      */
-    fun stopped(launch: List<String>): Boolean {
-        val at = launch.indexOfLast { "Req Rcvd" in it }
-        val render = launch.drop(at.coerceAtLeast(0))
-        return (at < 0 || render.any { " - lora /" in it }) &&
-            render.any { "the NPU process stopped" in it || "dspqueue_read failed" in it || "dspqueue_write failed" in it }
+    @Volatile
+    var loraInRequest = false
+        private set
+
+    fun line(text: String) {
+        if (" Rcvd: P:" in text) loraInRequest = false else if (" - lora /" in text) loraInRequest = true
     }
+
+    /** ⚠ Pure: the NPU's process stopped, in the engine's own words. */
+    fun stopped(launch: List<String>): Boolean =
+        launch.any { "the NPU process stopped" in it || "dspqueue_read failed" in it || "dspqueue_write failed" in it }
 
     /** ⭐ True when this run taught it, then the caller stops the engine. [dropped]: that launch ran without the rule. False stops a loop. */
     fun learn(context: Context, dropped: Boolean, launch: List<String>): Boolean {
-        if (!dropped || holds(context) || !stopped(launch)) return false
+        if (!dropped || !loraInRequest || holds(context) || !stopped(launch)) return false
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(HOLDS, true).apply()
         return true
     }

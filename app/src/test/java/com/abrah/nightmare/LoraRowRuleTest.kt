@@ -16,9 +16,19 @@ class LoraRowRuleTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private fun caps(soc: String, arch: Int = 73, vtcm: Int = 8) = DeviceProbe.Caps(arch, vtcm, measured = true, soc = soc, ramBytes = 12L shl 30)
 
-    private val request = "  10.0ms [ INFO ] Req Rcvd: P:x NP:y"
-    private val lora = "  11.0ms [ INFO ] [dit] stable-diffusion.cpp:100  - lora /data/user/0/app/files/loras/a.safetensors:1.00"
-    private val stop = "[ ERROR ] [dit] util.cpp:631  - ggml-hex: HTP0 the NPU process stopped (dspqueue error 0x00000027)"
+    private val request = "Req Rcvd: P:a dog NP: S:8 CFG:1 Seed:42 Size:640x640 Img2Img:1"
+    private val lora = "  1010.4ms [  INFO ] [dit] diffusion_engine.cpp:1894 - lora /data/user/0/app/files/loras/a.safetensors:1.00"
+
+    /** ⚠ As the S25 held to v73 printed it, its NPU process ended by engine `dit/105`'s own test hook in the second step (2027-01-01). */
+    private val stop = listOf(
+        "ggml/src/ggml-hexagon/ggml-hexagon.cpp:3760: ggml-hex: dspqueue_read failed: 0x0000002e",
+        " 70386.9ms [ ERROR ] [dit] util.cpp:634  - ggml-hex: HTP0 dspqueue error 0x00000027: the NPU process stopped",
+    )
+
+    private fun learned(vararg lines: String, dropped: Boolean = true, tail: List<String> = stop): Boolean {
+        lines.forEach(LoraRowRule::line)
+        return LoraRowRule.learn(context, dropped, tail)
+    }
 
     @Before
     fun clean() {
@@ -36,20 +46,18 @@ class LoraRowRuleTest {
 
     @Test
     fun aStopCountsOnlyInTheRequestThatHadTheLora() {
-        assertTrue(LoraRowRule.stopped(listOf(request, lora, stop)))
-        assertFalse("no LoRA", LoraRowRule.stopped(listOf(request, stop)))
-        assertFalse("the LoRA was an earlier picture's", LoraRowRule.stopped(listOf(request, lora, request, stop)))
-        assertFalse("another failure", LoraRowRule.stopped(listOf(request, lora, "[ ERROR ] out of memory")))
-        assertTrue("the request's line has run out of the kept log", LoraRowRule.stopped(listOf("step 7/8", stop)))
+        assertFalse("no LoRA", learned(request))
+        assertFalse("the LoRA was an earlier picture's", learned(request, lora, request))
+        assertFalse("another failure", learned(request, lora, tail = listOf("[ ERROR ] out of memory")))
+        assertFalse("that launch had the rule", learned(request, lora, dropped = false))
+        assertFalse(LoraRowRule.holds(context))
+        assertTrue("the kept lines need not hold the LoRA's own", learned(request, lora))
     }
 
     @Test
     fun itIsLearnedOnceAndForGood() {
-        val run = listOf(request, lora, stop)
-        assertFalse("that launch had the rule", LoraRowRule.learn(context, dropped = false, launch = run))
-        assertFalse(LoraRowRule.holds(context))
-        assertTrue(LoraRowRule.learn(context, dropped = true, launch = run))
+        assertTrue(learned(request, lora))
         assertTrue(LoraRowRule.holds(context))
-        assertFalse("not twice", LoraRowRule.learn(context, dropped = true, launch = run))
+        assertFalse("not twice", learned(request, lora))
     }
 }

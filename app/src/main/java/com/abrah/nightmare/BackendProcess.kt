@@ -2370,6 +2370,7 @@ object BackendProcess {
             ) hmxFailedThisLaunch = true
         }
         RunFacts.backendLine(line)
+        LoraRowRule.line(line)
         synchronized(output) {
             output.addFirst(line)
             while (output.size > 400) output.removeLast()
