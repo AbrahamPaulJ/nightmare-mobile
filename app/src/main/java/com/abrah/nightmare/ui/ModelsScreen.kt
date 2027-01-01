@@ -654,11 +654,11 @@ fun ModelsScreen(
         var mrjSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(MrjSort.NEWEST) }
         var showUnsupported by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         var showTools by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-        var installedSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(InstalledSort.IN_USE) }
-        var toolSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ToolSort.RECENT) }
+        var installedSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(InstalledSort.RECENT) }
+        var toolSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(InstalledSort.RECENT) }
         // ⚠ Read as the page opens, and again on another chip: the list does not move under a finger.
         val context = androidx.compose.ui.platform.LocalContext.current
-        val toolsUsed = remember(kind) { com.abrah.nightmare.ToolUse.all(context) }
+        val lastUse = remember(kind) { com.abrah.nightmare.LastUse.all(context) }
         val kinds = buildList {
             add(ModelKind.ALL)
             // ⭐ Mr.J right after All (the user, 2026-12-09).
@@ -770,7 +770,7 @@ fun ModelsScreen(
         // ⭐ Music is a MODEL with its own tab and a Use, as LivePortrait is (the user, 2026-12-02: "a Music tab for
         // models with the standard card with Use btn, not in tools").
         val musicCards: () -> List<ModelHit> = { buildList {
-                    if (music != null) add(ModelHit(music.label, MUSIC_WORDS, music.installed, onDisk = music.onDisk, family = MusicFamily.ACE_STEP.name, unsupported = music.unsupported(), coming = music.progress != null) {
+                    if (music != null) add(ModelHit(music.label, MUSIC_WORDS, music.installed, onDisk = music.onDisk, family = MusicFamily.ACE_STEP.name, unsupported = music.unsupported(), coming = music.progress != null, use = com.abrah.nightmare.music.MusicNode.lastUseId(com.abrah.nightmare.music.MusicNode.TURBO)) {
                         item {
                             MusicModelCard(
                                 music, stringResource(R.string.music_about), busy, onCancel,
@@ -781,7 +781,7 @@ fun ModelsScreen(
                             )
                         }
                     })
-                    if (musicXl != null) add(ModelHit(musicXl.label, MUSIC_WORDS, musicXl.installed, onDisk = musicXl.onDisk, family = MusicFamily.ACE_STEP.name, unsupported = musicXl.unsupported(), coming = musicXl.progress != null) {
+                    if (musicXl != null) add(ModelHit(musicXl.label, MUSIC_WORDS, musicXl.installed, onDisk = musicXl.onDisk, family = MusicFamily.ACE_STEP.name, unsupported = musicXl.unsupported(), coming = musicXl.progress != null, use = com.abrah.nightmare.music.MusicNode.lastUseId(com.abrah.nightmare.music.MusicNode.XL)) {
                         item {
                             MusicModelCard(
                                 musicXl, stringResource(R.string.music_xl_about), busy, onCancel,
@@ -791,7 +791,7 @@ fun ModelsScreen(
                             )
                         }
                     })
-                    if (musicYue != null) add(ModelHit(musicYue.label, MUSIC_WORDS, musicYue.installed, onDisk = musicYue.onDisk, family = MusicFamily.YUE.name, unsupported = musicYue.unsupported(), coming = musicYue.progress != null) {
+                    if (musicYue != null) add(ModelHit(musicYue.label, MUSIC_WORDS, musicYue.installed, onDisk = musicYue.onDisk, family = MusicFamily.YUE.name, unsupported = musicYue.unsupported(), coming = musicYue.progress != null, use = com.abrah.nightmare.music.MusicNode.lastUseId(com.abrah.nightmare.music.MusicNode.YUE)) {
                         item {
                             MusicModelCard(
                                 musicYue, stringResource(R.string.music_yue_about), busy, onCancel,
@@ -803,7 +803,7 @@ fun ModelsScreen(
                         }
                     })
                     // ⭐ ACE-Music V1 Flash: its own card, offered only where its NPU route runs (as XL's card).
-                    if (musicFlash != null) add(ModelHit(musicFlash.label, MUSIC_WORDS, musicFlash.installed, onDisk = musicFlash.onDisk, family = MusicFamily.ACE_MUSIC.name, unsupported = musicFlash.unsupported(), coming = musicFlash.progress != null) {
+                    if (musicFlash != null) add(ModelHit(musicFlash.label, MUSIC_WORDS, musicFlash.installed, onDisk = musicFlash.onDisk, family = MusicFamily.ACE_MUSIC.name, unsupported = musicFlash.unsupported(), coming = musicFlash.progress != null, use = com.abrah.nightmare.music.MusicNode.lastUseId(com.abrah.nightmare.music.MusicNode.FLASH)) {
                         item {
                             MusicModelCard(
                                 musicFlash, stringResource(R.string.music_flash_about), busy, onCancel,
@@ -814,7 +814,7 @@ fun ModelsScreen(
                             )
                         }
                     })
-                    if (musicCover != null) add(ModelHit(musicCover.label, MUSIC_WORDS, musicCover.installed, onDisk = musicCover.onDisk, family = MusicFamily.YUE.name, unsupported = musicCover.unsupported(), coming = musicCover.progress != null) {
+                    if (musicCover != null) add(ModelHit(musicCover.label, MUSIC_WORDS, musicCover.installed, onDisk = musicCover.onDisk, family = MusicFamily.YUE.name, unsupported = musicCover.unsupported(), coming = musicCover.progress != null, use = com.abrah.nightmare.music.MusicNode.lastUseId(com.abrah.nightmare.music.MusicNode.COVER)) {
                         item {
                             MusicModelCard(
                                 musicCover, stringResource(R.string.music_cover_about), busy, onCancel,
@@ -826,7 +826,7 @@ fun ModelsScreen(
                         }
                     })
                     // ⭐ Imported music GGUFs (P3): each its own card, as an imported checkpoint is; Use opens the Music flow.
-                    for (row in musicImports) add(ModelHit(row.name.removeSuffix(".gguf"), MUSIC_WORDS + " imported " + row.kindLabel, true, onDisk = row.bytes, family = row.family.name) {
+                    for (row in musicImports) add(ModelHit(row.name.removeSuffix(".gguf"), MUSIC_WORDS + " imported " + row.kindLabel, true, onDisk = row.bytes, family = row.family.name, use = com.abrah.nightmare.music.MusicNode.lastUseId(com.abrah.nightmare.music.MusicImports.idOf(row.name))) {
                         item(key = "music_import_" + row.name) {
                             AddonCard(
                                 title = row.name.removeSuffix(".gguf"),
@@ -849,7 +849,7 @@ fun ModelsScreen(
         } }
         val objectCards: () -> List<ModelHit> = {
             listOfNotNull(objects?.row?.let { row ->
-                ModelHit(row.label, "3d model object mesh glb trellis image to 3d", row.installed, onDisk = row.onDisk, family = TRELLIS, unsupported = row.unsupported(), coming = row.progress != null) {
+                ModelHit(row.label, "3d model object mesh glb trellis image to 3d", row.installed, onDisk = row.onDisk, family = TRELLIS, use = com.abrah.nightmare.three.Trellis.ID, unsupported = row.unsupported(), coming = row.progress != null) {
                     item {
                         MusicModelCard(
                             row, stringResource(R.string.trellis_about), busy, onCancel,
@@ -951,7 +951,7 @@ fun ModelsScreen(
                 PillMenu(InstalledSort.entries, installedSort, { stringResource(it.label) }) { installedSort = it }
             }
             val sortTools: @Composable () -> Unit = {
-                PillMenu(ToolSort.entries, toolSort, { stringResource(it.label) }) { toolSort = it }
+                PillMenu(InstalledSort.entries, toolSort, { stringResource(it.label) }) { toolSort = it }
             }
             /** ⭐ Video, Music and Tools: the headings and the sort of the picture models' chips, [tools] with their own; with a search, [found]. */
             fun page(cards: List<ModelHit>, tools: Boolean = false) {
@@ -959,7 +959,7 @@ fun ModelsScreen(
                 val sec = hitSections(cards)
                 if (sec.installed.isNotEmpty()) {
                     item { SectionHeader(stringResource(R.string.mb_section_installed, sec.installed.size), trailing = (if (tools) sortTools else sortInstalled).takeIf { sec.installed.size > 1 }) }
-                    (if (tools) toolSort.of(sec.installed, toolsUsed) else installedSort.of(sec.installed) { it.shownBytes() }).forEach { it.show(this) }
+                    (if (tools) toolSort else installedSort).of(sec.installed, lastUse).forEach { it.show(this) }
                 }
                 if (sec.available.isNotEmpty()) {
                     item { SectionHeader(stringResource(R.string.mb_section_available, sec.available.size)) }
@@ -976,10 +976,10 @@ fun ModelsScreen(
                     why = why,
                 )
             }
-            fun wanHit(row: ModelRow) = ModelHit(row.spec.label, typeWords(row.spec) + " video motion", row.installed, onDisk = row.onDisk, family = row.spec.familyKey(), unsupported = row.unsupported()) {
+            fun wanHit(row: ModelRow) = ModelHit(row.spec.label, typeWords(row.spec) + " video motion", row.installed, onDisk = row.onDisk, family = row.spec.familyKey(), use = row.spec.id, unsupported = row.unsupported()) {
                 videoCards(null, listOf(row))
             }
-            fun neoHit(row: VideoRow) = ModelHit("Neodragon", "video text image", row.complete, onDisk = row.installedBytes, family = NEODRAGON, unsupported = row.unsupported()) {
+            fun neoHit(row: VideoRow) = ModelHit("Neodragon", "video text image", row.complete, onDisk = row.installedBytes, family = NEODRAGON, use = com.abrah.nightmare.npu.VideoSampleNode.LAST_USE, unsupported = row.unsupported()) {
                 videoCards(row, emptyList())
             }
             when {
@@ -1175,20 +1175,20 @@ fun ModelsScreen(
                         }
                     if (nIn > 0) {
                         item { SectionHeader(stringResource(R.string.mb_section_installed, nIn), trailing = sortInstalled.takeIf { nIn > 1 }) }
-                        // ⚠ The checkpoints, the video models, the songs' and the 3D one are one list by size, each still drawn as its own card.
-                        val cards = buildList<Pair<Long, androidx.compose.foundation.lazy.LazyListScope.() -> Unit>> {
-                            for (row in sec.installed) add((row.shownBytes() ?: 0L) to { item(key = "i_" + row.spec.id) { card(row, null) } })
-                            if (neoIn != null) add(neoIn.installedBytes to { videoCards(neoIn, emptyList()) })
-                            for (wan in wansIn) add(wan.onDisk to { videoCards(null, listOf(wan)) })
-                            for (h in hitsIn) add(h.shownBytes() to h.show)
+                        // ⚠ The checkpoints, the video models, the songs' and the 3D one are one list, each still drawn as its own card.
+                        val cards = buildList<Triple<String?, Long, androidx.compose.foundation.lazy.LazyListScope.() -> Unit>> {
+                            for (row in sec.installed) add(Triple(row.spec.id, row.shownBytes() ?: 0L) { item(key = "i_" + row.spec.id) { card(row, null) } })
+                            if (neoIn != null) add(Triple(com.abrah.nightmare.npu.VideoSampleNode.LAST_USE, neoIn.installedBytes) { videoCards(neoIn, emptyList()) })
+                            for (wan in wansIn) add(Triple(wan.spec.id, wan.onDisk) { videoCards(null, listOf(wan)) })
+                            for (h in hitsIn) add(Triple(h.use, h.shownBytes(), h.show))
                         }
-                        for ((_, show) in installedSort.of(cards) { it.first }) show(this)
+                        for ((_, _, show) in installedSort.of(cards, lastUse, { it.first }, { it.second })) show(this)
                     }
                     // ⭐ The tools on this phone, closed under Installed (the user, 2026-12-28: "people will delete models and the
                     // tools stay behind"). ⚠ Outside the block above: with every model gone they are all that is left.
                     // ⭐ …and the upscalers and LivePortrait: they keep their own tabs, and left on the phone nobody saw them here.
                     // ⭐ Their own sort (the user, 2027-01-01). ⚠ It was one for both (2026-12-28): a tap down here would move the models
-                    // above, out of sight, and "In use first" says nothing of a tool.
+                    // above, out of sight.
                     if (toolsIn.isNotEmpty()) {
                         item {
                             SectionHeader(
@@ -1198,7 +1198,7 @@ fun ModelsScreen(
                                 trailing = sortTools.takeIf { toolsIn.size > 1 },
                             )
                         }
-                        if (showTools) toolSort.of(toolsIn, toolsUsed).forEach { it.show(this) }
+                        if (showTools) toolSort.of(toolsIn, lastUse).forEach { it.show(this) }
                     }
                     if (rec.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.mb_section_recommended)) }

@@ -118,7 +118,7 @@ object PartDetector {
 
     @Synchronized
     private fun session(context: Context, part: Part): OrtSession? {
-        com.abrah.nightmare.ToolUse.mark(context, ID)
+        com.abrah.nightmare.LastUse.mark(context, ID)
         sessions[part]?.let { return it }
         if (!isInstalled(context)) return null
         return try {

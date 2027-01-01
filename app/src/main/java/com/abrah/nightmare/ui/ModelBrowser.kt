@@ -169,7 +169,7 @@ internal class ModelHit(
     val unsupported: Boolean = false,
     /** ⭐ Its download is running: in All it is under Downloading, as a checkpoint is. */
     val coming: Boolean = false,
-    /** ⭐ A tool's key in [com.abrah.nightmare.ToolUse]: when it last ran ([ToolSort.RECENT]). */
+    /** ⭐ Its key in [com.abrah.nightmare.LastUse]: when it last ran ([InstalledSort.RECENT]). */
     val use: String? = null,
     val show: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 )
@@ -195,19 +195,17 @@ internal fun toolsOf(tools: List<ModelHit>, kind: ToolKind): List<ModelHit> = to
 internal fun installedTools(tools: List<ModelHit>): List<ModelHit> =
     tools.filter { h -> h.tool?.second?.let { it.installed || (it.partial && it.progress == null) } == true }
 
-/** ⭐ How the installed models are listed (the user, 2026-12-28); [IN_USE] is the list as it was: the model in use, then the catalogue's order. */
-internal enum class InstalledSort(val label: Int) { IN_USE(R.string.mb_sort_in_use), LARGEST(R.string.mb_sort_largest) }
+/**
+ * ⭐ How the installed models are listed, and the tools under them (the user, 2026-12-28 and 2027-01-01). [RECENT]: the last one that ran is first;
+ * what never ran follows in the order it had, the model in use and then the catalogue's.
+ */
+internal enum class InstalledSort(val label: Int) { RECENT(R.string.mb_sort_recent), LARGEST(R.string.mb_sort_largest) }
 
-/** ⭐ [items] as [sort] lists them, by the size each one's card SAYS; equal ones keep their order. */
-internal fun <T> InstalledSort.of(items: List<T>, shown: (T) -> Long): List<T> =
-    if (this == InstalledSort.LARGEST) items.sortedByDescending(shown) else items
+/** ⭐ [items] as [sort] lists them, by the size each one's card SAYS or by [used] ([com.abrah.nightmare.LastUse.all]); equal ones keep their order. */
+internal fun <T> InstalledSort.of(items: List<T>, used: Map<String, Long>, key: (T) -> String?, shown: (T) -> Long): List<T> =
+    if (this == InstalledSort.LARGEST) items.sortedByDescending(shown) else items.sortedByDescending { i -> key(i)?.let { used[it] } ?: 0L }
 
-/** ⭐ How the installed tools are listed (the user, 2027-01-01): a tool is never "in use", so its first choice is when it last ran. */
-internal enum class ToolSort(val label: Int) { RECENT(R.string.mb_sort_recent), LARGEST(R.string.mb_sort_largest) }
-
-/** ⭐ [tools] as [sort] lists them; [used] is [com.abrah.nightmare.ToolUse.all]. One that never ran is last, and equal ones keep their order. */
-internal fun ToolSort.of(tools: List<ModelHit>, used: Map<String, Long>): List<ModelHit> =
-    if (this == ToolSort.LARGEST) tools.sortedByDescending { it.shownBytes() } else tools.sortedByDescending { h -> h.use?.let { used[it] } ?: 0L }
+internal fun InstalledSort.of(cards: List<ModelHit>, used: Map<String, Long>): List<ModelHit> = of(cards, used, { it.use }, { it.shownBytes() })
 
 /** ⭐ The size on its card, what an installed one is sorted by. */
 internal fun ModelHit.shownBytes(): Long = tool?.second?.shownBytes ?: onDisk

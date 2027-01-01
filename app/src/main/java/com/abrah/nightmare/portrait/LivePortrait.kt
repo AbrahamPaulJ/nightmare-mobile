@@ -109,7 +109,7 @@ object LivePortrait {
 
     // ---- the Models, Faces row: [com.abrah.nightmare.detail.PartDetector]'s shape exactly
 
-    /** ⭐ Its key in [com.abrah.nightmare.ToolUse]. */
+    /** ⭐ Its key in [com.abrah.nightmare.LastUse]. */
     const val ID = "liveportrait"
     const val LABEL = "Face editor (LivePortrait)"
 
@@ -201,7 +201,7 @@ object LivePortrait {
         idle.begin()
         try {
             open(context)
-            com.abrah.nightmare.ToolUse.mark(context, ID)
+            com.abrah.nightmare.LastUse.mark(context, ID)
             return block()
         } finally {
             idle.end()

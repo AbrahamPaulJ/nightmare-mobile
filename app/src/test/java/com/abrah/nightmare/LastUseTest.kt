@@ -17,14 +17,16 @@ import org.robolectric.RobolectricTestRunner
 
 /** ⭐ "Recently used first" on the installed tools is true only if a run writes it down: each tool's own entry point, called as the app calls it. */
 @RunWith(RobolectricTestRunner::class)
-class ToolUseTest {
+class LastUseTest {
 
     private val app = ApplicationProvider.getApplicationContext<Context>()
 
+    @org.junit.Before fun fresh() = LastUse.forget()
+
     private fun marks(key: String, run: () -> Unit) {
-        assertTrue("$key: not before its run", key !in ToolUse.all(app))
+        assertTrue("$key: not before its run", key !in LastUse.all(app))
         run()
-        assertTrue("$key: its run is not written down", key in ToolUse.all(app))
+        assertTrue("$key: its run is not written down", key in LastUse.all(app))
     }
 
     /** ⚠ No model is on this phone: the mark stands beside the line that takes one, so the call reaches it all the same. */
@@ -44,11 +46,11 @@ class ToolUseTest {
 
     @Test
     fun theNewestTimeIsKept() {
-        ToolUse.mark(app, "x", 10_000L)
+        LastUse.mark(app, "x", 10_000L)
         // ⚠ Within a second of the last: a clip asks for its model at every frame.
-        ToolUse.mark(app, "x", 10_500L)
-        assertEquals(10_000L, ToolUse.all(app)["x"])
-        ToolUse.mark(app, "x", 11_000L)
-        assertEquals(11_000L, ToolUse.all(app)["x"])
+        LastUse.mark(app, "x", 10_500L)
+        assertEquals(10_000L, LastUse.all(app)["x"])
+        LastUse.mark(app, "x", 11_000L)
+        assertEquals(11_000L, LastUse.all(app)["x"])
     }
 }

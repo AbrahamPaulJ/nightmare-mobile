@@ -196,7 +196,6 @@ open class ModelsTabTest {
         models(ModelKind.TOOLS, here = true)
         rule.onNodeWithText("Installed (", substring = true).assertExists()
         rule.onNodeWithText("Recently used first").assertExists()
-        rule.onAllNodesWithText("In use first").assertCountEquals(0)
     }
 
     /** ⭐ The chip that is chosen is whole on the screen when the tab opens, on the narrowest phone too. */
@@ -276,9 +275,9 @@ open class ModelsTabTest {
             wans = listOf(video(ModelCatalog.WAN22_FUN, here = true).copy(onDisk = 2L shl 30)), here = true,
         )
         val video = ModelCatalog.WAN22_FUN.label
-        assertEquals("the one in use first, video after the others", listOf(a.label, b.label, video), listOf(a.label, b.label, video).sortedBy { top(it) })
+        assertEquals("none has run: the one in use first, video after the others", listOf(a.label, b.label, video), listOf(a.label, b.label, video).sortedBy { top(it) })
         capture("models-tab-sort")
-        rule.onNodeWithText("In use first").performClick()
+        rule.onAllNodesWithText("Recently used first").onFirst().performClick()
         rule.onNodeWithText("Largest first").performClick()
         assertEquals(listOf(b.label, video, a.label), listOf(a.label, b.label, video).sortedBy { top(it) })
         rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Installed tools (2) · 366 MB"))
@@ -294,16 +293,27 @@ open class ModelsTabTest {
     /** ⭐ The tools' own menu, closed or open, beside the models' one; the tool that ran last is first, without a tap. */
     @Test @AlsoNarrow
     fun theToolThatRanLastIsFirst() {
-        com.abrah.nightmare.ToolUse.mark(app, com.abrah.nightmare.pose.PoseDetector.ID, 1_000L)
-        com.abrah.nightmare.ToolUse.mark(app, "canny", 9_000L)
+        com.abrah.nightmare.LastUse.mark(app, com.abrah.nightmare.pose.PoseDetector.ID, 1_000L)
+        com.abrah.nightmare.LastUse.mark(app, "canny", 9_000L)
         val rows = ModelCatalog.all.filter { it.builds.isNotEmpty() }.take(2).mapIndexed { i, s -> video(s, here = true).copy(selected = i == 0) }
         models(rows = rows, here = true)
-        rule.onNodeWithText("In use first").assertExists()
-        rule.onNodeWithText("Recently used first").assertExists()
+        rule.onAllNodesWithText("Recently used first").assertCountEquals(2)
         rule.onNodeWithText("Installed tools (2) · 366 MB").performClick()
         assertTrue(top("Canny ControlNet") < top("Pose Detector (MoveNet)"))
         capture("models-tab-tools-sort")
     }
+
+    /** ⭐ The model that ran last is first, whatever it makes; the one in use has not run and comes after them. */
+    @Test
+    fun theModelThatRanLastIsFirst() {
+        val (a, b) = ModelCatalog.all.filter { it.builds.isNotEmpty() && it.family == Family.ANIMA_DIT }.take(2)
+        com.abrah.nightmare.LastUse.mark(app, b.id, 1_000L)
+        com.abrah.nightmare.LastUse.mark(app, com.abrah.nightmare.music.MusicNode.lastUseId(com.abrah.nightmare.music.MusicNode.TURBO), 9_000L)
+        models(rows = listOf(video(a, here = true).copy(selected = true), video(b, here = true)), music = tool("ACE-Step 1.5", 4000, true))
+        assertEquals(listOf("ACE-Step 1.5", b.label, a.label), top3(a.label, b.label, "ACE-Step 1.5"))
+    }
+
+    @org.junit.Before fun nothingRanYet() = com.abrah.nightmare.LastUse.forget()
 
     private fun top3(a: String, b: String, c: String) = listOf(a, b, c).sortedBy { top(it) }
 
@@ -318,7 +328,7 @@ open class ModelsTabTest {
         rule.onAllNodesWithText("3D").assertCountEquals(1)
         val name = row.spec.label
         assertEquals(listOf(name, "ACE-Step 1.5", "TRELLIS.2"), top3("TRELLIS.2", "ACE-Step 1.5", name))
-        rule.onNodeWithText("In use first").performClick()
+        rule.onAllNodesWithText("Recently used first").onFirst().performClick()
         rule.onNodeWithText("Largest first").performClick()
         assertEquals(listOf("TRELLIS.2", "ACE-Step 1.5", name), top3(name, "ACE-Step 1.5", "TRELLIS.2"))
         capture("models-tab-installed-songs-3d")
@@ -341,7 +351,7 @@ open class ModelsTabTest {
         val row = video(ModelCatalog.all.first { it.builds.isNotEmpty() }, here = true)
         models(rows = listOf(row))
         rule.onNodeWithText("Installed (1)").assertExists()
-        rule.onAllNodesWithText("In use first").assertCountEquals(0)
+        rule.onAllNodesWithText("Recently used first").assertCountEquals(0)
     }
 
     /** C: a search and a chosen family are about something else: the row is in neither. */

@@ -711,7 +711,7 @@ object UpscaleNode : NodeType {
                     (spec?.label ?: id) +
                     "\" is not installed. Open Models and download it"
             )
-        ToolUse.mark(android, id)
+        LastUse.mark(android, id)
         // ⭐ An ESRGAN with no engine at all fetches it here ([UpscalerCatalog.ensureEngine]); the failure is a sentence.
         val job = currentCoroutineContext()[kotlinx.coroutines.Job]
         try {

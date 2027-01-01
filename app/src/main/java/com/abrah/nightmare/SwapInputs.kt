@@ -432,7 +432,7 @@ object SwapInputs {
             if (!IpAdapter.isInstalled(context, ipAdapter)) {
                 throw NeedsDownload(IpAdapter.rowKey(ipAdapter), context.getString(R.string.run_ip_download))
             }
-            ToolUse.mark(context, IpAdapter.rowKey(ipAdapter))
+            LastUse.mark(context, IpAdapter.rowKey(ipAdapter))
             IpAdapter.ipDir(context, modelDir, ref, ipAdapter, ipScale, stage).absolutePath
         }
         if (type == NONE || type.isBlank()) {
@@ -451,7 +451,7 @@ object SwapInputs {
             }
             throw NeedsDownload(id, context.getString(R.string.run_cn_download, type))
         }
-        ToolUse.mark(context, id)
+        LastUse.mark(context, id)
         control ?: throw noPicture(type, context)
         stage(saying(context, type, isReady(type, control)))
         val made = hint(context, control, type, frame, sizeFor(spec.family), aspect, poseDetector)

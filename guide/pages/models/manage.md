@@ -9,13 +9,13 @@ A search in **All** is one list, the best match first: a model whose name starts
 the name, then its family or kind (`anime`, `video`, `music`, `upscale`). Installed ones come first in each. It finds music
 models, upscalers and tools too.
 
-The list has three parts: **Installed** (the model in use first), **Available**, and, folded
+The list has three parts: **Installed** (the last one you used first), **Available**, and, folded
 away at the bottom, **Not for this phone** (tap it to open it): models your chip or RAM cannot run, music models and upscalers included.
 In **Mr.J** it also holds the ones that are not built for your chip or probably will not run on it. You can still
 download one of those: the app asks first, so that several GB do not come for nothing.
 
-To see what takes the most space, tap **In use first** beside **Installed** and pick **Largest first**.
-**Installed tools**, under the models, has its own: **Recently used first** or **Largest first**.
+To see what takes the most space, tap **Recently used first** beside **Installed** and pick **Largest first**.
+**Installed tools**, under the models, has the same choice of its own.
 
 **All** has two more. **Recommended**, after Installed, is the best model of each kind for your
 phone's chip that you do not have yet: best quality, quick edits, anime, the smallest, SDXL and

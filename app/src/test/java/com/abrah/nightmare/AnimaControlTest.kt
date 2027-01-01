@@ -306,12 +306,15 @@ class AnimaControlTest {
 
     @Test
     fun `the engine gets the figure's depth, at the picture's own size`() = runBlocking {
+        LastUse.forget()
         install()
         val host = WholeRenderHost()
         val uri = readyPosePicture(app, ReadyPose.STANDING, 832, 1216)
         Executor(host, android = app).run(graph(uri, SdSampler.CONTROLNET to "openpose", SdSampler.CONTROL_STRENGTH to "0.6"))
         val c = host.control!!
         assertEquals(0.6, c.strength, 1e-9); assertEquals(0.5, c.end, 1e-9)
+        // ⭐ …and the run is written down for "Recently used first" in Models: the model and its ControlNet.
+        assertTrue(LastUse.all(app).keys.toString(), LastUse.all(app).keys.containsAll(listOf(AnimaControl.ID, graph(uri).nodes.last().params.getValue("model"))))
         val b = BitmapFactory.decodeByteArray(c.png, 0, c.png!!.size)
         assertEquals(832 to 1216, b.width to b.height)
         val chest = b.getPixel(416, 400)

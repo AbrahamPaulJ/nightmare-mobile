@@ -243,7 +243,7 @@ object ImageCaption : DescribeModel {
         idle.begin()
         try {
             val m = model(context) ?: return null
-            ToolUse.mark(context, id)
+            LastUse.mark(context, id)
             val t = System.nanoTime()
             val ids = generate(m, photo, length)
             val text = ByteLevel.decode(ids, m.vocab)
@@ -473,7 +473,7 @@ object ImageTagger : DescribeModel {
         idle.begin()
         try {
             val m = model(context) ?: return null
-            ToolUse.mark(context, id)
+            LastUse.mark(context, id)
             val t = System.nanoTime()
             val size = (m.session.inputInfo.values.first().info as TensorInfo).shape[1].toInt()
             val probs = OnnxTensor.createTensor(m.env, pixels(photo, size), longArrayOf(1, size.toLong(), size.toLong(), 3)).use { x ->

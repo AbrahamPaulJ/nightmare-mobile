@@ -97,6 +97,7 @@ object ObjectNode : NodeType {
             ?: throw IllegalStateException("node \"${node.id}\": the picture is no longer held. Run again")
         // ⚠ Asked before the cut, which takes seconds and up to 1.7 GB.
         SolidEngine.ready(android)
+        com.abrah.nightmare.LastUse.mark(android, Trellis.ID)
         val seed = seedFor(node.params[SEED])
         ctx.log("seed $seed")
         val folder = File(android.cacheDir, "solid").apply { mkdirs() }

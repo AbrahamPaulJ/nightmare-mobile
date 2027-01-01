@@ -1227,6 +1227,8 @@ class Executor(
                     loaded = want
                 }
 
+                // ⭐ The one place every model of the picture server passes, a picture, a clip or an inpaint ([LastUse]).
+                android?.let { a -> want?.let { LastUse.mark(a, it.model) } }
                 val n0 = wallNanos()
                 val r = try {
                     // ⭐⭐⭐ **A node's work never runs on the main thread** (1.6.083).
@@ -1258,7 +1260,7 @@ class Executor(
                         ancestorTypes = ancestorTypes(node.id, order),
                         fixed = fixed,
                         switchKey = switchKey?.let { sw ->
-                            val tracked: suspend (ContextKey) -> Boolean = { k -> sw(k).also { ok -> if (ok) loaded = k } }
+                            val tracked: suspend (ContextKey) -> Boolean = { k -> sw(k).also { ok -> if (ok) { loaded = k; android?.let { LastUse.mark(it, k.model) } } } }
                             tracked
                         },
                         freeEngine = stopEngine?.takeIf {

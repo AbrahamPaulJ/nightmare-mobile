@@ -286,6 +286,7 @@ object MusicNode : NodeType {
         // (OpService, a restart) has not read them yet.
         if (MusicImports.nameOf(params[MODEL]) != null && MusicImports.kinds.isEmpty()) MusicImports.refresh(android)
         val req = requestOf(params, caption)
+        com.abrah.nightmare.LastUse.mark(android, lastUseId(params[MODEL].orEmpty().ifBlank { TURBO }))
         if (!req.yue && !req.flash && !req.xl && com.abrah.nightmare.LoraSpec.parse(params[com.abrah.nightmare.SdSampler.LORAS]).size > 1) {
             ctx.note(ctx.text(R.string.run_music_one_lora, "ACE-Step takes one LoRA: only %1\$s is used", req.loras.first().first))
         }
@@ -336,6 +337,9 @@ object MusicNode : NodeType {
 
     /** ⭐ [DitRoute]'s key for a music model's **Run on** pick; its own prefix, so no picture model can share it. */
     internal fun runOnId(model: String): String = "music:$model"
+
+    /** ⭐ A music model's key in [com.abrah.nightmare.LastUse], by its Model value; [COVER] for the covers' own download. */
+    internal fun lastUseId(model: String): String = "music:$model"
 
     /**
      * ⭐ Run on in ⋮ of [model]'s card, the pick in force or null where there is no choice. Only where Auto is the INT8 route: the one place a
@@ -1119,6 +1123,7 @@ object MusicNode : NodeType {
                 "A cover needs ${MusicModel.COVER_LABEL} (${MusicModel.COVER_FILES.bytes / 1_000_000} MB): download it in Models, Music",
             )
         }
+        com.abrah.nightmare.LastUse.mark(context, lastUseId(COVER))
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         // ⚠ A picked song is a file of the app's own now ([com.abrah.nightmare.PickedFiles]); an older flow still holds its address.
         val parsed = com.abrah.nightmare.PickedFiles.uriOf(uri)

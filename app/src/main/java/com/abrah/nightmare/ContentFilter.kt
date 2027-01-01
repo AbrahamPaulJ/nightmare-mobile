@@ -208,7 +208,7 @@ object ContentFilter {
 
     @Synchronized
     private fun session(context: Context): OrtSession? {
-        com.abrah.nightmare.ToolUse.mark(context, ID)
+        com.abrah.nightmare.LastUse.mark(context, ID)
         session?.let { return it }
         if (!isInstalled(context)) return null
         return try {

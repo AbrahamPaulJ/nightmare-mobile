@@ -2173,7 +2173,6 @@
     <string name="mb_tools_mask">蒙版和抠图</string>
     <string name="mb_tools_prompt">提示词</string>
     <string name="mb_section_tools">已安装的工具 (%1$d) · %2$s</string>
-    <string name="mb_sort_in_use">使用中优先</string>
     <string name="mb_sort_largest">最大优先</string>
     <string name="mb_sort_recent">最近使用优先</string>
     <string name="music_flash_terms">下载即表示接受它的许可证和可接受使用政策。</string>

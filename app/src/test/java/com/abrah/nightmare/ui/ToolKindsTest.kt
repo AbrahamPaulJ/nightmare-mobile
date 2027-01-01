@@ -33,8 +33,8 @@ class ToolKindsTest {
         val half = ModelHit("half", "", false, tool = ToolKind.PROMPT to ToolRow("half", 50L shl 20, false, onDisk = 1L shl 20, partial = true)) {}
         val face = ModelHit("LivePortrait", "", true, onDisk = 500L shl 20) {}
         val tools = listOf(hit("small", ToolKind.MASK, 5), half, hit("big", ToolKind.POST, 900), face, hit("small too", ToolKind.MASK, 5))
-        assertEquals(listOf("big", "LivePortrait", "half", "small", "small too"), ToolSort.LARGEST.of(tools, emptyMap()).map { it.name })
-        assertEquals(tools, ToolSort.RECENT.of(tools, emptyMap()))
+        assertEquals(listOf("big", "LivePortrait", "half", "small", "small too"), InstalledSort.LARGEST.of(tools, emptyMap()).map { it.name })
+        assertEquals(tools, InstalledSort.RECENT.of(tools, emptyMap()))
     }
 
     /** ⭐ The last one that ran is first; those that never ran follow in the order they had. */
@@ -42,7 +42,7 @@ class ToolKindsTest {
     fun installedToolsByLastUse() {
         fun t(name: String) = ModelHit(name, "", true, use = name) {}
         val tools = listOf(t("never"), t("old"), t("never too"), t("new"), ModelHit("no key", "", true) {})
-        assertEquals(listOf("new", "old", "never", "never too", "no key"), ToolSort.RECENT.of(tools, mapOf("old" to 5L, "new" to 9L, "gone" to 20L)).map { it.name })
+        assertEquals(listOf("new", "old", "never", "never too", "no key"), InstalledSort.RECENT.of(tools, mapOf("old" to 5L, "new" to 9L, "gone" to 20L)).map { it.name })
     }
 
     /** ⭐ A stopped download takes space too, and says Incomplete on its card. */

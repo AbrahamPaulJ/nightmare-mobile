@@ -327,6 +327,7 @@ object VideoSampleSplitNode : VideoNode() {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val a = android(ctx, node)
             requireModels(ctx, node, listOf("mmdit_s0fs", "mmdit_s1fs", "mmdit_s2fs"))
+            com.abrah.nightmare.LastUse.mark(a, VideoSampleNode.LAST_USE)
             val ch = inputs["cond"] as? Value.Tensors
                 ?: throw IllegalArgumentException(
                     "node \"${node.id}\": input \"cond\" is not connected"

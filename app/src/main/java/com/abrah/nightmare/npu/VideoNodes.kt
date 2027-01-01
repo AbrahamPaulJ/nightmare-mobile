@@ -56,6 +56,8 @@ import java.security.MessageDigest
  * changes — with a version bump, not by widening this one.
  */
 object VideoSampleNode : NodeType {
+    /** ⭐ Neodragon's key in [com.abrah.nightmare.LastUse]. */
+    const val LAST_USE = "neodragon"
 
     /** ⭐ The first video model's line in the run log, the format every model has ([com.abrah.nightmare.RunFacts]). */
     internal fun partLine(seed: Long, picture: Boolean): String = com.abrah.nightmare.RunFacts.add(com.abrah.nightmare.RunFacts.Part(
@@ -202,6 +204,7 @@ object VideoSampleNode : NodeType {
         // ⭐ Every video model warns when the battery is already warm ([com.abrah.nightmare.BatteryHeat]); Neodragon's
         // ~25 s render runs in this process, so it has no pause.
         com.abrah.nightmare.BatteryHeat.warnIfWarm(android, ctx)
+        com.abrah.nightmare.LastUse.mark(android, LAST_USE)
 
         // ⚠⚠ Checked BEFORE anything expensive, and by NAME. A missing binary
         // otherwise surfaces 20 s in as "Create From Binary failure", which

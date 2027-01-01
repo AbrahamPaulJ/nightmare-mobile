@@ -130,7 +130,7 @@ object Cutout {
      */
     fun matte(context: Context, photo: Bitmap): Bitmap = synchronized(lock) {
         if (!isInstalled(context)) throw IOException("$LABEL is not downloaded")
-        com.abrah.nightmare.ToolUse.mark(context, ID)
+        com.abrah.nightmare.LastUse.mark(context, ID)
         val t0 = android.os.SystemClock.elapsedRealtime()
         val input = pixels(photo)
         val env = Onnx.env("nightmare-cutout")
