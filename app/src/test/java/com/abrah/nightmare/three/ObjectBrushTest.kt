@@ -151,6 +151,21 @@ class ObjectBrushTest {
         }
     }
 
+    /** ⭐ Only where Image edit has Klein 4B too. ⚠ An 8 Gen 2 makes the object and has a Klein build, and no edit of Klein's was ever offered there. */
+    @Test
+    fun theSwitchIsOnlyWhereKleinEdits() {
+        fun caps(soc: String, arch: Int, vtcm: Int = 8) = DeviceProbe.Caps(arch, vtcm, measured = true, soc = soc, ramBytes = 11L shl 30)
+        val edit = com.abrah.nightmare.canvas.RECIPES.first { it.id == "flux_edit" }
+        ObjectBrush.inBuild = true
+        try {
+            for (c in listOf(caps("SM8550", 73), caps("SM8635", 73, 4), caps("SM8735", 73), caps("SM8650", 75), caps("SM8750", 79), caps("SM8850", 81))) {
+                assertTrue(c.soc, Trellis.offeredOn(c))
+                assertEquals(c.soc, c.arch >= 75, ObjectBrush.offeredOn(c))
+                assertEquals("${c.soc}, as Image edit", edit.opensWith(ObjectBrush.spec, c), ObjectBrush.offeredOn(c))
+            }
+        } finally { ObjectBrush.inBuild = false }
+    }
+
     @Test
     fun theViewsComeInAnOrderThatCanBeLaidOn() {
         assertEquals("front", views.first().name)
