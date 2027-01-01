@@ -53,7 +53,10 @@ for n in 0 1 2 3; do
   for t in q4_0 fp8; do same NO_EX=1 "$O/new" "env NM_MOSS_IMPORT_FUSED=0 $O/new" "qkv $t $n parts 0" "no MUL_MAT_EX, switch on and off"; done
 done
 if [ -n "${OLD_TREE:-}" ]; then
-  build "$OLD_TREE" "$O/old"
+  # the library is today's, so the runner's classes must be too (dit/333 gave them fields): of the old tree only the models' headers
+  cp -r "$OLD_TREE" "$O/oldtree"; rm -rf "$O/oldtree/src/core"; cp -r "$SD_TREE/src/core" "$O/oldtree/src/core"
+  ! cmp -s "$O/oldtree/src/model/diffusion/moss_image.hpp" "$SD_TREE/src/model/diffusion/moss_image.hpp" || { echo "the old tree has today's MOSS"; exit 1; }
+  build "$O/oldtree" "$O/old"
   for n in 0 1 2 3; do for t in q4_0 q8_0; do for r in 0 1; do same A=1 "$O/new" "$O/old" "split $t $n parts $r" "with and without dit/176"; done; done
     for t in q4_0 fp8; do same NM_MOSS_IMPORT_FUSED=0 "$O/new" "$O/old" "qkv $t $n parts 0" "switch off against without dit/176"; same NO_EX=1 "$O/new" "$O/old" "qkv $t $n parts 0" "no MUL_MAT_EX, with and without dit/176"; done; done
 fi
