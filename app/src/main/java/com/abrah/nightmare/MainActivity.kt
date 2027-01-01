@@ -530,6 +530,7 @@ fun HarnessScreen(
     vm.pendingSend?.let { s ->
         com.abrah.nightmare.ui.SendToDialog(
             choices = s,
+            onChat = vm::sendToChat,
             onCurrent = vm::sendToCurrent,
             onRecipe = vm::sendToRecipe,
             onSaved = vm::sendToSaved,

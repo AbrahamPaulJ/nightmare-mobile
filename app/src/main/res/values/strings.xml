@@ -594,6 +594,8 @@
     <string name="send_to_this_flow">This flow</string>
     <string name="send_to_replace_picture">replace its picture</string>
     <string name="send_to_open_with_picture">open it with this picture</string>
+    <string name="send_to_chat_next">goes with your next message</string>
+    <string name="send_to_chat_one">one picture at a time</string>
     <string name="send_to_none">No flow takes a picture.</string>
     <string name="palette_add_node">Add a node</string>
     <string name="canvas_cd_save_flow">save this flow</string>

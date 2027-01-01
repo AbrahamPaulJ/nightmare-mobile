@@ -1249,6 +1249,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val more: List<java.io.File> = emptyList(),
         /** ⭐ The kept result the picture came from (GitHub #119): a built-in flow it opens takes its prompt and LoRAs. */
         val fromResult: String? = null,
+        /** ⭐ The Chat is offered too: not where Settings hides it. ⚠ It holds one picture, so with [more] its row says so and takes none. */
+        val chat: Boolean = false,
     ) {
         val all: List<String> get() = (listOf(file) + more).map { it.absolutePath }
 
@@ -1346,11 +1348,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 val next = SendChoices(
                     file = file,
-                    current = canvas.workflow.graph.nodes.filter { it.type == "core.image" }.map { it.id },
+                    // ⚠ By name: a picture sent from the Chat comes here on the Chat's flow.
+                    current = openDesk.canvas.workflow.graph.nodes.filter { it.type == "core.image" }.map { it.id },
                     recipes = recipes,
                     saved = saved,
                     more = more,
                     fromResult = fromResult,
+                    chat = !hideChat,
                 )
                 // ⚠ A share over one still asked about: the first one's copies were nobody's.
                 pendingSend?.discard(kept = next.all)
@@ -1385,8 +1389,29 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    /** ⭐ The canvas in front of whatever was open: a share can arrive over Settings or the LoRA browser, left open behind it. */
+    /** ⭐ The picture goes with the next message to the Chat (Abraham, 2027-01-01). ⚠ Also while something draws: nothing opens. */
+    fun sendToChat() {
+        val s = pendingSend?.takeIf { it.chat && it.more.isEmpty() } ?: return
+        pendingSend = null
+        closeResult()
+        agent.attach(s.file.absolutePath, ours = true)
+        showView(MainView.AGENT)
+        bringCanvasForward()
+    }
+
+    /** ⭐ The open flow changed by the person's own hand: where the Chat was in front, Default shows it. */
+    private fun leaveChatView() {
+        if (lastFlowView == MainView.AGENT) lastFlowView = MainView.NODES
+        if (mainView == MainView.AGENT) showView(MainView.NODES)
+    }
+
     private fun showCanvasSentTo() {
+        leaveChatView()
+        bringCanvasForward()
+    }
+
+    /** ⭐ The canvas in front of whatever was open: a share can arrive over Settings or the LoRA browser, left open behind it. */
+    private fun bringCanvasForward() {
         loraBrowser = null
         closeLibrary()
         showCanvas = true
@@ -1673,6 +1698,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ A ControlNet type saved with no picture opens as off ([withoutEmptyControl]).
         val w = saved.withoutEmptyControl()
         layOut(w, view)
+        leaveChatView()
         // ⚠ And the prefixes folded by hand: starter flows share their node ids.
         com.abrah.nightmare.canvas.PrefixFold.folded.clear()
         TimedRun.ticked = null
@@ -8154,8 +8180,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun chooseHideChat(on: Boolean) {
         Prefs.setHideChat(getApplication(), on)
         hideChat = on
-        if (on && lastFlowView == MainView.AGENT) lastFlowView = MainView.NODES
-        if (on && mainView == MainView.AGENT) showView(MainView.NODES)
+        if (on) leaveChatView()
     }
 
     // ⭐ The agent's handle on the canvas (`agent/CanvasHost.kt`) — thin, so the rules stay here.

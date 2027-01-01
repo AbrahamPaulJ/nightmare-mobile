@@ -579,6 +579,8 @@
 <string name="send_to_this_flow">このフロー</string>
 <string name="send_to_replace_picture">その画像を置き換える</string>
 <string name="send_to_open_with_picture">この画像で開く</string>
+<string name="send_to_chat_next">次のメッセージと一緒に送る</string>
+<string name="send_to_chat_one">画像は一度に1枚です</string>
 <string name="send_to_none">画像を受け取るフローがありません。</string>
 <string name="palette_add_node">ノードを追加</string>
 <string name="canvas_cd_save_flow">このフローを保存</string>

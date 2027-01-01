@@ -565,6 +565,8 @@
     <string name="send_to_this_flow">当前流程</string>
     <string name="send_to_replace_picture">替换其中的图片</string>
     <string name="send_to_open_with_picture">用此图片打开</string>
+    <string name="send_to_chat_next">随你的下一条消息发送</string>
+    <string name="send_to_chat_one">一次只能一张图片</string>
     <string name="send_to_none">没有可接收图片的流程。</string>
     <string name="palette_add_node">添加节点</string>
     <string name="canvas_cd_save_flow">保存此流程</string>

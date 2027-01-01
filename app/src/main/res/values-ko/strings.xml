@@ -564,6 +564,8 @@
     <string name="send_to_this_flow">이 플로우</string>
     <string name="send_to_replace_picture">이 플로우의 그림 교체</string>
     <string name="send_to_open_with_picture">이 그림으로 열기</string>
+    <string name="send_to_chat_next">다음 메시지와 함께 보내기</string>
+    <string name="send_to_chat_one">그림은 한 번에 하나만 됩니다</string>
     <string name="send_to_none">그림을 받는 플로우가 없습니다.</string>
     <string name="palette_add_node">노드 추가</string>
     <string name="canvas_cd_save_flow">이 플로우 저장</string>

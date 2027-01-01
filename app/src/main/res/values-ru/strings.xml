@@ -571,6 +571,8 @@
     <string name="send_to_this_flow">Эта схема</string>
     <string name="send_to_replace_picture">заменить его изображение</string>
     <string name="send_to_open_with_picture">открыть с этим изображением</string>
+    <string name="send_to_chat_next">уйдёт со следующим сообщением</string>
+    <string name="send_to_chat_one">только одно изображение за раз</string>
     <string name="send_to_none">Нет схем, принимающих изображение.</string>
     <string name="palette_add_node">Добавить узел</string>
     <string name="canvas_cd_save_flow">сохранить эту схему</string>

@@ -26,7 +26,7 @@ import com.abrah.nightmare.canvas.Recipe
  * ⭐⭐ **Send a picture into a flow** — the popup behind [SendToIcon], asked for
  * 2026-09-17.
  *
- * Three sections, each shown only when it has something in it:
+ * The Chat first, where it is not hidden; then three sections, each shown only when it has something in it:
  * - **This flow** — one row per image input of the canvas flow, by name, so the
  *   user picks WHICH input when there is more than one (their call).
  * - **Flows** — the built-in flows that take a picture.
@@ -39,6 +39,7 @@ import com.abrah.nightmare.canvas.Recipe
 @Composable
 fun SendToDialog(
     choices: HarnessViewModel.SendChoices,
+    onChat: () -> Unit,
     onCurrent: (String) -> Unit,
     onRecipe: (Recipe) -> Unit,
     onSaved: (String) -> Unit,
@@ -53,6 +54,10 @@ fun SendToDialog(
                 Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                if (choices.chat) {
+                    val one = choices.more.isEmpty()
+                    Choice(stringResource(R.string.agent_title), stringResource(if (one) R.string.send_to_chat_next else R.string.send_to_chat_one), enabled = one, onClick = onChat)
+                }
                 if (choices.current.isNotEmpty()) {
                     Section(stringResource(R.string.send_to_this_flow))
                     choices.current.forEach { id ->
@@ -74,7 +79,7 @@ fun SendToDialog(
                         Choice(n, stringResource(R.string.send_to_open_with_picture)) { onSaved(n) }
                     }
                 }
-                if (choices.current.isEmpty() && choices.recipes.isEmpty() && choices.saved.isEmpty()) {
+                if (!choices.chat && choices.current.isEmpty() && choices.recipes.isEmpty() && choices.saved.isEmpty()) {
                     Text(stringResource(R.string.send_to_none), style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -96,15 +101,16 @@ private fun Section(title: String) {
 
 /** ⚠ The whole row is the target — a finger aims at the words, not an edge. */
 @Composable
-private fun Choice(label: String, detail: String, onClick: () -> Unit) {
+private fun Choice(label: String, detail: String, enabled: Boolean = true, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
+        // ⚠ The detail says why, so it stays readable.
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f))
         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

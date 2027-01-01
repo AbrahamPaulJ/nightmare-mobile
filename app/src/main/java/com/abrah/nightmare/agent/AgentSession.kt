@@ -218,8 +218,8 @@ class AgentSession(
         }
     }
 
-    /** ⭐ A picked picture, copied into the app (a content URI can lose its grant). */
-    fun attach(uri: String) {
+    /** ⭐ A picked picture, copied into the app (a content URI can lose its grant). [ours]: a copy made for this (Send to), which goes once it is read. */
+    fun attach(uri: String, ours: Boolean = false) {
         scope.launch {
             cleanup.join()
             val path = withContext(Dispatchers.IO) {
@@ -230,7 +230,7 @@ class AgentSession(
                     bytes?.let { b ->
                         File(File(ctx.filesDir, "agent").apply { mkdirs() }, "att_${System.currentTimeMillis()}").apply { writeBytes(b) }.absolutePath
                     }
-                }.getOrNull()
+                }.getOrNull().also { if (ours) File(uri).delete() }
             }
             if (path != null) attached = path else items += ChatItem.Error(ctx.getString(com.abrah.nightmare.R.string.run_picture_unreadable))
         }
