@@ -10351,6 +10351,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (n.type != MediaOutputNode.name) continue
             val was = prev.workflow.graph.byId[n.id] ?: continue
             if (was === n) continue
+            // ⭐ The Run that goes on hears of it at once ([UpscaleSwitch]).
+            if (busy && runLabel in RUNS) MediaOutputNode.autoUpscales(n).let { on -> if (on != MediaOutputNode.autoUpscales(was)) ops.upscaleSwitch.turned(n.id, on) }
             // ⚠ An upscaler NAMED here is chosen, also when it is the default by now.
             val named = was.params[MediaOutputNode.UPSCALER] != n.params[MediaOutputNode.UPSCALER]
             if (named || PostSteps.read(was) != PostSteps.read(n)) postLooks.sync(n.id, PostSteps.read(was))
@@ -14690,6 +14692,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 break
             }
             // ⭐ A Cancel or a failure while a picture of the sweep is enlarged keeps it as it was drawn ([showPlain]).
+            ops.upscaleSwitch.nextPicture()
             val made = LinkedHashMap<String, Value>()
             val widths = HashMap<String, Pair<String, Int>>()
             fun keepPlain(stopped: Boolean) {
@@ -14739,14 +14742,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // outputs map" — map order is not graph order, and a sweep that
             // collected the crop instead of the render would look like the
             // sampler doing nothing.
-            rememberRanFlow(r, ran.copy(graph = BatchParams.released(graph)), fixed, beside)
+            val drawnAs = ops.upscaleSwitch.asMade(graph)
+            rememberRanFlow(r, ran.copy(graph = BatchParams.released(drawnAs)), fixed, beside)
             (r.outputs[terminal]?.previewImage())?.let { img ->
                 // ⚠ The same pixels again, so the same id (above all a value given twice, which the cache answers at once), are a picture of the batch too:
                 // [keepResult] takes it for a second tap while the first is still being written, and the batch said "Could not save: 1 / 3".
                 while (img.id in keeping) kotlinx.coroutines.delay(20)
                 keepResult(
                     img.id,
-                    flow = ran.copy(graph = graph),
+                    flow = ran.copy(graph = drawnAs),
                     batchId = batchId,
                     // ⚠ For a SEED sweep the override is "0" (roll me), so the
                     // useful label is which run it was — the real seed is
@@ -15124,9 +15128,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 liveRunActive = false
                 canvas = canvas.copy(previews = com.abrah.nightmare.canvas.restoreLiveFrames(canvas.previews, livePrior))
                 dropLiveFrames()
-                keepLanded(MediaOutputNode.withSoFar(ran.graph, outputsDone, objects), ran, fixed, made, stopped = true, own = own.graph)
+                keepLanded(MediaOutputNode.withSoFar(ran.graph, outputsDone, objects), ran.asMade(), fixed, made, stopped = true, own = ops.upscaleSwitch.asMade(own.graph))
             }
         }
+        // ⭐ Filed as it was made, and a switch turned on again since is a change to that.
+        val asMade = ran.asMade()
+        val ownAsMade = own.asMade().graph
         // ⚠ `startedAtMs = 0` stops the panel's ticking clock; `totalMs` is what
         // it shows instead, so the cost of the run survives the run.
         runLog = runLog.copy(
@@ -15176,7 +15183,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ A one-frame clip is a picture and leaves its node without one ([com.abrah.nightmare.canvas.videosAfter]).
         val videos = com.abrah.nightmare.canvas.videosAfter(canvas.videos, r.outputs)
         if (videos != canvas.videos) canvas = canvas.copy(videos = videos)
-        rememberRanFlow(r, ran, fixed, beside)
+        rememberRanFlow(r, asMade, fixed, beside)
         noteObjects(ran.graph, r.outputs)
 
         // ⭐⭐⭐ **Autosave**: the output node says every Run is worth keeping,
@@ -15194,10 +15201,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // came from. The user's call, 2026-09-19. ⚠ A single output keeps no
         // batch, so an ordinary Run reads exactly as it always did.
         if (MediaOutputNode.autosaves(ran.graph)) {
-            autosaveOutputs(r.outputs, ran)
-            keepChainParts(r, ran)
+            autosaveOutputs(r.outputs, asMade)
+            keepChainParts(r, asMade)
         }
-        keepLanded(emptyMap(), ran, fixed, made, own = own.graph)
+        keepLanded(emptyMap(), asMade, fixed, made, own = ownAsMade)
         // ⚠ An upscaler installed later must not enlarge what the Chat left as it was drawn ([PostLooks.syncAll]).
         if (ran.graph != own.graph) stoppedPlain = stoppedPlain + ran.graph.nodes.filter { it.type == MediaOutputNode.name }
             .flatMap { listOfNotNull(it.id, it.inputs["media"]?.node) }.mapNotNull { r.outputs[it]?.previewImage()?.id }
@@ -15221,8 +15228,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (bad != null) runError = "${bad.id}: ${bad.detail}"
         }
         openOutputAfter(r)
-        syncPostAfter(own.graph)
+        syncPostAfter(ownAsMade)
     }
+
+    /** ⭐ A flow as its Run really made it ([UpscaleSwitch.asMade]). */
+    private fun com.abrah.nightmare.canvas.Workflow.asMade() = ops.upscaleSwitch.asMade(graph).let { if (it === graph) this else copy(graph = it) }
 
     /** ⭐ Autosave for the Outputs of [ran] that hold a picture in [values]: a Run's end, or what a Cancel had already made. */
     private fun autosaveOutputs(values: Map<String, Value>, ran: com.abrah.nightmare.canvas.Workflow, whole: Boolean = true,
@@ -16123,6 +16133,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ What holds the latch, while [busy]. */
     private var runLabel = ""
+    /** The labels that run the canvas's own flow. */
+    private val RUNS = setOf("canvas", "batch")
 
     /**
      * ⭐ A Run, a sweep or an enlargement has the latch, and its first lines, which start [runLog], have not run yet:
@@ -16189,6 +16201,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return why
         }
         busy = true
+        ops.upscaleSwitch.clear()
         // ⚠ A cancelled run leaves its last count behind.
         progress = null
         runLabel = label

@@ -2974,6 +2974,7 @@ internal fun NodeInspectorBody(
                     upscaleButtons = upscaleButtons,
                     original = looks?.original,
                     onEnlarge = looks?.onEnlarge.takeIf { w.name == com.abrah.nightmare.MediaOutputNode.UPSCALE && why == null },
+                    stays = staysEnlarged(w, node, looks),
                 )
                 continue
             }
@@ -3723,3 +3724,9 @@ internal fun modelsListed(installed: List<CheckpointChoice>, node: com.abrah.nig
         takes && com.abrah.nightmare.SdSampler.listed(c.family, node.inputs["image"] != null, c.id == node.params["model"])
     }
 }
+
+/** ⭐ Upscale is off and the picture is still an enlarged one: why. ⚠ Outside [NodeInspectorBody], as every block that can be. */
+@Composable
+private fun staysEnlarged(w: com.abrah.nightmare.Widget, node: com.abrah.nightmare.Node, looks: LooksNav?): String? =
+    if (w.name != com.abrah.nightmare.MediaOutputNode.UPSCALE || looks?.staysEnlarged != true || com.abrah.nightmare.MediaOutputNode.autoUpscales(node)) null
+    else stringResource(R.string.post_stays_enlarged)

@@ -438,6 +438,12 @@ class PostLooksTest {
         phone.busy = false
         phone.canvas = phone.canvas.setParams("oa", mapOf(up to "true")).let { it.copy(rendered = emptyMap(), previews = mapOf("oa" to ("old" to 1f))) }
         assertFalse(post.canEnlarge("oa"))
+        // ⭐ …and Upscale switched off cannot make it smaller: the page says so.
+        set("a", up to "false")
+        assertEquals("old", phone.shown("a"))
+        assertTrue(post.staysEnlarged("oa"))
+        phone.ran("a", "next")
+        assertFalse(post.staysEnlarged("oa"))
     }
 
     /** ⭐ The colours the same: Adjust off, and its sliders stay where the person put them. */

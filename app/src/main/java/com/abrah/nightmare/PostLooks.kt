@@ -367,10 +367,10 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
     }
 
     /** ⭐ Whether the picture on [nodeId] can be enlarged now: not while a Run or an upscale goes, nor when its own original is an enlarged one. */
-    fun canEnlarge(nodeId: String): Boolean {
-        val l = of(nodeId) ?: return false
-        return !host.busy && upscalingNode == null && PostSteps.upscaleOf(l.original.signature, l.original.params) == null
-    }
+    fun canEnlarge(nodeId: String): Boolean = of(nodeId) != null && !host.busy && upscalingNode == null && !staysEnlarged(nodeId)
+
+    /** ⭐ The picture on [nodeId] came enlarged, and what it was made from is not kept: one opened from Results ([PostSteps.pending]). */
+    fun staysEnlarged(nodeId: String): Boolean = of(nodeId)?.original?.let { PostSteps.upscaleOf(it.signature, it.params) != null } == true
 
     /** ⭐ "Upscale now": the picture there, by what its node says. Does nothing when it is that already. */
     fun enlarge(nodeId: String) {

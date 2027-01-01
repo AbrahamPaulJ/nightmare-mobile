@@ -90,6 +90,22 @@ open class LooksRowTest {
         capture("looks-one")
     }
 
+    /** ⭐ A picture from Results is the enlarged one alone: with Upscale off its line says why nothing changed (a tester, 1.6.501). */
+    @Test @AlsoNarrow
+    fun anEnlargedPictureWithNoOriginalSaysThatItStays() {
+        show(LooksNav(0, 1, staysEnlarged = true), mapOf(MediaOutputNode.UPSCALE to "false"))
+        rule.onNode(hasText(ctx.getString(R.string.post_stays_enlarged))).assertExists()
+        rule.onNode(hasText(ctx.getString(R.string.post_colour_title))).performScrollTo()
+        rule.waitForIdle()
+        capture("looks-stays-enlarged")
+    }
+
+    @Test
+    fun withUpscaleOnTheLineIsItsSettings() {
+        show(LooksNav(0, 1, staysEnlarged = true), mapOf(MediaOutputNode.UPSCALE to "true"))
+        rule.onNode(hasText(ctx.getString(R.string.post_stays_enlarged))).assertDoesNotExist()
+    }
+
     @Test @AlsoNarrow
     fun severalLooksStepBothWays() {
         val steps = mutableListOf<String>()

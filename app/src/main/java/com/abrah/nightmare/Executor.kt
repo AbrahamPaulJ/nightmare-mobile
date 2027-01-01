@@ -458,6 +458,8 @@ class NodeCtx(
      * holds something in the engine.
      */
     val ownUpscaler: (suspend () -> Boolean)? = null,
+    /** ⭐ Which Outputs had their Upscale switched off since this Run began; null where nobody can. */
+    val upscaleSwitch: UpscaleSwitch? = null,
 ) {
     /**
      * ⭐ Set by [dontCache]: this run's result must not be served again for the same params.
@@ -942,6 +944,8 @@ class Executor(
      * Null (the default, and every JVM test) screens nothing.
      */
     private val screen: ((Value) -> String?)? = null,
+    /** ⭐ [NodeCtx.upscaleSwitch]. */
+    private val upscaleSwitch: UpscaleSwitch? = null,
 ) {
 
     suspend fun run(
@@ -1280,7 +1284,8 @@ class Executor(
                                 }
                         }?.let { stop -> { stop(); loaded = null } },
                         ownUpscaler = upscaleServer?.takeIf { switchKey != null && values.values.none { v -> v.values.any { it is Value.Handle } } }
-                            ?.let { up -> { up().also { loaded = null } } },
+                            ?.let { up -> { loaded = null; up() } },  // ⚠ Before it: a stop while it starts leaves no model loaded either.
+                        upscaleSwitch = upscaleSwitch,
                         // ⭐ The clip so far goes the way a finished value does ([onValue]); the result replaces it.
                         // ⚠ Screened like the result ([screen]): a part the filter hides is not shown (a failed
                         // look hides it too). The result's own screen still fails the node.
