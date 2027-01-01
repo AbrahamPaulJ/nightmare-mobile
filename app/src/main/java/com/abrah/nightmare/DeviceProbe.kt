@@ -748,16 +748,17 @@ object DeviceProbe {
      * `ActivityManager.MemoryInfo.totalMem` ([Prefs.LOWRAM_BELOW_BYTES] has the
      * two phone classes). 0 when it cannot be read (the JVM tests).
      */
-    fun totalRamBytes(): Long = ramOnce
+    fun totalRamBytes(): Long = ramOnce ?: readRam().also { if (it != null) ramOnce = it } ?: 0L
 
-    /** ⭐ Read once: [caps] is asked several times for every model of the list, and each time opened the file again. */
-    private val ramOnce: Long by lazy {
-        runCatching {
-            java.io.File("/proc/meminfo").useLines { lines ->
-                lines.first { it.startsWith("MemTotal:") }
-                    .filter { it.isDigit() }.toLong() * 1024L
-            }
-        }.getOrDefault(0L)
+    /** ⭐ Kept once read: [caps] is asked several times for every model of the list. ⚠ A read that failed is not: 0 would turn low RAM on until the app restarts. */
+    @Volatile
+    private var ramOnce: Long? = null
+
+    private fun readRam(): Long? {
+        val f = java.io.File("/proc/meminfo")
+        if (!f.exists()) return 0L
+        return runCatching { f.useLines { lines -> lines.first { it.startsWith("MemTotal:") }.filter { it.isDigit() }.toLong() * 1024L } }
+            .getOrNull()?.takeIf { it > 0L }
     }
 
     /** ⭐ [Caps.noNpu] of this phone. ⚠ Asked by every read of the model list: no `/proc` file is opened for it. */

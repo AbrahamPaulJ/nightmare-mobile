@@ -55,6 +55,7 @@ class WorkflowRestoreTest {
             while (!ok() && System.currentTimeMillis() < until) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(2) }
             return ok()
         }
+        assertTrue("another class's readers are done", within(20_000) { reading() == 0 })
         val six = List(6) { opened() }
         assertTrue("they read", within(5_000) { reading() > 1 })
         six.forEach { it.viewModelScope.cancel() }
