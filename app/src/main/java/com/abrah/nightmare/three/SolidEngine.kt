@@ -36,6 +36,8 @@ data class Solid(val file: File, val triangles: Int, val bytes: Long, val seed: 
 object SolidEngine {
     private const val TAG = "SolidEngine"
     internal const val PROGRAM = "trellis-cli"
+    /** ⭐ The program that colours and paints an object ([ObjectPainter]): small, no model, no NPU. */
+    internal const val PAINTER = "painter"
 
     /** ⭐ The program with its NPU parts. ⚠ Null until it is hosted: then only a stand-in ([standIn]) runs. */
     internal val PACK: MusicEngine.Pack? = null
@@ -126,11 +128,21 @@ object SolidEngine {
         try { SongHold.during(context, R.string.notification_making_solid) { block() } } finally { making = false }
     }
 
-    /** ⭐ The painter program ([PainterProgram]) of the pack, or null: this build has none. ⚠ `painter.sh` beside [standIn]'s, under its rule. */
-    internal fun painter(context: Context, work: File): PainterProgram? {
-        if (PACK != null) return null
-        val script = File(context.getExternalFilesDir(null) ?: return null, "standin/painter.sh").takeIf { it.isFile } ?: return null
-        val command = listOf("/system/bin/env", "TMPDIR=${work.absolutePath}", "/system/bin/sh", script.absolutePath)
+    /** ⭐ Whether [pack] lists [PAINTER]: what the repaint switch is shown by ([ObjectBrush.inBuild]). */
+    internal fun paints(pack: MusicEngine.Pack?): Boolean = pack?.files.orEmpty().any { it.first == PAINTER }
+
+    /**
+     * ⭐ The painter program ([PainterProgram]) of [pack], or null: it has none, or is not on the phone. ⚠ Without a pack `painter.sh` beside
+     * [standIn]'s, under its rule.
+     */
+    internal fun painter(context: Context, work: File, pack: MusicEngine.Pack? = PACK): PainterProgram? {
+        val command = listOf("/system/bin/env", "TMPDIR=${work.absolutePath}") + if (pack != null) {
+            if (!paints(pack) || !MusicEngine.isInstalled(context, pack)) return null
+            starting(context, pack, PAINTER)
+        } else {
+            val script = File(context.getExternalFilesDir(null) ?: return null, "standin/painter.sh").takeIf { it.isFile } ?: return null
+            listOf("/system/bin/sh", script.absolutePath)
+        }
         return PainterProgram(
             launch = { args -> ProcessBuilder(command + args).directory(work).redirectErrorStream(true).start().also(::firstToGo) },
             log = { Log.i(TAG, it); RunFacts.engineLine(it) },
@@ -150,10 +162,13 @@ object SolidEngine {
         if (!Trellis.isInstalled(context) || pack == null || !MusicEngine.isInstalled(context, pack)) {
             throw NeedsDownload(NeedsDownload.OBJECT, "Image to 3D needs ${Trellis.LABEL} (${Trellis.BYTES / 1_000_000} MB): download it in Models, 3D")
         }
-        // ⚠ An app may not start a file of its own data folder itself ([MusicEngine]).
-        return if (MusicEngine.bundled(context, pack)) listOf(pack.bundledFile(context, PROGRAM).absolutePath)
-        else listOf(HexAnima.LINKER, pack.file(context, PROGRAM).absolutePath)
+        return starting(context, pack, PROGRAM)
     }
+
+    /** ⭐ What starts [name] of [pack]. ⚠ An app may not start a file of its own data folder itself ([MusicEngine]). */
+    internal fun starting(context: Context, pack: MusicEngine.Pack, name: String): List<String> =
+        if (MusicEngine.bundled(context, pack)) listOf(pack.bundledFile(context, name).absolutePath)
+        else listOf(HexAnima.LINKER, pack.file(context, name).absolutePath)
 
     /** ⚠ Only while there is no engine ([PACK]): `standin.sh` and `standin.glb` pushed into the app's own folder on the storage. */
     private fun standIn(context: Context): List<String>? {
