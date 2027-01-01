@@ -34,8 +34,9 @@ internal object ObjectBrush {
     @Volatile
     internal var inBuild = false
 
-    /** ⭐ Where the object itself is offered and Klein 4B has a build. */
-    fun offeredOn(caps: DeviceProbe.Caps): Boolean = inBuild && Trellis.offeredOn(caps) && spec.buildFor(caps) != null
+    /** ⭐ Where the object itself is offered and Klein 4B EDITS, as in Image edit: an 8 Gen 3 or newer. ⚠ Below it Klein has a build, for pictures from a prompt alone. */
+    fun offeredOn(caps: DeviceProbe.Caps): Boolean = inBuild && Trellis.offeredOn(caps) && spec.buildFor(caps) != null &&
+        (!caps.known || caps.supportsArch(ModelCatalog.DIT_GGML_MIN_ARCH))
 
     /** ⭐ Settled on the PC with all five views (2027-01-01); one of them took 36 s on the S25. */
     const val SIDE = 768

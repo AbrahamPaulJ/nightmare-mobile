@@ -530,12 +530,12 @@ object DitMemoryPlan {
      * ⭐⭐ The Krea edits below the 16 GB class: 2.75 GiB, whatever is free. S25, 2027-01-01, 768x768, 8 steps, one photo, the same Identity edit twice: 4 GiB
      * 137 s, 2.75 GiB 138 s, the same picture byte for byte. Most blocks are read again in every step either way (21 and 26 of 28), so more room buys nothing.
      * ⚠ Not lower: with a photo the first block alone needs 2,133 MB, and 2 GiB failed.
-     * ⚠ What it takes is known roughly, read as free memory lost: 2.8, 3.0 and 4.5 GB at 2.75 GiB, 3.8 to 5.0 at 4. The 4.5 was a 16-bit run whose engine held
-     * the same buffers as the 2.8 one, so the rest was the phone's. [KREA_EDIT_COST] is the smallest, for the sentence, which must not stop a run that would go.
+     * ⭐ What it holds, read from the process every second (General, 768x768): 2.90 GB on the NPU and 0.75 of its own, 3.56 at most together, and free memory
+     * fell by 3.50. ⚠ Free memory alone says less: runs with the same buffers lost 2.8 and 4.5 GB of it, the phone's own share. [KREA_EDIT_COST] is the 3.5.
      * ⭐ Without a photo up to 1024x1024 as well: at 768x768 the same bytes as at 4 GiB, 57 s and 63; 1024x1024 is reckoned, with fewer tokens than that edit.
      * ⚠ Larger ones keep Krea 2's 4 GiB: 2.75 is reckoned to end near 2 MP, and up to 2048x2048 is offered.
      */
-    private const val KREA_EDIT_COST = 2_780_000_000L
+    private const val KREA_EDIT_COST = 3_500_000_000L
     private val KREA_EDIT = Footprint(null, listOf("2.75" to KREA_EDIT_COST), KREA12_FLOOR)
 
     private val KREA_DIT_BYTES: Long by lazy { builtInDitBytes(Family.KREA2) }
