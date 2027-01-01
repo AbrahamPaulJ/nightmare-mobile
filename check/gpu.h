@@ -37,6 +37,47 @@ struct Options {
   bool F32() const { return type.size() > 2 && type.compare(type.size() - 2, 2, "32") == 0; }
 };
 
+// One argument, name=value. False: no such name, or no such type.
+bool Take(const std::string& k, const std::string& v, Options* options) {
+  Options& o = *options;
+  if (k == "tokens") o.tokens = atoi(v.c_str());
+  else if (k == "type" && (v == "int8" || v == "fp16" || v == "fp32" || v == "int8f32")) o.type = v;
+  else if (k == "blocks") o.blocks = atoi(v.c_str());
+  else if (k == "model") o.model = v;
+  else if (k == "in") o.in = v;
+  else if (k == "save") o.save = v;
+  else if (k == "words") o.words = v;
+  else if (k == "kernels") o.kernels = v;
+  else if (k == "decoder") o.decoder = v;
+  else if (k == "png") o.png = v;
+  else if (k == "gelu") o.tanh = v == "tanh";
+  else if (k == "steps") o.steps = atoi(v.c_str());
+  else if (k == "sum") o.sum = atof(v.c_str());
+  else if (k == "watch") o.watch = v != "0";
+  else if (k == "top") o.top = atoi(v.c_str());
+  else if (k == "head") o.head = v != "0";
+  else if (k == "chunk") o.chunk = atoi(v.c_str());
+  else if (k == "job") o.job_ms = atof(v.c_str());
+  else if (k == "att") o.att_ms = atof(v.c_str());
+  else if (k == "seconds") g_max_seconds = atof(v.c_str());
+  else if (k == "sets") o.sets = atoi(v.c_str());
+  else if (k == "round") o.round = v;
+  else if (k == "sum32") o.sum32 = v != "0";
+  else if (k == "lift") o.lift = v != "0";
+  else if (k == "parts") o.parts = atoi(v.c_str());
+  else if (k == "swap") o.swap = v;
+  else if (k == "store") o.swap = v, o.store = true;
+  else if (k == "stop") o.stop = atoi(v.c_str());
+  else if (k == "floor") g_floor_mb = std::max(900L, atol(v.c_str()));
+  else if (k == "passes") o.passes = atoi(v.c_str());
+  else if (k == "piece") o.piece = atoi(v.c_str());
+  else if (k == "prio") o.low = v != "normal";
+  else if (k == "i8conv") o.i8conv = v != "0";
+  else if (k == "profile") o.profile = v != "0";
+  else return false;
+  return true;
+}
+
 // How many heads the engine itself puts in one job (BatchedMatMulSoftmaxBatchedMatMulSeparateKernels at the pinned commit).
 int EngineHeads(const md::GpuInfo& g, int q, int k, int heads) {
   const long m = static_cast<long>(q) * k;
@@ -693,11 +734,15 @@ class Gpu {
   // Queries, keys and values as the layers gave them, (1, 1, tokens, width) each, to what the attention's last layer takes.
   TH Attend(const std::string& qn, const std::string& kn, const TH& qs, const TH& ks, const TH& vs, bool rope) {
     TH q = R("qkv", QkNorm(qn, Heads(qs))), k = R("qkv", QkNorm(kn, Heads(ks))), v = Heads(vs);
+    return Mix(q, k, v, rope);
+  }
+  // The same from heads on, for a family that joins two sides' tokens first.
+  TH Mix(TH q, TH k, const TH& v, bool rope) {
     if (rope) q = R("qkv", Rotate(q)), k = R("qkv", Rotate(k));
-    const BHWC s = qs.tensor_desc.GetBHWCShape();
-    q = R("qkv", b_.Multiplication(q, 1.0f / std::sqrt(static_cast<float>(s.c / o_.heads))));
+    const BHWC s = q.tensor_desc.GetBHWCShape();
+    q = R("qkv", b_.Multiplication(q, 1.0f / std::sqrt(static_cast<float>(s.c))));
     TH a = R("att", Scores(q, b_.Transpose(k, BHWC(0, 1, 3, 2)), v));
-    return b_.Reshape(b_.Transpose(a, BHWC(0, 2, 1, 3)), BHWC(1, 1, s.w, s.c));
+    return b_.Reshape(b_.Transpose(a, BHWC(0, 2, 1, 3)), BHWC(1, 1, s.w, s.c * o_.heads));
   }
 
   md::cl::Environment* env_;
@@ -718,5 +763,56 @@ class Gpu {
   std::vector<std::pair<std::string, TH>> watched_;
   int rounded_ = 0;
 };
+
+// What a stored file is good for.
+std::string Plain(std::string key) {
+  for (char& c : key)
+    if (c == '\n') c = ' ';
+  return key;
+}
+std::string Chip(const md::cl::Environment& env) {
+  const auto& cl = env.device().GetInfo().opencl_info;
+  return cl.device_name + "; " + cl.opencl_c_version + "; " + cl.platform_version + "; " + cl.driver_version;
+}
+// `1` is this program's own way of laying the weights out: count it up when that changes, or ML Drift's pinned commit.
+std::string StoreKey(const md::cl::Environment& env, const Options& o, const WeightsFile& file) {
+  const std::string mark = file.Mark();
+  if (mark.empty()) Stop("weights", "the model cannot be read");
+  return Plain("1; ML Drift 0a90993b; model " + mark + "; " + Chip(env) + "; parts " + std::to_string(o.parts) + ", " + o.type +
+               ", 8-bit kernels " + std::to_string(o.i8conv) + ", sum32 " + std::to_string(o.sum32) + ", lift " + std::to_string(o.lift) + ", round " + o.round);
+}
+// `1` counts this file's own form. Change the commit with ML Drift's.
+std::string KernelsKey(const md::cl::Environment& env) { return Plain("1; ML Drift 0a90993b; " + Chip(env)); }
+
+// One step with the model in parts. With a swap file every part keeps its kernels and only the weights change; without one each part is loaded, run and taken off
+// the GPU before the next. x goes in as what the first part takes, each part's answer goes to the next one, and the last one's stays in x.
+template <typename Model>
+double InParts(md::cl::Environment* env, const Options& o, int units, Swap* swap, std::vector<std::unique_ptr<Model>>* kept, std::vector<float>* x,
+               const std::function<void(Model&, int, int)>& load, const std::function<void(Model&)>& next) {
+  double ms = 0;
+  for (int k = 0; k < o.parts; ++k) {
+    std::unique_ptr<Model> once;
+    if (!swap || static_cast<int>(kept->size()) == k) {
+      auto part = std::make_unique<Model>(env, o, swap, k);
+      load(*part, units * k / o.parts, units * (k + 1) / o.parts);
+      if (swap) {
+        kept->push_back(std::move(part));
+        if (swap->Ready()) swap->In(k);
+        else if (k + 1 == o.parts) swap->Finish();
+        Say("swap: one set of weights on the GPU, %.0f MB", swap->Mb());
+      } else {
+        once = std::move(part);
+      }
+    } else {
+      swap->In(k);
+      next(*(*kept)[k]);
+    }
+    Model& now = swap ? *(*kept)[k] : *once;
+    ms += now.Pass();
+    *x = now.Output();
+    Looks(*x);
+  }
+  return ms;
+}
 
 }  // namespace

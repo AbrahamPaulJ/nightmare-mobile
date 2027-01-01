@@ -201,4 +201,60 @@ std::vector<float> ReadFloats(const std::string& path, size_t n) {
   v.resize(n);
   return v;
 }
+
+void Parallel(int n, const std::function<void(int)>& f) {
+  std::atomic<int> next{0};
+  std::vector<std::thread> t;
+  for (int k = 0; k < 6; ++k)
+    t.emplace_back([&] {
+      for (int i; (i = next++) < n;) f(i);
+    });
+  for (auto& x : t) x.join();
+}
+float Dot(const float* a, const float* b, int n) {
+  float s[16] = {0};
+  for (int i = 0; i < n; i += 16)
+    for (int k = 0; k < 16; ++k) s[k] += a[i + k] * b[i + k];
+  float r = 0;
+  for (float v : s) r += v;
+  return r;
+}
+using Vec = std::vector<float>;
+
+// Signal to noise of what the blocks ADDED, so an untouched input cannot pass.
+double SnrDb(const Vec& want, const Vec& got, const Vec& in) {
+  double s = 0, e = 0;
+  for (size_t i = 0; i < want.size(); ++i) {
+    const double w = want[i] - in[i], d = static_cast<double>(got[i]) - want[i];
+    s += w * w;
+    e += d * d;
+  }
+  return 10 * std::log10(s / std::max(e, 1e-30));
+}
+
+void Looks(const Vec& v) {
+  size_t bad = 0, zero = 0;
+  double s = 0;
+  for (float x : v) {
+    if (!std::isfinite(x)) {
+      ++bad;
+      continue;
+    }
+    zero += x == 0;
+    s += static_cast<double>(x) * x;
+  }
+  Say("output: %zu values, %zu not finite, %zu zero, size %.3f: %s", v.size(), bad, zero, std::sqrt(s / v.size()),
+      bad == 0 && zero < v.size() / 2 ? "ok" : "BAD");
+}
+
+std::string Prop(const char* k) {
+#ifdef __ANDROID__
+  char v[PROP_VALUE_MAX] = {0};
+  __system_property_get(k, v);
+  return v;
+#else
+  return std::string("no ") + k;
+#endif
+}
+
 }  // namespace

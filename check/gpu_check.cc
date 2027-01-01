@@ -12,42 +12,6 @@
 
 namespace {
 
-// Signal to noise of what the blocks ADDED, so an untouched input cannot pass.
-double SnrDb(const Vec& want, const Vec& got, const Vec& in) {
-  double s = 0, e = 0;
-  for (size_t i = 0; i < want.size(); ++i) {
-    const double w = want[i] - in[i], d = static_cast<double>(got[i]) - want[i];
-    s += w * w;
-    e += d * d;
-  }
-  return 10 * std::log10(s / std::max(e, 1e-30));
-}
-
-void Looks(const Vec& v) {
-  size_t bad = 0, zero = 0;
-  double s = 0;
-  for (float x : v) {
-    if (!std::isfinite(x)) {
-      ++bad;
-      continue;
-    }
-    zero += x == 0;
-    s += static_cast<double>(x) * x;
-  }
-  Say("output: %zu values, %zu not finite, %zu zero, size %.3f: %s", v.size(), bad, zero, std::sqrt(s / v.size()),
-      bad == 0 && zero < v.size() / 2 ? "ok" : "BAD");
-}
-
-std::string Prop(const char* k) {
-#ifdef __ANDROID__
-  char v[PROP_VALUE_MAX] = {0};
-  __system_property_get(k, v);
-  return v;
-#else
-  return std::string("no ") + k;
-#endif
-}
-
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -72,41 +36,7 @@ int main(int argc, char** argv) {
     const std::string a = argv[i];
     const size_t eq = a.find('=');
     const std::string k = a.substr(0, eq), v = eq == std::string::npos ? "" : a.substr(eq + 1);
-    if (k == "tokens") o.tokens = atoi(v.c_str());
-    else if (k == "type" && (v == "int8" || v == "fp16" || v == "fp32" || v == "int8f32")) o.type = v;
-    else if (k == "blocks") o.blocks = atoi(v.c_str());
-    else if (k == "model") o.model = v;
-    else if (k == "in") o.in = v;
-    else if (k == "save") o.save = v;
-    else if (k == "words") o.words = v;
-    else if (k == "kernels") o.kernels = v;
-    else if (k == "decoder") o.decoder = v;
-    else if (k == "png") o.png = v;
-    else if (k == "gelu") o.tanh = v == "tanh";
-    else if (k == "steps") o.steps = atoi(v.c_str());
-    else if (k == "sum") o.sum = atof(v.c_str());
-    else if (k == "watch") o.watch = v != "0";
-    else if (k == "top") o.top = atoi(v.c_str());
-    else if (k == "head") o.head = v != "0";
-    else if (k == "chunk") o.chunk = atoi(v.c_str());
-    else if (k == "job") o.job_ms = atof(v.c_str());
-    else if (k == "att") o.att_ms = atof(v.c_str());
-    else if (k == "seconds") g_max_seconds = atof(v.c_str());
-    else if (k == "sets") o.sets = atoi(v.c_str());
-    else if (k == "round") o.round = v;
-    else if (k == "sum32") o.sum32 = v != "0";
-    else if (k == "lift") o.lift = v != "0";
-    else if (k == "parts") o.parts = atoi(v.c_str());
-    else if (k == "swap") o.swap = v;
-    else if (k == "store") o.swap = v, o.store = true;
-    else if (k == "stop") o.stop = atoi(v.c_str());
-    else if (k == "floor") g_floor_mb = std::max(900L, atol(v.c_str()));
-    else if (k == "passes") o.passes = atoi(v.c_str());
-    else if (k == "piece") o.piece = atoi(v.c_str());
-    else if (k == "prio") o.low = v != "normal";
-    else if (k == "i8conv") o.i8conv = v != "0";
-    else if (k == "profile") o.profile = v != "0";
-    else {
+    if (!Take(k, v, &o)) {
       Say("unknown argument %s", a.c_str());
       return 1;
     }
@@ -230,57 +160,19 @@ int main(int argc, char** argv) {
   std::unique_ptr<Swap> swap;  // before the parts that point into it
   std::vector<std::unique_ptr<AnimaGpu>> kept;
   if (!o.swap.empty()) {
-    std::string key;
-    if (o.store) {
-      const auto& cl = env.GetDevicePtr()->GetInfo().opencl_info;
-      const std::string mark = file.Mark();
-      if (mark.empty()) Stop("weights", "the model cannot be read");
-      // `1` is this program's own way of laying the weights out: count it up when that changes, or ML Drift's pinned commit.
-      key = "1; ML Drift 0a90993b; model " + mark + "; " + cl.device_name + "; " + cl.opencl_c_version + "; " + cl.platform_version + "; " + cl.driver_version + "; parts " + std::to_string(o.parts) + ", " + o.type +
-            ", 8-bit kernels " + std::to_string(o.i8conv) + ", sum32 " + std::to_string(o.sum32) + ", lift " + std::to_string(o.lift) + ", round " + o.round;
-      for (char& c : key)
-        if (c == '\n') c = ' ';
-    }
-    swap = std::make_unique<Swap>(&env, o.swap, o.parts, key, file.RowBytes());
+    swap = std::make_unique<Swap>(&env, o.swap, o.parts, o.store ? StoreKey(env, o, file) : "", file.RowBytes());
   }
   std::unique_ptr<Kernels> kernels;
   if (o.real && !o.kernels.empty()) {
     const auto k0 = Clock::now();
-    const auto& cl = env.GetDevicePtr()->GetInfo().opencl_info;
-    // `1` counts this file's own form. Change the commit with ML Drift's.
-    std::string key = "1; ML Drift 0a90993b; " + cl.device_name + "; " + cl.opencl_c_version + "; " + cl.platform_version + "; " + cl.driver_version;
-    for (char& c : key)
-      if (c == '\n') c = ' ';
-    kernels = std::make_unique<Kernels>(&env, o.kernels, key);
+    kernels = std::make_unique<Kernels>(&env, o.kernels, KernelsKey(env));
     Say("kernels: looked at in %.1f s", Ms(k0) / 1000);
   }
   // One step with the blocks in parts: each part is loaded, run and taken off the GPU before the next one.
   auto Step = [&](const Vec& patches, const Vec& wave) {
-    double ms = 0;
     Inputs now;
     now.x = patches, now.text = in.text, now.t = wave;
-    for (int k = 0; swap && k < o.parts; ++k) {
-      if (static_cast<int>(kept.size()) == k) {
-        kept.push_back(std::make_unique<AnimaGpu>(&env, o, swap.get(), k));
-        kept[k]->Load(now, rope, o.blocks * k / o.parts, o.blocks * (k + 1) / o.parts);
-        if (swap->Ready()) swap->In(k);
-        else if (k + 1 == o.parts) swap->Finish();
-        Say("swap: one set of weights on the GPU, %.0f MB", swap->Mb());
-      } else {
-        swap->In(k);
-        kept[k]->Next(now.x, now.t);
-      }
-      ms += kept[k]->Pass();
-      now.x = kept[k]->Output();
-      Looks(now.x);
-    }
-    for (int k = 0; !swap && k < o.parts; ++k) {
-      AnimaGpu part(&env, o);
-      part.Load(now, rope, o.blocks * k / o.parts, o.blocks * (k + 1) / o.parts);
-      ms += part.Pass();
-      now.x = part.Output();
-      Looks(now.x);
-    }
+    const double ms = InParts<AnimaGpu>(&env, o, o.blocks, swap.get(), &kept, &now.x, [&](AnimaGpu& part, int from, int to) { part.Load(now, rope, from, to); }, [&](AnimaGpu& part) { part.Next(now.x, now.t); });
     in_parts = std::move(now.x);
     return ms;
   };

@@ -138,24 +138,6 @@ class AnimaGpu : public Gpu {
 
 // ---------------------------------------------------------------- the same block on the CPU, in 32 bit
 
-void Parallel(int n, const std::function<void(int)>& f) {
-  std::atomic<int> next{0};
-  std::vector<std::thread> t;
-  for (int k = 0; k < 6; ++k)
-    t.emplace_back([&] {
-      for (int i; (i = next++) < n;) f(i);
-    });
-  for (auto& x : t) x.join();
-}
-float Dot(const float* a, const float* b, int n) {
-  float s[16] = {0};
-  for (int i = 0; i < n; i += 16)
-    for (int k = 0; k < 16; ++k) s[k] += a[i + k] * b[i + k];
-  float r = 0;
-  for (float v : s) r += v;
-  return r;
-}
-using Vec = std::vector<float>;
 Vec CpuLinear(const std::string& name, const Vec& x, int in, int out) {
   const RawWeights raw = MakeRaw(name, out, in);
   const int n = static_cast<int>(x.size() / in);

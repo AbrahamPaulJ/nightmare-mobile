@@ -3,7 +3,7 @@ name: gpu-same
 on:
   push:
     branches: [gpu-kinds]
-    paths: ["check/common.h", "check/gpu.h", "check/anima.h", "check/gpu_check.cc", ".github/workflows/gpu-same.yml"]
+    paths: ["check/common.h", "check/gpu.h", "check/anima.h", "check/gpu_check.cc", "check/weights_file.h", ".github/workflows/gpu-same.yml"]
 permissions:
   contents: read
   actions: read

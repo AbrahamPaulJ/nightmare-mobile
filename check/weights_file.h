@@ -56,7 +56,7 @@ class WeightsFile {
       for (long long v : shape) count *= v;
       if (place.size() != 2) return "no place for " + name;
       e.from = place[0], e.to = place[1];
-      const int bytes = e.type == "F32" ? 4 : e.type == "BF16" || e.type == "F16" ? 2 : e.type == "I8" ? 1 : 0;
+      const int bytes = e.type == "F32" ? 4 : e.type == "BF16" || e.type == "F16" ? 2 : e.type == "I8" || e.type == "F8_E4M3" ? 1 : 0;
       if (!bytes) return name + " is " + e.type;
       if (e.from < 0 || e.to - e.from != count * bytes || base_ + e.to > size) return "the wrong size for " + name;
       all_[name] = e;
@@ -128,6 +128,20 @@ class WeightsFile {
     if (e.type == "F32") {
       out->resize(raw.size() / 4);
       memcpy(out->data(), raw.data(), raw.size());
+      return "";
+    }
+    if (e.type == "F8_E4M3") {  // one scale for the whole layer, beside it
+      std::vector<float> scale;
+      const std::string none = Read(name + "_scale", {}, &scale);
+      if (!none.empty()) return none;
+      float table[256];
+      for (int b = 0; b < 256; ++b) {
+        const int x = (b >> 3) & 15, m = b & 7;
+        const float v = (b & 127) == 127 ? NAN : std::ldexp(x ? 8.0f + m : static_cast<float>(m), x ? x - 10 : -9);
+        table[b] = (b >> 7 ? -v : v) * scale[0];
+      }
+      out->resize(raw.size());
+      for (size_t i = 0; i < raw.size(); ++i) (*out)[i] = table[raw[i]];
       return "";
     }
     out->resize(raw.size() / 2);
