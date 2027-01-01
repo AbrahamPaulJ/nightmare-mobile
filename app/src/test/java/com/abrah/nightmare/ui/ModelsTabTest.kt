@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -67,7 +68,8 @@ open class ModelsTabTest {
     )
 
     /** Every tool there is; [here]: a pose detector and a ControlNet are on the phone. */
-    private fun models(kind: ModelKind? = null, here: Boolean = false, rows: List<ModelRow> = emptyList(), wans: List<ModelRow> = emptyList(), extras: Boolean = false, music: ToolRow? = null, trellis: ToolRow? = null) {
+    private fun models(kind: ModelKind? = null, here: Boolean = false, rows: List<ModelRow> = emptyList(), wans: List<ModelRow> = emptyList(), extras: Boolean = false, music: ToolRow? = null, trellis: ToolRow? = null, allTools: Boolean = false) {
+        fun tool(label: String, mb: Long, installed: Boolean = false) = this@ModelsTabTest.tool(label, mb, installed || allTools)
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 Surface(color = MaterialTheme.colorScheme.background) {
@@ -259,13 +261,17 @@ open class ModelsTabTest {
         rule.onAllNodesWithText("Delete").onFirst().performClick()
         assertEquals(1, deleted)
         // ⭐ Still open, and the header counts what is left.
-        rule.onNodeWithText("Installed tools (1) · 354 MB").assertExists()
+        rule.onNodeWithText("Installed tools (1)").assertExists()
         rule.onNodeWithText("Canny ControlNet").assertExists()
         rule.onAllNodesWithText("Pose Detector (MoveNet)").assertCountEquals(0)
     }
 
-    /** ⚠ A tap on the name itself. The middle of the heading is no place to tap: at 320 dp its sort stands there, under the name. */
+    /** ⚠ A tap on the name itself: with the list open, its sort stands in the same row. */
+    private fun closeTools() = rule.onNodeWithText("Installed tools (2)", useUnmergedTree = true).performClick()
+
     private fun openTools() = rule.onNodeWithText("Installed tools (2) · 366 MB", useUnmergedTree = true).performClick()
+
+    private fun box(text: String, n: Int = 0) = rule.onAllNodesWithText(text, useUnmergedTree = true)[n].fetchSemanticsNode().boundsInRoot
 
     private fun top(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
 
@@ -293,17 +299,48 @@ open class ModelsTabTest {
         assertEquals(true, top("Canny ControlNet") < top("Pose Detector (MoveNet)"))
     }
 
-    /** ⭐ The tools' own menu, closed or open, beside the models' one; the tool that ran last is first, without a tap. */
+    /** ⭐ The tools' own menu, only with their list open, at the right as the models' one (Abraham, 2027-01-02); the tool that ran last is first, without a tap. */
     @Test @AlsoNarrow
-    fun theToolThatRanLastIsFirst() {
+    fun theToolThatRanLastIsFirst() = toolsSort("models-tab-tools-sort")
+
+    @Test @Config(qualifiers = "w384dp-h832dp-xxhdpi") fun theToolsSortAt384() = toolsSort("models-tab-tools-sort-w384")
+
+    /** ⭐ A phone with every tool on it: closed the heading says how much they take, open it is one line beside its sort, as the models' is. */
+    @Test @AlsoNarrow fun manyToolsHeading() = manyTools("models-tab-many-tools")
+
+    @Test @Config(qualifiers = "w384dp-h832dp-xxhdpi") fun manyToolsHeadingAt384() = manyTools("models-tab-many-tools-w384")
+
+    private fun manyTools(shot: String) {
+        val rows = ModelCatalog.all.filter { it.builds.isNotEmpty() }.take(2).mapIndexed { i, s -> video(s, here = true).copy(selected = i == 0) }
+        models(rows = rows, here = true, allTools = true)
+        capture("$shot-closed")
+        rule.onAllNodesWithText("Installed tools (", substring = true, useUnmergedTree = true).onFirst().performClick()
+        capture("$shot-open")
+        val name = rule.onAllNodesWithText("Installed tools (", substring = true, useUnmergedTree = true).onFirst().fetchSemanticsNode()
+        val said = name.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text }
+        assertTrue(said, Regex("Installed tools \\(\\d\\d\\)").matches(said))
+        val lines = name.boundsInRoot.height / box("Installed (2)").height
+        val wide = rule.onRoot().fetchSemanticsNode().boundsInRoot.width / rule.density.density >= 380
+        assertTrue("$lines lines", lines < (if (wide) 1.5f else 2.5f))
+    }
+
+    private fun toolsSort(shot: String) {
         com.abrah.nightmare.LastUse.mark(app, com.abrah.nightmare.pose.PoseDetector.ID, 1_000L)
         com.abrah.nightmare.LastUse.mark(app, "canny", 9_000L)
         val rows = ModelCatalog.all.filter { it.builds.isNotEmpty() }.take(2).mapIndexed { i, s -> video(s, here = true).copy(selected = i == 0) }
         models(rows = rows, here = true)
-        rule.onAllNodesWithText("Recently used first").assertCountEquals(2)
+        rule.onAllNodesWithText("Recently used first").assertCountEquals(1)
         openTools()
+        rule.onAllNodesWithText("Recently used first").assertCountEquals(2)
+        val (models, tools) = box("Recently used first") to box("Recently used first", 1)
+        val name = box("Installed tools (2)")
+        assertTrue("beside the name, not under it: $name, $tools", tools.left >= name.right && tools.center.y in name.top..name.bottom)
+        // ⚠ The tools' heading has its arrow at the edge, the models' has none.
+        assertTrue("at the right: $models, $tools", models.right - tools.right in 0f..(40 * rule.density.density))
         assertTrue(top("Canny ControlNet") < top("Pose Detector (MoveNet)"))
-        capture("models-tab-tools-sort")
+        capture(shot)
+        closeTools()
+        rule.onAllNodesWithText("Recently used first").assertCountEquals(1)
     }
 
     /** ⭐ The model that ran last is first, whatever it makes; the one in use has not run and comes after them. */
@@ -394,6 +431,8 @@ open class ModelsTabTest {
         models(rows = listOf(video(ModelCatalog.all.first { it.builds.isNotEmpty() })), here = true)
         rule.onAllNodesWithText("Installed (", substring = true).assertCountEquals(0)
         rule.onNodeWithText("Installed tools (2) · 366 MB").assertExists()
+        rule.onNodeWithText("Recently used first").assertDoesNotExist()
+        openTools()
         rule.onNodeWithText("Recently used first").assertExists()
     }
 

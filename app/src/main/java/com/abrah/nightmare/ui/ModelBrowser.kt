@@ -743,7 +743,6 @@ private fun BrowserMenu(label: String, modifier: Modifier = Modifier, rows: @Com
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SectionHeader(
     text: String,
@@ -762,15 +761,25 @@ internal fun SectionHeader(
     ) {
         // ⚠ The colour SET: this sits in a LazyColumn with no Surface above it,
         // where the inherited content colour is black on the dark ground.
-        // ⚠ The sort goes under the name where both do not fit: beside it, a Russian "Installed" on a 320dp phone with large text broke letter by letter.
-        FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                text,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.align(Alignment.CenterVertically),
-            )
-            if (trailing != null) Box(Modifier.align(Alignment.CenterVertically)) { trailing() }
+        // ⭐ The sort stands at the right, and a long name takes a second line beside it ("Installed tools (2) · 366 MB"; Abraham, 2027-01-02).
+        // ⚠ Under the name only where a WORD of it has no room: a Russian "Installed" on a 320dp phone with large text broke letter by letter.
+        androidx.compose.ui.layout.Layout(
+            content = {
+                Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                if (trailing != null) Box { trailing() }
+            },
+            modifier = Modifier.weight(1f),
+        ) { parts, c ->
+            val loose = c.copy(minWidth = 0, minHeight = 0)
+            val sort = parts.getOrNull(1)?.measure(loose)
+            val room = c.maxWidth - (sort?.let { it.width + 8.dp.roundToPx() } ?: 0)
+            val beside = sort == null || parts[0].minIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) <= room
+            val name = parts[0].measure(if (beside) loose.copy(maxWidth = room.coerceAtLeast(0)) else loose)
+            val height = if (beside) maxOf(name.height, sort?.height ?: 0) else name.height + sort!!.height
+            layout(c.maxWidth, height) {
+                name.placeRelative(0, if (beside) (height - name.height) / 2 else 0)
+                sort?.placeRelative(if (beside) c.maxWidth - sort.width else 0, if (beside) (height - sort.height) / 2 else name.height)
+            }
         }
         if (collapsed != null) {
             Icon(

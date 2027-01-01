@@ -2212,6 +2212,7 @@
     <string name="mb_tools_mask">Маски и вырезание</string>
     <string name="mb_tools_prompt">Промпт</string>
     <string name="mb_section_tools">Установленные инструменты (%1$d) · %2$s</string>
+    <string name="mb_section_tools_open">Установленные инструменты (%1$d)</string>
     <string name="mb_sort_largest">Сначала большие</string>
     <string name="mb_sort_recent">Сначала недавние</string>
     <string name="music_flash_terms">Загружая её, вы принимаете её лицензию и правила допустимого использования.</string>

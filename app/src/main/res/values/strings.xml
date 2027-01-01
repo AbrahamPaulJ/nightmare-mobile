@@ -2214,6 +2214,7 @@
     <string name="mb_tools_mask">Masks and cutouts</string>
     <string name="mb_tools_prompt">Prompt</string>
     <string name="mb_section_tools">Installed tools (%1$d) · %2$s</string>
+    <string name="mb_section_tools_open">Installed tools (%1$d)</string>
     <string name="mb_sort_largest">Largest first</string>
     <string name="mb_sort_recent">Recently used first</string>
     <string name="music_flash_terms">Downloading it means accepting its licence and Acceptable Use Policy.</string>
