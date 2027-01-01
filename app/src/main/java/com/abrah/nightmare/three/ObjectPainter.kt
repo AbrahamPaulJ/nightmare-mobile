@@ -118,9 +118,9 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
             val made = brush.paint(v, render, photo, seed) ?: throw FinishedEarly()
             write(made, File(stem.path + "-new.png"))
             val said = tool.run("check", stem.path).firstOrNull { it.startsWith("@3d check ") } ?: error("the painter did not say whether ${v.name} is right")
-            // ⚠ An eye drawn into the hair behind a head passes every other rule. Asked there alone: on the front a face that was too dull to be
-            // found before its painting and is found after it is what the painting is for.
-            val ghost = v.words == ObjectBrush.Words.BEHIND && faces.lowerEdge(made) != null && faces.lowerEdge(render) == null
+            // ⚠ An eye drawn into the hair behind a head passes every other rule. Not asked where the photo is copied: there a face that
+            // was too dull to be found before its painting and is found after it is what the painting is for.
+            val ghost = v.words != ObjectBrush.Words.COPY && faces.lowerEdge(made) != null && faces.lowerEdge(render) == null
             log("${v.name}, seed $seed: ${said.removePrefix("@3d check ")}${if (ghost) ", a face where none was" else ""}")
             if (number(said, "ok") == 1f && !ghost) return made
         }

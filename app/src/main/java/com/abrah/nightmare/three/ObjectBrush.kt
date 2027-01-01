@@ -37,7 +37,7 @@ internal object ObjectBrush {
     /** ⭐ Where the object itself is offered and Klein 4B has a build. */
     fun offeredOn(caps: DeviceProbe.Caps): Boolean = inBuild && Trellis.offeredOn(caps) && spec.buildFor(caps) != null
 
-    /** ⚠ The trials painted at 1024; at 768 one view was made, on the S25 in 36 s. Whether all five hold up at 768 is being looked at. */
+    /** ⭐ Settled on the PC with all five views (2027-01-01); one of them took 36 s on the S25. */
     const val SIDE = 768
     /** ⚠ Steps and sentences are the trials' own: another one is another result. */
     const val STEPS = 4
@@ -47,20 +47,18 @@ internal object ObjectBrush {
     /** What Klein is told. Only [COPY] is given the photo. ⚠ With the photo beside it a turned view comes back turned to the front. */
     enum class Words(val text: String) {
         COPY(
-            "Repaint the figure in image 1 with exactly the colours, materials and painted details of the figure in image 2. Copy the eyes, face, hair colour, " +
-                "clothes, trims, belts, buttons and patterns from image 2 with the same hues and the same matt or shiny finish. Keep the outline, pose, size and camera " +
+            "Image 1 is a blurry, smeared copy of the subject in image 2. Restore it to the full quality of image 2, with the same textures, colours and " +
+                "fine details. Copy the eyes, face, hair, clothes, trims, belts, buttons and patterns from image 2. Keep the outline, pose, size and camera " +
                 "of image 1 exactly. Plain light grey background, even light, no shadow."
         ),
-        CLEAN("Clean up this picture of a painted figurine. $REPAIR"),
-        BEHIND(
-            "Clean up this picture of a painted figurine. It is seen from behind: the back of the head is hair only, there is no face, no eye, no nose and no mouth in this view. $REPAIR"
-        ),
+        CLEAN(REPAIR),
+        BEHIND("The subject is seen from behind: the back of the head is hair only, there is no face, no eye, no nose and no mouth in this view. $REPAIR"),
     }
 
     /** One picture of the object. [turn] and [tilt] in degrees, + = the viewer stands to the object's left hand. [head]: only its upper part is in the frame. */
     data class View(val name: String, val turn: Int, val tilt: Int, val words: Words, val head: Boolean = false)
 
-    /** ⭐ In the order they are painted: the views of one group see what the groups before them laid on. ⚠ Data, not code: how many is still being compared. */
+    /** ⭐ In the order they are painted: the views of one group see what the groups before them laid on. ⚠ Data, not code. */
     val GROUPS: List<List<View>> = listOf(
         listOf(View("front", 0, 6, Words.COPY)),
         listOf(View("head", 0, 4, Words.COPY, head = true)),
@@ -117,6 +115,7 @@ internal object ObjectBrush {
 }
 
 private const val REPAIR =
-    "Repair the smeared, frayed and unfinished patches so that they match the finished parts beside them: sharp clean edges between hair, skin, clothes and " +
-        "trims, smooth even surfaces. Keep everything else exactly as it is: the viewing angle, the turned head, the pose, the outline, the size, the eyes and all " +
-        "colours. Add no new parts. Plain light grey background, even light, no shadow."
+    "Parts of this picture are sharp and finished, other parts are smeared, frayed or unfinished. Restore the bad parts to the quality of the " +
+    "good parts beside them, in the same style as the rest of the picture: sharp clean edges between hair, skin, clothes and trims, even " +
+    "surfaces. Keep everything else exactly as it is: the viewing angle, the turned head, the pose, the outline, the size, the eyes and all " +
+    "colours. Add no new parts. Plain light grey background, even light, no shadow."

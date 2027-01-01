@@ -51,7 +51,7 @@ class ObjectPainterTest {
         if (broken(a)) throw IllegalStateException("${a[0]} broke")
         when (a[0]) {
             "cut" -> { picture(File(a[2]), if (photoHasFace) face else noFace); listOf("@3d figure top=0.1 bottom=0.9") }
-            "render" -> { picture(File(a[3] + ".png"), if (a[2] == "back" || !photoHasFace || dull) noFace else face); listOf("@3d figure top=0.1 bottom=0.9") }
+            "render" -> { picture(File(a[3] + ".png"), if (a[2] == "back" || !photoHasFace || (dull && a[2] in listOf("front", "head"))) noFace else face); listOf("@3d figure top=0.1 bottom=0.9") }
             "check" -> listOf("log", "@3d check outside=0.004 gone=0.00 inside=0.06 ok=${if (last in refused) 0 else 1}")
             else -> { File(a[2]).writeText(a.joinToString(" ")); emptyList() }
         }
