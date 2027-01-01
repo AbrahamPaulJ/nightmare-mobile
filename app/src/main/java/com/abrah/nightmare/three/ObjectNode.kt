@@ -54,7 +54,8 @@ object ObjectNode : NodeType {
     override val showsResult = false
     override val widgets = listOf(
         Widget(MODEL, "string", Trellis.ID, options = listOf(Trellis.ID)),
-        Widget(SEED, "int", "0", min = 0.0, max = SEED_MAX.toDouble(), hint = "0 = a new one every Run. Type the seed shown on the node to get that one back."),
+        // ⚠ No range, as no seed has one: with it the page drew a slider.
+        Widget(SEED, "int", "0", hintRes = R.string.hint_seed),
         Widget(REPAINT, "bool", REPAINTS_AT_START.toString(), hintRes = R.string.hint_repaint_object),
     )
 

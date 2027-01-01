@@ -2656,7 +2656,9 @@ internal fun NodeInspectorBody(
         }
         // ⭐ Scheduler, seed and CFG: their own fold on an image sampler ([SAMPLING_KNOBS]).
         val (samplingUnsorted, mainWidgets) = notMore.partition {
-            node.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES && it.name in SAMPLING_KNOBS
+            // ⭐ …and Image to 3D's seed, in the same fold: "Random" until one is set.
+            (node.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES && it.name in SAMPLING_KNOBS) ||
+                (node.type == com.abrah.nightmare.three.ObjectNode.name && it.name == com.abrah.nightmare.three.ObjectNode.SEED)
         }
         // ⚠ In the title's order (Scheduler, seed and CFG), inside and in the closed summary.
         val samplingWidgets = samplingUnsorted.sortedBy { SAMPLING_KNOBS.indexOf(it.name) }
@@ -2979,8 +2981,8 @@ internal fun NodeInspectorBody(
                 )
                 continue
             }
-            // ⭐ …and the Output's Autosave, the row above them.
-            if (w.type == "bool" && (pass == 2 || isOutput)) {
+            // ⭐ …and the Output's Autosave, the row above them; Image to 3D's Repaint stands on the same page.
+            if (w.type == "bool" && (pass == 2 || isOutput || w.name == com.abrah.nightmare.three.ObjectNode.REPAINT)) {
                 com.abrah.nightmare.ui.OptionRow(
                     name = w.name.localizedKnobLabel(), info = w.localizedHint(), value = why,
                     checked = (node.params[w.name] ?: w.default).equals("true", ignoreCase = true),

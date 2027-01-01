@@ -91,23 +91,35 @@ class ObjectScreensTest {
     fun thePageBeforeARun() {
         page(made = false)
         assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText("TRELLIS.2"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue("no switch where nothing can repaint", !says(R.string.knob_repaint_object))
         shoot("page-empty")
     }
 
-    /** ⭐ The switch under the seed, with its words behind the (i). */
-    @Test
-    fun thePageOffersTheRepainting() {
+    private fun withRepaint(block: () -> Unit) {
         com.abrah.nightmare.DeviceProbe.measuredForTest(com.abrah.nightmare.DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11_500_000_000L))
         ObjectBrush.inBuild = true
-        try {
-            page(made = false)
-            assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText(text(R.string.knob_repaint_object)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
-            shoot("page-repaint")
-        } finally {
-            ObjectBrush.inBuild = false
-            com.abrah.nightmare.DeviceProbe.measuredForTest(null)
-        }
+        try { block() } finally { ObjectBrush.inBuild = false; com.abrah.nightmare.DeviceProbe.measuredForTest(null) }
     }
+
+    private fun says(id: Int) = rule.onAllNodes(androidx.compose.ui.test.hasText(text(id)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    /** ⭐ The switch in the Output's own row, and the seed as the image models have it: closed, and random. */
+    @Test
+    fun thePageOffersTheRepainting() = withRepaint {
+        page(made = false)
+        assertTrue(says(R.string.knob_repaint_object)); assertTrue(says(R.string.inspector_seed_random))
+        shoot("page-repaint")
+    }
+
+    @Test
+    fun theRepaintingBesideAMadeObject() = withRepaint {
+        page(made = true)
+        rule.waitUntil(5_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("2 triangles"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        shoot("page-repaint-made")
+    }
+
+    @Test
+    fun theRepaintingInTwoColumns() = withRepaint { page(made = true, zoom = DefaultZoom.TWO50); shoot("page-repaint-two-columns") }
 
     @Test
     fun theObjectOnItsOutput() {
