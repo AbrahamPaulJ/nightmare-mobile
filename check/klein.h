@@ -67,6 +67,15 @@ inline std::vector<float> Words(const std::vector<float>& text, float sum) {
   for (float& v : y) v *= sum;
   return y;
 }
+// When the steps of a picture of `tokens` are taken, from 1 to 0: the makers' schedule, which begins slower the larger the picture is (the engine's Flux2Scheduler).
+inline std::vector<float> Times(int tokens, int steps) {
+  const float many = 0.00016927f * tokens + 0.45666666f, few = 8.73809524e-05f * tokens + 1.89833333f, a = (many - few) / 190;
+  const float mu = tokens > 4300 ? many : a * steps + (many - 200 * a), e = std::exp(mu);
+  std::vector<float> at = {1};
+  for (int i = 1; i < steps; ++i) at.push_back(e / (e + (1 / (1 - static_cast<float>(i) / steps) - 1)));
+  at.push_back(0);
+  return at;
+}
 // kRows x kDim numbers for the time `at`, from 1 to 0.
 inline std::vector<float> StepNumbers(float at, float sum) {
   std::vector<float> wave(256);
