@@ -72,26 +72,35 @@ private val SWAP_CELL = 22.dp
 /**
  * ⭐ How wide the row's fixed parts are: from 384dp on as drawn, down to 320dp a little less each, so that the model's name, which has the rest, stays
  * readable. ⭐⭐ Measured from what is SEEN, not from the touch cells (the user, 2026-12-31: "dont u care abt vertical horizontal spcaings"): one [gap]
- * between any two neighbours and one [margin] at both ends. The touch cells meet in the middle of the gaps, the outer ones reach the row's ends.
+ * between ☰, the view button and the model, and one [margin] at both ends. The touch cells meet in the middle of the gaps, the outer ones reach the row's ends.
+ * ⭐ Save and Results are larger and stand further apart (the user's pick of drawings, 2027-01-02: Results was "too cramped"); the view button gives the room, at
+ * every width as much as they take, so the model's name has no less than before.
  */
 private class RowWidths(row: Dp) {
     private val t = ((row - 320.dp) / 64.dp).coerceIn(0f, 1f)
-    private fun of(narrow: Int, wide: Int) = androidx.compose.ui.unit.lerp(narrow.dp, wide.dp, t)
+    private fun of(narrow: Number, wide: Number) = androidx.compose.ui.unit.lerp(narrow.toFloat().dp, wide.toFloat().dp, t)
     val margin = of(8, 12)
     val gap = of(6, 8)
 
+    /** From the model to Save, and from Save to Results. */
+    val saveGap = of(7, 11)
+    val iconGap = of(8, 13)
+
     /** The drawn part of Save and Results. */
-    val icon = of(20, 22)
-    val viewNameMost = of(64, 90)
-    val viewPad = of(5, 8)
-    val arrows = of(24, 28)
+    val icon = of(21, 23.5)
+    val viewNameMost = of(62, 84.5)
+    val viewPad = of(4, 5.5)
+    val arrows = of(21, 22.5)
+    val arrowsIcon = of(16, 17)
     val logo = of(22, 24)
 
     /** From the logo to the model's name. */
     val nameGap = of(5, 7)
 
-    /** How far an outer glyph stands from the middle of its cell, towards the row's middle. */
+    /** How far ☰ stands from the middle of its cell, towards the row's middle; Save and Results from theirs, to the right. */
     val outerShift = (margin - gap / 2) / 2
+    val saveShift = (saveGap - iconGap) / 4
+    val resultsShift = (iconGap / 2 - margin) / 2
 }
 
 /**
@@ -162,10 +171,10 @@ internal fun TopBar(
 /** ⚠ Both icons are drawn in 18 of their 24 units: the picture is that much larger than [RowWidths.icon]. */
 @Composable
 private fun TopIcon(icon: ImageVector, w: RowWidths, hint: String, onClick: () -> Unit, last: Boolean = false) =
-    HintIconButton(onClick = onClick, hint = hint, modifier = Modifier.size(w.gap / 2 + w.icon + if (last) w.margin else w.gap / 2, ROW)) {
+    HintIconButton(onClick = onClick, hint = hint, modifier = Modifier.size(w.icon + w.iconGap / 2 + if (last) w.margin else w.saveGap / 2, ROW)) {
         Icon(
             icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.offset(x = if (last) -w.outerShift else 0.dp).requiredSize(w.icon * 24 / 18),
+            modifier = Modifier.offset(x = if (last) w.resultsShift else w.saveShift).requiredSize(w.icon * 24 / 18),
         )
     }
 
@@ -257,7 +266,7 @@ private fun CurrentModel(name: String, onModels: () -> Unit, w: RowWidths, modif
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = w.gap / 2).height(BOX).testTag("model-box").clip(boxShape())
+            Modifier.fillMaxWidth().padding(start = w.gap / 2, end = w.saveGap / 2).height(BOX).testTag("model-box").clip(boxShape())
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest).indication(pressed, ripple()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -342,7 +351,8 @@ private fun viewGlyph(v: com.abrah.nightmare.MainView) = when (v) {
 /** The view's name on its button, its letters and its room: one width for every view (the user, 2026-10-14: "remain the same size"). */
 private data class ViewNameFit(val size: Float, val width: Dp)
 
-private const val VIEW_LETTERS = 12.5f
+private const val VIEW_LETTERS = 10.75f
+private const val VIEW_LETTERS_MOST = 12f
 
 /** ⭐ A longer name makes the button wider first ([RowWidths.viewNameMost]), and only then its letters smaller. */
 @Composable
@@ -352,7 +362,7 @@ private fun rememberViewNameFit(views: List<com.abrah.nightmare.MainView>, w: Ro
     val names = views.map { stringResource(viewGlyph(it).second) }
     return remember(names, density, w) {
         fun width(size: Float) = with(density) { names.maxOf { measurer.measure(it, firstStyle(size, density), maxLines = 1, softWrap = false).size.width }.toDp() } + w.viewPad * 2
-        val size = generateSequence((VIEW_LETTERS * density.fontScale).coerceIn(VIEW_LETTERS * 0.85f, 14f)) { it - 0.25f }.first { it <= 6f || width(it) <= w.viewNameMost }
+        val size = generateSequence((VIEW_LETTERS * density.fontScale).coerceIn(VIEW_LETTERS * 0.85f, VIEW_LETTERS_MOST)) { it - 0.25f }.first { it <= 6f || width(it) <= w.viewNameMost }
         ViewNameFit(size, width(size).coerceAtMost(w.viewNameMost))
     }
 }
@@ -415,7 +425,7 @@ private fun ViewSwitch(
                     .clickable(onArrows, indication = null) { onPick(views[(views.indexOf(selected) + 1) % views.size]) }.padding(end = side),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(com.abrah.nightmare.ui.SwapIcon, contentDescription = null, tint = on, modifier = Modifier.size(20.dp))
+                Icon(com.abrah.nightmare.ui.SwapIcon, contentDescription = null, tint = on, modifier = Modifier.size(w.arrowsIcon))
                 IconHintBubble(next)
             }
         }

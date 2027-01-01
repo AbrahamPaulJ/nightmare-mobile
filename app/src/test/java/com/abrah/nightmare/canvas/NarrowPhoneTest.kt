@@ -279,7 +279,7 @@ class NarrowPhoneTest {
         }
         val arrows = rule.onNodeWithContentDescription("Next view").getBoundsInRoot()
         assertEquals(52f, (arrows.bottom - arrows.top).value, 0.5f)
-        assertEquals(32f, (arrows.right - arrows.left).value, 0.5f)
+        assertEquals(26.5f, (arrows.right - arrows.left).value, 0.5f)
         fun tap(x: androidx.compose.ui.unit.Dp, y: androidx.compose.ui.unit.Dp) {
             rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(x.toPx(), y.toPx())) }
             rule.waitForIdle()
@@ -304,7 +304,7 @@ class NarrowPhoneTest {
     }
 
     /**
-     * ⭐⭐ (the user, 2026-12-31: "dont u care abt vertical horizontal spcaings or alingmentts") One gap between any two neighbours, one margin at both ends,
+     * ⭐⭐ (the user, 2026-12-31: "dont u care abt vertical horizontal spcaings or alingmentts") One gap between ☰, the view button and the model, wider ones at Save and Results, one margin at both ends,
      * read off the drawn PIXELS: the touch cells were right while the row looked wrong. In the container: the logo, the name, the arrows, none on another.
      */
     private fun oneGapEverywhere() {
@@ -341,12 +341,15 @@ class NarrowPhoneTest {
             val t = ((w - 320) / 64f).coerceIn(0f, 1f)
             val gaps = parts.zipWithNext { a, b -> (b.first - a.last - 1) / d }
             println("TOPBAR $row gaps $gaps, margins ${parts.first().first / d} and ${(wide - 1 - parts.last().last) / d}")
-            for (g in gaps) assertEquals("$row: the gaps $gaps", 6 + 2 * t, g, 0.7f)
+            for ((g, want) in gaps.zip(listOf(6 + 2 * t, 6 + 2 * t, 7 + 4 * t, 8 + 5 * t))) assertEquals("$row: the gaps $gaps", want, g, 0.7f)
+            for (icon in parts.takeLast(2)) assertEquals("$row: Save and Results", 21 + 2.5f * t, (icon.last - icon.first + 1) / d, 0.7f)
             assertEquals("$row: the left margin", 8 + 4 * t, parts.first().first / d, 0.7f)
             assertEquals("$row: the right margin", 8 + 4 * t, (wide - 1 - parts.last().last) / d, 0.7f)
 
             fun at(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             val (box, logo, swap) = listOf("model-box", "top-logo", "model-swap").map { at(it) }
+            // ⭐ The larger icons take nothing from the name: what it had beside the widest view button before them (2027-01-02).
+            assertTrue("$row: the container is ${box.width / d}", box.width / d >= w - (192 + 50 * t) - 0.7f)
             assertEquals("$row: the logo from the container's edge", 6 + 2 * t, (logo.left - box.left) / d, 0.7f)
             assertEquals("$row: the logo's size", 22 + 2 * t, logo.width / d, 0.7f)
             assertEquals("$row: the logo in the middle of the height", box.center.y, logo.center.y, 1f)
