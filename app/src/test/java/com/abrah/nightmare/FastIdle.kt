@@ -113,6 +113,16 @@ class FastIdle : ExternalResource() {
         /** ⚠ The first test of each class: a cold screen's first composition, not a leak ([before]). */
         const val COLD_SECONDS = 30L
 
+        /**
+         * ⭐ [draw], the first drawing of a whole screen, with a class's first wait ([COLD_SECONDS]): on a PC's slow cores one pass of it alone
+         * took over 5 s (2027-01-02). ⚠ Around that drawing only: what a test checks afterwards keeps [SECONDS].
+         */
+        fun opening(draw: () -> Unit) {
+            fun within(secs: Long) { IdlingPolicies.setMasterPolicyTimeout(secs, TimeUnit.SECONDS); IdlingPolicies.setIdlingResourceTimeout(secs, TimeUnit.SECONDS) }
+            within(COLD_SECONDS)
+            try { draw() } finally { within(SECONDS) }
+        }
+
         /** The model a fresh start has, whatever an earlier class chose. For a class without this rule that draws a flow. */
         internal fun firstModel() {
             if (SelectedModel.id != V1_MODEL || SelectedModel.res != ModelCatalog.SD15_NPU_RES) {
