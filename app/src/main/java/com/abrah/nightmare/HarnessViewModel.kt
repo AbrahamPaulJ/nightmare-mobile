@@ -1701,8 +1701,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         leaveChatView()
         // ⚠ And the prefixes folded by hand: starter flows share their node ids.
         com.abrah.nightmare.canvas.PrefixFold.folded.clear()
+        // ⚠ Not in [layOut]: the Chat makes one picture at a time, and its flow takes no tick of this one's.
         TimedRun.ticked = null
-        timeAsks = null
+        BatchHeat.ticked = null
+        dismissTimeAsks()
         // ⚠ …and a picture picked in Describe or Enhance.
         com.abrah.nightmare.canvas.PromptFlow.opened++
         failure = null
@@ -14747,13 +14749,28 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     internal var timeAsks by mutableStateOf<TimedRun.Set?>(null)
         private set
 
-    fun dismissTimeAsks() { timeAsks = null }
+    /** ⭐ …and a batch expected to take long ([BatchHeat]). */
+    internal var batchAsks by mutableStateOf<BatchHeat.Ask?>(null)
+        private set
 
-    /** ⭐ …ticked, or another time set there. */
-    fun runTimeTicked(nodeId: String, spec: String) {
-        timeAsks = null
-        editCanvas { s -> s.setParam(nodeId, BatchParams.keyFor(BatchParams.SEED), spec) }
+    fun dismissTimeAsks() { timeAsks = null; batchAsks = null }
+
+    /** ⭐ …ticked, or another time or count set there. */
+    fun runTimeTicked(nodeId: String, spec: String, param: String = BatchParams.SEED) {
+        dismissTimeAsks()
+        editCanvas { s -> s.setParam(nodeId, BatchParams.keyFor(param), spec) }
         runCanvasOrBatch()
+    }
+
+    /** ⭐ The flow on the canvas, for the batch windows. */
+    internal val batchRoom = BatchRoom({ canvas.workflow.graph }, { BatchHeat.hotFrom(getApplication(), it, nodeTypes) })
+
+    /** ⭐ What [r], a Run of [graph], teaches [BatchHeat]. ⚠ Only one that drew its picture itself, to its last step. */
+    private fun learnTime(graph: Graph, r: GraphRun) {
+        if (r.error != null || r.waiting != null || r.failed > 0) return
+        val drew = r.runs.filter { it.type in SAMPLER_TYPES }
+        if (drew.any { it.outcome != Outcome.RAN || FinishNow.mark(it.id) in nodeRanOn }) return
+        BatchHeat.record(getApplication(), BatchParams.released(graph), nodeTypes, r.totalMs)
     }
 
     /** ⚠ Tests: the phone's battery, its room and how often a pause looks. */
@@ -14841,6 +14858,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             runError = text(R.string.batch_nothing_to_sweep_values)
             return@run
         }
+        // ⚠ The windows never set more: a flow made by hand.
+        if (timed == null && combos.size > BatchParams.MAX_RUNS) {
+            runError = text(R.string.batch_most, BatchParams.MAX_RUNS)
+            return@run
+        }
         // ⚠ Before the launch, as [runCanvas]: [selectModel] waits while the log runs, and a model that landed during a
         // sweep's launch retargeted the flow under it: a sweep of A rendered B.
         runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime())
@@ -14906,14 +14928,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (i > 0 && timeOver()) break
             // ⚠ Before the phone is full, not when a save fails: hours of pictures, and nobody looking.
-            if (timed != null && withContext(Dispatchers.IO) { roomNow() } < TimedRun.KEEP_FREE) {
+            if (withContext(Dispatchers.IO) { roomNow() } < TimedRun.KEEP_FREE) {
                 runError = text(R.string.timed_no_space)
                 say("batch: stopped, under 1 GB free", bad = true)
                 break
             }
             row(i + 1, if (timed == null) combos.size else i + 1)
             if (i > 0) statusStarts(ran.graph, goesOn = true)
-            if (timed != null && i > 0) {
+            if (i > 0) {
                 BatteryHeat.coolDown({ cancelBatch || timeOver() }, { c ->
                     // ⚠ No picture's clock runs while it waits.
                     if (c != null && runLog.running) { runLog = com.abrah.nightmare.canvas.RunLogState(); say("batch: waiting, battery at ${BatteryHeat.format(c)} °C") }
@@ -14982,6 +15004,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // and the ⓘ dialog both read. A whole sweep's elapsed time here
             // would tell the estimator that one render takes eight renders.
             lastRunMs = r.totalMs
+            learnTime(graph, r)
             partialRun = emptySet()
             landBatchRun(r)
 
@@ -15098,6 +15121,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ The Chat makes one picture at a time, whatever its flow has armed.
         if (desk.chat) { runCanvas(); return }
         TimedRun.asks(canvas.workflow.graph)?.let { timeAsks = it; return }
+        BatchHeat.asks(canvas.workflow.graph, batchRoom.hotFrom(canvas.workflow.graph))?.let { batchAsks = it; return }
         // ⭐ A Default view run focuses its output page, where the run's frame is drawn (2026-10-10): the other pages stay a swipe away.
         // Elsewhere a sweep shows the canvas ([runCanvas]'s rule). ⚠ The Chat has no Run and stays where it is (Abraham, 2027-01-01).
         val output = if (mainView == MainView.NODES) {
@@ -15404,6 +15428,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Remembered so a sweep can say "about 21 minutes" from a MEASURED
         // render rather than from a constant — `estimateBatch`.
         lastRunMs = r.totalMs
+        learnTime(ran.graph, r)
         partialRun = emptySet()
         // ⭐ Every image the graph produced, attached to the node that made it.
         // ⚠ Aspect ratio included: the canvas lays a node out around the

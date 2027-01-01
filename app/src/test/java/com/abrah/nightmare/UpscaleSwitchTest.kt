@@ -137,4 +137,33 @@ class UpscaleSwitchTest {
             vm.viewModelScope.cancel()
         }
     }
+
+    /** ⚠ Both flows have the same node ids: a tap in one does not reach the Run of the other. */
+    @Test
+    fun aTapInTheOtherFlowReachesNoRun() {
+        val vm = HarnessViewModel(app)
+        try {
+            vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+            val out = vm.canvas.workflow.graph.nodes.first { it.type == MediaOutputNode.name }.id
+            vm.chatDesk.canvas = vm.chatDesk.canvas.copy(workflow = vm.canvas.workflow)
+            fun tap(v: Boolean) = vm.editCanvas { it.setParam(out, MediaOutputNode.UPSCALE, "$v") }
+            fun until(what: String, ok: () -> Boolean) {
+                repeat(400) { shadowOf(Looper.getMainLooper()).idleFor(25, TimeUnit.MILLISECONDS); if (ok()) return; Thread.sleep(5) }
+                throw AssertionError("never: $what")
+            }
+            until("free") { !vm.busy }
+            tap(true); vm.on(vm.chatDesk) { tap(true) }
+            val told = mutableListOf<String?>()
+            assertNull(vm.run("canvas") {
+                vm.on(vm.chatDesk) { tap(false) }
+                told += vm.ops.upscaleSwitch.unlessOff(out, {}) { "big" }
+                tap(false)
+                told += vm.ops.upscaleSwitch.unlessOff(out, {}) { "big" }
+            })
+            until("run") { !vm.busy && told.size == 2 }
+            assertEquals(listOf("big", null), told)
+        } finally {
+            vm.viewModelScope.cancel()
+        }
+    }
 }

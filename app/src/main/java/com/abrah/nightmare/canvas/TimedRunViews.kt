@@ -94,18 +94,18 @@ internal fun TimeChoice(minutes: Int, onMinutes: (Int) -> Unit, onCount: () -> U
     )
 }
 
-/** ⭐ What an hour and more costs, and the tick without which it cannot be set. */
+/** ⭐ What a long run costs, and the tick without which it cannot be set. */
 @Composable
 internal fun HeatTick(cooling: Boolean, onCooling: (Boolean) -> Unit) {
     Text(stringResource(R.string.timed_heat), style = NoteTextStyle, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp))
     com.abrah.nightmare.ui.TickRow(stringResource(R.string.timed_cooling), cooling, onCooling)
 }
 
-/** ⭐ Run with an hour or more set in a flow opened later: the same window, whose button runs. */
+/** ⭐ Run with a long time or a long batch not ticked yet: the same window of [param], whose button runs. */
 @Composable
-internal fun TimeAsksAgain(node: Node?, types: Map<String, NodeType>, onDismiss: () -> Unit, onRun: (String) -> Unit) {
-    val seed = node?.let { types[it.type] }?.widgets?.firstOrNull { it.name == BatchParams.SEED } ?: return
-    BatchDialog(node, seed, alreadyArmed = 0, onDismiss = onDismiss, asksToRun = true, onSet = onRun)
+internal fun TimeAsksAgain(node: Node?, types: Map<String, NodeType>, onDismiss: () -> Unit, param: String = BatchParams.SEED, onRun: (String) -> Unit) {
+    val knob = node?.let { types[it.type] }?.widgets?.firstOrNull { it.name == param } ?: return
+    BatchDialog(node, knob, alreadyArmed = 0, onDismiss = onDismiss, asksToRun = true, onSet = onRun)
 }
 
 /** ⭐ What a closed fold says of an armed knob, in place of the one value it is parked on; null = not armed. */

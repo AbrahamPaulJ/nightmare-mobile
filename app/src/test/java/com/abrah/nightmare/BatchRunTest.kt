@@ -79,6 +79,7 @@ class BatchRunTest {
     fun stop() {
         vm.viewModelScope.cancel()
         TimedRun.ticked = null
+        BatchHeat.ticked = null
         DeviceProbe.measuredForTest(null)
         SelectedModel.set(app, before)
         PromptPrefix.set(app, spec.id, "")
@@ -227,6 +228,55 @@ class BatchRunTest {
         assertEquals(false, vm.renderingNow)
         ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals("selected once it is over", other.id, SelectedModel.id)
+    }
+
+    /** ⭐ GitHub #245: a batch by count waits for a cooler battery too, and every picture is still made. */
+    @Test
+    fun aHotBatteryHoldsACountedBatchToo() {
+        var asks = 0
+        var waited = 0
+        vm.coolPollMs = 1_000L
+        vm.batteryNow = { if (vm.runStatus?.waits() == true) waited++; if (++asks <= 3) 46.0 else 39.0 }
+        set(sampler(), BatchParams.keyFor("seed") to "1, 2, 3")
+        vm.runCanvasOrBatch()
+        ends()
+        assertTrue("it waited", waited > 0)
+        assertEquals(3, engine.asked.size)
+        assertEquals(3, kept().size)
+        assertNull(vm.runError)
+    }
+
+    /** ⭐ …and one expected to take 20 minutes opens its window first, by the time a picture took here. */
+    @Test
+    fun aLongBatchAsksForItsTickFirst() {
+        vm.batteryNow = { 30.0 }
+        val seeds = BatchParams.keyFor("seed")
+        set(sampler(), seeds to "1, 2, 3")
+        BatchHeat.record(app, g(), vm.nodeTypes, 10 * 60_000L)
+        vm.runCanvasOrBatch()
+        assertEquals(BatchHeat.Ask(sampler(), "seed"), vm.batchAsks)
+        assertEquals("nothing started", false, vm.busy)
+        vm.dismissTimeAsks()
+        assertNull(vm.batchAsks)
+        vm.runCanvasOrBatch()
+        BatchHeat.ticked = 3
+        vm.runTimeTicked(sampler(), "1, 2, 3")
+        ends()
+        assertNull(vm.batchAsks)
+        assertEquals(3, engine.asked.size)
+        vm.openWorkflow(vm.canvas.workflow)
+        assertNull("gone with the flow", BatchHeat.ticked)
+    }
+
+    /** ⚠ A flow made by hand: the windows never set more than 100. */
+    @Test
+    fun moreThanAHundredRunsAreRefused() {
+        set(sampler(), BatchParams.keyFor("seed") to (1..60).joinToString(", "), BatchParams.keyFor("steps") to "4, 5")
+        BatchHeat.ticked = 120
+        vm.runCanvasOrBatch()
+        ends()
+        assertEquals(app.getString(R.string.batch_most, 100), vm.runError)
+        assertEquals(0, engine.asked.size)
     }
 
     private fun com.abrah.nightmare.canvas.RunStatus.waits() = "46" in text

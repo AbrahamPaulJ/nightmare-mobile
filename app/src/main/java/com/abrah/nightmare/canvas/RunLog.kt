@@ -331,7 +331,7 @@ internal fun RunRows(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            if (a.minutes > 0) timeArmed(a.minutes) else if (a.values.isEmpty()) {
+                            if (a.minutes > 0) timeArmed(a.minutes) else if (a.values.isEmpty() || a.count > com.abrah.nightmare.BatchParams.MAX_PER_AXIS) {
                                 stringResource(R.string.log_batching_knob, a.count, a.param.knobWord(context))
                             } else {
                                 stringResource(

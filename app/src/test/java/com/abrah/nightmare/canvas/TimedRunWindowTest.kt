@@ -37,7 +37,7 @@ class TimedRunWindowTest {
     @get:Rule(order = FastIdle.OUTER) val fastIdle = FastIdle()
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-    @After fun gone() { TimedRun.ticked = null }
+    @After fun gone() { TimedRun.ticked = null; com.abrah.nightmare.BatchHeat.ticked = null }
 
     private fun s(id: Int) = rule.activity.getString(id)
     private val seed = NODE_TYPES.getValue("sd15.sample").widgets.first { it.name == "seed" }
@@ -110,6 +110,50 @@ class TimedRunWindowTest {
         timed = null
         rule.waitForIdle()
         assertEquals(under, box(s(R.string.batch_progress).format(3, 8)).left.value, 0.5f)
+    }
+
+    /** The seed's window in a flow whose batch asks from [hotFrom] runs on, with [beside] armed too. */
+    private fun count(n: Int, hotFrom: Int, vararg beside: Pair<String, String>, onSet: (String) -> Unit = {}) {
+        val node = Node("s", "sd15.sample", mapOf(BatchParams.keyFor("seed") to (1..n).joinToString(", ")) + beside)
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.abrah.nightmare.LocalBatchRoom provides com.abrah.nightmare.BatchRoom({ com.abrah.nightmare.Graph(listOf(node)) }, { hotFrom }),
+                ) { BatchDialog(node, seed, 1 + beside.size, onDismiss = {}, onSet = onSet) }
+            }
+        }
+    }
+
+    /** ⭐ GitHub #245: a batch expected to take long wants the tick of a long time. */
+    @Test
+    fun aLongBatchWantsItsTick() {
+        var set: String? = null
+        count(40, hotFrom = 11) { set = it }
+        rule.onNodeWithText(s(R.string.timed_heat)).assertExists()
+        rule.onNodeWithText(s(R.string.inspector_arm)).assertIsNotEnabled()
+        captureScreenRoboImage(goldenPath(this, "batch-count-40"))
+        rule.onNodeWithText(s(R.string.timed_cooling)).performClick()
+        rule.onNodeWithText(s(R.string.inspector_arm)).performClick()
+        assertEquals((1..40).joinToString(", "), set)
+        assertEquals(40, com.abrah.nightmare.BatchHeat.ticked)
+    }
+
+    @Test
+    @Config(qualifiers = "ru-w320dp-h640dp-xhdpi")
+    fun aLongBatchOnANarrowPhone() {
+        count(100, hotFrom = 2)
+        captureScreenRoboImage(goldenPath(this, "batch-count-100-ru-320"))
+    }
+
+    /** ⭐ Two knobs make 100 in all: beside three CFG values the seeds end at 33, and they count together for the tick. */
+    @Test
+    fun theOtherKnobTakesItsShare() {
+        var set: String? = null
+        count(60, hotFrom = 100, BatchParams.keyFor("cfg") to "3, 5, 7") { set = it }
+        rule.onNodeWithText(s(R.string.timed_heat)).assertDoesNotExist()
+        rule.onNodeWithText(s(R.string.inspector_arm)).assertIsEnabled().performClick()
+        assertEquals((1..33).joinToString(", "), set)
+        assertNull(com.abrah.nightmare.BatchHeat.ticked)
     }
 
     @Test

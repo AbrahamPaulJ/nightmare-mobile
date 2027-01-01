@@ -258,4 +258,25 @@ class ChatOwnFlowTest {
         assertSame(vm.chatDesk.canvas, vm.on(vm.chatDesk) { vm.canvas })
         assertSame("back again", vm.openDesk.canvas, vm.canvas)
     }
+
+    /** ⚠ Each file has its own order of saves: with one for both, a save of Default's taken before the Chat's landed was left out. */
+    @Test
+    fun theChatsSaveLeavesDefaultsToLand() {
+        val earlier = vm.openDesk.saveOrder.ticket()
+        call("set_params", """{"prompt":"a red fox"}""")
+        val file = File(app.filesDir, "chat/current.json")
+        until { file.isFile && "a red fox" in file.readText() }
+        var landed = false
+        vm.openDesk.saveOrder.write(earlier) { landed = true }
+        assertTrue(landed)
+    }
+
+    /** ⭐ A Run that went on without a part: the notice names the Chat where it was the Chat's. */
+    @Test
+    fun theNoticeOfAPartLeftOutSaysWhoseRunItWas() {
+        vm.on(vm.chatDesk) { vm.said("output", Said.Note("no details", failed = true)) }
+        assertEquals(app.getString(R.string.agent_title) + ": no details", vm.failure!!.text)
+        vm.said("output", Said.Note("no details", failed = true))
+        assertEquals("no details", vm.failure!!.text)
+    }
 }

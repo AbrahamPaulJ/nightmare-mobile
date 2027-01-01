@@ -889,7 +889,7 @@ internal fun BatchDialog(
     widget: Widget,
     alreadyArmed: Int,
     onDismiss: () -> Unit,
-    /** ⭐ Asked by Run itself ([TimeAsksAgain]): its button runs, and Cancel leaves the time as it is. */
+    /** ⭐ Asked by Run itself ([TimeAsksAgain]): its button runs, and Cancel leaves the batch as it is. */
     asksToRun: Boolean = false,
     onSet: (String) -> Unit,
 ) {
@@ -938,12 +938,14 @@ internal fun BatchDialog(
 
     // ⭐⭐ …or by TIME ([com.abrah.nightmare.TimedRun], Abraham 2026-12-31), for pictures.
     val canTime = isCount && com.abrah.nightmare.TimedRun.fits(node.type)
+    // ⭐ The flow this knob is armed in: what the other knob makes, and from how many runs on a batch wants its tick ([com.abrah.nightmare.BatchHeat]).
+    val room = com.abrah.nightmare.LocalBatchRoom.current
+    val flow = remember(room, node) { (room?.graph?.invoke() ?: com.abrah.nightmare.Graph(listOf(node))) }
+    val key = com.abrah.nightmare.BatchParams.keyFor(widget.name)
+    val beside = remember(flow) { com.abrah.nightmare.BatchParams.runCount(flow.withParams(node.id, mapOf(key to ""))).coerceAtLeast(1) }
+    val most = com.abrah.nightmare.BatchParams.mostOf(widget.name, beside)
     var byTime by remember { mutableStateOf(canTime && com.abrah.nightmare.TimedRun.minutesOf(stored) != null) }
     var minutes by remember { mutableIntStateOf(com.abrah.nightmare.TimedRun.minutesOf(stored) ?: 15) }
-    val hot = byTime && minutes >= com.abrah.nightmare.TimedRun.HOT
-    // ⚠ Never remembered: asked each time so long a time is set.
-    var cooling by remember(hot) { mutableStateOf(false) }
-
     // ⚠⚠ Everything below is DERIVED from the sliders — no second source of
     // truth to drift from them.
     // ⚠⚠ **The sliders CORRECT THEMSELVES rather than letting you build an
@@ -957,10 +959,10 @@ internal fun BatchDialog(
     //  - too FEW (one value): the step is fined back down, because a sweep of
     //    one is not a sweep and the cheapest fix is a smaller stride
     val maxMult = maxStepMultiple(sweep)
-    val fitted = remember(from, to, mult, sweep) {
+    val fitted = remember(from, to, mult, sweep, most) {
         var m = mult.coerceIn(1, maxMult)
         // Coarsen while the count is over the ceiling.
-        while (m < maxMult && sweepCount(from, to, sweep.step, m) > com.abrah.nightmare.BatchParams.MAX_PER_AXIS) m++
+        while (m < maxMult && sweepCount(from, to, sweep.step, m) > most.coerceAtLeast(com.abrah.nightmare.BatchParams.MIN_PER_AXIS)) m++
         // …then fine down while the count is under the floor.
         while (m > 1 && sweepCount(from, to, sweep.step, m) < com.abrah.nightmare.BatchParams.MIN_PER_AXIS) m--
         m
@@ -978,13 +980,21 @@ internal fun BatchDialog(
         byTime -> com.abrah.nightmare.TimedRun.specOf(minutes)
         isList -> listText
         !isRange -> chosen.joinToString(", ")
-        isCount -> (1..count).joinToString(", ")
+        isCount -> (1..com.abrah.nightmare.BatchParams.snappedCount(count, most)).joinToString(", ")
         else -> values.joinToString(", ")
     }
     val others = alreadyArmed -
         (if (com.abrah.nightmare.BatchParams.armed(node, widget.name) != null) 1 else 0)
-    val why = com.abrah.nightmare.BatchParams.refusalFor(widget.name, spec, others)
     val armedValues = com.abrah.nightmare.BatchParams.valuesOf(widget.name, spec, node)
+    val why = com.abrah.nightmare.BatchParams.refusalFor(widget.name, spec, others)
+        ?: if (armedValues.size > most) stringResource(R.string.batch_most, com.abrah.nightmare.BatchParams.MAX_RUNS) else null
+    // ⭐⭐ A long time, or a batch expected to take long (GitHub #245): red, and only with its tick.
+    val asSet = remember(flow, spec) { flow.withParams(node.id, mapOf(key to spec)) }
+    val hotFrom = remember(room, asSet) { room?.hotFrom?.invoke(asSet) ?: Int.MAX_VALUE }
+    val runs = if (byTime || armedValues.isEmpty() || com.abrah.nightmare.TimedRun.on(asSet) != null) 0 else beside * armedValues.size
+    val hot = if (byTime) minutes >= com.abrah.nightmare.TimedRun.HOT else runs >= hotFrom
+    // ⚠ Never remembered: asked each time so long a batch is set.
+    var cooling by remember(hot) { mutableStateOf(false) }
 
     com.abrah.nightmare.ui.StudioDialog(
         ownScroll = true,
@@ -998,7 +1008,7 @@ internal fun BatchDialog(
                 when {
                     isList -> {
                         Text(
-                            stringResource(R.string.inspector_sweep_prompts_note, com.abrah.nightmare.BatchParams.MAX_PER_AXIS),
+                            stringResource(R.string.inspector_sweep_prompts_note, most.coerceAtLeast(com.abrah.nightmare.BatchParams.MIN_PER_AXIS)),
                             style = NoteTextStyle,
                         )
                         StudioTextField(
@@ -1012,7 +1022,7 @@ internal fun BatchDialog(
                     // ⭐ SCHEDULER: a set, with no order to make a range from.
                     !isRange -> {
                         Text(
-                            stringResource(R.string.inspector_pick_up_to, com.abrah.nightmare.BatchParams.MAX_PER_AXIS),
+                            stringResource(R.string.inspector_pick_up_to, most.coerceAtLeast(com.abrah.nightmare.BatchParams.MIN_PER_AXIS)),
                             style = NoteTextStyle,
                         )
                         Row(
@@ -1035,17 +1045,13 @@ internal fun BatchDialog(
                     byTime -> TimeChoice(minutes, onMinutes = { minutes = it }, onCount = { byTime = false })
                     isCount -> {
                         if (canTime) CountOrTime(byTime = false) { byTime = it }
-                        Text(stringResource(R.string.inspector_sweep_count, count), style = MaterialTheme.typography.bodyMedium)
-                        Slider(
-                            value = count.toFloat(),
-                            onValueChange = {
-                                count = it.roundToInt().coerceIn(
-                                    com.abrah.nightmare.BatchParams.MIN_PER_AXIS, com.abrah.nightmare.BatchParams.MAX_PER_AXIS,
-                                )
-                            },
-                            valueRange = com.abrah.nightmare.BatchParams.MIN_PER_AXIS.toFloat()..com.abrah.nightmare.BatchParams.MAX_PER_AXIS.toFloat(),
-                            steps = com.abrah.nightmare.BatchParams.MAX_PER_AXIS - com.abrah.nightmare.BatchParams.MIN_PER_AXIS - 1,
-                            modifier = Modifier.fillMaxWidth(),
+                        // ⭐ The time slider's own uneven steps ([TimeChoice]), up to what the other knob leaves, red from where it asks.
+                        if (most > com.abrah.nightmare.BatchParams.MIN_PER_AXIS) SliderRow(
+                            Widget("count", "int", min = com.abrah.nightmare.BatchParams.MIN_PER_AXIS.toDouble(), max = most.toDouble(), fine = true),
+                            com.abrah.nightmare.BatchParams.snappedCount(count, most).toString(),
+                            onSet = { v -> v.toIntOrNull()?.let { count = it } }, label = stringResource(R.string.timed_how_many),
+                            snap = { com.abrah.nightmare.BatchParams.snappedCount(it, most) },
+                            redFrom = if (hotFrom == Int.MAX_VALUE) hotFrom else (hotFrom + beside - 1) / beside,
                         )
                     }
                     // ⭐ RANGE: from, to, and a step that only gets coarser.
@@ -1110,6 +1116,7 @@ internal fun BatchDialog(
             StudioButton(
                 onClick = {
                     if (byTime) com.abrah.nightmare.TimedRun.ticked = com.abrah.nightmare.TimedRun.Set(node.id, minutes).takeIf { hot }
+                    else com.abrah.nightmare.BatchHeat.ticked = runs.takeIf { hot }
                     onSet(spec); onDismiss()
                 },
                 enabled = why == null && (!hot || cooling),

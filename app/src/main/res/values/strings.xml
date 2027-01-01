@@ -1043,6 +1043,7 @@
     <string name="mask_objects_not_found">no %1$s found in this picture. Paint the area to repaint</string>
     <string name="batch_nothing_to_sweep_values">nothing to batch. Check the values</string>
     <string name="batch_nothing_to_collect">nothing to collect. This graph makes no final picture</string>
+    <string name="batch_most">A batch has at most %1$d runs. Choose fewer values, or clear the other setting.</string>
     <string name="batch_two_endings">two endings (%1$s). A batch needs one</string>
     <string name="models_named_not_installed">%1$s is not installed</string>
     <string name="models_named_incomplete">%1$s is incomplete: missing %2$s</string>
@@ -1838,7 +1839,6 @@
     <string name="palette_node_animate">Animate portrait</string>
     <string name="palette_about_animate">a photo of a face moved like the face in a video you choose (LivePortrait)</string>
     <!-- review fixes (2026-10-22): canvas, inspector, ui -->
-    <string name="inspector_sweep_count">How many: %1$d</string>
     <string name="inspector_sweep_seeds">%1$d runs, each with a new random seed</string>
     <string name="inspector_sweep_prompts_note">One prompt per line, up to %1$d.</string>
     <string name="inspector_sweep_prompts">%1$d runs, one for each prompt</string>
