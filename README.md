@@ -41,6 +41,12 @@ models to download, or your own (experimental). The other models need a Snapdrag
 | **Offline and private** | Nothing is uploaded, and there is no account. An optional content filter and an optional local API (AUTOMATIC1111's `/sdapi/v1/txt2img`) are in Settings. |
 
 <p align="center">
+  <img src="docs/media/app-3d.png" width="48%" alt="Image to 3D in Nightmare Mobile: a photo of an anime figurine with silver twintails on the left, and below it the 3D model TRELLIS.2 made from it">
+  <img src="docs/media/app-3d.webp" width="48%" alt="The finished 3D model in full screen, turned once all the way round with a finger: front, side, back and front again">
+</p>
+<p align="center"><em>Image to 3D with TRELLIS.2: one photo becomes a 3D model you can turn and save. Made on a Galaxy S25 Ultra in about 6 minutes.</em></p>
+
+<p align="center">
   <img src="docs/media/app-inpaint.png" width="48%" alt="Nightmare Mobile's Default view on a phone: the prompt and the photo on the left, the settings of Anima Inpaint on the right, Run at the bottom">
   <img src="docs/media/app-swap.gif" width="48%" alt="A finished character swap made on the phone with Anima Inpaint: the slider goes from the photo to the result, one character is replaced in both panels and the rest stays">
 </p>
