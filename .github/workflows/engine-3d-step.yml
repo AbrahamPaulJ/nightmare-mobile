@@ -187,3 +187,13 @@ jobs:
           ls -la out; sha256sum out/*
       - uses: actions/upload-artifact@v4
         with: { name: phone-step, path: out/ }
+      # Android's C++ library, not the runner's: a table that is quick with one can take minutes with the other. The object is one this workflow made itself from a drawing.
+      - uses: actions/download-artifact@v4
+        with: { name: model-object-q8, path: in, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - name: The painter on a whole object, in two minutes at most
+        run: |
+          set -euo pipefail; sudo apt-get install -y -qq clang libc++-dev libc++abi-dev > /dev/null; pip install -q --break-system-packages pillow
+          clang++ -stdlib=libc++ -O2 -std=c++17 -pthread -Isrc/include -Isrc/thirdparty/cgltf -Isrc/thirdparty/stb src/src/painter.cpp -o paint
+          python3 this/step/png_glb.py "$(find in -name '*.glb' | head -1)" object.glb; C=$(find in -name '*_cutout.png' | head -1)
+          time timeout 120 ./paint colour object.glb "$C" painted.glb | tee paint.txt
+          grep -q "@3d done" paint.txt; grep -Eq "outlines overlap 0\.(8[5-9]|9)" paint.txt; [ "$(stat -c %s painted.glb)" -gt 1000000 ]
