@@ -2,11 +2,13 @@ package com.abrah.nightmare.three
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.util.Log
 import com.abrah.nightmare.BackendProcess
 import com.abrah.nightmare.Matte
 import com.abrah.nightmare.NeedsDownload
 import com.abrah.nightmare.segment.Cutout
 import com.abrah.nightmare.segment.SubjectMatte
+import kotlinx.coroutines.CancellationException
 
 /**
  * ⭐⭐ The picture Image to 3D's program reads: the object on nothing, cut out by the app's own background remover ([Cutout]).
@@ -63,8 +65,21 @@ object ObjectCut {
      * ⭐⭐ A second look at the object alone, cut from the photo's own pixels: the remover sees every picture at 512x512, so a small object
      * came out with a pale rim and its narrow gaps closed. Null when it fills enough of the photo ([CLOSER_UNDER]), or when the
      * second look lost part of it. ⚠ The program crops to the object anyway, so the smaller picture changes nothing else.
+     * ⚠ A second look that fails (too little memory) costs nothing: the first cut is good. A cancel is still a cancel.
      */
-    internal fun closer(photo: Bitmap, first: Bitmap, look: (Bitmap) -> Bitmap): Bitmap? {
+    internal fun closer(photo: Bitmap, first: Bitmap, look: (Bitmap) -> Bitmap): Bitmap? = try {
+        nearer(photo, first, look)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: InterruptedException) {
+        throw e
+    } catch (e: Exception) {
+        null.also { Log.w(TAG, "the second look failed, the first cut stands", e) }
+    } catch (e: OutOfMemoryError) {
+        null.also { Log.w(TAG, "no memory for the second look, the first cut stands", e) }
+    }
+
+    private fun nearer(photo: Bitmap, first: Bitmap, look: (Bitmap) -> Bitmap): Bitmap? {
         val w = first.width
         val h = first.height
         val grey = pixels(first)
@@ -84,6 +99,7 @@ object ObjectCut {
     }
 
     private const val SOLID = 127
+    private const val TAG = "ObjectCut"
 
     /** ⚠ Pure: left, top, right, bottom (the last two past the end) of what is more than half there in the grey [px], with 6 % around it; null when nothing is. */
     internal fun boxOf(px: IntArray, w: Int, h: Int): IntArray? {
