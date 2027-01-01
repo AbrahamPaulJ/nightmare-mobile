@@ -5,6 +5,7 @@ set -e
 H=$(cd "$(dirname "$0")" && pwd); B=$(mktemp -d); S="$1/src/ggml-hexagon"; tr -d '\r' < "$S/ggml-hexagon.cpp" > $B/h.cpp
 { grep -E '^(static .*(opt_w8a8|opt_w8a8_keep|nm_w8a8_force|nm_keep_wasted|nm_keep_allowed)[ {=]|#define NM_KEEP_MAX_WASTED)' $B/h.cpp
   sed -n '/^struct ggml_hexagon_tensor_extra {/,/^};/p' $B/h.cpp
+  sed -n '/^static bool ggml_hexagon_keep_name(/,/^}/p' $B/h.cpp  # dit/336
   sed -n '/^static size_t ggml_hexagon_keep_tail_size(/,/^}/p' $B/h.cpp
   sed -n '/^static void ggml_hexagon_keep_weights(/,/^}/p' $B/h.cpp; } > $B/keep.inc
 [ "$(grep -c 'drop_kept()\|HTP_MM_W8A8_KEEP_STORE\|^static size_t ggml_hexagon_keep_tail_size' $B/keep.inc)" -ge 4 ] || { echo "the host's code was not found"; exit 3; }
