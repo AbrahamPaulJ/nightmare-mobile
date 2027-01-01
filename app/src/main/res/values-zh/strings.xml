@@ -229,6 +229,8 @@
     <string name="prompt_model_option">%1$s（来自 %2$s）</string>
     <string name="enhance_write">撰写</string>
     <string name="enhance_working">正在手机上撰写更完整的提示词…</string>
+    <string name="prompt_again_less">模型已停止。正在用更少的内存重试…</string>
+    <string name="prompt_on_cpu">现在在 CPU 上运行，需要更长时间…</string>
     <string name="prompt_engine_coming">正在下载新版提示词引擎…</string>
     <string name="enhance_use">使用</string>
     <string name="enhance_again">再试一次</string>

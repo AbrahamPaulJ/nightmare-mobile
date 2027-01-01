@@ -244,6 +244,8 @@
 <string name="prompt_model_option">%1$s（%2$s から）</string>
 <string name="enhance_write">作成</string>
 <string name="enhance_working">端末で詳しいプロンプトを作成中…</string>
+<string name="prompt_again_less">モデルが停止しました。メモリを減らして再試行中…</string>
+<string name="prompt_on_cpu">CPU で実行中です。時間がかかります…</string>
 <string name="prompt_engine_coming">新しいプロンプトエンジンを取得中…</string>
 <string name="enhance_use">使う</string>
 <string name="enhance_again">もう一度</string>

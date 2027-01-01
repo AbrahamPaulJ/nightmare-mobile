@@ -1,0 +1,201 @@
+package com.abrah.nightmare.vlm
+
+import android.app.ApplicationExitInfo
+import android.os.Bundle
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.DeviceProbe
+import com.abrah.nightmare.ModelCatalog
+import com.abrah.nightmare.R
+import com.abrah.nightmare.sparseFile
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * ⭐⭐ GitHub #248 (an S23 Ultra, one NPU session): Enhance on the 8B of a Klein 9B ended its process at the first graph, every time. Through the
+ * real service, only the engine's writing stood in for: once more with less, then the CPU, and the next question starts where this one answered.
+ */
+@RunWith(RobolectricTestRunner::class)
+class BigOnOneSessionTest {
+    private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val vd = VisionDescriber
+    private val marks = app.getSharedPreferences("vlm", 0)
+    private val key = "llm.gguf:${PromptSources.QWEN3_8B.bytes}"
+    private val crash = ApplicationExitInfo.REASON_CRASH_NATIVE
+
+    /** What each try was sent, and what the window said meanwhile. */
+    private class Try(val devices: String, val layers: Int, val ctx: Int, val hostOff: Boolean, val said: Int?)
+    private val tries = CopyOnWriteArrayList<Try>()
+
+    @Before @After
+    fun clean() {
+        ModelCatalog.root(app).deleteRecursively()
+        VlmService.standIn = null
+        vlmProcess(app, null)
+        vd.appContext = null
+        vd.devicesOverride = null
+        VlmExit.waitMs = 300L
+        marks.edit().clear().commit()
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 73, vtcmMb = 8, measured = true, soc = "SM8550", ramBytes = 11L shl 30))
+        EnhanceSettings.setModel(app, PromptSources.Kind.SHIPPED)
+    }
+
+    @After
+    fun chipBack() = DeviceProbe.measuredForTest(null)
+
+    private fun ended(reason: Int): Nothing {
+        vlmProcess(app, null)
+        shadowOf(app.getSystemService(android.app.ActivityManager::class.java)).addApplicationExitInfo(
+            org.robolectric.shadows.ShadowActivityManager.ApplicationExitInfoBuilder.newBuilder()
+                .setProcessName(app.packageName + ":vlm").setPid(4301).setReason(reason).setStatus(6).setTimestamp(System.currentTimeMillis()).build(),
+        )
+        throw IllegalStateException(VisionDescriber.PROCESS_ENDED)
+    }
+
+    private fun phone(write: (Try) -> String) {
+        sparseFile(File(ModelCatalog.root(app), "flux2_klein_9b/llm.gguf"), PromptSources.QWEN3_8B.bytes)
+        EnhanceSettings.setModel(app, PromptSources.Kind.QWEN3_8B)
+        val s = Robolectric.buildService(VlmService::class.java).create().get()
+        VlmService.standIn = { d: Bundle, _ ->
+            vlmProcess(app, 4301)
+            val t = Try(
+                d.getString(VlmService.K_DEVICES)!!, d.getInt(VlmService.K_NPU_LAYERS), d.getInt(VlmService.K_CTX),
+                d.getBoolean(VlmService.K_HOSTBUF_OFF), vd.again.value,
+            )
+            tries += t
+            write(t)
+        }
+        shadowOf(app).setComponentNameAndServiceForBindService(android.content.ComponentName(app, VlmService::class.java), s.onBind(null))
+        vlmProcess(app, 4301)
+    }
+
+    private fun enhance(ask: VisionPrompts.Ask = VisionPrompts.Ask("Be short.", "a cat", 300, 0.3f, 1)): Result<String> {
+        tries.clear()
+        var out: Result<String>? = null
+        Thread { out = runCatching { vd.rewrite(app, ask) } }.start()
+        repeat(2_000) { if (out == null) { shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10) } }
+        assertNull("the window's line went with the answer", vd.again.value)
+        return out ?: throw AssertionError("no answer")
+    }
+
+    private fun walked() = tries.map { "${it.devices} ${it.layers} ${it.ctx}${if (it.hostOff) " apart" else ""}" }
+    private val whole = "HTP0 24 4096"
+    private val less = "HTP0 16 2048 apart"
+    private val cpu = "none 0 4096"
+
+    @Test
+    fun aCrashIsTriedWithLessAndThatIsKept() {
+        phone { if (it.hostOff) "A cat." else ended(crash) }
+        assertEquals("A cat.", enhance().getOrThrow())
+        assertEquals(listOf(whole, less), walked())
+        assertEquals(listOf(null, R.string.prompt_again_less), tries.map { it.said })
+        assertEquals("A cat.", enhance().getOrThrow())
+        assertEquals("the next one starts there, and says nothing", listOf(less), walked())
+        assertEquals(listOf(null), tries.map { it.said })
+    }
+
+    /** ⭐ The step that must answer in any case: both tries on the NPU crash. */
+    @Test
+    fun aSecondCrashGoesToTheCpuAndThatIsKept() {
+        phone { if (it.devices == "none") "A cat." else ended(crash) }
+        assertEquals("A cat.", enhance().getOrThrow())
+        assertEquals(listOf(whole, less, cpu), walked())
+        assertEquals(listOf(null, R.string.prompt_again_less, R.string.prompt_on_cpu), tries.map { it.said })
+        assertEquals("A cat.", enhance().getOrThrow())
+        assertEquals(listOf(cpu), walked())
+        assertEquals("slow every time, so said every time", listOf(R.string.prompt_on_cpu), tries.map { it.said })
+        vd.forgetDevices(app)
+        enhance()
+        assertEquals("a fresh start walks it again", 3, tries.size)
+    }
+
+    @Test
+    fun aModelOrContextThatDoesNotFitThereWalksTheSameWay() {
+        for (words in listOf("could not load the model /x/llm.gguf", "could not create a context of 4096 tokens", "reading the prompt failed at token 0", "decode failed after 0 tokens")) {
+            marks.edit().clear().commit()
+            phone { if (it.devices == "none") "A cat." else { vlmProcess(app, null); error(words) } }
+            assertEquals(words, "A cat.", enhance().getOrThrow())
+            assertEquals(words, listOf(whole, less, cpu), walked())
+        }
+    }
+
+    /** ⚠ Every step crashed: the failure has each try in its log, and the next question passes over the model. */
+    @Test
+    fun threeCrashesAreSaidWithTheirLog() {
+        phone { ended(crash) }
+        val e = enhance().exceptionOrNull()
+        assertTrue("$e", e is VisionDescriber.DidNotLoad)
+        assertEquals(listOf(whole, less, cpu), walked())
+        val log = PromptModelLog.of(e)!!
+        for (s in listOf("try 1: NPU sessions HTP0,", "try 2: NPU sessions HTP0, fewer layers there", "try 3: NPU sessions none", "crashed in native code")) assertTrue("$s in\n$log", s in log)
+        assertNull(vd.source(app, picture = false))
+    }
+
+    /** ⭐ The CPU is slow, so it gets cancelled: the next tap starts there and not at the two crashes, and no line is left for the next window. */
+    @Test
+    fun aCancelOnTheCpuKeepsTheWalkAndLeavesNoLine() {
+        val go = java.util.concurrent.CountDownLatch(1)
+        phone { if (it.devices != "none") ended(crash) else { go.await(20, java.util.concurrent.TimeUnit.SECONDS); "A cat." } }
+        var out: Result<String>? = null
+        Thread { out = runCatching { vd.rewrite(app, VisionPrompts.Ask("Be short.", "a cat", 300, 0.3f, 1)) } }.start()
+        fun until(ok: () -> Boolean) { repeat(1_000) { if (!ok()) { shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10) } }; assertTrue(ok()) }
+        until { tries.size == 3 }
+        assertEquals(R.string.prompt_on_cpu, vd.again.value)
+        vd.cancel()
+        until { out != null }
+        assertTrue("$out", out!!.exceptionOrNull() is java.util.concurrent.CancellationException)
+        assertNull(vd.again.value)
+        go.countDown()
+        assertEquals("A cat.", enhance().getOrThrow())
+        assertEquals(listOf(cpu), walked())
+    }
+
+    /** ⭐ Android kept no reason for the end: it is walked too, not given up after one try. */
+    @Test
+    fun anEndWithoutAReasonIsWalkedToo() {
+        phone { if (it.devices == "none") "A cat." else { vlmProcess(app, null); error(VisionDescriber.PROCESS_ENDED) } }
+        assertEquals("A cat.", enhance().getOrThrow())
+        assertEquals(listOf(whole, less, cpu), walked())
+    }
+
+    /** ⚠ Android took it because memory was short: another load would be taken as well. */
+    @Test
+    fun aKillForMemoryIsNotTriedAgain() {
+        phone { ended(ApplicationExitInfo.REASON_LOW_MEMORY) }
+        assertTrue(enhance().isFailure)
+        assertEquals(listOf(whole), walked())
+    }
+
+    /** ⭐ A phone that met this before the repair is marked "did not load": it gets its try again. ⚠ Two sessions keep their mark. */
+    @Test
+    fun theOldMarkCountsNoLongerOnOneSession() {
+        phone { "A cat." }
+        marks.edit().putBoolean("not_loaded:$key", true).commit()
+        assertEquals(PromptSources.Kind.QWEN3_8B, vd.source(app, picture = false)?.kind)
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11L shl 30))
+        assertNull(vd.source(app, picture = false))
+    }
+
+    /** ⚠ The smaller context never cuts a question: a long one keeps the usual size, and nothing else gets the small one. */
+    @Test
+    fun theSmallerContextIsForWhatFitsIt() {
+        fun ask(words: Int, answer: Int = 600) = VisionPrompts.Ask("", "word ".repeat(words), answer, 0.3f, 1)
+        assertEquals(2048, PromptSources.ctxFor(ask(400), less = true))
+        assertEquals(4096, PromptSources.ctxFor(ask(400)))
+        assertEquals(4096, PromptSources.ctxFor(ask(1_000), less = true))
+        assertEquals(8192, PromptSources.ctxFor(ask(2_500), less = true))
+        phone { if (it.hostOff) "A cat." else ended(crash) }
+        enhance(ask(1_000)).getOrThrow()
+        assertEquals(listOf(whole, "HTP0 16 4096 apart"), walked())
+        assertEquals("two sessions hold it whole", 99, PromptSources.npuLayers(vd.source(app, false)!!, VisionDescriber.TWO_SESSIONS, less = true))
+    }
+}

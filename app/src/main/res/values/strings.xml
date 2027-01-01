@@ -252,6 +252,8 @@
     <string name="prompt_model_option">%1$s, from %2$s</string>
     <string name="enhance_write">Write</string>
     <string name="enhance_working">Writing a fuller prompt on the phone…</string>
+    <string name="prompt_again_less">The model stopped. Trying once more with less memory…</string>
+    <string name="prompt_on_cpu">Running on the CPU now. This takes longer…</string>
     <string name="prompt_engine_coming">Getting a newer prompt engine…</string>
     <string name="enhance_use">Use it</string>
     <string name="enhance_again">Try again</string>

@@ -232,6 +232,8 @@
     <string name="prompt_model_option">%1$s, из %2$s</string>
     <string name="enhance_write">Написать</string>
     <string name="enhance_working">Пишу подробный промпт на телефоне…</string>
+    <string name="prompt_again_less">Модель остановилась. Пробую ещё раз с меньшим объёмом памяти…</string>
+    <string name="prompt_on_cpu">Теперь работает на CPU. Это дольше…</string>
     <string name="prompt_engine_coming">Загружаю новый движок промптов…</string>
     <string name="enhance_use">Использовать</string>
     <string name="enhance_again">Ещё вариант</string>

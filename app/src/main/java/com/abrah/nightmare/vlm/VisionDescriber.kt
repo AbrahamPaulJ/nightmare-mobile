@@ -105,8 +105,12 @@ object VisionDescriber : DescribeModel {
         else -> null
     }
 
-    /** Where one try runs: the NPU sessions, whether the vision encoder reads the picture on the NPU, and [matrixUnitOff]. */
-    internal data class Route(val devices: String, val visionNpu: Boolean, val matrixOff: Boolean = false)
+    /**
+     * Where one try runs: the NPU sessions, whether the vision encoder reads the picture on the NPU, and [matrixUnitOff].
+     * ⭐ [less]: a big model on one session with fewer layers there ([PromptSources.npuLayers]), the smaller context where the question fits it,
+     * and the CPU's layers out of the NPU's reach ([VlmService.K_HOSTBUF_OFF]).
+     */
+    internal data class Route(val devices: String, val visionNpu: Boolean, val matrixOff: Boolean = false, val less: Boolean = false)
 
     /**
      * ⭐ The route to try after [route] failed with [error], or null to give up. Two ladders:
@@ -119,11 +123,15 @@ object VisionDescriber : DescribeModel {
      *   2026-12-24), for a file that is there ([fileOk]); the shipped model loads it for Enhance too, so that needs no [picture].
      * ⭐ And one step for a process that CRASHED on two sessions ([crashed]; TG-099, a HONOR with an 8 Gen 3): once on one session. ⚠ Not when
      *   Android ended it for memory: the second load would be taken as well.
+     * ⭐ GitHub #248 (an S23 Ultra, v73): a big model on ONE session crashed at the first graph, the session's address window being full. Then once more
+     *   with [Route.less], then on the CPU alone: slow, but an answer. The same when the load, its context or a graph was refused there ([ON_THE_NPU]).
      */
     internal fun nextRoute(
         route: Route, error: String?, picture: Boolean, fileOk: Boolean, pinned: Boolean, big: Boolean = false, crashed: Boolean = false,
     ): Route? = when {
         error == null -> null
+        big && route.devices == "HTP0" && fileOk && !pinned && (crashed && error == PROCESS_ENDED || ON_THE_NPU.any { error.startsWith(it) }) ->
+            if (!route.less) route.copy(less = true) else Route("none", visionNpu = false)
         error == PROCESS_ENDED -> if (crashed && route.devices == TWO_SESSIONS && fileOk && !pinned && !big) route.copy(devices = "HTP0") else null
         error.startsWith(LOAD_FAILED) ->
             if (fileOk && !pinned && !big) fallbackDevices(route.devices)?.let { route.copy(devices = it) } else null
@@ -149,6 +157,23 @@ object VisionDescriber : DescribeModel {
     private const val KEY_VISION_CPU = "vision_cpu"
     private const val KEY_NOT_LOADED = "not_loaded"
 
+    /** ⭐ [KEY_NOT_LOADED] on a phone with one NPU session. ⚠ A name of its own: the old mark there was set after one try, before [Route.less] and the CPU. */
+    private const val KEY_NOT_LOADED_ONE = "one_not_loaded"
+
+    /** ⭐ What a big model answered with on one session after a crash ([nextRoute]): [STEP_LESS] or [STEP_CPU]. */
+    private const val KEY_STEP = "one_step"
+    private const val STEP_LESS = "less"
+    private const val STEP_CPU = "cpu"
+    private val KEYS = listOf(KEY_DEVICES, KEY_VISION_CPU, KEY_NOT_LOADED, KEY_NOT_LOADED_ONE, KEY_STEP)
+
+    private fun stepOf(r: Route): String? = if (r.less) STEP_LESS else if (r.devices == "none") STEP_CPU else null
+
+    private fun oneSession(): Boolean = runCatching { devicesFor(DeviceProbe.caps()) }.getOrNull() == "HTP0"
+    private fun notLoadedKey(s: PromptSources.Source): String = PromptSources.prefKey(if (oneSession()) KEY_NOT_LOADED_ONE else KEY_NOT_LOADED, s)
+
+    private fun learnedStep(ctx: Context, s: PromptSources.Source): String? = if (!s.kind.big || !oneSession()) null else
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PromptSources.prefKey(KEY_STEP, s), null)
+
     /** ⭐ The NPU sessions [s] loaded on here, per model ([PromptSources.prefKey], TG-009). */
     private fun learnedDevices(ctx: Context, s: PromptSources.Source): String? =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PromptSources.prefKey(KEY_DEVICES, s), null)
@@ -157,7 +182,7 @@ object VisionDescriber : DescribeModel {
 
     /** ⭐ A big model that did not load here ([remembersBigFailure]). */
     private fun notLoaded(ctx: Context, s: PromptSources.Source): Boolean =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(PromptSources.prefKey(KEY_NOT_LOADED, s), false)
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(notLoadedKey(s), false)
 
     /** ⭐ This phone's NPU could not read a picture once and the CPU could ([nextRoute]): the encoder stays on the CPU. */
     private fun learnedVisionCpu(ctx: Context, s: PromptSources.Source): Boolean =
@@ -165,9 +190,9 @@ object VisionDescriber : DescribeModel {
 
     /** ⭐ Back to the chip's own choice for [s] alone. */
     internal fun forgetDevices(ctx: Context, s: PromptSources.Source) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .remove(PromptSources.prefKey(KEY_DEVICES, s)).remove(PromptSources.prefKey(KEY_VISION_CPU, s))
-            .remove(PromptSources.prefKey(KEY_NOT_LOADED, s)).apply()
+        val edit = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        KEYS.forEach { edit.remove(PromptSources.prefKey(it, s)) }
+        edit.apply()
     }
 
     /**
@@ -177,7 +202,7 @@ object VisionDescriber : DescribeModel {
     fun forgetDevices(ctx: Context) {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val edit = prefs.edit()
-        prefs.all.keys.filter { k -> listOf(KEY_DEVICES, KEY_VISION_CPU, KEY_NOT_LOADED).any { k == it || k.startsWith("$it:") } }.forEach { edit.remove(it) }
+        prefs.all.keys.filter { k -> KEYS.any { k == it || k.startsWith("$it:") } }.forEach { edit.remove(it) }
         edit.apply()
     }
 
@@ -343,6 +368,9 @@ object VisionDescriber : DescribeModel {
 
     /** ⭐ Enhance is writing: its dialog comes back when a tap on the model popup started it ([com.abrah.nightmare.canvas.EnhanceToggle]). */
     internal val rewriting = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** ⭐ What the window says in place of its own line while the model tries again with less, or runs on the CPU because of it ([nextRoute]); null = nothing. */
+    internal val again = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
 
     private val asks = Asks()
 
@@ -566,14 +594,16 @@ object VisionDescriber : DescribeModel {
         // an image model's encoder loads its projector only for a picture, ~0.8 to 1.2 GB less for Enhance.
         val projector = source.mmproj != null && (picture || source.shipped)
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
-        val devices = devicesOverride ?: learnedDevices(ctx, source) ?: caps?.let { devicesFor(it) } ?: "none"
+        val step = if (devicesOverride == null) learnedStep(ctx, source) else null
+        val devices = devicesOverride ?: (if (step == STEP_CPU) "none" else null) ?: learnedDevices(ctx, source) ?: caps?.let { devicesFor(it) } ?: "none"
         val first = Route(
             devices, visionNpu = !visionOnCpu && !learnedVisionCpu(ctx, source) && devices != "none",
-            matrixOff = matrixUnitOff(caps, devices) || matrixOffOverride,
+            matrixOff = matrixUnitOff(caps, devices) || matrixOffOverride, less = step == STEP_LESS && devices == "HTP0",
         )
         // ⚠ Still loaded from the answer before: its memory is taken already, and asking for it again stopped the checkpoint for nothing,
         // or refused a second Describe during a render for want of memory it did not need.
-        val ctxTokens = PromptSources.ctxFor(ask, if (picture) IMAGE_TOKENS else 0)
+        fun tokensOn(r: Route) = PromptSources.ctxFor(ask, if (picture) IMAGE_TOKENS else 0, r.less)
+        var ctxTokens = tokensOn(first)
         val room = PromptSources.needFree(source, projector, ctxTokens, PromptSources.splits(source, devices), ask.keep)
         val need = if (stillLoaded(ctx, loadKey(source, projector, first, ctxTokens))) null else room
         val log = PromptModelLog.start(ctx, source, projector, ctxTokens, ask.keep, need)
@@ -585,7 +615,15 @@ object VisionDescriber : DescribeModel {
         val fileOk = modelOverride?.let { File(it).isFile } ?: source.whole()
         val pinned = devicesOverride != null
         var askedAgain = false
-        while (true) {
+        // ⚠ Android gives the ended process's 4 to 5 GB back over a moment: looked at once, a checkpoint was stopped for nothing.
+        fun roomAgain() {
+            val by = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            while (freeNow(ctx) < room && !asks.isCancelled(n) && System.nanoTime() < by) Thread.sleep(50)
+            if (asks.isCancelled(n)) throw java.util.concurrent.CancellationException("cancelled")
+            try { freeMemoryFor(ctx, room, chat = n < 0) } catch (b: Busy) { throw log.onto(b) }
+        }
+        try { while (true) {
+            if (asks.shows(n)) again.value = if (source.kind.big && !pinned && route.devices == "none" && oneSession()) R.string.prompt_on_cpu else if (route.less && !first.less) R.string.prompt_again_less else null
             val since = System.currentTimeMillis()
             vlmPid = 0
             try {
@@ -595,7 +633,8 @@ object VisionDescriber : DescribeModel {
                 loaded = processes(ctx).firstOrNull()?.let { it to key }
                 // ⭐ Remembered only once it has LOADED (and read the picture) there, for this model only.
                 val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                if (route.devices != first.devices) prefs.putString(PromptSources.prefKey(KEY_DEVICES, source), route.devices)
+                if (source.kind.big && oneSession() && !pinned) stepOf(route)?.let { prefs.putString(PromptSources.prefKey(KEY_STEP, source), it) }
+                else if (route.devices != first.devices) prefs.putString(PromptSources.prefKey(KEY_DEVICES, source), route.devices)
                 if (first.visionNpu && !route.visionNpu) prefs.putBoolean(PromptSources.prefKey(KEY_VISION_CPU, source), true)
                 prefs.apply()
                 log.tried(route, picture, System.currentTimeMillis() - since, null, emptyList())
@@ -610,27 +649,28 @@ object VisionDescriber : DescribeModel {
                     askedAgain = true
                     Log.w(TAG, "the process ended before it took the question: asked once more")
                     loaded = null
-                    // ⚠ Android gives the ended process's 4 to 5 GB back over a moment: looked at once, a checkpoint was stopped for nothing.
-                    val by = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
-                    while (freeNow(ctx) < room && !asks.isCancelled(n) && System.nanoTime() < by) Thread.sleep(50)
-                    if (asks.isCancelled(n)) throw java.util.concurrent.CancellationException("cancelled")
-                    try { freeMemoryFor(ctx, room, chat = n < 0) } catch (b: Busy) { throw log.onto(b) }
+                    roomAgain()
                     continue
                 }
                 // ⭐ The CPU could not read it either: say both, the engine's own words first.
                 if (npuError != null && !route.visionNpu && readerFailed(msg)) throw log.onto(IOException(bothFailed(npuError, msg), e))
                 val big = source.kind.big
-                val next = nextRoute(route, msg, picture, fileOk, pinned, big, crashed = (e as? VlmEnded)?.exit?.crashed == true)
+                val next = nextRoute(route, msg, picture, fileOk, pinned, big, crashed = (e as? VlmEnded)?.let { it.taken && (it.exit?.crashed ?: big) } == true)
                 if (next == null) {
                     // ⭐ An 8B or 9B that did not load on two sessions, or whose process was killed: remembered, so the next
                     // call passes over it ([PromptSources.usable]) instead of trying it again or walking it down to the CPU.
                     // ⚠ One that ended before the question's turn says nothing about the model.
-                    if ((e as? VlmEnded)?.taken != false && remembersBigFailure(msg, big, route == first, fileOk, pinned)) {
+                    if ((e as? VlmEnded)?.taken != false && remembersBigFailure(msg, big, route == first || route.devices == "none", fileOk, pinned)) {
                         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                            .putBoolean(PromptSources.prefKey(KEY_NOT_LOADED, source), true).apply()
+                            .putBoolean(notLoadedKey(source), true).apply()
                         throw log.onto(DidNotLoad(source.kind, msg, e))
                     }
                     throw log.onto(e)
+                }
+                // ⭐ After a crash there, kept at once: the CPU is slow, and a Cancel in it sent the next tap through both crashes again.
+                // ⚠ Not after a refused load: that can be a moment's lack of memory.
+                if (e is VlmEnded && big && !pinned && oneSession()) stepOf(next)?.let {
+                    ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PromptSources.prefKey(KEY_STEP, source), it).apply()
                 }
                 if (next.visionNpu != route.visionNpu) npuError = msg
                 // ⚠ The sessions are read once per process ([VlmService]), and a session whose graph failed is not
@@ -638,9 +678,10 @@ object VisionDescriber : DescribeModel {
                 Log.w(TAG, "failed on $route ($msg): ending the process, then $next")
                 // ⚠ One that ended by itself is gone: asking for it would start a new one only to end it.
                 if (processes(ctx).isNotEmpty()) endProcess(ctx)
+                if (next.less != route.less) { loaded = null; roomAgain(); ctxTokens = tokensOn(next) }
                 route = next
             }
-        }
+        } } finally { if (asks.shows(n) || n > 0 && asks.isCancelled(n)) again.value = null }
     }
 
     /** The `:vlm` process the question under way went to; 0 = not known. ⚠ Android's list no longer has it once it is gone. */
@@ -661,7 +702,7 @@ object VisionDescriber : DescribeModel {
 
     /** What makes [VlmService] load again when it changes: the files, the sessions, where the encoder runs, the context's size. */
     private fun loadKey(s: PromptSources.Source, projector: Boolean, r: Route, ctxTokens: Int): String =
-        listOf(modelOverride ?: s.model.path, if (projector) s.mmproj?.path else null, r.devices, r.visionNpu, imageTokens(r.visionNpu), ctxTokens, r.matrixOff)
+        listOf(modelOverride ?: s.model.path, if (projector) s.mmproj?.path else null, r.devices, r.visionNpu, imageTokens(r.visionNpu), ctxTokens, r.matrixOff, r.less)
             .joinToString("|")
 
     private fun stillLoaded(ctx: Context, key: String): Boolean = loaded?.let { (pid, k) -> k == key && pid in processes(ctx) } == true
@@ -671,7 +712,7 @@ object VisionDescriber : DescribeModel {
      * passes over it. Not only the engine's own refusal: on a 12 GB phone the likelier end of a 5 GB model is the
      * low-memory killer taking the `:vlm` process ([PROCESS_ENDED]), or no memory left for the context ([CONTEXT_FAILED]).
      * Without them every Enhance tap loaded the 9B again and was killed again. Those two only on the [firstRoute]; never
-     * for a file that is not whole ([fileOk]) or sessions the harness pinned ([pinned]).
+     * for a file that is not whole ([fileOk]) or sessions the harness pinned ([pinned]). ⭐ [firstRoute]: or the last one, the CPU after a crash.
      */
     internal fun remembersBigFailure(error: String, big: Boolean, firstRoute: Boolean, fileOk: Boolean, pinned: Boolean): Boolean =
         big && fileOk && !pinned &&
@@ -683,8 +724,15 @@ object VisionDescriber : DescribeModel {
     /** The engine's words for a model it could not open (`engines/vlm/nmvlm.cpp`). */
     private const val LOAD_FAILED = "could not load the model"
 
+    /** The engine's words for a prompt or an answer whose graph did not run. */
+    private const val PROMPT_FAILED = "reading the prompt failed"
+    private const val DECODE_FAILED = "decode failed after"
+
     /** The engine's words when the model loaded and its context did not (`engines/vlm/nmvlm.cpp`). */
     private const val CONTEXT_FAILED = "could not create a context"
+
+    /** ⭐ What a full address window can come back as on one session when it is not a crash ([nextRoute]). */
+    private val ON_THE_NPU = listOf(LOAD_FAILED, CONTEXT_FAILED, PROMPT_FAILED, DECODE_FAILED)
 
     /** What [call] says when the `:vlm` process died under it (a native crash, or the low-memory killer). */
     internal const val PROCESS_ENDED = "the vision model's process ended"
@@ -727,20 +775,21 @@ object VisionDescriber : DescribeModel {
     ): String {
         val devices = route.devices
         if (failNpuPicture && route.visionNpu && rgbFile != null) throw IOException("$PICTURE_FAILED (1) [harness: failnpu]")
-        val started = (if (route.matrixOff) "$devices, matrix unit off" else devices) + if (com.abrah.nightmare.BuildConfig.ENGINE_TRY && EngineTry.folder != null) ", trial engine" else ""
+        val started = (if (route.matrixOff) "$devices, matrix unit off" else devices) + (if (route.less) ", less" else "") + if (com.abrah.nightmare.BuildConfig.ENGINE_TRY && EngineTry.folder != null) ", trial engine" else ""
         if (sentDevices != null && sentDevices != started && processes(ctx).isNotEmpty()) endProcess(ctx)
         sentDevices = started
         val req = Bundle().apply {
             putString(VlmService.K_ENGINE_DIR, VlmEngine.runDir(ctx).path)
             putString(VlmService.K_DEVICES, devices)
             putBoolean(VlmService.K_MATRIX_OFF, route.matrixOff)
+            putBoolean(VlmService.K_HOSTBUF_OFF, route.less)
             putString(VlmService.K_MODEL, modelOverride ?: source.model.path)
             // ⭐ Empty: the model loads alone (engine 4), a text-only source or Enhance on an image model's encoder.
             putString(VlmService.K_MMPROJ, if (projector) source.mmproj?.path.orEmpty() else "")
             putInt(VlmService.K_CTX, ctxTokens)
             putBoolean(VlmService.K_KEEP, ask.keep)
             putInt(VlmService.K_THREADS, 6)
-            putInt(VlmService.K_NPU_LAYERS, PromptSources.npuLayers(source, devices))
+            putInt(VlmService.K_NPU_LAYERS, PromptSources.npuLayers(source, devices, route.less))
             putBoolean(VlmService.K_VISION_NPU, route.visionNpu)
             putInt(VlmService.K_IMAGE_TOKENS, imageTokens(route.visionNpu))
             putString(VlmService.K_RGB, rgbFile?.path.orEmpty())

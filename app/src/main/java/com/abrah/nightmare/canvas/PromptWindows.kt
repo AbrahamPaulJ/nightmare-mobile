@@ -856,10 +856,11 @@ private fun PromptWorking(title: Int, line: Int, live: Boolean, onCancel: () -> 
     text = {
         // ⭐ An update of the engine comes first, once ([com.abrah.nightmare.vlm.VlmEngine.update]).
         val coming by com.abrah.nightmare.vlm.VlmEngine.coming.collectAsState()
+        val again by VisionDescriber.again.collectAsState()
         Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
                 StudioCircularProgress(Modifier.size(24.dp))
-                Text(stringResource(if (coming != null) R.string.prompt_engine_coming else line), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(if (coming != null) R.string.prompt_engine_coming else again ?: line), style = MaterialTheme.typography.bodyMedium)
             }
             coming?.let { p -> com.abrah.nightmare.ui.StudioLinearProgress({ p.fraction }, Modifier.fillMaxWidth()) }
             if (live) {

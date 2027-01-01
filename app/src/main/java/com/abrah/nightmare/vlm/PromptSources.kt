@@ -209,8 +209,9 @@ internal object PromptSources {
      * one: 24 of an 8B's 36 (~2.4 GiB) and 19 of the 9B's 32 (~2.2 GiB), the context and working memory beside them. The rest
      * runs on the CPU.
      */
-    fun npuLayers(s: Source, devices: String): Int = when {
+    fun npuLayers(s: Source, devices: String, less: Boolean = false): Int = when {
         devices == "none" -> 0
+        less && splits(s, devices) -> (LESS_WEIGHTS * s.kind.layers / s.modelBytes).toInt()
         splits(s, devices) -> (WINDOW_WEIGHTS * s.kind.layers / s.modelBytes).toInt()
         else -> 99
     }
@@ -218,6 +219,9 @@ internal object PromptSources {
     fun splits(s: Source, devices: String): Boolean = s.kind.big && devices == "HTP0"
 
     private const val WINDOW_WEIGHTS = 3L shl 30
+
+    /** ⭐ After a crash there ([VisionDescriber.Route.less]): 16 of an 8B's 36 layers, 12 of the 9B's 32. ⚠ Counted from a log (GitHub #248), not run on such a phone. */
+    private const val LESS_WEIGHTS = 2L shl 30
 
     /** The context every call loads with, in tokens. */
     const val CTX = 4096
@@ -230,12 +234,12 @@ internal object PromptSources {
 
     /**
      * ⭐ The context [ask] needs: twice the usual one for long instructions of the person's own. Counted from the bytes, 3 to a
-     * token: English has about 4, Russian and Chinese 3 to 5, so it errs toward more room. [picture]: the tokens a picture takes of it.
+     * token: English has about 4, Russian and Chinese 3 to 5, so it errs toward more room. [picture]: the tokens a picture takes of it. [less]: half the usual one where the question and its answer fit.
      */
-    fun ctxFor(ask: VisionPrompts.Ask, picture: Int = 0): Int {
+    fun ctxFor(ask: VisionPrompts.Ask, picture: Int = 0, less: Boolean = false): Int {
         if (ask.ctx > 0) return ask.ctx
         val tokens = (ask.system.toByteArray().size + ask.user.toByteArray().size) / 3 + ask.maxTokens + picture
-        return if (tokens > CTX) 2 * CTX else CTX
+        return if (tokens > CTX) 2 * CTX else if (less && tokens <= CTX / 2) CTX / 2 else CTX
     }
 
     /** The shipped model's measured floor (`docs/FLORENCE.md` §6), unchanged for it. */

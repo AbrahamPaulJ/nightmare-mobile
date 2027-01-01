@@ -78,6 +78,12 @@ class VlmService : Service() {
         const val K_ENGINE_DIR = "engine"
         const val K_DEVICES = "devices"
         const val K_MATRIX_OFF = "matrix_off"
+        /**
+         * ⭐ The layers the CPU runs are kept out of the NPU's reach (`GGML_HEXAGON_HOSTBUF=0`, GitHub #248). Read in the engine's source: without it
+         * llama.cpp puts them in the NPU's "host" buffers, which that backend also says it can run from, so the scheduler gives it their
+         * products and every such buffer is mapped into the session's one address window.
+         */
+        const val K_HOSTBUF_OFF = "hostbuf_off"
         const val K_MODEL = "model"
         const val K_MMPROJ = "mmproj"
         const val K_CTX = "ctx"
@@ -143,6 +149,7 @@ class VlmService : Service() {
                         android.system.Os.setenv(com.abrah.nightmare.BackendProcess.NO_HMX_KEY, "0", true)
                         Log.i(TAG, "the NPU's matrix unit is off")
                     }
+                    if (d.getBoolean(K_HOSTBUF_OFF)) android.system.Os.setenv("GGML_HEXAGON_HOSTBUF", "0", true)
                     if (com.abrah.nightmare.BuildConfig.ENGINE_TRY) for (so in EngineTry.summed(File(engine))) Log.i(TAG, "engine file $so")
                     VlmNative.load(File(engine, VlmEngine.MAIN).path)
                     VlmNative.nativeInit(engine, d.getString(K_DEVICES, "none"))
