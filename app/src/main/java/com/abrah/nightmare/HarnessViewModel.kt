@@ -4235,7 +4235,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.SNAPREF -> com.abrah.nightmare.SnapRef.BYTES
             com.abrah.nightmare.NeedsDownload.SNAPREF_MOSS -> com.abrah.nightmare.MossSnapRef.BYTES
             com.abrah.nightmare.NeedsDownload.CUTOUT -> com.abrah.nightmare.segment.Cutout.BYTES
-            com.abrah.nightmare.NeedsDownload.OBJECT -> com.abrah.nightmare.three.Trellis.BYTES
+            com.abrah.nightmare.NeedsDownload.OBJECT -> com.abrah.nightmare.three.Trellis.missingBytes(getApplication())
             com.abrah.nightmare.NeedsDownload.MUSIC -> com.abrah.nightmare.music.MusicModel.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.xlBytesNeeded(getApplication())
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_FILES.bytes

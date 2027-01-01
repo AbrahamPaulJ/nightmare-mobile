@@ -1,6 +1,7 @@
 package com.abrah.nightmare.three
 
 import android.content.Context
+import com.abrah.nightmare.CpuFeatures
 import com.abrah.nightmare.DeviceProbe
 import com.abrah.nightmare.LoraInstall
 import com.abrah.nightmare.ModelFiles
@@ -46,11 +47,12 @@ object Trellis {
 
     /**
      * ⭐ Pure: where it is offered. An NPU it is built for, on v73 the 8 Gen 2 and the 8s chips by name, and a phone of the 12 GB class.
-     * ⭐ An unknown chip is offered it, as every flow is ([DeviceProbe.Caps.known]): its flow and this card give one answer.
+     * ⭐ An unknown chip is offered it, as every flow is ([DeviceProbe.Caps.known]): its flow and this card give one answer. ⚠ Not with cores that
+     * lack the int8 matrix instructions its program is built with: it would die after 6 GB. Every chip named here has them.
      * ⚠ The memory line is a guess on the safe side: a stage took up to 2.4 GB on a processor, and no phone has run them all yet. RAM 0 is unknown, not small.
      */
     fun offeredOn(caps: DeviceProbe.Caps): Boolean =
-        !caps.known || caps.qualcomm && caps.arch in ARCHS && (caps.arch != 73 || caps.gen2 || caps.sChip) &&
+        if (!caps.known) CpuFeatures.hasI8mm else caps.qualcomm && caps.arch in ARCHS && (caps.arch != 73 || caps.gen2 || caps.sChip) &&
             (caps.ramBytes == 0L || caps.ramBytes >= Prefs.RAM_12GB_CLASS_BYTES)
 
     /** ⭐ Pure: offered, and not run on a real one yet: every chip but the 8 Elite. */
@@ -85,19 +87,27 @@ object Trellis {
 
     fun bytesOnDisk(context: Context): Long = FILES.leftBytes(context)
 
+    /** ⭐ What a download would fetch now: the rest of the model, and its program if that is not here. */
+    fun missingBytes(context: Context): Long = missingBytes(context, SolidEngine.PACK)
+
+    internal fun missingBytes(context: Context, pack: MusicEngine.Pack?): Long =
+        (BYTES - FILES.leftBytes(context)).coerceAtLeast(0L) + (if (pack == null || MusicEngine.isInstalled(context, pack)) 0L else pack.bytes)
+
     /** ⚠ Blocking, off the main thread. */
     fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) =
-        install(context, onProgress, isCancelled, SolidEngine.PACK) { MusicEngine.install(context, it, onProgress, isCancelled) }
+        install(context, onProgress, isCancelled, SolidEngine.PACK)
 
-    /** ⭐ The program first: a host that lacks it is known before 6 GB are here. */
-    internal fun install(
-        context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean, pack: MusicEngine.Pack?, program: (MusicEngine.Pack) -> Unit,
-    ) {
-        if (pack != null) program(pack)
+    /** ⭐ The program first, and one bar for both, as the music models' ([MusicEngine.withEngine]). */
+    internal fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean, pack: MusicEngine.Pack?) {
+        if (pack == null) model(context, onProgress, isCancelled)
+        else MusicEngine.withEngine(context, pack, BYTES, onProgress, isCancelled) { model(context, it, isCancelled) }
+        refresh(context)
+    }
+
+    private fun model(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
         FILES.install(context, LABEL, onProgress, isCancelled)
         context.assets.open(LICENCE).use { from -> File(dir(context), LICENCE_FILE).outputStream().use { from.copyTo(it) } }
         check(context, PARTS, onProgress, isCancelled)
-        refresh(context)
     }
 
     /** ⭐ Each file's sum, once: what was right is written down at once, so a stop costs one file. A wrong one is deleted and the next try fetches it alone. */
