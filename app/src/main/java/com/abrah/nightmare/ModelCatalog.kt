@@ -483,7 +483,7 @@ object ModelCatalog {
             }
         }
         // ⭐ What an app closed between the two left behind ([ModelInstaller]): never under a backend that runs a mode.
-        if (BackendProcess.launchedKey?.model?.let { MossModes.groupOf(it) } == null) MossModes.oldWeights(context).forEach { it.delete() }
+        if (BackendProcess.launchedKey?.model?.let { MossModes.isSft(it) } != true) MossModes.oldWeights(context).forEach { it.delete() }
         for (id in SHARED_DIR_BUILDS) {
             val spec = byId(id) ?: continue
             if (spec.dir(context) != spec.ownDir(context) || spec.missingPreferred(context).isNotEmpty()) continue

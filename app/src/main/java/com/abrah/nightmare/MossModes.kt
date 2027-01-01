@@ -38,6 +38,9 @@ object MossModes {
 
     private val IDEOGRAM46 = Group("Ideogram 4.6", IDEOGRAM46_IDS.toList())
 
+    /** Whether [id] runs MOSS-Image SFT's weights, whose older file goes ([oldWeights]). */
+    fun isSft(id: String): Boolean = id in SFT.ids
+
     fun groupOf(id: String): Group? = SFT.takeIf { id in it.ids } ?: IDEOGRAM46.takeIf { id in it.ids }
 
     fun kindOf(id: String): Kind? = when (id) {

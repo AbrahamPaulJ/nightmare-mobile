@@ -230,7 +230,7 @@ object ModelInstaller {
             }
             Log.i(TAG, "installed ${spec.id} (${spec.bytesOnDisk(context)} bytes)")
             // ⭐ MOSS's newer weights are in, whole and checked: no mode reads the older ones again, so they go, with nothing rendering from them.
-            if (MossModes.groupOf(spec.id) != null) MossModes.oldWeights(context).takeIf { it.isNotEmpty() }?.let { old ->
+            if (MossModes.isSft(spec.id)) MossModes.oldWeights(context).takeIf { it.isNotEmpty() }?.let { old ->
                 whenIdle(spec, { onProgress(Progress("waiting for the render to end", total, total)) }, isCancelled) {
                     old.forEach { if (it.delete()) Log.i(TAG, "removed ${it.parentFile?.name}'s older ${it.name}: the newer one is here") }
                 }
