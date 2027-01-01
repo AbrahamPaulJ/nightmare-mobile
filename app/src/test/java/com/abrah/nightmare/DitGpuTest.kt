@@ -8,6 +8,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -403,7 +404,7 @@ class DitGpuTest {
 
     /**
      * ⭐ FLUX.2 Klein 9B on the NPU of a 12 GB 8 Elite, from the node to the launch, short of memory: the smallest parts are for text to image up to
-     * 1024x1024 alone. The launch itself knows neither the pictures nor the size, so an edit got them too (found in review, 2027-01-01).
+     * 1024x1024 alone, and an edit of one picture up to 768x1024 may go to 2.75. The launch itself knows neither the pictures nor the size, so an edit got them too (found in review, 2027-01-01).
      */
     @Test
     fun onlyASmallTextToImageRunsKlein9bInItsSmallestParts() {
@@ -419,17 +420,43 @@ class DitGpuTest {
             DitMemoryPlan.Device.of(DeviceProbe.caps(), free),
         ).budget
         val plain = key(1024, 1024)
-        assertEquals("short of memory", "1.5", budget(plain, 5 * gb))
-        assertEquals("a little more", "2.75", budget(plain, 5_600_000_000L))
+        assertEquals("short of memory", "1.5", budget(plain, 4_600_000_000L))
+        assertEquals("a little more", "2", budget(plain, 4_620_000_000L))
+        assertEquals("…up to where 4 GiB fits, never 2.75", "2", budget(plain, 6_110_000_000L))
         assertEquals("with room", "4", budget(plain, 7 * gb))
         assertEquals("a larger picture", "2.75", budget(key(1280, 1280), 5 * gb))
-        assertEquals("an edit keeps what it had", "4", budget(key(1024, 1024, "image"), 5 * gb))
+        assertEquals("an edit larger than the measured one keeps what it had", "4", budget(key(1024, 1024, "image"), 5 * gb))
+        val edit = key(768, 1024, "image")
+        assertEquals("the measured edit", "2.75", budget(edit, 5 * gb))
+        assertEquals("…never in less", "2.75", budget(edit, 3_500_000_000L))
+        assertEquals("…with room", "4", budget(edit, 7 * gb))
+        assertEquals("…nor ever whole", "4", budget(edit, 11 * gb))
+        assertEquals("a second reference", "4", budget(key(768, 1024, "image", "reference"), 5 * gb))
         assertEquals("a small edit", "2.75", budget(key(512, 512, "image"), 5 * gb))
         assertNotEquals("a small edit never runs in the engine started for less", plain, key(512, 512, "image"))
         assertEquals("a smaller picture stays with the same launch", plain, key(768, 768))
         DeviceProbe.measuredForTest(s25.copy(ramBytes = 15_500_000_000L))
         assertEquals("16 GB: text to image and a small edit share one launch", key(1024, 1024), key(512, 512, "image"))
         assertEquals("16 GB, short of memory", "2.75", budget(key(1024, 1024), 5 * gb))
+    }
+
+    /** ⭐ The sentence before a start that would end in the middle: Klein 9B on the NPU alone, from its smallest measured cost and 1 GB (S25, 2027-01-01). */
+    @Test
+    fun klein9bIsRefusedOnlyUnderItsSmallestParts() {
+        val s25 = DitMemoryPlan.Device.of(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11_500_000_000L), 3_000_000_000L)
+        fun said(id: String, device: DitMemoryPlan.Device, gpu: Boolean = false) = ModelCatalog.byId(id)!!.let { m ->
+            DitMemoryPlan.leastNeeded(DitMemoryPlan.Request(m, gpu = gpu), device)
+                ?.let { com.abrah.nightmare.music.MusicModel.ramRefusal(m.label, it, device.availBytes, DitMemoryPlan.LEAST_FLOOR) }
+        }
+        val k9 = "flux2_klein_9b"
+        val words = said(k9, s25)!!
+        assertTrue(words, "needs 3.1 GB of free memory and this phone has 3.0 GB now: close other apps" in words)
+        assertNull("just enough", said(k9, s25.copy(availBytes = 3_090_000_000L)))
+        assertNull("free memory not read", said(k9, s25.copy(availBytes = 0L)))
+        assertNull("the GPU route has its own rule", said(k9, s25, gpu = true))
+        assertNull("nothing known below v79", said(k9, s25.copy(arch = 75)))
+        assertNull("…nor of an unknown chip", said(k9, s25.copy(known = false)))
+        for (other in listOf("flux2_klein_4b", "krea2_turbo", "z_image_turbo", "anima_turbo_1_1", "moss_image")) assertNull(other, said(other, s25))
     }
 
     /**

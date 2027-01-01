@@ -1432,6 +1432,10 @@ object BackendProcess {
                 )
                 // ⭐ The run log says which route ran and why (the user, 2026-12-13).
                 if (dit && spec != null) say(routeLine(spec, gpuRoute, hmxCaps(context, DeviceProbe.caps()), ownEngine))
+                // ⭐ Klein 9B with less than its smallest parts take: said before the start, as the music models do. ⚠ Not where the diagnostic budget file decides.
+                if (dit && spec != null && readDitMaxVramOverride(context) == null) DitMemoryPlan.leastNeeded(ditReq.copy(gpu = gpuRoute), ditDevice)?.let { need ->
+                    com.abrah.nightmare.music.MusicModel.ramRefusal(spec.label, need, ditDevice.availBytes, DitMemoryPlan.LEAST_FLOOR)
+                }?.let { return@withContext Start.Failed(it) }
                 val memPlan = if (dit) DitMemoryPlan.launch(
                     keyBudget = budget,
                     req = ditReq.copy(gpu = gpuRoute),
