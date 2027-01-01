@@ -2166,6 +2166,7 @@
     <string name="mb_tools_mask">마스크와 오려내기</string>
     <string name="mb_tools_prompt">프롬프트</string>
     <string name="mb_section_tools">설치된 도구 (%1$d) · %2$s</string>
+    <string name="mb_section_tools_open">설치된 도구 (%1$d)</string>
     <string name="mb_sort_largest">큰 순</string>
     <string name="mb_sort_recent">최근 사용 순</string>
     <string name="music_flash_terms">내려받으면 그 라이선스와 허용 사용 정책에 동의하는 것입니다.</string>

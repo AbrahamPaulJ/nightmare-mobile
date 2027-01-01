@@ -1192,7 +1192,9 @@ fun ModelsScreen(
                     if (toolsIn.isNotEmpty()) {
                         item {
                             SectionHeader(
-                                stringResource(R.string.mb_section_tools, toolsIn.size, addonSize(toolBytes(toolsIn))),
+                                // ⭐ Open, its sort stands there in place of the size, and the name is one line as the models' is.
+                                if (showTools) stringResource(R.string.mb_section_tools_open, toolsIn.size)
+                                else stringResource(R.string.mb_section_tools, toolsIn.size, addonSize(toolBytes(toolsIn))),
                                 collapsed = !showTools,
                                 onToggle = { showTools = !showTools },
                                 // ⚠ Only with the list open (Abraham, 2027-01-02): closed, there is nothing to see sorted.
