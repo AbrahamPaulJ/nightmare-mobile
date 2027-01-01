@@ -359,21 +359,29 @@ class CancelThenRunTest {
     fun aQuestionCutOffWhileAProcessIsGoingLeavesNothingBound() {
         val shadow = shadowOf(ctx as android.app.Application)
         answer = "ok"
+        val limit = VisionDescriber.answerLimitMs
+        // ⚠ The test before this one had a process on other sessions: the first question ended that one too, and the exit looked for below was its.
+        val sent = VisionDescriber::class.java.getDeclaredField("sentDevices").apply { isAccessible = true }
+        sent.set(VisionDescriber, null)
+        VisionDescriber.answerLimitMs = 10_000
         try {
             VisionDescriber.devicesOverride = "HTP0"
             vlmProcess(ctx, 4212)
             val first = ask()
             until("answered") { first() != null }
+            got.clear()
             VisionDescriber.devicesOverride = "none"
             val t = Thread { runCatching { VisionDescriber.rewrite(ctx, VisionPrompts.Ask("system", "user", maxTokens = 50)) } }.apply { start() }
             until("told to exit") { VlmService.MSG_EXIT in got }
             t.interrupt()
-            t.join()
+            t.join(20_000)
+            assertFalse("it ended", t.isAlive)
             assertEquals(0, shadow.boundServiceConnections.size)
         } finally {
             VisionDescriber.devicesOverride = null
             // The next test's process was not started on this one's sessions.
-            VisionDescriber::class.java.getDeclaredField("sentDevices").apply { isAccessible = true }.set(VisionDescriber, null)
+            sent.set(VisionDescriber, null)
+            VisionDescriber.answerLimitMs = limit
         }
     }
 
