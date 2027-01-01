@@ -103,6 +103,7 @@ jobs:
           ninja "$T"; mkdir -p "$RUNNER_TEMP/out"; F=$(find . -type f -name "$T" -perm -u+x | head -1); ls -l "$F"
           S=$(ls -d "${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"/toolchains/llvm/prebuilt/linux-x86_64/bin); "$S/llvm-strip" -o "$RUNNER_TEMP/out/$T" "$F"; "$S/llvm-readelf" -d "$RUNNER_TEMP/out/$T" | grep NEEDED
           { echo "This app contains ML Drift, https://github.com/google-ai-edge/ml-drift, unchanged, and the libraries it is built on."; for f in ../../LICENSE ../../NOTICE _deps/*-src/LICENSE* _deps/*-src/NOTICE* _deps/*-src/COPYING*; do if [ -f "$f" ]; then printf '\n\n==== %s\n\n' "${f#../../}"; cat "$f"; fi; done; } > "$RUNNER_TEMP/out/licences.txt"; grep '^====' "$RUNNER_TEMP/out/licences.txt"
+          "$S/aarch64-linux-android26-clang++" -O2 -std=c++17 -static-libstdc++ -s -o "$RUNNER_TEMP/out/neutral" ../../../check/neutral.cc
           cp ../../LICENSE "$RUNNER_TEMP/out/ML-DRIFT-LICENSE.txt"; ls -l "$RUNNER_TEMP/out"; sha256sum "$RUNNER_TEMP/out/"*
       - uses: actions/upload-artifact@v4
         with: { name: gpu-check, path: "${{ runner.temp }}/out", retention-days: 30 }
