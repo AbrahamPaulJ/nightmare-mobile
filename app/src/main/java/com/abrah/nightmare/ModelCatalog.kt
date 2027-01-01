@@ -1987,7 +1987,7 @@ object ModelCatalog {
         // files, borrowed with its DiT ([ModelSpec.launchDir]), Qwen3-VL's vision tower and one LoRA each on every render ([ModelSpec.ownLora]).
         // Edit changes a photo by instruction; Identity puts the person of a photo into a new scene. ⚠ Never both LoRAs: together they give noise.
         // ⚠ The vision file lies in their own folders, never in Krea 2 Turbo's: the backend takes a `krea2` folder with one for an editor.
-        // ⚠ 8 Gen 2: up to 768x768 with a photo ([gen2EditMaxPixels]), reckoned; no phone has run either yet. Sizes read off the files 2027-01-01.
+        // ⚠ 8 Gen 2: 640x640 with a photo ([gen2EditMaxPixels]), run on the S25 held to it, no real one yet. Sizes read off the files 2027-01-01.
         *listOf(
             Triple(KREA2_EDIT, "Krea 2 Edit", KREA2_EDIT_LORA),
             Triple(KREA2_IDENTITY, "Krea 2 Identity Edit", KREA2_IDENTITY_LORA),

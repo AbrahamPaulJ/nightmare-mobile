@@ -880,7 +880,8 @@ data class ModelSpec(
      * Image's 1536x1536 is more than the smallest budget a phone can learn holds, and a new node must not open on a refusal.
      * ⭐ SD 1.5's CPU files start smaller on a phone with little memory ([ModelCatalog.sd15CpuStart]).
      */
-    val bornAt: Res get() = (startRes ?: ModelCatalog.sd15CpuStart(this, DeviceProbe.caps()))?.let { if (isDit) ModelCatalog.keptSize(this, it.width, it.height) else it } ?: native
+    // ⚠ A Krea edit on an 8 Gen 2 takes less than its start size ([ModelCatalog.gen2EditMaxPixels]): a picture wired in would be refused at it.
+    val bornAt: Res get() = (startRes?.let { r -> ModelCatalog.gen2EditMaxPixels(id)?.takeIf { family == Family.KREA2_EDIT && it < r.width * r.height }?.let { ModelCatalog.ditLargest(r.width, r.height, it) } ?: r } ?: ModelCatalog.sd15CpuStart(this, DeviceProbe.caps()))?.let { if (isDit) ModelCatalog.keptSize(this, it.width, it.height) else it } ?: native
 
     /**
      * ⭐⭐ **What a new prompt node opens on for this checkpoint** — its own

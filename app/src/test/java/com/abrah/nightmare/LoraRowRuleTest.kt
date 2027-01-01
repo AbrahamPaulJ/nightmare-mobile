@@ -25,9 +25,9 @@ class LoraRowRuleTest {
         " 70386.9ms [ ERROR ] [dit] util.cpp:634  - ggml-hex: HTP0 dspqueue error 0x00000027: the NPU process stopped",
     )
 
-    private fun learned(vararg lines: String, dropped: Boolean = true, tail: List<String> = stop): Boolean {
+    private fun learned(vararg lines: String, dropped: Boolean = true, tail: List<String> = stop, doubt: Boolean = false): Boolean {
         lines.forEach(LoraRowRule::line)
-        return LoraRowRule.learn(context, dropped, tail)
+        return LoraRowRule.learn(context, dropped, tail, doubt)
     }
 
     @Before
@@ -49,9 +49,20 @@ class LoraRowRuleTest {
         assertFalse("no LoRA", learned(request))
         assertFalse("the LoRA was an earlier picture's", learned(request, lora, request))
         assertFalse("another failure", learned(request, lora, tail = listOf("[ ERROR ] out of memory")))
+        val at = " 69839.6ms [  INFO ] [dit] ggml_runner.cpp:957  - "
+        assertFalse("while decoding", learned(request, lora, tail = listOf(at + "krea2 executing segment 29/29: ggml_runner.final", at + "wan_vae executing segment 1/1: graph") + stop))
+        assertTrue("while sampling", LoraRowRule.stopped(listOf(at + "krea2 executing segment 1/29: krea2.blocks.0") + stop))
+        assertTrue("silent", LoraRowRule.stopped(listOf("ggml-hex: HTP0 the NPU has not answered for 300 s")))
         assertFalse("that launch had the rule", learned(request, lora, dropped = false))
         assertFalse(LoraRowRule.holds(context))
         assertTrue("the kept lines need not hold the LoRA's own", learned(request, lora))
+    }
+
+    /** ⚠ After a Cancel or a crash one stop is no proof, the second is: each stop is a crash itself, so without that it would never be learned. */
+    @Test
+    fun aDoubtfulStopTeachesOnlyTheSecondTime() {
+        assertFalse(learned(request, lora, doubt = true))
+        assertTrue(learned(request, lora, doubt = true))
     }
 
     @Test

@@ -40,13 +40,22 @@ object LoraRowRule {
         if (" Rcvd: P:" in text) loraInRequest = false else if (" - lora /" in text) loraInRequest = true
     }
 
-    /** ⚠ Pure: the NPU's process stopped, in the engine's own words. */
+    /**
+     * ⚠ Pure: the NPU's process stopped or went silent (engine `dit/303`), in the engine's own words, and not while decoding: no LoRA is at work there, and a real
+     * 8 Gen 3 stopped in a decode for other reasons.
+     */
     fun stopped(launch: List<String>): Boolean =
-        launch.any { "the NPU process stopped" in it || "dspqueue_read failed" in it || "dspqueue_write failed" in it }
+        launch.any { l -> WORDS.any { it in l } } && launch.lastOrNull { "executing segment" in it }?.contains("vae executing segment") != true
 
-    /** ⭐ True when this run taught it, then the caller stops the engine. [dropped]: that launch ran without the rule. False stops a loop. */
-    fun learn(context: Context, dropped: Boolean, launch: List<String>): Boolean {
+    private val WORDS = listOf("the NPU process stopped", "dspqueue_read failed", "dspqueue_write failed", "the NPU has not answered for")
+
+    /** ⭐ A stop in the first launch after a Cancel or a crash teaches nothing by itself (the map failures' rule, GitHub #154); the next one does, or it would never be learned. */
+    private var doubted = false
+
+    /** ⭐ True when this run taught it, then the caller stops the engine. [dropped]: that launch ran without the rule; [doubt]: it followed a Cancel or a crash. False stops a loop. */
+    fun learn(context: Context, dropped: Boolean, launch: List<String>, doubt: Boolean = false): Boolean {
         if (!dropped || !loraInRequest || holds(context) || !stopped(launch)) return false
+        if (doubt && !doubted) { doubted = true; return false }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(HOLDS, true).apply()
         return true
     }
