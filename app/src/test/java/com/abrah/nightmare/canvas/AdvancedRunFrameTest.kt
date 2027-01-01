@@ -38,11 +38,12 @@ class AdvancedRunFrameTest {
     fun theOutputPageShowsTheRun() {
         rule.setContent {
             NightmareTheme(darkTheme = true) {
-                CanvasScreen(
+                // ⚠ As the app has it: it gives the texts their colour.
+                androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) { CanvasScreen(
                     state = CanvasState(flow).withView(null).copy(editing = open), types = NODE_TYPES, status = emptyMap(), busy = log.running, image = null,
                     runLog = log, runStatus = RunStatus(RunStatus.Kind.COUNTED, "Step 9/22 · 50%", "9/22 · 50%", 0.5f).takeIf { log.running },
                     onGesture = {}, onRun = {}, onBack = {}, mainView = MainView.GRAPH,
-                )
+                ) }
             }
         }
         fun lines() = rule.onAllNodesWithText("reading the prompt", substring = true)
