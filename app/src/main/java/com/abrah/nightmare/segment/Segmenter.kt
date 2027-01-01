@@ -137,6 +137,7 @@ object Segmenter {
      */
     @Synchronized
     private fun model(context: Context): SegmentModel? {
+        com.abrah.nightmare.ToolUse.mark(context, ID)
         model?.let { return it }
         if (!isInstalled(context)) return null
         return SegmentModel.open(dir(context)).also { model = it }

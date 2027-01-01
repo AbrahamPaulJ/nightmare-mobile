@@ -2175,6 +2175,7 @@
     <string name="mb_section_tools">已安装的工具 (%1$d) · %2$s</string>
     <string name="mb_sort_in_use">使用中优先</string>
     <string name="mb_sort_largest">最大优先</string>
+    <string name="mb_sort_recent">最近使用优先</string>
     <string name="music_flash_terms">下载即表示接受它的许可证和可接受使用政策。</string>
     <string name="h3_terms">不得在欧盟、英国、韩国或美国使用。</string>
     <string name="parser_about">按名称选中照片中的衣服、脸、头发、鞋子或包，并自动应用到每张新照片。请在蒙版编辑器中打开“启用自动蒙版”。</string>

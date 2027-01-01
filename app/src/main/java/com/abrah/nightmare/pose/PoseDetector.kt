@@ -103,6 +103,7 @@ object PoseDetector {
 
     @Synchronized
     private fun model(context: Context): PoseModel? {
+        com.abrah.nightmare.ToolUse.mark(context, ID)
         model?.let { return it }
         return PoseModel.open(context).also { model = it }
     }

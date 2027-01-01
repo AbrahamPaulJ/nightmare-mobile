@@ -1780,6 +1780,10 @@ class SdSampler(
         // ⚠ …and the engine was started with it: a download that ended after the launch key was asked for is for the next Run. Asked for without it, the picture fails.
         val fixes = inpaint && InpaintFix.on(node) && BackendProcess.launchedKey?.let { it.nets and AnimaNets.SCENE != 0 } != false
         if (keepsPose) checkPose(ctx, p) else if (AnimaControl.on(family, node)) checkControl(ctx, node, p)
+        ctx.android?.let { app ->
+            if (fixes) ToolUse.mark(app, InpaintFix.ID)
+            if (keepsPose) ToolUse.mark(app, AnimaPose.ID) else if (AnimaControl.on(family, node)) ToolUse.mark(app, AnimaControl.ID)
+        }
         if (family.dit && !inpaint) {
             if (SnapRef.wired(family, inpaint, node)) checkSnapRef(ctx, node, p)
             return runDit(
@@ -2815,6 +2819,7 @@ class SdSampler(
         if (!SnapRef.isInstalledFor(app, family, inpaint, node)) {
             throw NeedsDownload(SnapRef.tool(family), "node \"${node.id}\": ${SnapRef.label(family)} is not installed (Models, Tools)")
         }
+        ToolUse.mark(app, if (family == Family.MOSS) MossSnapRef.ID else SnapRef.ID)
     }
 
     /** The cut kept for [picture], made before the engine started. ⭐ A picture this same run drew is cut here, where there is room beside the engine. */

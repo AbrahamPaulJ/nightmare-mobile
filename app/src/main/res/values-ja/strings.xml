@@ -2189,6 +2189,7 @@
     <string name="mb_section_tools">インストール済みのツール（%1$d）· %2$s</string>
     <string name="mb_sort_in_use">使用中を先に</string>
     <string name="mb_sort_largest">大きい順</string>
+    <string name="mb_sort_recent">最近使った順</string>
     <string name="music_flash_terms">ダウンロードすると、そのライセンスと利用ポリシーに同意したことになります。</string>
     <string name="h3_terms">欧州連合、英国、韓国、米国では使用できません。</string>
     <string name="parser_about">写真の服、顔、髪、靴、バッグを名前で選択し、新しい写真にも自動で適用します。マスクエディタで「自動マスクを有効化」をオンにしてください。</string>

@@ -545,6 +545,11 @@ object VisionDescriber : DescribeModel {
         onPart: (String) -> Unit,
     ): String {
         appContext = ctx
+        // ⭐ Here, not in the `:vlm` process: each process keeps its own copy of the preferences. An image model's own encoder is no tool.
+        when {
+            source.shipped -> com.abrah.nightmare.ToolUse.mark(ctx, id)
+            source.kind == PromptSources.Kind.QWEN35_4B -> com.abrah.nightmare.ToolUse.mark(ctx, PhoneChat.id)
+        }
         // ⚠ A process [end] killed a moment ago would take this question down with it.
         val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         while (stillEnding(ctx) && System.nanoTime() < until) Thread.sleep(50)

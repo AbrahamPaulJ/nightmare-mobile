@@ -655,6 +655,10 @@ fun ModelsScreen(
         var showUnsupported by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         var showTools by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         var installedSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(InstalledSort.IN_USE) }
+        var toolSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ToolSort.RECENT) }
+        // ⚠ Read as the page opens, and again on another chip: the list does not move under a finger.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val toolsUsed = remember(kind) { com.abrah.nightmare.ToolUse.all(context) }
         val kinds = buildList {
             add(ModelKind.ALL)
             // ⭐ Mr.J right after All (the user, 2026-12-09).
@@ -679,31 +683,31 @@ fun ModelsScreen(
         // show the SAME cards. [match] takes a card's searchable words.
         val listLabels = promptLists?.rows.orEmpty().associate { it.family to stringResource(R.string.prompt_list_of, it.name) }
         val toolCards: () -> List<ModelHit> = { buildList {
-                    fun tool(kind: ToolKind, row: ToolRow?, words: String, onInstall: () -> Unit, detail: @Composable () -> String, terms: Int? = null, onDelete: () -> Unit) {
-                        if (row != null) add(ModelHit(row.label, "tool $words", row.installed, tool = kind to row, unsupported = row.unsupported()) {
+                    fun tool(kind: ToolKind, row: ToolRow?, use: String, words: String, onInstall: () -> Unit, detail: @Composable () -> String, terms: Int? = null, onDelete: () -> Unit) {
+                        if (row != null) add(ModelHit(row.label, "tool $words", row.installed, tool = kind to row, unsupported = row.unsupported(), use = use) {
                             item { ToolCard(row, busy, onInstall, onCancel, detail = detail(), terms = terms, onDelete = onDelete) }
                         })
                     }
-                    tool(ToolKind.MASK, segmenter, "select segment mask", onInstallSegmenter, { stringResource(R.string.segmenter_about) }) { deletingSegmenter = true }
-                    tool(ToolKind.MASK, parser, "select mask", onInstallParser, { stringResource(R.string.parser_about) }) { deletingParser = true }
-                    tool(ToolKind.POSE_DEPTH, pose, "pose", onInstallPose, { stringResource(R.string.pose_about) }) { deletingPose = true }
-                    tool(ToolKind.POST, interp, "ifrnet smooth motion frames fps interpolation video", onInstallInterp, { stringResource(R.string.interp_about) }) { deletingInterp = true }
+                    tool(ToolKind.MASK, segmenter, com.abrah.nightmare.segment.Segmenter.ID, "select segment mask", onInstallSegmenter, { stringResource(R.string.segmenter_about) }) { deletingSegmenter = true }
+                    tool(ToolKind.MASK, parser, com.abrah.nightmare.segment.Parser.ID, "select mask", onInstallParser, { stringResource(R.string.parser_about) }) { deletingParser = true }
+                    tool(ToolKind.POSE_DEPTH, pose, com.abrah.nightmare.pose.PoseDetector.ID, "pose", onInstallPose, { stringResource(R.string.pose_about) }) { deletingPose = true }
+                    tool(ToolKind.POST, interp, com.abrah.nightmare.npu.FrameInterp.ID, "ifrnet smooth motion frames fps interpolation video", onInstallInterp, { stringResource(R.string.interp_about) }) { deletingInterp = true }
                     tool(
-                        ToolKind.POSE_DEPTH, wholeBody, "dwpose openpose controlnet whole body pose hands face skeleton motion transfer dance",
+                        ToolKind.POSE_DEPTH, wholeBody, com.abrah.nightmare.pose.WholeBodyPose.ID, "dwpose openpose controlnet whole body pose hands face skeleton motion transfer dance",
                         onInstallWholeBody, { stringResource(R.string.whole_body_about) },
                     ) { deletingWholeBody = true }
-                    tool(ToolKind.MASK, cutout, "remove background cutout cut out transparent birefnet matte subject", onInstallCutout, { stringResource(R.string.cutout_about) }) { deletingCutout = true }
-                    tool(ToolKind.REFERENCE, snapRef, "snapref anima character reference identity face", onInstallSnapRef, { stringResource(R.string.snapref_about) }, R.string.terms_non_commercial) { deletingSnapRef = true }
+                    tool(ToolKind.MASK, cutout, com.abrah.nightmare.segment.Cutout.ID, "remove background cutout cut out transparent birefnet matte subject", onInstallCutout, { stringResource(R.string.cutout_about) }) { deletingCutout = true }
+                    tool(ToolKind.REFERENCE, snapRef, com.abrah.nightmare.SnapRef.ID, "snapref anima character reference identity face", onInstallSnapRef, { stringResource(R.string.snapref_about) }, R.string.terms_non_commercial) { deletingSnapRef = true }
                     tool(
-                        ToolKind.REFERENCE, mossSnapRef, "snapref moss character reference identity face", onInstallMossSnapRef,
+                        ToolKind.REFERENCE, mossSnapRef, com.abrah.nightmare.MossSnapRef.ID, "snapref moss character reference identity face", onInstallMossSnapRef,
                         { stringResource(R.string.snapref_moss_about, mb(com.abrah.nightmare.MossSnapRef.FILE_BYTES)) },
                     ) { deletingMossSnapRef = true }
-                    tool(ToolKind.POST, detailer, "adetailer face hand fix", onInstallDetailer, { stringResource(R.string.detailer_about) }) { deletingDetailer = true }
-                    tool(ToolKind.POST, filter, "nsfw content filter safety opennsfw", onInstallFilter, { stringResource(R.string.filter_about) }) { deletingFilter = true }
+                    tool(ToolKind.POST, detailer, com.abrah.nightmare.detail.PartDetector.ID, "adetailer face hand fix", onInstallDetailer, { stringResource(R.string.detailer_about) }) { deletingDetailer = true }
+                    tool(ToolKind.POST, filter, com.abrah.nightmare.ContentFilter.ID, "nsfw content filter safety opennsfw", onInstallFilter, { stringResource(R.string.filter_about) }) { deletingFilter = true }
                     for ((type, row) in controlnets) {
                         val ip = type.startsWith(com.abrah.nightmare.IpAdapter.ROW_PREFIX)
                         tool(
-                            if (ip) ToolKind.REFERENCE else ToolKind.CONTROLNET, row, "controlnet", { onInstallControlNet(type) },
+                            if (ip) ToolKind.REFERENCE else ToolKind.CONTROLNET, row, type, "controlnet", { onInstallControlNet(type) },
                             // ⭐ SDXL's need a conversion that kept the feature (GitHub, 2026-10-10:
                             // "downloaded them, the tiles are empty" on a LoRA-only Illustrious).
                             {
@@ -715,9 +719,9 @@ fun ModelsScreen(
                             com.abrah.nightmare.canvas.controlNetTerms(type),
                         ) { deletingControlNet = type }
                     }
-                    tool(ToolKind.POSE_DEPTH, depth, "depth", onInstallDepth, { stringResource(R.string.depth_about) }) { deletingDepth = true }
+                    tool(ToolKind.POSE_DEPTH, depth, com.abrah.nightmare.pose.DepthEstimator.ID, "depth", onInstallDepth, { stringResource(R.string.depth_about) }) { deletingDepth = true }
                     for ((m, row) in describe) tool(
-                        ToolKind.PROMPT, row, if (m == com.abrah.nightmare.vlm.PhoneChat) "chat agent qwen" else "describe prompt tags", { onInstallDescribe(m) },
+                        ToolKind.PROMPT, row, m.id, if (m == com.abrah.nightmare.vlm.PhoneChat) "chat agent qwen" else "describe prompt tags", { onInstallDescribe(m) },
                         {
                             stringResource(
                                 when (m) {
@@ -733,7 +737,7 @@ fun ModelsScreen(
                     val listComing = promptLists?.rows.orEmpty().any { it.progress != null }
                     for (list in promptLists?.rows.orEmpty()) {
                         val row = ToolRow(listLabels.getValue(list.family), list.bytes ?: 0L, list.installed, onDisk = list.bytes ?: 0L, progress = list.progress)
-                        add(ModelHit(row.label, "tool dice list ${list.family}", row.installed, tool = ToolKind.PROMPT to row) {
+                        add(ModelHit(row.label, "tool dice list ${list.family}", row.installed, tool = ToolKind.PROMPT to row, use = com.abrah.nightmare.PromptPacks.useKey(list.family)) {
                             item {
                                 ToolCard(
                                     row, listComing, { promptLists?.onInstall?.invoke(list.family) }, { promptLists?.onCancel?.invoke() },
@@ -746,7 +750,7 @@ fun ModelsScreen(
         } }
         // ⭐ LivePortrait is a MODEL with its own tab and a Use, as the upscalers have (the user, 2026-10-21), not a Tools row.
         val faceCards: () -> List<ModelHit> = { buildList {
-                    if (livePortrait != null) add(ModelHit(livePortrait.label, "liveportrait face edit smile expression head portrait animate", livePortrait.installed, onDisk = livePortrait.onDisk) {
+                    if (livePortrait != null) add(ModelHit(livePortrait.label, "liveportrait face edit smile expression head portrait animate", livePortrait.installed, onDisk = livePortrait.onDisk, use = com.abrah.nightmare.portrait.LivePortrait.ID) {
                         item {
                             AddonCard(
                                 title = livePortrait.label,
@@ -946,13 +950,16 @@ fun ModelsScreen(
             val sortInstalled: @Composable () -> Unit = {
                 PillMenu(InstalledSort.entries, installedSort, { stringResource(it.label) }) { installedSort = it }
             }
-            /** ⭐ Video, Music and Tools: the headings and the sort of the picture models' chips; with a search, [found]. */
-            fun page(cards: List<ModelHit>) {
+            val sortTools: @Composable () -> Unit = {
+                PillMenu(ToolSort.entries, toolSort, { stringResource(it.label) }) { toolSort = it }
+            }
+            /** ⭐ Video, Music and Tools: the headings and the sort of the picture models' chips, [tools] with their own; with a search, [found]. */
+            fun page(cards: List<ModelHit>, tools: Boolean = false) {
                 if (query.isNotBlank()) return found(cards)
                 val sec = hitSections(cards)
                 if (sec.installed.isNotEmpty()) {
-                    item { SectionHeader(stringResource(R.string.mb_section_installed, sec.installed.size), trailing = sortInstalled.takeIf { sec.installed.size > 1 }) }
-                    installedSort.of(sec.installed) { it.shownBytes() }.forEach { it.show(this) }
+                    item { SectionHeader(stringResource(R.string.mb_section_installed, sec.installed.size), trailing = (if (tools) sortTools else sortInstalled).takeIf { sec.installed.size > 1 }) }
+                    (if (tools) toolSort.of(sec.installed, toolsUsed) else installedSort.of(sec.installed) { it.shownBytes() }).forEach { it.show(this) }
                 }
                 if (sec.available.isNotEmpty()) {
                     item { SectionHeader(stringResource(R.string.mb_section_available, sec.available.size)) }
@@ -981,7 +988,7 @@ fun ModelsScreen(
                     val list = toolRows(toolCounts(tools))
                     val picked = pickedOf(list, chosen)
                     browserTop(head != null, query, { query = it }, R.string.mb_search_tools, R.string.mb_tool_kind, list, picked, { chosen = it })
-                    page(toolsOf(tools, picked?.let { ToolKind.valueOf(it) } ?: ToolKind.ALL))
+                    page(toolsOf(tools, picked?.let { ToolKind.valueOf(it) } ?: ToolKind.ALL), tools = true)
                 }
                 kind == ModelKind.UPSCALE -> {
                     val (no, here) = upscalers.partition { it.unsupported() }
@@ -1164,12 +1171,10 @@ fun ModelsScreen(
                     }
                     val toolsIn = if (!allVideo || picked != null) emptyList() else installedTools(toolCards()) + faceCards().filter { it.installed } +
                         upscalers.filter { it.installed }.map { u ->
-                            ModelHit(upscalerNames[u.spec.id] ?: u.spec.label, "", true, onDisk = u.onDisk) { upscalerItems(listOf(u)) }
+                            ModelHit(upscalerNames[u.spec.id] ?: u.spec.label, "", true, onDisk = u.onDisk, use = u.spec.id) { upscalerItems(listOf(u)) }
                         }
-                    // ⭐ One sort for both (the user, 2026-12-28), on the first of their headers and only where there is something to sort.
-                    val sorter: (@Composable () -> Unit)? = if (nIn < 2 && toolsIn.size < 2) null else sortInstalled
                     if (nIn > 0) {
-                        item { SectionHeader(stringResource(R.string.mb_section_installed, nIn), trailing = sorter) }
+                        item { SectionHeader(stringResource(R.string.mb_section_installed, nIn), trailing = sortInstalled.takeIf { nIn > 1 }) }
                         // ⚠ The checkpoints, the video models, the songs' and the 3D one are one list by size, each still drawn as its own card.
                         val cards = buildList<Pair<Long, androidx.compose.foundation.lazy.LazyListScope.() -> Unit>> {
                             for (row in sec.installed) add((row.shownBytes() ?: 0L) to { item(key = "i_" + row.spec.id) { card(row, null) } })
@@ -1182,16 +1187,18 @@ fun ModelsScreen(
                     // ⭐ The tools on this phone, closed under Installed (the user, 2026-12-28: "people will delete models and the
                     // tools stay behind"). ⚠ Outside the block above: with every model gone they are all that is left.
                     // ⭐ …and the upscalers and LivePortrait: they keep their own tabs, and left on the phone nobody saw them here.
+                    // ⭐ Their own sort (the user, 2027-01-01). ⚠ It was one for both (2026-12-28): a tap down here would move the models
+                    // above, out of sight, and "In use first" says nothing of a tool.
                     if (toolsIn.isNotEmpty()) {
                         item {
                             SectionHeader(
                                 stringResource(R.string.mb_section_tools, toolsIn.size, addonSize(toolBytes(toolsIn))),
                                 collapsed = !showTools,
                                 onToggle = { showTools = !showTools },
-                                trailing = sorter.takeIf { nIn == 0 },
+                                trailing = sortTools.takeIf { toolsIn.size > 1 },
                             )
                         }
-                        if (showTools) installedSort.of(toolsIn) { it.shownBytes() }.forEach { it.show(this) }
+                        if (showTools) toolSort.of(toolsIn, toolsUsed).forEach { it.show(this) }
                     }
                     if (rec.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.mb_section_recommended)) }

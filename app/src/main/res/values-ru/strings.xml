@@ -2215,6 +2215,7 @@
     <string name="mb_section_tools">Установленные инструменты (%1$d) · %2$s</string>
     <string name="mb_sort_in_use">Сначала используемая</string>
     <string name="mb_sort_largest">Сначала большие</string>
+    <string name="mb_sort_recent">Сначала недавние</string>
     <string name="music_flash_terms">Загружая её, вы принимаете её лицензию и правила допустимого использования.</string>
     <string name="h3_terms">Не для использования в ЕС, Великобритании, Южной Корее и США.</string>
     <string name="parser_about">Выбирает на фото одежду, лицо, волосы, обувь или сумку по названию, и сама делает это на каждом новом снимке. Включите «Включить автомаску» в редакторе маски.</string>

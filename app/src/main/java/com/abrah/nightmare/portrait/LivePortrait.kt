@@ -109,6 +109,8 @@ object LivePortrait {
 
     // ---- the Models, Faces row: [com.abrah.nightmare.detail.PartDetector]'s shape exactly
 
+    /** ⭐ Its key in [com.abrah.nightmare.ToolUse]. */
+    const val ID = "liveportrait"
     const val LABEL = "Face editor (LivePortrait)"
 
     /** This phone's tier, whole. */
@@ -199,6 +201,7 @@ object LivePortrait {
         idle.begin()
         try {
             open(context)
+            com.abrah.nightmare.ToolUse.mark(context, ID)
             return block()
         } finally {
             idle.end()

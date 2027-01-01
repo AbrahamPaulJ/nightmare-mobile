@@ -54,6 +54,7 @@ open class ModelsTabTest {
     @get:Rule
     val rule = createComposeRule()
 
+    private val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
     private var deleted = 0
 
     /** ⚠ State, as the view model's: a delete takes the row off the screen that is open. */
@@ -194,7 +195,8 @@ open class ModelsTabTest {
         poseHere.value = true
         models(ModelKind.TOOLS, here = true)
         rule.onNodeWithText("Installed (", substring = true).assertExists()
-        rule.onNodeWithText("In use first").assertExists()
+        rule.onNodeWithText("Recently used first").assertExists()
+        rule.onAllNodesWithText("In use first").assertCountEquals(0)
     }
 
     /** ⭐ The chip that is chosen is whole on the screen when the tab opens, on the narrowest phone too. */
@@ -265,7 +267,7 @@ open class ModelsTabTest {
 
     private fun top(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
 
-    /** ⭐ The user, 2026-12-28: one choice sorts the models, video models among them, and the tools under them, largest first. */
+    /** ⭐ The user, 2026-12-28 and 2027-01-01: the models are sorted by one choice, video models among them, the tools under them by their own. */
     @Test
     fun installedModelsAndToolsBySize() {
         val (a, b) = ModelCatalog.all.filter { it.builds.isNotEmpty() && it.family == Family.ANIMA_DIT }.take(2)
@@ -281,8 +283,26 @@ open class ModelsTabTest {
         assertEquals(listOf(b.label, video, a.label), listOf(a.label, b.label, video).sortedBy { top(it) })
         rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Installed tools (2) · 366 MB"))
         rule.onNodeWithText("Installed tools (2) · 366 MB").performClick()
-        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Pose Detector (MoveNet)"))
+        // ⚠ The control: the models' choice left the tools alone.
+        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Canny ControlNet"))
+        assertEquals(true, top("Pose Detector (MoveNet)") < top("Canny ControlNet"))
+        rule.onNodeWithText("Recently used first").performClick()
+        rule.onNode(androidx.compose.ui.test.hasText("Largest first") and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isPopup())).performClick()
         assertEquals(true, top("Canny ControlNet") < top("Pose Detector (MoveNet)"))
+    }
+
+    /** ⭐ The tools' own menu, closed or open, beside the models' one; the tool that ran last is first, without a tap. */
+    @Test @AlsoNarrow
+    fun theToolThatRanLastIsFirst() {
+        com.abrah.nightmare.ToolUse.mark(app, com.abrah.nightmare.pose.PoseDetector.ID, 1_000L)
+        com.abrah.nightmare.ToolUse.mark(app, "canny", 9_000L)
+        val rows = ModelCatalog.all.filter { it.builds.isNotEmpty() }.take(2).mapIndexed { i, s -> video(s, here = true).copy(selected = i == 0) }
+        models(rows = rows, here = true)
+        rule.onNodeWithText("In use first").assertExists()
+        rule.onNodeWithText("Recently used first").assertExists()
+        rule.onNodeWithText("Installed tools (2) · 366 MB").performClick()
+        assertTrue(top("Canny ControlNet") < top("Pose Detector (MoveNet)"))
+        capture("models-tab-tools-sort")
     }
 
     private fun top3(a: String, b: String, c: String) = listOf(a, b, c).sortedBy { top(it) }
@@ -315,7 +335,7 @@ open class ModelsTabTest {
         assertTrue(top("TRELLIS.2") < top("ACE-Step 1.5"))
     }
 
-    /** ⚠ With one model and one tool there is nothing to sort; with no model the choice is on the tools' own header. */
+    /** ⚠ With one model and one tool there is nothing to sort; the tools have a choice of their own. */
     @Test @AlsoNarrow
     fun theSortIsThereWhenThereIsSomethingToSort() {
         val row = video(ModelCatalog.all.first { it.builds.isNotEmpty() }, here = true)
@@ -361,7 +381,7 @@ open class ModelsTabTest {
         models(rows = listOf(video(ModelCatalog.all.first { it.builds.isNotEmpty() })), here = true)
         rule.onAllNodesWithText("Installed (", substring = true).assertCountEquals(0)
         rule.onNodeWithText("Installed tools (2) · 366 MB").assertExists()
-        rule.onNodeWithText("In use first").assertExists()
+        rule.onNodeWithText("Recently used first").assertExists()
     }
 
     /** ⭐ An upscaler and LivePortrait on the phone take space too: both in the row, each counted once. */

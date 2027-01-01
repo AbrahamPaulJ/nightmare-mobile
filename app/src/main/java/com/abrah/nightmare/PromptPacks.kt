@@ -118,8 +118,12 @@ object PromptPacks {
 
     private fun shown(context: Context, family: String) = prefs(context).getString(family, null).orEmpty().split(',').filter { it.isNotEmpty() }
 
+    /** ⭐ A list's key in [ToolUse]. */
+    fun useKey(family: String) = "list:$family"
+
     /** ⭐ [next], remembered on the phone, as it goes into the box. */
     fun roll(context: Context, pack: Pack): String {
+        ToolUse.mark(context, useKey(pack.family))
         val (e, shown) = next(pack, shown(context, pack.family))
         prefs(context).edit().putString(pack.family, shown.joinToString(",")).apply()
         return written(pack.family, e.text)

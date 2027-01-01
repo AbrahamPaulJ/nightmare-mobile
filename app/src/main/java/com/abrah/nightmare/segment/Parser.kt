@@ -152,6 +152,7 @@ object Parser {
 
     @Synchronized
     private fun model(context: Context): ParseModel? {
+        com.abrah.nightmare.ToolUse.mark(context, ID)
         model?.let { return it }
         if (!isInstalled(context)) return null
         return ParseModel.open(file(context)).also { model = it }
