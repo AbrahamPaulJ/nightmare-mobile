@@ -1,0 +1,24 @@
+diff --git a/dit/DitEngine.cpp b/dit/DitEngine.cpp
+index 6ab280f..7dcd8df 100644
+--- a/dit/DitEngine.cpp
++++ b/dit/DitEngine.cpp
+@@ -371,6 +371,11 @@ bool engine_generate(dit_ctx *ctx, const dit_gen_params *params, dit_progress_cb
+     ref_image_args = ctx->kind == DIT_MODEL_QWEN_IMAGE_2_1 ? "preset=qwen"
+                      : ctx->kind == DIT_MODEL_Z_IMAGE      ? "preset=default"
+                                                            : "preset=flux2";
++    // nightmare (dit/330): an own-files model that edits through a LoRA needs that LoRA's way with the picture, which the
++    // engine cannot tell from the weights: NM_DIT_REF_ARGS, e.g. "preset=krea2_edit,ref_boost=2", takes the place of
++    // "default". Unset or empty: nothing changes. The log line shows what every edit was sent with.
++    if (const char *own = std::getenv("NM_DIT_REF_ARGS"); own && own[0] && ctx->kind == DIT_MODEL_Z_IMAGE)
++      ref_image_args = own;
+     // nightmare: a cap on the pixels a reference is VAE-encoded at, from the
+     // environment so the ABI does not move. The engine encodes a reference at
+     // the CANVAS area (Qwen) or up to 1 MP (FLUX.2), and every one of its tokens
+@@ -382,6 +387,7 @@ bool engine_generate(dit_ctx *ctx, const dit_gen_params *params, dit_progress_cb
+     if (ref_max && ref_max[0] && std::atoi(ref_max) > 0)
+       ref_image_args += std::string(",vae_input_max_pixels=") + ref_max;
+     gen.ref_image_args = ref_image_args.c_str();
++    forward_log(SD_LOG_INFO, ("dit: reference arguments: " + ref_image_args + "\n").c_str(), nullptr);
+   }
+ 
+   // Same shape as reference_images above: the vector outlives the generate

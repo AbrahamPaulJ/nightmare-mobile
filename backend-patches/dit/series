@@ -1,6 +1,6 @@
-# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi114-next18, ABI 114)
+# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi114-next21, ABI 114)
 # is xororz/local-dream v3.0.0-alpha.4 with these patches applied in this order by
-# .github/workflows/dit-engine.yml (CI run 52935785222, commit bd57be63, branch engine-next18, hexagon_tag v0.7, NDK 29.0.14206865).
+# .github/workflows/dit-engine.yml (CI run 53040068455, commit cd3e4003, branch engine-next21, hexagon_tag v0.7, NDK 29.0.14206865).
 # Pass them as the workflow's `patch` input:
 #
 #   gh workflow run dit-engine.yml -f local_dream_ref=v3.0.0-alpha.4 -f skels="v69 v73 v75" \
@@ -9,13 +9,13 @@
 # The skels in the APK (assets/ditlibs) are v69-v81 from that run and v85 from CI 52358248830, commit 05cf8746 and an older list: without 252, 271, 273, 277, 291 and 292: its own list + 033b-hexagon-v85-skel-only.ggml.patch
 # with hexagon_tag v0.8 (Hexagon SDK 6.7) and skels "v85". They move together: an older skel does not fit a newer engine.
 # tools/fetch_prebuilt_assets.sh fetches them from the engine's release, under the name in DitEngine.SKELS_ZIP (1.6.430 and before: ditlibs.zip).
-# Skels: ditlibs-next18.zip, next17, next16, next15, next14 and ditlibs-next13b.zip = ditlibs-next10.zip, file by file. ditlibs-next10.zip = v69 to v85 new (311, 302 up to v81). ditlibs-next6.zip before it = v69 to v81 new (291, 292), v85 as before: no fused product there, and the engine does not ask a v85 for one. ditlibs-next4.zip before it = v69 to v81 new (252). ditlibs-next3.zip before it = v69 to v81 new (263, 271, 273, 277), v85 as in ditlibs-no223.zip. ⚠ v85 without 271: the app sets NM_SNAPREF_MASK=1 there, or SnapRef's strength is left out. ditlibs-v73conv.zip before it: ditlibs-no223.zip with a new v73 file (263, CI 51724981907, branch engine-wan-224). ditlibs-no223.zip: all six new (213, 214, 215, 222; the v85 one has 223 in it, which no engine asks a v85 phone for); 224, 230 and 231 change the engine only. 211 changes v73 to v85 (v69 is queue201's file, byte for byte), 212 the engine only. 184 and 185 change the skels only (185: v73 and v75 alone; v85's run has no 185); 190 and 192 change the engine only.
+# Skels: ditlibs-next21.zip, next18, next17, next16, next15, next14 and ditlibs-next13b.zip = ditlibs-next10.zip, file by file. ditlibs-next10.zip = v69 to v85 new (311, 302 up to v81). ditlibs-next6.zip before it = v69 to v81 new (291, 292), v85 as before: no fused product there, and the engine does not ask a v85 for one. ditlibs-next4.zip before it = v69 to v81 new (252). ditlibs-next3.zip before it = v69 to v81 new (263, 271, 273, 277), v85 as in ditlibs-no223.zip. ⚠ v85 without 271: the app sets NM_SNAPREF_MASK=1 there, or SnapRef's strength is left out. ditlibs-v73conv.zip before it: ditlibs-no223.zip with a new v73 file (263, CI 51724981907, branch engine-wan-224). ditlibs-no223.zip: all six new (213, 214, 215, 222; the v85 one has 223 in it, which no engine asks a v85 phone for); 224, 230 and 231 change the engine only. 211 changes v73 to v85 (v69 is queue201's file, byte for byte), 212 the engine only. 184 and 185 change the skels only (185: v73 and v75 alone; v85's run has no 185); 190 and 192 change the engine only.
 # 200 and 201 change the skels only (the DSP's work and DMA queues); 191 and 192 (SnapRef, two characters) the engine only. Test of 192: tests/192-snapref-duo.
 # Patches named spike-* are diagnostics and never shipped. Tests of 120 up: sim-mm-ex/ (dit-sim.yml); of 175, 178, 182 to 184: sim-fa-i8/ (dit-sim-fa.yml).
 # The GPU engines are built from series-gpu, on the same branch, with -f opencl=true (without it they have no GPU in them).
 # 213 to 222, 224 and 231 (218 is series-gpu's; 219, a LoHa on a quantized model, waits): 213 to 215 change the skels only, 216, 217, 220 and 221 the
 # engine only, 231 the CPU convolution, 224 the CPU decode of one picture by a Wan-family decoder (Anima, Qwen Image, Wan): a third of the time, a sixth (Wan 2.1's kind) to a half (Wan 2.2) of the memory, the values slightly different. 222 changes both and is a diagnostic, off unless NM_ACT_GUARD=1. 223 is LEFT OUT of this list: it changes pictures (branch engine-pin-audit230 has it). Tests: dit-host-tests.yml; of 222: dit-sim-ops.yml; of 224: dit-vae-cpu.yml.
-# 252 changes both, 253, 280 and 287 to 290 the engine only. 253 is off unless NM_WAN_FUSED=1, 289 unless NM_VAE_DECODE_WHOLE is set. 254 (Anima) is LEFT OUT.
+# 252 changes both, 253, 280 and 287 to 290 the engine only. 253 is off unless NM_WAN_FUSED=1, 289 unless NM_VAE_DECODE_WHOLE is set.
 # 291 changes the skels only (v79 and v81 compile to the same code), 292 both, 293 to 300 the engine only. 298 is off unless it is asked for. ⚠ 297 is interface 112: engine and backend move together. The cost of 291 below v79 is counted on the simulator, not measured on a phone.
 # 301 and 301b (engine only, not in the GPU engines): MiniMax H3 leaves a clip's last latents in a file and goes on from another's. Interface 113, which also answers 112: such an engine serves the backend of today, and `backend-patches/060-*` (already in `backend/src`) asks for 113, then 112.
 # 302 (both): the full decoders of Anima and Qwen Image on the INT8 matrix unit. ⚠ On by itself beside GGML_HEXAGON_HMX_I8ONLY=1; the app sets NM_CONV3D_I8=0 there.
@@ -27,6 +27,13 @@
 # 318 (engine only): Ideogram 4 and 4.6 project the prompt's 53248-wide text once a run, not once a step, as Krea 2 (153). NM_IDEOGRAM_TEXT_CACHE=0: every step. Test: tests/318-ideogram-text-once.
 # 314 (engine only): a picture whose decode has static is decoded again and the clean parts of two or three decodes are joined; before (159), the better of two whole pictures. Test: tests/314-decode-join (spoil-TEST-ONLY is for a test engine, on no list).
 # 323 (engine only): a LoRA for Qwen Image 2.1 whose MLP gate and projection are apart works on a file that has them as one weight, and the reverse. Test: tests/323-qwen21-lora-parts, no model file.
+# 254 (engine only): Anima's cross-attention projects q, k and v straight into heads, normed, k and v in f16. ⚠ Off unless NM_ANIMA_CROSS_FUSED=1: another rounding, and its gain is not measured yet. It stands behind the others. Test: tests/253-wan-fused.
+# 326 (engine only): Anima's text adapter and cross-attention's k and v once a prompt and run, not once a step; the same bytes. 117 MB a prompt, two prompts at most, off under DIT_MAX_VRAM. NM_ANIMA_TEXT_CACHE: 0 off, 1 on. Test: tests/326-anima-text-once, no model file.
+# 327 (engine only): Anima's empty text rows (all zero) as a few with a weight: 192 keys, not 512, for a prompt of up to 191 tokens. ⚠ Off unless NM_ANIMA_EMPTY_ROWS=1: another rounding, its gain is not measured yet; v73 and newer (270). Test: tests/327-anima-empty-rows, no model file.
+# 324 (engine only): Krea 2 edits a picture as its edit LoRAs were trained (preset krea2_edit: the photo on the picture's own grid, Qwen3-VL sees it rightly) and takes ref_boost, a value the caller sends; 1 = as trained, no mask.
+# 328 (engine only): a GGUF that notes the real shape of a tensor stored in rows of 256 is read in that shape (#242)
+# 329 (engine only, host side of ggml-hexagon): a test switch for 107, GGML_HEXAGON_WIDE_ROW_RULE=0 leaves its rule out; unset, nothing changes. Set at all, the log names where products with rows over 65,535 bytes go.
+# 330 (engine only): NM_DIT_REF_ARGS, e.g. "preset=krea2_edit,ref_boost=2", takes the place of "preset=default" for an own-files model (Krea 2). Unset: as before. The log names what every edit was sent with.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -266,3 +273,10 @@ backend-patches/dit/317-ideogram-fused.sdcpp.patch
 backend-patches/dit/318-ideogram-text-once.sdcpp.patch
 backend-patches/dit/314-decode-join.sdcpp.patch
 backend-patches/dit/323-qwen21-lora-parts.sdcpp.patch
+backend-patches/dit/254-anima-cross-fused.sdcpp.patch
+backend-patches/dit/326-anima-text-once.sdcpp.patch
+backend-patches/dit/327-anima-empty-rows.sdcpp.patch
+backend-patches/dit/324-krea2-edit.sdcpp.patch
+backend-patches/dit/328-gguf-noted-shape.sdcpp.patch
+backend-patches/dit/329-wide-row-rule-switch.ggml.patch
+backend-patches/dit/330-ref-args-from-the-app.patch

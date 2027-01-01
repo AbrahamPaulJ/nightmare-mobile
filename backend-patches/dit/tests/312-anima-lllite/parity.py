@@ -1,7 +1,7 @@
 """The engine against ComfyUI with kohya-ss's own node (ComfyUI-Anima-LLLite, Apache-2.0), from the engine's own noise.
 parity.py DUMP ENGINE.png STEPS SCENE POSE      strengths; 0 leaves a net out. In $WORK: the weights, scene.png, mask.png, body.png, comfy/, nodes/lllite
-Two things are compared: what the model says in the first step, and the finished picture. The control: without the nets, and with either one
-alone, ComfyUI must be further from itself than the engine is from it. The two in the other order are printed only."""
+Two things are compared: what the model says in the first step, and the finished picture. The control: without the nets, and with the
+two in the other order, ComfyUI must be further from the engine than it is with them."""
 import importlib, os, sys
 import numpy as np, torch
 from PIL import Image

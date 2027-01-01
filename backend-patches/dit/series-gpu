@@ -1,5 +1,5 @@
-# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; release dit-engine-abi112-next19-gpu; CI runs 52947028343 and 52947045188, commit c5e7aee5, branch engine-next19). As series, with ggml's OpenCL backend:
-#   gh workflow run dit-engine.yml --ref engine-next19 -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
+# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; release dit-engine-abi112-next21-gpu; CI runs 53038831823 and 53090756436, commit cd3e4003, branch engine-next21-gpu). As series, with ggml's OpenCL backend:
+#   gh workflow run dit-engine.yml --ref engine-next21-gpu -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
 # and for the v82 one also -f cmake_args="-DCMAKE_C_FLAGS=-march=armv8.2-a+fp16+dotprod -DCMAKE_CXX_FLAGS=-march=armv8.2-a+fp16+dotprod".
 # It has its own 067, 080, 081, 085 and no 098, 101, 105, 106 (tests/gpu-list/omitted.txt says why, and check.sh there fails on a patch left out unsaid). 115 and one of 119 are -gpu copies: the same change, other context;
 # 110 is the NPU list's file. These engines load the APK's skels, so every ggml-hexagon HOST change goes in here
@@ -15,6 +15,13 @@
 # 321 (this list only): one OpenCL program per kernel on an Adreno compiler E031 older than 38.11 (Adreno 660, 642L), after llama.cpp #30185 (MIT). Any other driver: as before. Test: tests/321-one-kernel.
 # 323 (engine only): a LoRA for Qwen Image 2.1 whose MLP gate and projection are apart works on a file that has them as one weight, and the reverse. Test: tests/323-qwen21-lora-parts, no model file.
 # 325 (engine only, OpenCL): the build options are set when the GPU is opened, not at the first buffer; 321 builds the attention kernel before that. Test: tests/325-options-early (a pretend Adreno 660).
+# 254 (engine only): Anima's cross-attention projects q, k and v straight into heads, normed, k and v in f16. ⚠ Off unless NM_ANIMA_CROSS_FUSED=1: another rounding, and its gain is not measured yet. It stands behind the others. Test: tests/253-wan-fused.
+# 326 (engine only): Anima's text adapter and cross-attention's k and v once a prompt and run, not once a step; the same bytes. 117 MB a prompt, two prompts at most, off under DIT_MAX_VRAM. NM_ANIMA_TEXT_CACHE: 0 off, 1 on. Test: tests/326-anima-text-once, no model file.
+# 327 (engine only): Anima's empty text rows (all zero) as a few with a weight: 192 keys, not 512, for a prompt of up to 191 tokens. ⚠ Off unless NM_ANIMA_EMPTY_ROWS=1: another rounding, its gain is not measured yet; v73 and newer (270). Test: tests/327-anima-empty-rows, no model file.
+# 324 (engine only): Krea 2 edits a picture as its edit LoRAs were trained (preset krea2_edit: the photo on the picture's own grid, Qwen3-VL sees it rightly) and takes ref_boost, a value the caller sends; 1 = as trained, no mask.
+# 328 (engine only): a GGUF that notes the real shape of a tensor stored in rows of 256 is read in that shape (#242)
+# 329 (engine only, host side of ggml-hexagon): a test switch for 107, GGML_HEXAGON_WIDE_ROW_RULE=0 leaves its rule out; unset, nothing changes. Set at all, the log names where products with rows over 65,535 bytes go.
+# 330 (engine only): NM_DIT_REF_ARGS, e.g. "preset=krea2_edit,ref_boost=2", takes the place of "preset=default" for an own-files model (Krea 2). Unset: as before. The log names what every edit was sent with.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -229,3 +236,10 @@ backend-patches/dit/314-decode-join.sdcpp.patch
 backend-patches/dit/321-opencl-one-kernel.ggml.patch
 backend-patches/dit/325-opencl-options-early.ggml.patch
 backend-patches/dit/323-qwen21-lora-parts.sdcpp.patch
+backend-patches/dit/254-anima-cross-fused.sdcpp.patch
+backend-patches/dit/326-anima-text-once.sdcpp.patch
+backend-patches/dit/327-anima-empty-rows.sdcpp.patch
+backend-patches/dit/324-krea2-edit-gpu.sdcpp.patch
+backend-patches/dit/328-gguf-noted-shape.sdcpp.patch
+backend-patches/dit/329-wide-row-rule-switch.ggml.patch
+backend-patches/dit/330-ref-args-from-the-app.patch
