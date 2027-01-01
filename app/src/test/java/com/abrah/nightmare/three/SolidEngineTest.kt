@@ -32,7 +32,7 @@ class SolidEngineTest {
     val tmp = TemporaryFolder()
 
     /** A program that says what [body] says and gives the exit code it returns; [destroy] ends it in the middle, as a signal does. */
-    private class Program(private val body: Program.() -> Int) : Process() {
+    internal class Program(private val body: Program.() -> Int) : Process() {
         private val said = PipedOutputStream()
         private val stdout = PipedInputStream(said, 1 shl 16)
         private val told = PipedOutputStream()
