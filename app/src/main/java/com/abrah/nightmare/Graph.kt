@@ -303,7 +303,8 @@ data class ContextKey(
         (if (npu) " (NPU)" else "") + (flowShift?.let { " (shift $it)" } ?: "") + (if (plainStart) " (image to image)" else "") +
         (when (snapRef) { 0 -> ""; 1 -> if (snapRefStyle) " (SnapRef, style)" else " (SnapRef)"; else -> " (SnapRef, $snapRef characters)" }) +
         (snapRefStrength?.let { " (reference strength $it)" } ?: "") +
-        (if (ownEngine) " (own engine)" else "") + (if (control) " (ControlNet)" else "") + (when (nets) { 0 -> ""; AnimaNets.SCENE -> " (Inpaint fix)"; AnimaNets.POSE -> " (Pose)"; else -> " (Inpaint fix, Pose)" })
+        (if (ownEngine) " (own engine)" else "") + (if (control) " (ControlNet)" else "") + (when (nets) { 0 -> ""; AnimaNets.SCENE -> " (Inpaint fix)"; AnimaNets.POSE -> " (Pose)"; else -> " (Inpaint fix, Pose)" }) +
+        (if (smallParts) " (small parts)" else "")
 }
 
 /**

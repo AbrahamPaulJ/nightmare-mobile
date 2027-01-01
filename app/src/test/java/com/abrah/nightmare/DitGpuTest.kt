@@ -387,6 +387,20 @@ class DitGpuTest {
         assertTrue("off the route: nothing changes", DitGpu.launchEnv(ctx, klein, caps(79)).isEmpty())
     }
 
+    /** ⚠ [BackendProcess.keyStarted] is filled in by hand: a new field of [ContextKey] left out of it stays at its default here. */
+    @Test
+    fun aLaunchIsRecordedWithEveryFieldOfItsKey() {
+        val got = BackendProcess.keyStarted(
+            klein.id, Res(1, 2), memoryBudget = "4", npu = true, flowShift = "3.0", plainStart = true, snapRef = 2, snapRefStrength = "0.5", snapRefStyle = true,
+            ownEngine = true, control = true, nets = 3, smallParts = true,
+        )
+        val none = ContextKey("", "", 0, 0)
+        val left = ContextKey::class.java.declaredFields.filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) && it.name != "clip" && !it.isSynthetic }
+            .onEach { it.isAccessible = true }.also { assertTrue("the fields are read", it.size >= 15) }.filter { it.get(got) == it.get(none) }.map { it.name }
+        assertTrue("left out: $left", left.isEmpty())
+        assertEquals("…and each in its own place", ContextKey(ModelCatalog.backendTypeOf(klein.id), klein.id, 1, 2, "4", true, "3.0", true, 2, "0.5", true, true, true, 3, true), got)
+    }
+
     /**
      * ⭐ FLUX.2 Klein 9B on the NPU of a 12 GB 8 Elite, from the node to the launch, short of memory: the smallest parts are for text to image up to
      * 1024x1024 alone. The launch itself knows neither the pictures nor the size, so an edit got them too (found in review, 2027-01-01).

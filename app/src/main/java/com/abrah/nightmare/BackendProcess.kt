@@ -1097,6 +1097,18 @@ object BackendProcess {
             ?.mapNotNull { n -> Family.entries.firstOrNull { it.name.equals(n.trim(), ignoreCase = true) } }?.toSet().orEmpty()
 
     /**
+     * ⭐ Pure: the key a launch is recorded under ([launchedKey]), from what it was started with. ⚠ The next Run compares its own key with this one: a field
+     * left out here starts the engine again for every picture, or serves a run with an engine started for another. DitGpuTest asks for every field back.
+     */
+    internal fun keyStarted(
+        modelId: String, res: Res, memoryBudget: String?, npu: Boolean, flowShift: String?, plainStart: Boolean, snapRef: Int, snapRefStrength: String?,
+        snapRefStyle: Boolean, ownEngine: Boolean, control: Boolean, nets: Int, smallParts: Boolean,
+    ) = ContextKey(
+        ModelCatalog.backendTypeOf(modelId), modelId, res.width, res.height, memoryBudget, npu, flowShift, plainStart, snapRef, snapRefStrength, snapRefStyle,
+        ownEngine, control, nets, smallParts,
+    )
+
+    /**
      * ⭐ What a launch asks [DitMemoryPlan] for. ⚠ [res] is the launch KEY's size ([backendContextKey]: the model's native one), never the picture's: a
      * rule that needs that belongs in [DitMemoryPlan.keyBudget].
      */
@@ -1851,8 +1863,8 @@ object BackendProcess {
                 // a launch key that can lie.
                 // ⚠ Null for an upscale-only process: it holds no checkpoint, so
                 // there is no context key and nothing for the readout to name.
-                launchedKey = if (upscalerOnly) null else ContextKey(
-                    ModelCatalog.backendTypeOf(modelId), modelId, res.width, res.height, memoryBudget, npu, flowShift, plainStart, snapRef, snapRefStrength, snapRefStyle, ownEngine, control, nets,
+                launchedKey = if (upscalerOnly) null else keyStarted(
+                    modelId, res, memoryBudget, npu, flowShift, plainStart, snapRef, snapRefStrength, snapRefStyle, ownEngine, control, nets, smallParts,
                 )
                 upscalerServer = upscalerOnly
                 restorerServer = upscalerOnly && restorer
