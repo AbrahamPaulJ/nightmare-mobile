@@ -1,18 +1,57 @@
-# A typed prompt as Anima's text numbers on the processor alone, against what the whole ggml engine used for the same words (run RUN). Nothing is uploaded.
+# A typed prompt in, a picture out, in two programs one after the other: the words and the noise on the processor (the file a phone would run), then every step and
+# the decoder on a software GPU. The text numbers are held against what the whole ggml engine used (run RUN). No weights are uploaded.
 name: gpu-prompt
 on:
   workflow_dispatch:
   push:
     branches: [gpu-kinds]
-    paths: ["anima/prompt.cpp", "anima/prompt_check.py", ".github/workflows/gpu-prompt.yml"]
+    paths: ["anima/prompt.cpp", "anima/prompt_check.py", "check/neutral.cc", ".github/workflows/gpu-prompt.yml"]
 permissions:
   contents: read
   actions: read
 env:
+  MLD: 0a90993b6d9eb877bd99530e235a2b91c802dcb5
   ANIMA: https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files
   RUN: "52933268734"
+  TAEHV: fa579a9a726b0a55951998d73e309bfdf0abd342
 jobs:
-  prompt:
+  phone:
+    # One file without libraries, for the oldest 64-bit ARM cores.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: main, path: main }
+      - name: The engine's source with its patches
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP"; W="$GITHUB_WORKSPACE/main"; sudo apt-get install -yq ccache > /dev/null
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git "$T/ld"; cd "$T/ld"
+          git submodule update -q --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          SD="$T/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp"; echo "SD=$SD" >> "$GITHUB_ENV"
+          grep -vE '^\s*(#|$)' "$W/backend-patches/dit/series" | while read -r p; do
+            case $p in *.ggml.patch) r="$SD/ggml";; *.sdcpp.patch) r="$SD";; *) continue;; esac
+            git -C "$r" apply --whitespace=nowarn "$W/$p"
+          done
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "gpu-prompt-phone-${{ github.sha }}", restore-keys: gpu-prompt-phone- }
+      - name: Build
+        run: |
+          set -euo pipefail
+          N="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"; L="$N/toolchains/llvm/prebuilt/linux-x86_64/bin"; B="$RUNNER_TEMP/b"
+          cmake -S "$SD" -B "$B" -DCMAKE_TOOLCHAIN_FILE="$N/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release \
+            -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8-a -DGGML_OPENMP=OFF -DSD_BUILD_EXAMPLES=OFF -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > cmake.log 2>&1 || { tail -40 cmake.log; exit 1; }
+          cmake --build "$B" --target stable-diffusion -j "$(nproc)" > build.log 2>&1 || { grep -E 'error|Error' -A3 build.log | head -60; exit 1; }
+          mkdir -p out
+          "$L/aarch64-linux-android28-clang++" -std=c++17 -O2 -w -static -march=armv8-a -DGGML_MAX_NAME=160 -I"$SD/include" -I"$SD/src" -I"$SD" -I"$SD/ggml/include" -I"$SD/ggml/src" -I"$SD/thirdparty" anima/prompt.cpp \
+            -o out/prompt -Wl,--start-group $(find "$B" -name '*.a') -Wl,--end-group -lm 2> link.log || { grep -E 'error|undefined' link.log | head -40; exit 1; }
+          "$L/aarch64-linux-android28-clang++" -std=c++17 -O2 -static -march=armv8-a -o out/neutral check/neutral.cc
+          "$L/llvm-strip" out/*; ls -l out; file out/*
+      - uses: actions/upload-artifact@v4
+        with: { name: words-phone, path: out, if-no-files-found: error, retention-days: 14 }
+  words:
+    needs: phone
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     steps:
@@ -21,6 +60,8 @@ jobs:
         with: { ref: main, path: main }
       - uses: actions/download-artifact@v4
         with: { name: engine, path: ref, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: words-phone, path: phone }
       - name: The engine's source with its patches
         run: |
           set -euo pipefail
@@ -59,5 +100,89 @@ jobs:
           go seed 512 12 "$Q$GIRL" && python3 anima/prompt_check.py ref/512-1 seed.st && { echo "NOT CAUGHT"; R=1; }
           echo "=== no words, very many words, a weight"
           go none 512 1 "" || R=1; go many 512 1 "$(yes 'a red house by the sea, ' | head -150 | tr -d '\n')" || R=1; go weight 512 11 "$Q(silver hair:1.4), 1girl" || R=1
+          echo "=== the text layers in a file of their own, as a phone has them, and the phone's program"
+          chmod +x phone/*; phone/neutral $T/dit.safetensors $T/n.safetensors $T/text.safetensors || exit 1; ls -l $T/*.safetensors
+          g++ -O2 -std=c++17 -Wall -Werror -o neutral check/neutral.cc && ./neutral $T/dit.safetensors $T/n2.safetensors && cmp $T/n.safetensors $T/n2.safetensors && rm $T/n2.safetensors || exit 1
+          python3 anima/neutral_check.py $T/dit.safetensors $T/n.safetensors || R=1
+          ./prompt $T/text.safetensors $T/llm.gguf own.st 512 11 4 "$Q$GIRL" | grep -vE '^\[|^$'; cmp own.st 512-1.st || R=1
+          phone/prompt $T/text.safetensors $T/llm.gguf old.st 512 11 4 "$Q$GIRL" | grep -vE '^\[|^$'; python3 anima/prompt_check.py ref/512-1 old.st || R=1
+          sudo apt-get install -yq qemu-user-static > /dev/null
+          echo "--- on a Cortex-A53, which has neither dot products nor half-precision sums"
+          time qemu-aarch64-static -cpu cortex-a53 phone/prompt $T/text.safetensors $T/llm.gguf a53.st 512 11 4 "$Q$GIRL" | grep -vE '^\[|^$'; python3 anima/prompt_check.py ref/512-1 a53.st || R=1
+          echo "--- control: the fast build must stop there"; qemu-aarch64-static -cpu cortex-a53 ./prompt $T/text.safetensors $T/llm.gguf x.st 512 11 4 "$Q$GIRL" > /dev/null 2>&1 && { echo "it did not"; R=1; }; rm -f x.st
+          echo "=== the words for the pictures"; mkdir -p words
+          typed() { phone/prompt $T/text.safetensors $T/llm.gguf words/$1.st $2 $3 4 "$Q$4" | grep -vE '^\[|^$'; [ ${PIPESTATUS[0]} = 0 ] || exit 1; }
+          typed sign 1024 22 "$SIGN"; python3 anima/prompt_check.py ref/1024-2 words/sign.st || R=1
+          typed knight 512 7 "1woman, adult, knight in silver armor, red cape, short black hair, standing in a castle courtyard, upper body, morning light"
+          typed lake 512 5 "a quiet mountain lake at sunrise, pine trees, mist over the water, a small red boat, no humans"
           echo "=== files that do not fit"; go x 512 1 a 2>/dev/null; rm -f x.st; ./prompt $T/llm.gguf $T/llm.gguf x.st 512 1 4 a | grep STOPPED; [ ${PIPESTATUS[0]} = 1 ] && [ ! -e x.st ] || { echo "took a wrong file"; R=1; }
           exit $R
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: words, path: words, if-no-files-found: error, retention-days: 7 }
+  drift:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: ML Drift at the pinned commit
+        run: |
+          set -euo pipefail
+          git init -q mld; cd mld; git fetch -q --depth 1 https://github.com/google-ai-edge/ml-drift "$MLD"; git checkout -q FETCH_HEAD
+          sudo apt-get update -q; sudo apt-get install -yq ninja-build ccache clang pocl-opencl-icd ocl-icd-opencl-dev clinfo
+          cp -r ../check ml_drift/samples/check; echo 'add_subdirectory(samples/check)' >> ml_drift/CMakeLists.txt
+          sed -i 's/CL_DEVICE_TYPE_GPU/CL_DEVICE_TYPE_ALL/' ml_drift/cl/cl_device.cc  # as in gpu-check.yml
+          sed -i '/^bool GpuInfo::SupportsImageBuffer/,/^}/s/return opencl_info.cl_version >= OpenClVersion::kCl1_2;/return false;/' ml_drift/common/gpu_info.cc
+          sed -i '/{"intel", GpuVendor::kIntel},/d' ml_drift/common/gpu_info.cc
+          test "$(git diff --name-only | wc -l)" = 3
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "gpu-check-host-chain-${{ github.sha }}", restore-keys: gpu-check-host- }
+      - name: Build
+        run: |
+          set -euo pipefail
+          cd mld/ml_drift; cmake --preset host-release-cl -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMLD_BUILD_SAMPLES=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -B ../build/host > cmake.log 2>&1 || { tail -30 cmake.log; exit 1; }
+          cd ../build/host; ninja gpu_check > b.log 2>&1 || { grep -E 'error' -A4 b.log | head -60; exit 1; }
+      - name: The programs
+        run: |
+          set -euo pipefail; mkdir tools; cp "$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1)" tools/
+          g++ -O2 -std=c++17 -o tools/neutral check/neutral.cc; g++ -O2 -std=c++17 -pthread -o tools/decode check/decode.cc; ldd tools/gpu_check
+      - uses: actions/upload-artifact@v4
+        with: { name: tools, path: tools, if-no-files-found: error, retention-days: 7 }
+  picture:
+    needs: [words, drift]
+    if: ${{ !cancelled() && needs.drift.result == 'success' }}  # also when a comparison of the words failed: then the pictures tell how much it matters
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { name: [sign, knight, lake] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: words, path: words }
+      - uses: actions/download-artifact@v4
+        with: { name: tools, path: tools }
+      - uses: actions/download-artifact@v4
+        if: matrix.name == 'sign'
+        with: { name: engine, path: ref, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - name: From the words to the picture
+        env: { P: "${{ matrix.name }}" }
+        run: |
+          set +e -uo pipefail; T="$RUNNER_TEMP"; chmod +x tools/*; mkdir -p got
+          sudo apt-get update -q > /dev/null; sudo apt-get install -yq pocl-opencl-icd ocl-icd-opencl-dev > /dev/null
+          python3 -c 'import numpy, PIL' 2>/dev/null || pip install -q --break-system-packages numpy pillow
+          curl -sfL --retry 5 -o $T/dit.safetensors "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors" && tools/neutral $T/dit.safetensors $T/n.safetensors && rm $T/dit.safetensors || exit 1
+          curl -fsSL --retry 5 -o $T/tae.safetensors "https://raw.githubusercontent.com/madebyollin/taehv/$TAEHV/safetensors/taew2_1.safetensors" || exit 1
+          tools/gpu_check picture type=int8f32 prio=normal seconds=6000 model=$T/n.safetensors parts=2 words=words/$P.st decoder=$T/tae.safetensors png=got/$P.png save=$T/$P.f32 2>&1 | grep -v '^output'; [ ${PIPESTATUS[0]} = 0 ] || exit 1
+          [ $P = sign ] || exit 0
+          tools/decode $T/tae.safetensors ref/1024-2/final.f32 $T/engine.png || exit 1
+          python3 - <<'E'
+          import numpy as np, os
+          from PIL import Image
+          T = os.environ['RUNNER_TEMP']
+          a, e = (np.asarray(Image.open(p).convert('RGB')).astype('f8') for p in ('got/sign.png', T + '/engine.png'))
+          db = lambda x, y: 10 * np.log10(255 ** 2 / max(((x - y) ** 2).mean(), 1e-9)); d, c = db(e, a), db(e, np.roll(e, 1, 1))
+          print(f"=== the typed prompt's picture against the whole engine's: {d:.1f} dB; control, one point to the side: {c:.1f} dB; {a.shape}"); assert a.shape == (1024, 1024, 3) and d > c
+          E
+      - uses: actions/upload-artifact@v4
+        with: { name: "picture-${{ matrix.name }}", path: got, if-no-files-found: error, retention-days: 14 }
