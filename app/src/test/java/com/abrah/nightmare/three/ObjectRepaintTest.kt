@@ -54,7 +54,7 @@ class ObjectRepaintTest {
     }
 
     @Before fun here() { DeviceProbe.measuredForTest(elite); ObjectBrush.inBuild = true }
-    @After fun gone() { DeviceProbe.measuredForTest(null); ObjectBrush.inBuild = false }
+    @After fun gone() { DeviceProbe.measuredForTest(null); ObjectBrush.inBuild = SolidEngine.paints(SolidEngine.PACK) }
 
     /** ⚠ A flow made where it can comes to a phone or a build that cannot: no switch, and no repainting behind its back. */
     @Test
@@ -81,7 +81,12 @@ class ObjectRepaintTest {
             } finally { vm.viewModelScope.cancel() }
         }
         try {
-            words(File(app.getExternalFilesDir(null), "standin/standin.sh"), "")
+            Trellis.PARTS.forEach { (name, size, _) -> file(Trellis.FILES.file(app, name), size) }
+            words(File(Trellis.dir(app), ".sha256-ok"), Trellis.PARTS.joinToString("\n") { it.third })
+            val pack = SolidEngine.PACK!!
+            assertEquals("the model without its program", NeedsDownload.OBJECT, (asked(true) as HarnessViewModel.MissingModel.Tool).key)
+            pack.files.forEach { (name, size, _) -> file(pack.file(app, name), size) }
+            words(pack.stamp(app), pack.url)
             file(File(Cutout.dir(app), Cutout.FILE), 1); words(File(Cutout.dir(app), ".rev"), "${Cutout.REVISION}")
             assertEquals(ObjectBrush.MODEL, (asked(true) as HarnessViewModel.MissingModel.Checkpoint).offer.id)
             for (f in ObjectBrush.spec.files) file(File(ObjectBrush.spec.dir(app), f.name), f.bytes)

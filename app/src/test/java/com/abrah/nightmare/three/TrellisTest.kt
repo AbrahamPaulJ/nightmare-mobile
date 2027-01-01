@@ -82,6 +82,18 @@ class TrellisTest {
         assertFalse(Trellis.partial(ctx) || Trellis.dir(ctx).exists())
     }
 
+    /** ⭐ The names in the hosted archive, and an NPU library for each chip it is offered on. */
+    @Test fun theProgramsArchiveHasWhatTheAppAsksFor() {
+        val pack = SolidEngine.PACK!!
+        assertEquals(
+            listOf("lib3d_trellis-cli.so", "lib3d_painter.so", "libggml-htp-v73.so", "libggml-htp-v75.so", "libggml-htp-v79.so", "libggml-htp-v81.so"),
+            pack.files.map { pack.fileName(it.first) },
+        )
+        assertEquals(6, pack.files.map { it.third }.toSet().size)
+        assertTrue((pack.files.map { it.third } + pack.sha256).all { Regex("[0-9a-f]{64}").matches(it) })
+        assertTrue(SolidEngine.paints(pack))
+    }
+
     /** ⭐ The model without its program makes nothing: the card says "Incomplete", and Repair brings the program. */
     @Test fun theProgramBelongsToTheModel() {
         val pack = com.abrah.nightmare.music.MusicEngine.Pack(

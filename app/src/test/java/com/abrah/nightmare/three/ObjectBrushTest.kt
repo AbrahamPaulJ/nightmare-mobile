@@ -163,7 +163,7 @@ class ObjectBrushTest {
                 assertEquals(c.soc, c.arch >= 75, ObjectBrush.offeredOn(c))
                 assertEquals("${c.soc}, as Image edit", edit.opensWith(ObjectBrush.spec, c), ObjectBrush.offeredOn(c))
             }
-        } finally { ObjectBrush.inBuild = false }
+        } finally { ObjectBrush.inBuild = SolidEngine.paints(SolidEngine.PACK) }
     }
 
     /** ⭐ The painter comes with the 3D pack, and the switch is shown by that alone. ⚠ A pack without it, or one not on the phone, is no painter. */
