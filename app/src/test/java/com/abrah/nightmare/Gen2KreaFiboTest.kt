@@ -28,6 +28,7 @@ class Gen2KreaFiboTest {
     private val krea = ModelCatalog.byId("krea2_turbo")!!
     private val fibo = ModelCatalog.byId("fibo2_edit_turbo")!!
     private val ideogram46 = ModelCatalog.byId("ideogram_46_dev")!!
+    private val kreaEdits = listOf("krea2_edit", "krea2_identity_edit").map { ModelCatalog.byId(it)!! }
     private val klein = ModelCatalog.byId("flux2_klein_4b")!!
     private val edit = RECIPES.first { it.id == "flux_edit" }
 
@@ -107,6 +108,13 @@ class Gen2KreaFiboTest {
         assertNull("in any shape", ran(SdSampler.FIBO2.name, fibo.id, "image", 768, 1344))
         assertNull("no picture", ran(SdSampler.FIBO2.name, fibo.id, null, 960, 1280))
         assertNull("an import keeps what it could do", ran(SdSampler.FIBO2.name, "my_fibo_import", "image", 960, 1280))
+        // ⭐ The Krea edits stop at 768x768 there, in any shape; from words alone every size goes.
+        for (m in kreaEdits) {
+            assertNull(m.id, ran(SdSampler.KREA2_EDIT.name, m.id, "image", 768, 768))
+            assertNull(m.id, ran(SdSampler.KREA2_EDIT.name, m.id, "image", 640, 896))
+            assertTrue(m.id, ran(SdSampler.KREA2_EDIT.name, m.id, "image", 1024, 768)!!.contains(said))
+            assertNull(m.id, ran(SdSampler.KREA2_EDIT.name, m.id, null, 1024, 1024))
+        }
         assertNull("Krea", ran(SdSampler.KREA2.name, krea.id, "image", 960, 1280))
         DeviceProbe.measuredForTest(caps("SM8650", 75))
         assertNull("the 8 Gen 3", ran(SdSampler.FIBO2.name, fibo.id, "image", 960, 1280))
@@ -132,7 +140,7 @@ class Gen2KreaFiboTest {
     @Test
     fun theyLaunchAtTheBudgetTheyWereMeasuredAt() {
         val dev = DitMemoryPlan.Device(73, true, 11L shl 30, 5L shl 30)
-        for (m in listOf(krea, fibo)) {
+        for (m in listOf(krea, fibo) + kreaEdits) {
             val req = DitMemoryPlan.Request(m, m.family, 1024, 1024)
             assertEquals(m.id, "2.0", DitMemoryPlan.plan(req, dev, null).budget)
             assertEquals(m.id, 1.75, DitMemoryPlan.plan(req, dev, "1.75").budget!!.toDouble(), 0.0)
@@ -147,6 +155,7 @@ class Gen2KreaFiboTest {
         assertEquals(GEN2_LABEL, flowChipLabel(edit, gen2))
         assertTrue(edit.opensWith(fibo, gen2))
         assertTrue(edit.opensWith(ideogram46, gen2))
+        for (m in kreaEdits) assertTrue(m.id, edit.opensWith(m, gen2))
         assertFalse(edit.opensWith(klein, gen2))
         assertFalse("Krea does not edit", edit.opensWith(krea, gen2))
         assertTrue("control: Klein on an 8 Gen 3", edit.opensWith(klein, caps("SM8650", 75)))
@@ -161,7 +170,7 @@ class Gen2KreaFiboTest {
             DeviceProbe.measuredForTest(c)
             assertTrue(c.soc, edit.runsOnDevice(c))
             assertTrue(c.soc, edit.opensWith(ideogram46, c))
-            for (m in listOf(fibo, klein)) assertFalse("${m.id} on ${c.soc}", edit.opensWith(m, c))
+            for (m in listOf(fibo, klein) + kreaEdits) assertFalse("${m.id} on ${c.soc}", edit.opensWith(m, c))
             val start = edit.build().graph.nodes.single { it.id == "edit" }
             assertEquals(c.soc, SdSampler.IDEOGRAM46.name, start.type)
             assertEquals(c.soc, ideogram46.id, start.params["model"])

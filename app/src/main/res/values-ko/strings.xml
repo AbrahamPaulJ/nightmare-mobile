@@ -237,6 +237,7 @@
     <string name="enhance_again">다시 시도</string>
     <string name="enhance_failed">프롬프트를 확장하지 못했습니다: %1$s</string>
     <string name="vlm_song_running">노래를 만드는 중이라 둘 다 돌릴 메모리가 부족하니, 끝난 뒤 다시 시도하세요</string>
+    <string name="vlm_solid_running">3D 물체를 만드는 중이라 둘 다 돌릴 메모리가 부족하니, 끝난 뒤 다시 시도하세요</string>
     <string name="enhance_unusable">답이 쓸 수 있는 프롬프트가 아니었습니다</string>
     <string name="minor_refused">이 앱은 미성년자가 포함된 성적인 내용을 쓰지 않습니다. 입력한 글은 그대로입니다.</string>
     <string name="translate_about">Mozilla의 Firefox Translations 모델을 이 폰에서 오프라인으로 실행합니다.</string>
@@ -830,7 +831,8 @@
     <string name="models_family_flux2">Klein 4B 약 6.7 GB(8 Gen 2, 8s Gen 3, 8s Gen 4에서는 5.1 GB, 8 Gen 3에서는 6.9 GB), 모든 Snapdragon에서 돕니다(8 Gen 2 아래는 GPU로). Klein 9B 약 10.7 GB이고 더 느리며 8 Gen 2 이상. 사진 편집은 8 Gen 3 이상이 필요합니다. 512~2048 사이 아무 크기나. Wi-Fi를 쓰세요.</string>
     <string name="models_family_zimage">8 Elite 이상에서 약 8.8 GB; 8 Gen 3와 8 Gen 2에서는 더 작은 Q4_0 빌드. Wi-Fi를 쓰세요.</string>
     <string name="models_family_qwen">약 10.8 GB. 8 Gen 3 이상(Turbo는 8 Gen 2, 7+ Gen 3, 8s Gen 3, 8s Gen 4, 7 Gen 4에서도 가능, 실험적). 편집과 생성을 모두 하며 FLUX.2보다 느립니다. Wi-Fi를 쓰세요.</string>
-    <string name="models_family_krea">약 9.5 GB. 12 GB 폰 이상, 8 Gen 3 이상. 12 GB 폰에서는 나눠서 렌더합니다. 텍스트 투 이미지, 이미지 투 이미지, 인페인트를 하며 이미지 편집은 하지 않습니다. Wi-Fi를 쓰세요.</string>
+    <string name="models_family_krea">약 9.5 GB. 12 GB 폰 이상, 8 Gen 3 이상. 12 GB 폰에서는 나눠서 렌더합니다. 텍스트 투 이미지, 이미지 투 이미지, 인페인트를 하며 이미지 편집은 Krea 2 Edit를 쓰세요. Wi-Fi를 쓰세요.</string>
+    <string name="models_family_krea2edit">약 10.4 GB, Krea 2 Turbo가 있으면 0.9 GB(파일을 함께 씁니다). 12 GB 폰 이상, 8 Gen 3 이상(8 Gen 2는 실험적). Krea 2 Edit는 글로 적은 대로 사진을 바꾸고, Krea 2 Identity Edit는 사진 속 인물을 새로운 장면에 넣습니다. 한 번에 사진 한 장, 시작 크기 768x768. 비상업적 사용만. Wi-Fi를 쓰세요.</string>
     <string name="models_family_animadit">약 3.2 GB. Anima 공식 4.2 GB 파일을 받아 폰에서 변환하므로 설치하는 동안 약 7.5 GB 여유가 필요합니다. 8 Elite에서 1024² 그림 한 장에 약 30초, 512부터 아무 크기나. 8 Gen 1 이상(8 Gen 1에서는 512x768에 약 1분). 편집 모델이 아닙니다. Wi-Fi를 쓰세요.</string>
     <string name="models_family_moss">약 10 GB. 8 Gen 2 이상(8 Gen 3 아래에서는 더 느리고 실험적). 세심하고 디테일한 이미지 모델입니다. MOSS-Image SFT의 4스텝 모델은 8 Elite에서 1024x1024에 약 30초 걸립니다. 6~8스텝 모델은 조금만 더 다운로드하면 됩니다. 실행 버튼 옆에서 고릅니다. 텍스트 투 이미지, 이미지 투 이미지, 인페인트를 합니다. 8 Gen 1 / 8+ Gen 1에서는 MOSS-Image SFT가 HexAnima의 커널로 NPU에서 실행됩니다. 첫 실행 때 모델의 12 GB 사본을 만들고(몇 분, 한 번만; 모두 약 22 GB) 스트리밍으로 읽으므로 8 GB 휴대폰에서도 실행됩니다. Wi-Fi를 사용하세요.</string>
     <string name="models_family_ideogram">약 11.6 GB. 12 GB 폰 이상, 8 Elite 이상. 그림 속에서 읽히는 글자(간판, 포스터, 라벨)에 가장 강합니다. 매번 8스텝 가속이 적용됩니다. 8 Elite에서 768x768에 약 1분. 텍스트 투 이미지 전용. 비상업적 사용만(Ideogram 라이선스). Wi-Fi를 쓰세요.</string>
@@ -1068,7 +1070,7 @@
     <string name="flow_swap_i2i_name">이미지 투 이미지: LoRA, ControlNet, IP-Adapter</string>
     <string name="flow_swap_i2i_about">Swap 모델이 사진을 다시 상상하며, 같은 세 가지를 씁니다. ControlNet은 다른 그림을 주지 않으면 사진 자체를 읽습니다.</string>
     <string name="flow_flux_edit_name">이미지 편집</string>
-    <string name="flow_flux_edit_about">사진에서 바꿀 점을 글로 적으세요: “겨울로 바꿔 줘”, “자동차를 지워 줘”. Snapdragon 8 Gen 3 이상에서 쓸 수 있습니다. 8 Gen 2에서는 Fibo 2.0 Edit와 Ideogram 4.6만, 8s Gen 3과 8s Gen 4에서는 Ideogram 4.6만 됩니다.</string>
+    <string name="flow_flux_edit_about">사진에서 바꿀 점을 글로 적으세요: “겨울로 바꿔 줘”, “자동차를 지워 줘”. Snapdragon 8 Gen 3 이상에서 쓸 수 있습니다. 8 Gen 2에서는 Fibo 2.0 Edit, Ideogram 4.6, Krea 2 Edit / Identity Edit만, 8s Gen 3과 8s Gen 4에서는 Ideogram 4.6만 됩니다.</string>
     <string name="flow_remove_bg_name">배경 제거</string>
     <string name="flow_remove_bg_about">사진의 배경을 투명하게 만들어 PNG로 저장합니다. 머리카락과 부드러운 가장자리는 부드럽게 남습니다. 어떤 폰에서도 되고, 8 Elite에서는 몇 초면 됩니다.</string>
     <string name="flow_snapref_name">그림 한 장으로 인물 만들기</string>
@@ -1326,6 +1328,11 @@
     <string name="phase_decoding_cover">원곡을 읽는 중</string>
     <string name="phase_reading_cover">원곡의 멜로디를 읽는 중</string>
     <string name="phase_making_clip">영상을 만드는 중</string>
+    <string name="phase_reading_picture">그림을 읽는 중</string>
+    <string name="phase_rough_form">대략적인 형태를 잡는 중</string>
+    <string name="phase_building_shape">모양을 만드는 중</string>
+    <string name="phase_adding_colours">색을 입히는 중</string>
+    <string name="phase_finishing_solid">3D 물체를 마무리하는 중</string>
     <string name="phase_pose">자세</string>
     <string name="phase_drawing_person">인물 그리는 중</string>
     <string name="phase_measuring">재는 중</string>
@@ -1334,6 +1341,7 @@
     <string name="notification_download_failed">다운로드 실패</string>
     <string name="notification_keeping_model">로드된 모델을 메모리에 유지하는 중</string>
     <string name="notification_making_song">노래를 만드는 중</string>
+    <string name="notification_making_solid">3D 물체를 만드는 중</string>
     <string name="notification_model_loaded_channel">모델 로드됨</string>
     <string name="notification_moving_models">모델 이동 중</string>
     <string name="notification_downloading">다운로드를 계속하는 중</string>
@@ -2218,4 +2226,22 @@
     <plurals name="timed_stopped">
         <item quantity="other">이미지 %1$d장을 만든 뒤 중지됨(%2$s / %3$s). 이미지는 결과에 있습니다.</item>
     </plurals>
+    <string name="flow_image_to_3d_name">그림을 3D로</string>
+    <string name="flow_image_to_3d_about">그림 한 장으로 3D 물체를, 폰에서 TRELLIS.2가 만들어 GLB 파일로 저장합니다. 물건 하나만 있는 그림이 가장 좋고, 사람 얼굴은 흐릿하게 나옵니다.</string>
+    <string name="palette_about_object">그림 한 장으로 3D 물체를 만듭니다 (TRELLIS.2)</string>
+    <string name="picture_cd_keep_object">이 3D 물체를 결과에 보관</string>
+    <string name="picture_cd_save_object">이 3D 물체를 Download/Nightmare에 저장</string>
+    <string name="picture_cd_share_object">이 3D 물체 공유</string>
+    <string name="picture_cd_info_object">이 3D 물체를 만든 것</string>
+    <string name="picture_clear_object_title">이 3D 물체를 지울까요?</string>
+    <string name="pictures_only_object">3D 물체가 아니라 그림에만 됩니다</string>
+    <string name="object_triangles">삼각형 %1$s개</string>
+    <string name="info_triangles">삼각형</string>
+    <string name="cd_object">3D 물체, 전체 화면 열기 또는 닫기</string>
+    <string name="cd_result_back">이전 결과</string>
+    <string name="cd_result_forward">다음 결과</string>
+    <string name="results_cd_tile_object">3D 물체 %2$d개 중 %1$d번째, %3$s</string>
+    <string name="save_object_downloads">3D 물체를 Download/Nightmare에 저장했습니다</string>
+    <string name="save_objects_downloads">Download/Nightmare에 저장한 3D 물체: %1$d</string>
+    <string name="results_save_selected_body_objects">그림은 Pictures/%1$s에, 클립은 Movies/%1$s에, 3D 물체는 Download/%1$s에 각각 원본 크기 파일로 기록됩니다. 많이 고르면 시간이 걸리고 공간도 많이 듭니다.</string>
 </resources>

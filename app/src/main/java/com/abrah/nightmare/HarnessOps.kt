@@ -3631,7 +3631,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      */
     internal fun needsNoServer(graph: Graph): Boolean = when {
         graph.nodes.any { it.type == com.abrah.nightmare.music.MusicNode.name } -> graph.nodes.all { it.type in SERVER_FREE }
-        graph.nodes.any { it.type == com.abrah.nightmare.segment.CutoutNode.name } -> graph.nodes.all { runsWithoutEngine(it) }
+        graph.nodes.any { it.type == com.abrah.nightmare.segment.CutoutNode.name || it.type == com.abrah.nightmare.three.ObjectNode.name } -> graph.nodes.all { runsWithoutEngine(it) }
         else -> false
     }
 

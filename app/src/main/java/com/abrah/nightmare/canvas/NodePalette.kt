@@ -198,6 +198,7 @@ internal fun paletteNameRes(type: NodeType): Int? =
         "Face edit" -> R.string.palette_node_face_edit
         com.abrah.nightmare.segment.CutoutNode.paletteName -> R.string.flow_remove_bg_name
         "Animate portrait" -> R.string.palette_node_animate
+        com.abrah.nightmare.three.ObjectNode.paletteName -> R.string.flow_image_to_3d_name
         "prompt" -> R.string.palette_node_prompt
         "output" -> R.string.palette_node_output
         "image" -> R.string.palette_node_image
@@ -225,6 +226,7 @@ internal fun paletteAboutRes(type: NodeType): Int? =
         com.abrah.nightmare.portrait.FaceEditNode.about -> R.string.palette_about_face_edit
         com.abrah.nightmare.portrait.AnimatePortraitNode.about -> R.string.palette_about_animate
         com.abrah.nightmare.segment.CutoutNode.about -> R.string.palette_about_cutout
+        com.abrah.nightmare.three.ObjectNode.about -> R.string.palette_about_object
         else -> null
     }
 

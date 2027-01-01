@@ -241,6 +241,10 @@ class DitMemoryPlanCasesTest {
             why = "the S25 held to it: 2,031 MB on the NPU at the most, 4.1 GB free at the lowest (2026-12-31)"),
         Case("1.6.500 Ideogram 4.6, 8 Gen 2, an edit", 73, gb12, 5 * gb, "ideogram_46_dev", 768, 768, pictures = 1, expect = "budget=2.0 disk tile=16 refcap"),
         Case("1.6.500 Ideogram 4.6, 16 GB short of memory", 79, gb16, 7_900_000_000L, "ideogram_46_dev", 768, 768, expect = "budget=5 disk tile=16"),
+        // ── The Krea edits: Krea 2's costs with a LoRA more ──
+        Case("GitHub #240 Krea 2 Edit, 12 GB, an edit", 79, gb12, 6_730_000_000L, "krea2_edit", 768, 768, pictures = 1, expect = "budget=4", why = "as Krea 2 from the same free RAM; reckoned, not run"),
+        Case("GitHub #240 Krea 2 Edit, 8 Gen 3, an edit", 75, gb12, 5 * gb, "krea2_edit", 768, 768, pictures = 1, expect = "budget=2.75 disk", why = "reckoned, not run"),
+        Case("GitHub #240 Krea 2 Identity Edit, 8 Gen 2, an edit", 73, gb12, 5 * gb, "krea2_identity_edit", 768, 768, pictures = 1, expect = "budget=2.0 disk", why = "reckoned, not run"),
         Case("1.6.500 Ideogram 4.6, 16 GB with room", 79, gb16, 10 * gb, "ideogram_46_dev", 768, 768, expect = "whole"),
     )
 

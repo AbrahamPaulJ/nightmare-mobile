@@ -453,6 +453,7 @@ private fun recipeIcon(id: String): androidx.compose.ui.graphics.vector.ImageVec
     "remove_bg" -> TapObjectIcon
     "t2v", "i2v", "h3_ref", "t2v14", "motion" -> Icons.Filled.PlayArrow
     com.abrah.nightmare.canvas.MUSIC -> MusicIcon
+    com.abrah.nightmare.canvas.IMAGE_TO_3D -> ObjectIcon
     else -> FlowsIcon
 }
 
@@ -470,6 +471,21 @@ val MusicIcon: androidx.compose.ui.graphics.vector.ImageVector by lazy {
     }
 }
 
+/** ⭐ A cube: the flow's card and a 3D object's tile in Results. Drawn here, as [MusicIcon]. */
+val ObjectIcon: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    androidx.compose.ui.graphics.vector.ImageVector.Builder(
+        name = "Object3d", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+    ).run {
+        addPath(
+            pathData = androidx.compose.ui.graphics.vector.PathParser()
+                .parsePathString("M12 2L3 7v10l9 5 9-5V7zM12 4.3L17.9 7.6 12 10.9 6.1 7.6zM5 9.3l6 3.3v6.6L5 15.8zM13 19.2v-6.6l6-3.3v6.5z").toNodes(),
+            fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.White),
+            pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd,
+        )
+        build()
+    }
+}
+
 /**
  * ⭐ A recipe section's heading in the reader's language. ⚠ [com.abrah.nightmare.canvas.Recipe.section] stays an id
  * ([com.abrah.nightmare.canvas.ADVANCED]): the list groups by it, so it must not change with the locale.
@@ -482,5 +498,6 @@ private fun sectionLabel(section: String): String = when (section) {
     com.abrah.nightmare.canvas.EDIT -> stringResource(R.string.flows_section_edit)
     com.abrah.nightmare.canvas.VIDEO -> stringResource(R.string.flows_section_video)
     com.abrah.nightmare.canvas.MUSIC_SECTION -> stringResource(R.string.flow_music_name)
+    com.abrah.nightmare.canvas.OBJECTS_SECTION -> stringResource(R.string.mb_kind_objects)
     else -> section
 }

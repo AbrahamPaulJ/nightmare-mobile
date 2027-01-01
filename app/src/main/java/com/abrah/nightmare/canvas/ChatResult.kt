@@ -74,6 +74,7 @@ internal fun ChatResult(
         NodeResultPreview(
             node = node, preview = still, cropSource = null, maskSource = null, beforeImage = null,
             clip = clip?.let(com.abrah.nightmare.ClipStore::get), hasClip = clip != null,
+            objectFile = clip?.takeIf { com.abrah.nightmare.three.isObjectFile(it) },
             // ⭐ Being enlarged: it stays in its place, as on its page.
             runFrame = run?.takeIf { on != null && looks?.upscalingNode == on }, runFrameAspect = 1f,
             pictureOutput = clip == null, faceNode = false, drivingVideo = null,
@@ -86,7 +87,7 @@ internal fun ChatResult(
             onDropEnlargement = null,
             onUpscale = onUpscale?.takeIf { acts }?.let { up -> { on?.let(up) } },
             upscaleDisabledReason = when {
-                clip != null -> stringResource(R.string.output_clip_no_upscale)
+                clip != null -> stringResource(if (com.abrah.nightmare.three.isObjectFile(clip)) R.string.pictures_only_object else R.string.output_clip_no_upscale)
                 on == null -> gone
                 // ⚠ By the picture, not the switch alone: the Chat leaves one as it was drawn under a switch that is on ([MediaOutputNode.forChat]).
                 MediaOutputNode.autoUpscales(node) && enlarged -> stringResource(R.string.output_auto_upscale_on)

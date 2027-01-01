@@ -965,6 +965,7 @@ class ExecutorTest {
                 // ⚠ A clip is kept while its FILE exists, not while its poster
                 // frame is in the store -- see the executor's own prune.
                 is Value.Video -> java.io.File(v.path).isFile
+                is Value.Object -> java.io.File(v.path).isFile
                 // ⚠⚠ A video conditioning or latent is kept while the app-side
                 // store still holds it. Not a backend question: these never
                 // leave this process ([Value.Tensors]).

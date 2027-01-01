@@ -1,0 +1,274 @@
+package com.abrah.nightmare.three
+
+import android.content.Context
+import android.util.Log
+import com.abrah.nightmare.BackendProcess
+import com.abrah.nightmare.HexAnima
+import com.abrah.nightmare.NeedsDownload
+import com.abrah.nightmare.Ops
+import com.abrah.nightmare.R
+import com.abrah.nightmare.RunFacts
+import com.abrah.nightmare.music.MusicEngine
+import com.abrah.nightmare.music.MusicModel
+import com.abrah.nightmare.music.MusicNode
+import com.abrah.nightmare.music.SongHold
+import java.io.File
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** ⭐ A finished 3D object: a GLB in the cache folder, which the caller moves to where Results keeps it. */
+data class Solid(val file: File, val triangles: Int, val bytes: Long, val seed: Long, val seconds: Int)
+
+/**
+ * ⭐⭐ Image to 3D's program (TRELLIS.2 on ggml, `docs/TRELLIS2.md`), a process of its own as the music engines are ([MusicNode]): a cut-out
+ * picture in, a GLB out. Its lines are [SolidLine]'s.
+ *
+ * ⭐ It asks before it loads each stage's file ("--ask"), and nothing is loaded until the app answers "go": the memory is looked at there, stage by
+ * stage, because the stages take 1 to 2.8 GB and the person may have opened something in between.
+ */
+object SolidEngine {
+    private const val TAG = "SolidEngine"
+    internal const val PROGRAM = "trellis-cli"
+
+    /** ⭐ The program with its NPU parts. ⚠ Null until it is hosted: then only a stand-in ([standIn]) runs. */
+    internal val PACK: MusicEngine.Pack? = null
+
+    /** ⚠ What stays free beside a stage: 1 GB, YuE2's ([MusicModel.YUE_FLOOR]). */
+    internal const val FLOOR = MusicModel.YUE_FLOOR
+
+    /** ⚠ The biggest stage, measured on the S25 with one object: under it and [FLOOR] a loaded picture model goes first. */
+    internal const val MOST = 2_800L shl 20
+
+    /** How long a stage waits for memory the one before it, or a picture model, is still giving back. */
+    private const val ROOM_WAIT_MS = 20_000L
+
+    /** ⚠ No line at all, though it says "alive" every 20 s. */
+    private const val SILENT_MS = 180_000L
+
+    /** ⚠ Alive, and nothing done: a decoder on the processor is one long piece, a lost NPU job goes on for ever. */
+    private const val STUCK_MS = 1_200_000L
+
+    private const val RAM_EVERY_NS = 500_000_000L
+    private const val CLOSING_NS = 10_000_000_000L
+
+    private val one = Mutex()
+
+    @Volatile
+    var making = false
+        private set
+
+    /**
+     * ⭐ [picture] (a PNG, cut out: [ObjectCut]) as a 3D object. Throws [CancellationException] on cancel, [NeedsDownload] without the model, else
+     * an error in words to show. ⚠ One at a time: a second one waits.
+     */
+    suspend fun make(context: Context, picture: File, seed: Long, onProgress: (Ops.Progress) -> Unit): Solid = one.withLock {
+        making = true
+        try {
+            SongHold.during(context, R.string.notification_making_solid) { withContext(Dispatchers.IO) { makeNow(context, picture, seed, onProgress) } }
+        } finally { making = false }
+    }
+
+    private suspend fun makeNow(context: Context, picture: File, seed: Long, onProgress: (Ops.Progress) -> Unit): Solid {
+        val command = standIn(context) ?: engine(context)
+        val root = File(context.cacheDir, "solid").apply { mkdirs() }
+        // ⚠ Left by an app that was killed in the middle: nothing else runs here ([one]).
+        root.listFiles { f -> f.name.startsWith(WORK) }.orEmpty().forEach { it.deleteRecursively() }
+        // ⭐ Objects of a week ago: what was kept has its own copy in Results.
+        val old = System.currentTimeMillis() - KEPT_MS
+        root.listFiles { f -> f.name.startsWith("solid_") && f.lastModified() < old }.orEmpty().forEach { it.delete() }
+        val work = File(root, WORK + System.currentTimeMillis()).apply { mkdirs() }
+        try {
+            MusicNode.freeMemoryFor(context, { Log.i(TAG, it); RunFacts.engineLine(it) }, MOST + FLOOR)
+            val out = File(work, "model.glb")
+            RunFacts.add(RunFacts.Part(model = Trellis.LABEL, where = "NPU", params = listOf("512", "seed $seed"), engine = PACK?.build ?: "stand-in"))
+            val args = listOf(
+                picture.absolutePath, out.absolutePath, "--models", Trellis.dir(context).absolutePath, "--seed", seed.toString(),
+                "--res", "512", "--backend", "HTP", "--progress", "--ask",
+            )
+            val dir = PACK?.dir(context) ?: work
+            val dsp = listOf(dir.absolutePath, "/vendor/lib/rfsa/adsp", "/vendor/dsp/cdsp", "/system/lib/rfsa/adsp", "/dsp").joinToString(";")
+            val made = drive(
+                start = {
+                    ProcessBuilder(command + args).directory(work).redirectErrorStream(true).apply {
+                        // ⚠ As the music engines' ([MusicNode]), each for the reason written there.
+                        environment()["ADSP_LIBRARY_PATH"] = dsp
+                        environment()["DSP_LIBRARY_PATH"] = dsp
+                        environment()["LD_LIBRARY_PATH"] = listOf(dir.absolutePath, "/system/lib64", "/vendor/lib64").joinToString(":")
+                        environment()["GGML_HEXAGON_LIBHTP_DIR"] = dir.absolutePath
+                        environment()["TRELLIS_THREADS"] = MusicNode.allowedCpus().coerceIn(1, 8).toString()
+                        environment()["TMPDIR"] = work.absolutePath
+                        environment().putAll(BackendProcess.readMusicEnvOverride(context))
+                    }.start().also(::firstToGo)
+                },
+                out = out,
+                freeRam = { MusicNode.freeRam(context) },
+                log = { Log.i(TAG, it); RunFacts.engineLine(it) },
+                onProgress = onProgress,
+            )
+            val kept = File(root, "solid_${seed}_${System.currentTimeMillis()}.glb")
+            check(out.renameTo(kept)) { "the finished 3D object could not be moved: is the storage full?" }
+            return Solid(kept, made.triangles, kept.length(), seed, made.seconds)
+        } finally {
+            work.deleteRecursively()
+        }
+    }
+
+    private const val WORK = "work_"
+    private const val KEPT_MS = 7 * 24 * 60 * 60 * 1000L
+
+    /** ⭐ Throws [NeedsDownload] when nothing here can make an object yet. */
+    fun ready(context: Context) { if (standIn(context) == null) engine(context) }
+
+    fun isReady(context: Context): Boolean = runCatching { ready(context) }.isSuccess
+
+    private fun engine(context: Context): List<String> {
+        val pack = PACK
+        if (!Trellis.isInstalled(context) || pack == null || !MusicEngine.isInstalled(context, pack)) {
+            throw NeedsDownload(NeedsDownload.OBJECT, "Image to 3D needs ${Trellis.LABEL} (${Trellis.BYTES / 1_000_000} MB): download it in Models, 3D")
+        }
+        // ⚠ An app may not start a file of its own data folder itself ([MusicEngine]).
+        return if (MusicEngine.bundled(context, pack)) listOf(pack.bundledFile(context, PROGRAM).absolutePath)
+        else listOf(HexAnima.LINKER, pack.file(context, PROGRAM).absolutePath)
+    }
+
+    /** ⚠ Only while there is no engine ([PACK]): `standin.sh` and `standin.glb` pushed into the app's own folder on the storage. */
+    private fun standIn(context: Context): List<String>? {
+        if (PACK != null) return null
+        val dir = File(context.getExternalFilesDir(null) ?: return null, "standin")
+        val script = File(dir, "standin.sh").takeIf { it.isFile } ?: return null
+        return listOf("/system/bin/env", "NM3D_GLB=${File(dir, "standin.glb").absolutePath}", "/system/bin/sh", script.absolutePath)
+    }
+
+    /** ⭐ Under memory pressure Android ends the program before the app and the launcher: any process may raise its own app's score. */
+    private fun firstToGo(p: Process) {
+        val pid = BackendProcess.pidIn(p.toString()) ?: return
+        runCatching { File("/proc/$pid/oom_score_adj").writeText("1000") }.onFailure { Log.w(TAG, "its OOM score stays as it is: ${it.message}") }
+    }
+
+    internal class Made(val triangles: Int, val seconds: Int)
+
+    /**
+     * ⭐ One run of the program [start] launches, until [out] is whole. Ended by a cancel, by a stage without room, by silence. ⚠ Whatever happens
+     * the process is gone when this returns or throws.
+     */
+    internal suspend fun drive(
+        start: () -> Process,
+        out: File,
+        freeRam: () -> Long,
+        log: (String) -> Unit,
+        onProgress: (Ops.Progress) -> Unit,
+        roomWaitMs: Long = ROOM_WAIT_MS,
+        silentMs: Long = SILENT_MS,
+        stuckMs: Long = STUCK_MS,
+        end: (Process) -> Unit = { BackendProcess.end(it, graceMs = 2_000) },
+    ): Made {
+        val p = start()
+        val lines = LinkedBlockingQueue<String>()
+        val reader = Thread {
+            // The stream closes when the program exits or is ended.
+            runCatching { p.inputStream.bufferedReader().forEachLine { lines.put(it) } }
+        }.apply { isDaemon = true; name = "solid-log" }
+        // ⚠ Not inside the block: there `start` is this function's own parameter, and the program would be launched twice.
+        reader.start()
+        val began = System.nanoTime()
+        val tail = ArrayDeque<String>()
+        var stage: SolidLine.Stage? = null
+        var low = freeRam()
+        var done: SolidLine.Done? = null
+        var error: SolidLine.Error? = null
+        val silent = MusicNode.Silence(silentMs)
+        val stuck = MusicNode.Silence(stuckMs)
+        var heardAt = began
+        var movedAt = began
+        var ramAt = began
+        var doneAt = 0L
+        try {
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                // ⚠ Asked before the queue: what it said last is still read after it has gone.
+                val gone = !p.isAlive && !reader.isAlive
+                val line = lines.poll(if (gone) 0 else 250, TimeUnit.MILLISECONDS)
+                val now = System.nanoTime()
+                if (now - ramAt >= RAM_EVERY_NS) { ramAt = now; freeRam().let { if (it > 0) low = if (low > 0) minOf(low, it) else it } }
+                // ⚠ Its file is whole by then: a program that hangs while closing is ended below, and the object kept.
+                if (doneAt > 0 && now - doneAt > CLOSING_NS) break
+                if (line == null && gone) break
+                if (line != null) heardAt = now
+                if (silent.over(heardAt, now) or stuck.over(movedAt, now)) {
+                    log("[$PROGRAM did nothing for ${(now - minOf(heardAt, movedAt)) / 1_000_000_000} s and is ended]")
+                    throw IllegalStateException(NO_ANSWER)
+                }
+                if (line == null) continue
+                log(line)
+                tail.addLast(line); while (tail.size > 40) tail.removeFirst()
+                val said = SolidLine.of(line)
+                if (said != null && said != SolidLine.Alive) movedAt = now
+                when (said) {
+                    is SolidLine.Start -> check(said.version == SolidLine.VERSION) { "the 3D engine and the app do not fit together: update the app" }
+                    is SolidLine.Stage -> {
+                        stage = said
+                        onProgress(Ops.Progress(0, said.steps, 0L, phase = said.words))
+                        room(said, freeRam, roomWaitMs)
+                        // ⚠ It may have ended in the meantime: its last lines say why, not this pipe.
+                        runCatching { p.outputStream.run { write("go\n".toByteArray()); flush() } }
+                        movedAt = System.nanoTime(); heardAt = movedAt
+                    }
+                    is SolidLine.Step -> stage?.let { onProgress(Ops.Progress(said.step, said.of, 0L, phase = it.words)) }
+                    is SolidLine.Done -> { done = said; doneAt = now }
+                    is SolidLine.Error -> error = said
+                    SolidLine.Alive, null -> Unit
+                }
+            }
+        } finally {
+            if (p.isAlive) end(p)
+            log("[$PROGRAM exited ${runCatching { p.exitValue() }.getOrNull() ?: "?"}; lowest free memory ${low shr 20} MB]")
+        }
+        error?.let { throw IllegalStateException(words(it)) }
+        val made = done ?: throw IllegalStateException(killedWords(low, stage, p.exitValue(), tail.toList()))
+        // ⚠ A file with nothing in it is a whole file too.
+        if (made.triangles <= 0) throw IllegalStateException(words(SolidLine.Error("empty", "")))
+        // ⚠ After "done" the file is whole, whatever the program does while closing ([MusicNode] kept no song of one that crashed there).
+        check(out.length() == made.bytes && isGlb(out)) { "the 3D object was not written whole (${out.length()} of ${made.bytes} bytes): is the storage full?" }
+        return Made(made.triangles, ((System.nanoTime() - began) / 1_000_000_000).toInt())
+    }
+
+    /** ⭐ Waits a little for [stage]'s memory, then says no in one line ([MusicModel.ramRefusal]). */
+    private suspend fun room(stage: SolidLine.Stage, freeRam: () -> Long, waitMs: Long) {
+        val until = System.nanoTime() + waitMs * 1_000_000
+        while (true) {
+            val no = MusicModel.ramRefusal(Trellis.LABEL, stage.needMb.toLong() shl 20, freeRam(), FLOOR) ?: return
+            if (System.nanoTime() >= until) throw IllegalStateException(no)
+            kotlinx.coroutines.delay(minOf(500L, waitMs.coerceAtLeast(1)))
+        }
+    }
+
+    internal const val NO_ANSWER = "the 3D engine did not answer any more and was ended. Run it again; if it happens again, restart the phone"
+
+    /** ⚠ Pure: the program's own reason, in words that say what to do; the reason itself stays in it for the log. */
+    internal fun words(e: SolidLine.Error): String = when (e.word) {
+        "memory" -> "there was not enough free memory for the 3D object: close other apps and run it again"
+        "empty", "picture" -> "no 3D object came out of this picture. Try one with a single object that stands out from its background"
+        "files" -> "a file of ${Trellis.LABEL} is missing or damaged: delete it in Models, 3D, and download it again"
+        "npu" -> "the phone's NPU stopped while making the 3D object: run it again"
+        else -> "the 3D engine stopped"
+    } + if (e.reason.isEmpty()) "" else " (${e.reason})"
+
+    /** ⚠ Pure: a program that ended without a word: Android took it for its memory, or it crashed. */
+    internal fun killedWords(low: Long, stage: SolidLine.Stage?, exit: Int, lines: List<String>): String {
+        val at = stage?.let { " while ${it.words}" }.orEmpty()
+        return if (exit == 137 && low in 1 until FLOOR) {
+            "Android ended the 3D engine$at because the phone ran out of memory: close other apps and run it again"
+        } else {
+            "the 3D engine stopped$at (exit $exit): " + lines.takeLast(6).joinToString(" | ")
+        }
+    }
+
+    private fun isGlb(f: File) = f.inputStream().use { s -> ByteArray(4).let { s.read(it) == 4 && String(it, Charsets.US_ASCII) == "glTF" } }
+}

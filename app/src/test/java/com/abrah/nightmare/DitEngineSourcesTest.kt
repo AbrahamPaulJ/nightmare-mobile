@@ -31,6 +31,24 @@ class DitEngineSourcesTest {
         assert(DitEngine.HAS_IDEOGRAM46 || ModelCatalog.byId("ideogram_46_dev") == null) { "Ideogram 4.6 is offered, and the pinned engines do not have dit/316" }
     }
 
+    /** ⚠⚠ The same for the Krea edits and `dit/324` ([DitEngine.HAS_KREA2_EDIT]). Red on this branch until the commit that pins the engines that have it. */
+    @Test
+    fun kreaEditNeedsAllThreeEngines() {
+        assert(DitEngine.HAS_KREA2_EDIT || ModelCatalog.byId("krea2_edit") == null) { "Krea 2 Edit is offered, and the pinned engines do not have dit/324" }
+    }
+
+    /** ⭐ The engine is told how these LoRAs learned to read a picture, and only for them. */
+    @Test
+    fun aKreaEditTellsTheEngineHowToReadItsPicture() {
+        for (id in listOf("krea2_edit", "krea2_identity_edit")) {
+            val m = ModelCatalog.byId(id)!!
+            assert(BackendProcess.nativeEdit(m.family, plainStart = false))
+            assert(BackendProcess.refArgs(m) == "preset=krea2_edit,ref_boost=1")
+        }
+        assert(ModelCatalog.all.filter { BackendProcess.refArgs(it) != null }.map { it.family }.toSet() == setOf(Family.KREA2_EDIT))
+        assert(!BackendProcess.nativeEdit(Family.KREA2, plainStart = false))
+    }
+
     @Test
     fun anIdeogram46PictureIsAReference() {
         assert(BackendProcess.nativeEdit(Family.IDEOGRAM46, plainStart = false))

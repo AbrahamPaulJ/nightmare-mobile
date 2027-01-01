@@ -153,6 +153,12 @@ enum class Family(
      */
     IDEOGRAM46("Ideogram 4.6", GP_DIT, GP_DIT_NEG, "ideogram46", dit = true, edit = true),
     /**
+     * ⭐ **Krea 2 Edit and Krea 2 Identity Edit** (GitHub #240, engine `dit/324`): Krea 2 Turbo's own files, a vision file and one edit LoRA on every
+     * render ([ModelSpec.ownLora]). Its own family because [edit] belongs to a family: Krea 2's picture is a start picture, this one's a reference.
+     * ⚠ One picture ([SdSampler.onePicture]): two were never tried.
+     */
+    KREA2_EDIT("Krea 2 Edit", GP_DIT, GP_DIT_NEG, "krea2edit", dit = true, edit = true),
+    /**
      * ⭐⭐ **FLUX.3 Image Klein** (Black Forest Labs) on the DiT engine (`docs/DIT.md` §FLUX.3, engine `dit/042`, a
      * backport of upstream sd.cpp's #2143): a new 3072-wide DiT with per-mode early blocks, Krea 2's Qwen3-VL-4B text
      * encoder and the FLUX.2 VAE. The distilled Klein: 16 steps, no CFG. ⭐ An editor too since 1.6.258 (GitHub #72;
@@ -1036,14 +1042,14 @@ data class ModelSpec(
      * ⚠ Catalogue models only, in their sibling folders: an import or a Local Dream model lends nothing.
      */
     fun lentBy(modelDir: File, f: RemoteFile): File? {
-        // ⭐ The weights too between two modes of one model ([MossModes]): 6 to 8 steps finds them in the 4-step folder, and the launch
+        // ⭐ The weights too between Krea 2 Turbo and its two edits, and between two modes of one model ([ModelCatalog.weightsGroup]): 6 to 8 steps finds them in the 4-step folder, and the launch
         // goes there ([launchDir]). ⚠ Not on the 8 Gen 1's route, whose converter reads them in this model's own folder.
-        val weights = f.name == CustomModels.DIT_GGUF && MossModes.groupOf(id) != null && !HexAnima.wants(this)
+        val weights = f.name == CustomModels.DIT_GGUF && ModelCatalog.weightsGroup(id) != null && !HexAnima.wants(this)
         if (isCustom || f.name !in readsFromParts && !weights) return null
         // ⚠ Through [ModelCatalog.listers]: a scan of every entry's [active] per missing file made the model list
         // miss its 10 s start budget (WorkflowRestoreTest, 2026-11-29).
         for (other in ModelCatalog.listers(f)) {
-            if (other.id == id || other.isCustom || weights && MossModes.groupOf(other.id) == null) continue
+            if (other.id == id || other.isCustom || weights && ModelCatalog.weightsGroup(other.id) != ModelCatalog.weightsGroup(id)) continue
             // ⭐ A mode's older weights are lent too ([olderHere]): 6 to 8 steps goes on with the file 4 steps came with.
             if ((if (weights) other.files + other.builds.flatMap { it.files } else other.active).none { it.name == f.name && it.url == f.url && it.bytes == f.bytes }) continue
             val copy = File(File(modelDir.parentFile, other.id), f.name)
@@ -1163,6 +1169,18 @@ data class ModelSpec(
     fun launchDir(modelDir: File): File =
         filesHere(modelDir).firstOrNull { it.name == "dit.gguf" }?.takeIf { borrows(modelDir, it) }?.let { lenderOf(modelDir, it)?.parentFile } ?: modelDir
 
+    /**
+     * ⭐ What must not be seen in the lender's folder [from] by a launch of this model: a vision file this model does not have, by which the
+     * backend takes a Krea 2 launch for an editor ([SharedFiles.launchDirWithout]).
+     */
+    internal fun notMineIn(from: File): Set<String> =
+        if (backendType != ModelCatalog.KREA2 || active.any { it.name == ModelCatalog.VISION_FILE } || SharedFiles.resolve(from, ModelCatalog.VISION_FILE) == null) emptySet()
+        else setOf(ModelCatalog.VISION_FILE)
+
+    /** ⭐ Whether this model borrows any of its files from the folder [other]. */
+    internal fun readsFrom(modelDir: File, other: File): Boolean =
+        filesHere(modelDir).any { borrows(modelDir, it) && lenderOf(modelDir, it)?.parentFile == other }
+
     /** ⭐ What an install must fetch: [filesHere], or for an [update] the newest files, less what the donor holds whole. */
     fun toFetch(context: Context, update: Boolean = false): List<RemoteFile> =
         ownDir(context).let { d -> (if (update) active else filesHere(d)).filterNot { borrows(d, it) } }
@@ -1222,6 +1240,9 @@ data class ModelSpec(
      */
     fun missing(context: Context): List<String> {
         val d = dir(context)
+        // ⚠ Krea 2 Turbo with an edit installed: every file of it is on the phone and nobody installed it. Its folder says that somebody did, so
+        // Delete can take it away again and a launch finds one. ⚠ Not MOSS: its modes are one card, and the launch makes the folder.
+        if (!d.isDirectory && MossModes.groupOf(id) == null && ModelCatalog.weightsGroup(id) != null) return active.map { it.name }
         // ⭐ The small decoder alone is no reason for Repair: the launch fetches it ([DitGpu.launchTinyDecoder]) and decodes with the full one meanwhile.
         val want = missingIn(d, filesHere(d)).let { if (it == listOf(ModelCatalog.QWEN21_TAE.name)) emptyList() else it }
         if (want.isEmpty() || !isDit || builds.size < 2 || DitGpu.runs(this)) return want

@@ -317,7 +317,7 @@ class DitRouteTest {
     @Test
     fun flux3AndFiboInt8IsAPickAndAutosWhereMeasured() {
         val keys = mapOf("flux3_klein" to BackendProcess.FLUX3_FUSED_KEY, "fibo2_edit_turbo" to BackendProcess.FIBO2_FUSED_KEY, "fibo2_dev" to BackendProcess.FIBO2_FUSED_KEY)
-        assertEquals(DitRoute.INT8_PICKS - "minimax_h3_image" - "ideogram_46_dev" - "ideogram_4_turbo", keys.keys)
+        assertEquals(DitRoute.INT8_PICKS - "minimax_h3_image" - "ideogram_46_dev" - "ideogram_4_turbo" - "krea2_edit" - "krea2_identity_edit", keys.keys)
         for ((id, key) in keys) for ((arch, soc) in listOf(75 to "SM8650", 79 to "SM8750", 81 to "SM8850")) {
             val m = ModelCatalog.byId(id)!!
             val c = s25.copy(arch = arch, soc = soc)
@@ -339,6 +339,21 @@ class DitRouteTest {
         assertEquals("v73: no", DitRoute.No.INT8_CHIP, DitRoute.whyNot(flux3, RunOn.NPU_INT8, s25.copy(arch = 73, soc = "SM8550")))
         DitRoute.setForTest(mapOf(klein4.id to RunOn.NPU_INT8))
         assertEquals("another INT8 model hears of neither", mapOf(BackendProcess.W8A8_KEY to "1"), BackendProcess.hmxEnv(klein4, s25))
+    }
+
+    /** ⭐ The Krea edits: the row is there on every chip with INT8, Auto stays in 16-bit until a phone has made their pair, and the pick turns on no other family's switch. */
+    @Test
+    fun kreaEditInt8IsAPickAlone() {
+        for (id in listOf("krea2_edit", "krea2_identity_edit")) for ((arch, soc) in listOf(75 to "SM8650", 79 to "SM8750", 81 to "SM8850")) {
+            val m = ModelCatalog.byId(id)!!
+            val c = s25.copy(arch = arch, soc = soc)
+            DitRoute.setForTest(emptyMap())
+            assertEquals("$id $soc: it can be picked", null, DitRoute.whyNot(m, RunOn.NPU_INT8, c))
+            assertFalse("$id $soc: Auto", DitRoute.int8(m, c))
+            DitRoute.setForTest(mapOf(id to RunOn.NPU_INT8))
+            assertEquals("$id $soc: the pick", mapOf(BackendProcess.W8A8_KEY to "1"), BackendProcess.hmxEnv(m, c))
+        }
+        assertEquals(emptyMap<String, String>(), BackendProcess.fusedEnv(ModelCatalog.byId("krea2_edit")!!, int8 = true))
     }
 
     /** ⭐ A phone whose INT8 products failed the engine's own test gets 16-bit under Auto, and a stored INT8 pick is not applied. */

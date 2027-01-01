@@ -127,7 +127,7 @@ internal fun downloadTerms(spec: ModelSpec): Int? = when (spec) {
     com.abrah.nightmare.ModelCatalog.MINIMAX_H3, com.abrah.nightmare.ModelCatalog.MINIMAX_H3_REF -> R.string.h3_terms
     // ⚠ An import is the person's own file: nothing is downloaded, and its licence is not ours to name.
     else -> R.string.terms_non_commercial.takeIf {
-        !spec.isCustom && spec.family in setOf(com.abrah.nightmare.Family.IDEOGRAM, com.abrah.nightmare.Family.IDEOGRAM46, com.abrah.nightmare.Family.FLUX1, com.abrah.nightmare.Family.FIBO2)
+        !spec.isCustom && spec.family in setOf(com.abrah.nightmare.Family.IDEOGRAM, com.abrah.nightmare.Family.IDEOGRAM46, com.abrah.nightmare.Family.KREA2_EDIT, com.abrah.nightmare.Family.FLUX1, com.abrah.nightmare.Family.FIBO2)
     }
 }
 
@@ -1587,6 +1587,7 @@ internal fun familyNoteRes(family: Family): Int = when (family) {
         // ⚠ The same shape as MOSS: a 10.5 GB download (an 8B encoder) and minutes a picture, said up front.
         Family.IDEOGRAM -> R.string.models_family_ideogram
         Family.IDEOGRAM46 -> R.string.models_family_ideogram46
+        Family.KREA2_EDIT -> R.string.models_family_krea2edit
         // ⚠ Krea 2's encoder beside a 3.5 GB DiT: a 6.2 GB download, measured times said up front.
         Family.FLUX3 -> R.string.models_family_flux3
         Family.FLUX1 -> R.string.models_family_flux1

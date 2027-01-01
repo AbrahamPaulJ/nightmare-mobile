@@ -234,6 +234,7 @@
     <string name="enhance_again">再试一次</string>
     <string name="enhance_failed">无法优化提示词：%1$s</string>
     <string name="vlm_song_running">正在生成歌曲，内存不足以同时运行两者，请在完成后重试</string>
+    <string name="vlm_solid_running">正在生成 3D 物体，内存不足以同时运行两者，请在完成后重试</string>
     <string name="enhance_unusable">回答不是可用的提示词</string>
     <string name="minor_refused">本应用不会撰写涉及未成年人的性内容。你的文字没有改动。</string>
     <string name="translate_about">Mozilla 的 Firefox Translations 模型，在手机上离线运行。</string>
@@ -831,7 +832,8 @@
     <string name="models_family_flux2">Klein 4B 约 6.7 GB（8 Gen 2、8s Gen 3、8s Gen 4 上 5.1 GB，8 Gen 3 上 6.9 GB），所有骁龙芯片都能运行（8 Gen 2 以下用 GPU）。Klein 9B 约 10.7 GB 且更慢，需要 8 Gen 2 或更新芯片。编辑照片需要 8 Gen 3 或更新芯片。尺寸可在 512 到 2048 之间选择。请使用 Wi-Fi。</string>
     <string name="models_family_zimage">8 Elite 或更新芯片上约 8.8 GB；8 Gen 3 和 8 Gen 2 上为更小的 Q4_0 版本。请使用 Wi-Fi。</string>
     <string name="models_family_qwen">约 10.8 GB。支持 8 Gen 3 或更新芯片；Turbo 也支持 8 Gen 2、7+ Gen 3、8s Gen 3、8s Gen 4 和 7 Gen 4（实验性）。可编辑和生成，速度比 FLUX.2 慢。请使用 Wi-Fi。</string>
-    <string name="models_family_krea">约 9.5 GB。12 GB 及以上内存的手机，8 Gen 3 或更新芯片。在 12 GB 手机上分段运行。支持文生图、图生图和局部重绘，不能编辑。请使用 Wi-Fi。</string>
+    <string name="models_family_krea">约 9.5 GB。12 GB 及以上内存的手机，8 Gen 3 或更新芯片。在 12 GB 手机上分段运行。支持文生图、图生图和局部重绘，编辑请用 Krea 2 Edit。请使用 Wi-Fi。</string>
+    <string name="models_family_krea2edit">约 10.4 GB，已装 Krea 2 Turbo 时为 0.9 GB：两者共用文件。12 GB 及以上内存的手机，8 Gen 3 或更新芯片（8 Gen 2 属实验性）。Krea 2 Edit 按文字说明修改照片；Krea 2 Identity Edit 把照片中的人物放进新的场景。每次一张照片，起始尺寸 768x768。仅限非商业用途。请使用 Wi-Fi。</string>
     <string name="models_family_animadit">约 3.2 GB。下载 Anima 官方 4.2 GB 文件并在手机上转换，安装时需要约 7.5 GB 可用空间。8 Elite 上 1024² 每张图片约半分钟，支持 512 起的任意尺寸。需要 8 Gen 1 或更新芯片（8 Gen 1 上 512x768 约 1 分钟）。不是编辑模型。请使用 Wi-Fi。</string>
     <string name="models_family_moss">约 10 GB。8 Gen 2 或更新芯片（8 Gen 3 以下较慢，属实验性）。细致、细节丰富的图像模型。MOSS-Image SFT 的 4 步模型在 8 Elite 上生成 1024x1024 约 30 秒；6 到 8 步模型只需再下载少量文件。在运行按钮旁选择。文生图、图生图和局部重绘。在 8 Gen 1 / 8+ Gen 1 上，MOSS-Image SFT 通过 HexAnima 的内核在 NPU 上运行：首次运行会为其生成 12 GB 的模型副本(几分钟，仅一次；共约 22 GB)，并以流式读取，因此 8 GB 手机也能运行。请使用 Wi-Fi。</string>
     <string name="models_family_ideogram">约 11.6 GB。12 GB 及以上内存的手机，8 Elite 或更新芯片。最擅长在图中写出清晰可读的文字：招牌、海报、标签。每次都会应用 8 步加速。8 Elite 上 768x768 约 1 分钟。仅文生图。仅限非商业用途（Ideogram 许可）。请使用 Wi-Fi。</string>
@@ -1069,7 +1071,7 @@
     <string name="flow_swap_i2i_name">图生图：LoRA、ControlNet、IP-Adapter</string>
     <string name="flow_swap_i2i_about">用 Swap 模型重新演绎照片，并支持相同的三项功能。除非提供其他图片，否则 ControlNet 会读取照片本身。</string>
     <string name="flow_flux_edit_name">图像编辑</string>
-    <string name="flow_flux_edit_about">用文字说明照片要改哪里：“改成冬天”“去掉那辆车”。需要骁龙 8 Gen 3 或更新芯片；8 Gen 2 上仅限 Fibo 2.0 Edit 和 Ideogram 4.6；8s Gen 3 和 8s Gen 4 上仅限 Ideogram 4.6。</string>
+    <string name="flow_flux_edit_about">用文字说明照片要改哪里：“改成冬天”“去掉那辆车”。需要骁龙 8 Gen 3 或更新芯片；8 Gen 2 上仅限 Fibo 2.0 Edit、Ideogram 4.6 和 Krea 2 Edit / Identity Edit；8s Gen 3 和 8s Gen 4 上仅限 Ideogram 4.6。</string>
     <string name="flow_remove_bg_name">移除背景</string>
     <string name="flow_remove_bg_about">把照片的背景变为透明，保存为 PNG。头发和柔和的边缘依然柔和。任何手机都能用，8 Elite 上只需几秒。</string>
     <string name="flow_snapref_name">一张图定角色</string>
@@ -1329,6 +1331,11 @@
     <string name="phase_decoding_cover">正在解码原曲</string>
     <string name="phase_reading_cover">正在读取原曲旋律</string>
     <string name="phase_making_clip">正在制作视频</string>
+    <string name="phase_reading_picture">正在读取图片</string>
+    <string name="phase_rough_form">正在确定大致形状</string>
+    <string name="phase_building_shape">正在构建形状</string>
+    <string name="phase_adding_colours">正在添加颜色</string>
+    <string name="phase_finishing_solid">正在完成 3D 物体</string>
     <string name="phase_pose">姿势</string>
     <string name="phase_drawing_person">正在画人物</string>
     <string name="phase_measuring">正在测量</string>
@@ -1337,6 +1344,7 @@
     <string name="notification_download_failed">下载失败</string>
     <string name="notification_keeping_model">正在将已加载的模型保留在内存中</string>
     <string name="notification_making_song">正在生成歌曲</string>
+    <string name="notification_making_solid">正在生成 3D 物体</string>
     <string name="notification_model_loaded_channel">模型已加载</string>
     <string name="notification_moving_models">正在移动模型</string>
     <string name="notification_downloading">下载进行中</string>
@@ -2224,4 +2232,22 @@
     <plurals name="timed_stopped">
         <item quantity="other">生成 %1$d 张图片后停止，已用 %2$s / %3$s。图片在“结果”中。</item>
     </plurals>
+    <string name="flow_image_to_3d_name">图片转 3D</string>
+    <string name="flow_image_to_3d_about">用一张图片生成 3D 物体，由 TRELLIS.2 在手机上完成，保存为 GLB 文件。最适合单个物品；人物的脸会比较模糊。</string>
+    <string name="palette_about_object">用一张图片生成 3D 物体（TRELLIS.2）</string>
+    <string name="picture_cd_keep_object">将此 3D 物体保留到结果</string>
+    <string name="picture_cd_save_object">将此 3D 物体保存到 Download/Nightmare</string>
+    <string name="picture_cd_share_object">分享此 3D 物体</string>
+    <string name="picture_cd_info_object">查看此 3D 物体的生成信息</string>
+    <string name="picture_clear_object_title">清除此 3D 物体？</string>
+    <string name="pictures_only_object">仅适用于图片，不适用于 3D 物体</string>
+    <string name="object_triangles">%1$s 个三角形</string>
+    <string name="info_triangles">三角形</string>
+    <string name="cd_object">3D 物体，打开或关闭全屏</string>
+    <string name="cd_result_back">上一个结果</string>
+    <string name="cd_result_forward">下一个结果</string>
+    <string name="results_cd_tile_object">3D 物体，第 %1$d 项，共 %2$d 项，%3$s</string>
+    <string name="save_object_downloads">3D 物体已保存到 Download/Nightmare</string>
+    <string name="save_objects_downloads">已保存到 Download/Nightmare 的 3D 物体：%1$d</string>
+    <string name="results_save_selected_body_objects">图片会以完整尺寸写入 Pictures/%1$s，视频写入 Movies/%1$s，3D 物体写入 Download/%1$s。大量选择可能需要较长时间和较多空间。</string>
 </resources>

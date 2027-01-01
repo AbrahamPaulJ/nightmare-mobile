@@ -358,6 +358,7 @@ fun CanvasScreen(
     var topBarPx by remember { mutableIntStateOf(0) }
     var runBarPx by remember { mutableIntStateOf(0) }
     val clipNoUpscaleText = stringResource(R.string.output_clip_no_upscale)
+    val objectNoUpscaleText = stringResource(R.string.pictures_only_object)
     val renameBadText = stringResource(R.string.rename_node_bad)
     val zooming = zoomOpen && mainView == com.abrah.nightmare.MainView.NODES
     val sizing = textSizeOpen && mainView == com.abrah.nightmare.MainView.GRAPH
@@ -402,7 +403,7 @@ fun CanvasScreen(
         // ⚠ Remembered: this walks every node's inputs, and it is read from a
         // draw scope that runs at 12 Hz while a clip is on the canvas.
         val playing = remember(state.workflow.graph, state.videos) {
-            clipNodes(state.workflow.graph, state.videos)
+            clipNodes(state.workflow.graph, state.videos).filterNot { com.abrah.nightmare.three.isObjectFile(state.videos[it]) }.toSet()
         }
         // ⚠ [ANIMATED]: an endless frame loop under Robolectric stalls every later test.
         // ⚠ Only Graph draws the clock ([clipClockRuns]); a library sheet over it hides the canvas.
@@ -983,7 +984,7 @@ fun CanvasScreen(
                     ?.let { n ->
                         when {
                             com.abrah.nightmare.MediaOutputNode.takesVideo(state.workflow.graph, n, types) ->
-                                clipNoUpscaleText
+                                if (com.abrah.nightmare.MediaOutputNode.takesObject(state.workflow.graph, n)) objectNoUpscaleText else clipNoUpscaleText
                             com.abrah.nightmare.MediaOutputNode.autoUpscales(n) ->
                                 "this output already enlarges every render. Untick auto upscale to choose"
                             else -> null

@@ -58,10 +58,10 @@ class PaletteTest {
         // 2026-10-14: Wan 2.2 joined Neodragon as the second video sampler; 2026-10-15 Fun Control.
         // 2026-10-29: NSFW Wan 1.3B, a community fine-tune.
         // 2026-10-29: MiniMax H3, video with sound.
-        assertEquals(listOf("Image", "MiniMax H3", "Music", "Neodragon", "Wan 2.2 14B", "Wan 2.2 Fun Control", "Wan 2.2 Turbo"), generate.map { it.first().paletteName })
+        assertEquals(listOf("Image", "Image to 3D", "MiniMax H3", "Music", "Neodragon", "Wan 2.2 14B", "Wan 2.2 Fun Control", "Wan 2.2 Turbo"), generate.map { it.first().paletteName })
         // ⭐ The adult model's node only with Show mature content on (the user, 2026-10-30).
         assertEquals(
-            listOf("Image", "MiniMax H3", "Music", "Neodragon", "NSFW Wan 1.3B", "Wan 2.2 14B", "Wan 2.2 Fun Control", "Wan 2.2 Turbo"),
+            listOf("Image", "Image to 3D", "MiniMax H3", "Music", "Neodragon", "NSFW Wan 1.3B", "Wan 2.2 14B", "Wan 2.2 Fun Control", "Wan 2.2 Turbo"),
             paletteTabs(NODE_TYPES, mature = true).toMap().getValue("generate").map { it.first().paletteName },
         )
         assertTrue(generate.any { card -> card.any { it.name == "nd.sample" } })
@@ -81,7 +81,7 @@ class PaletteTest {
         val generate = sections.getValue("generate")
         val sd = generate.single { card -> card.any { it.name == SdSampler.SDXL.name } }
         assertEquals(
-            listOf("sd15.sample", "sd15swap.sample", "sdxl.sample", "sdxlswap.sample", "anima.sample", "flux2.sample", "zimage.sample", "qwen21.sample", "krea2.sample", "animadit.sample", "moss.sample", "ideogram.sample", "ideogram46.sample", "flux3.sample", "flux1.sample", "fibo2.sample", "h3image.sample"),
+            listOf("sd15.sample", "sd15swap.sample", "sdxl.sample", "sdxlswap.sample", "anima.sample", "flux2.sample", "zimage.sample", "qwen21.sample", "krea2.sample", "animadit.sample", "moss.sample", "ideogram.sample", "ideogram46.sample", "krea2edit.sample", "flux3.sample", "flux1.sample", "fibo2.sample", "h3image.sample"),
             sd.map { it.name },
         )
     }

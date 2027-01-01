@@ -257,6 +257,7 @@
     <string name="enhance_again">Try again</string>
     <string name="enhance_failed">Could not enhance the prompt: %1$s</string>
     <string name="vlm_song_running">a song is being made and there is no memory for both, so try again when it has finished</string>
+    <string name="vlm_solid_running">a 3D object is being made and there is no memory for both, so try again when it has finished</string>
     <string name="enhance_unusable">the answer was not a usable prompt</string>
     <string name="minor_refused">The app does not write sexual content involving minors. Your text is unchanged.</string>
     <string name="translate_about">Mozilla\'s Firefox Translations model, run offline on this phone.</string>
@@ -864,7 +865,8 @@
     <string name="models_family_flux2">Klein 4B about 6.7 GB (5.1 GB on the 8 Gen 2, 8s Gen 3 and 8s Gen 4, 6.9 GB on the 8 Gen 3), on every Snapdragon (on the GPU below the 8 Gen 2). Klein 9B about 10.7 GB and slower, 8 Gen 2 or newer. Editing a photo needs an 8 Gen 3 or newer. Any size from 512 to 2048. Use Wi-Fi.</string>
     <string name="models_family_zimage">About 8.8 GB on an 8 Elite or newer; a smaller Q4_0 build on 8 Gen 3 and 8 Gen 2. Use Wi-Fi.</string>
     <string name="models_family_qwen">About 10.8 GB. 8 Gen 3 or newer; Turbo also on the 8 Gen 2, 7+ Gen 3, 8s Gen 3, 8s Gen 4 and 7 Gen 4 (experimental). Edits and generates; slower than FLUX.2. Use Wi-Fi.</string>
-    <string name="models_family_krea">About 9.5 GB. 12 GB phones and up, 8 Gen 3 or newer. On a 12 GB phone it renders in parts. Text to image, image to image and inpaint; no image edit. Use Wi-Fi.</string>
+    <string name="models_family_krea">About 9.5 GB. 12 GB phones and up, 8 Gen 3 or newer. On a 12 GB phone it renders in parts. Text to image, image to image and inpaint; for image edit, see Krea 2 Edit. Use Wi-Fi.</string>
+    <string name="models_family_krea2edit">About 10.4 GB, or 0.9 GB beside Krea 2 Turbo: they share their files. 12 GB phones and up, 8 Gen 3 or newer (8 Gen 2 experimental). Krea 2 Edit changes a photo by instruction; Krea 2 Identity Edit puts the person in a photo into a new scene. One photo at a time, starts at 768x768. Non-commercial use only. Use Wi-Fi.</string>
     <string name="models_family_animadit">About 3.2 GB. Downloads Anima\'s official 4.2 GB file and converts it on the phone, so it needs ~7.5 GB free while it installs. About half a minute a picture at 1024² on an 8 Elite, any size from 512. 8 Gen 1 or newer (on the 8 Gen 1 about a minute at 512x768). Not an edit model. Use Wi-Fi.</string>
     <string name="models_family_moss">About 10 GB. 8 Gen 2 or newer (slower and experimental below the 8 Gen 3). A careful, detailed picture model. The 4-step model of MOSS-Image SFT takes about 30 seconds at 1024x1024 on an 8 Elite; the 6 to 8-step model is a small download more. You choose beside Run. Text to image, image to image and inpaint. On an 8 Gen 1 or 8+ Gen 1, MOSS-Image SFT runs on the NPU through HexAnima\'s kernels: the first Run makes a 12 GB copy of the model for them (a few minutes, once; about 22 GB in all) and streams it, so 8 GB phones can run it. Use Wi-Fi.</string>
     <string name="models_family_ideogram">About 11.6 GB. 12 GB phones and up, 8 Elite or newer. Best at readable text in a picture: signs, posters, labels. An 8-step speed-up applied every time. About 1 minute at 768x768 on an 8 Elite. Text to image only. Non-commercial use only (Ideogram\'s licence). Use Wi-Fi.</string>
@@ -1103,7 +1105,7 @@
     <string name="flow_swap_i2i_name">Image to image: LoRA, ControlNet, IP-Adapter</string>
     <string name="flow_swap_i2i_about">A photo re-imagined by a Swap model, with the same three. ControlNet reads the photo itself unless you give it another picture.</string>
     <string name="flow_flux_edit_name">Image edit</string>
-    <string name="flow_flux_edit_about">Say what to change in your photo: \"make it winter\", \"remove the car\". Snapdragon 8 Gen 3 or newer; on the 8 Gen 2, Fibo 2.0 Edit and Ideogram 4.6 only; on the 8s Gen 3 and 8s Gen 4, Ideogram 4.6 only.</string>
+    <string name="flow_flux_edit_about">Say what to change in your photo: \"make it winter\", \"remove the car\". Snapdragon 8 Gen 3 or newer; on the 8 Gen 2, Fibo 2.0 Edit, Ideogram 4.6 and the Krea 2 edits only; on the 8s Gen 3 and 8s Gen 4, Ideogram 4.6 only.</string>
     <string name="flow_remove_bg_name">Remove background</string>
     <string name="flow_remove_bg_about">A photo with its background made transparent, saved as a PNG. Hair and soft edges stay soft. Works on any phone, in a few seconds on an 8 Elite.</string>
     <string name="flow_snapref_name">Character from one picture</string>
@@ -1365,6 +1367,11 @@
     <string name="phase_decoding_cover">decoding the cover song</string>
     <string name="phase_reading_cover">reading the cover\'s melody</string>
     <string name="phase_making_clip">making the clip</string>
+    <string name="phase_reading_picture">reading the picture</string>
+    <string name="phase_rough_form">finding the rough form</string>
+    <string name="phase_building_shape">building the shape</string>
+    <string name="phase_adding_colours">adding the colours</string>
+    <string name="phase_finishing_solid">finishing the 3D object</string>
     <string name="phase_pose">pose</string>
     <string name="phase_drawing_person">drawing the person</string>
     <string name="phase_measuring">measuring</string>
@@ -1373,6 +1380,7 @@
     <string name="notification_download_failed">download failed</string>
     <string name="notification_keeping_model">keeping a loaded model in memory</string>
     <string name="notification_making_song">making a song</string>
+    <string name="notification_making_solid">making a 3D object</string>
     <string name="notification_model_loaded_channel">Model loaded</string>
     <string name="notification_moving_models">moving models</string>
     <string name="notification_downloading">keeping a download going</string>
@@ -2269,4 +2277,22 @@
         <item quantity="one">Stopped after %1$d picture, %2$s of %3$s. It is in Results.</item>
         <item quantity="other">Stopped after %1$d pictures, %2$s of %3$s. They are in Results.</item>
     </plurals>
+    <string name="flow_image_to_3d_name">Image to 3D</string>
+    <string name="flow_image_to_3d_about">A 3D object from one picture, made on the phone by TRELLIS.2 and saved as a GLB file. Best with a single thing; faces of people come out soft.</string>
+    <string name="palette_about_object">a 3D object made from one picture (TRELLIS.2)</string>
+    <string name="picture_cd_keep_object">keep this 3D object in Results</string>
+    <string name="picture_cd_save_object">save this 3D object to Download/Nightmare</string>
+    <string name="picture_cd_share_object">share this 3D object</string>
+    <string name="picture_cd_info_object">what made this 3D object</string>
+    <string name="picture_clear_object_title">Clear this 3D object?</string>
+    <string name="pictures_only_object">This works on pictures, not 3D objects</string>
+    <string name="object_triangles">%1$s triangles</string>
+    <string name="info_triangles">Triangles</string>
+    <string name="cd_object">3D object, open or close full screen</string>
+    <string name="cd_result_back">Previous result</string>
+    <string name="cd_result_forward">Next result</string>
+    <string name="results_cd_tile_object">3D object %1$d of %2$d, %3$s</string>
+    <string name="save_object_downloads">3D object saved to Download/Nightmare</string>
+    <string name="save_objects_downloads">3D objects saved to Download/Nightmare: %1$d</string>
+    <string name="results_save_selected_body_objects">Pictures are written to Pictures/%1$s, clips to Movies/%1$s and 3D objects to Download/%1$s, each as a full-size file. A large selection can take a while and a lot of space.</string>
 </resources>

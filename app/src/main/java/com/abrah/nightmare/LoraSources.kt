@@ -99,7 +99,7 @@ object LoraSources {
                 Family.FLUX2 -> FLUX2
                 Family.ZIMAGE -> ZIMAGE
                 Family.QWEN21 -> QWEN
-                Family.KREA2 -> KREA
+                Family.KREA2, Family.KREA2_EDIT -> KREA
                 Family.MOSS -> MOSS
                 else -> null
             }

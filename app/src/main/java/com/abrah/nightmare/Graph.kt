@@ -122,6 +122,18 @@ sealed interface Value {
     }
 
     /**
+     * ⭐⭐ A 3D object: a GLB on disk, plus one picture to look at. ⚠ As [Video], a file and never its numbers in memory:
+     * [path] is what is turned, saved, shared and kept, and [posterId] stands for it wherever a picture is drawn.
+     */
+    data class Object(val path: String, val triangles: Int, val w: Int, val h: Int, val posterId: String) : Value {
+        override fun address() = path.substringAfterLast('/')
+        override fun describe() = "3D object, $triangles triangles"
+
+        /** ⚠ Valid only while the store still holds it, like any [Image]. */
+        val poster get() = Image(posterId, w, h)
+    }
+
+    /**
      * ⭐⭐ What a person typed: positive and negative, as TEXT.
      *
      * ⚠⚠ **Not a conditioning, and that is the whole point**
@@ -198,6 +210,14 @@ sealed interface Value {
 fun Value.previewImage(): Value.Image? = when (this) {
     is Value.Image -> this
     is Value.Video -> poster
+    is Value.Object -> poster
+    else -> null
+}
+
+/** ⭐ The file behind [previewImage] that is played or turned, saved and shared in its place; null for a picture, a one-frame clip included. */
+fun Value.fileBehind(): String? = when (this) {
+    is Value.Video -> path.takeIf { !isStill }
+    is Value.Object -> path
     else -> null
 }
 
@@ -672,7 +692,7 @@ fun nodeNameOf(node: Node, types: Map<String, NodeType> = NODE_TYPES): NodeName 
         // ([SdSampler.jobFor]). The family is the half a person can also read
         // off the checkpoint field, so it is the half that gives way.
         NodeName(sampler.jobFor(node), sampler.family.label)
-    } else if (type != null && node.type in VIDEO_SAMPLER_TYPES && isAutoNodeId(node.id, types)) {
+    } else if (type != null && node.type in FILE_MAKER_TYPES && isAutoNodeId(node.id, types)) {
         // ⭐ The video, H3 and Music nodes the same: "Text to video", not "video" (2026-12-29). Their titles carry no family.
         NodeName(title, null)
     } else {
@@ -726,6 +746,9 @@ val SAMPLER_TYPES = IMAGE_SAMPLER_TYPES + setOf("nd.sample") + WAN_TYPES
 // picture post-processing either (the user, 2026-12-09: "dont show post process step for music").
 val VIDEO_SAMPLER_TYPES = setOf("nd.sample", "music.sample") + WAN_TYPES
 
+/** ⭐ [VIDEO_SAMPLER_TYPES] and Image to 3D ([com.abrah.nightmare.three.ObjectNode]): what is made is a file, no picture to enlarge or colour. */
+val FILE_MAKER_TYPES = VIDEO_SAMPLER_TYPES + "object.sample"
+
 /**
  * ⭐ Every node that FRAMES a picture it was given — every image sampler and
  * the video one.
@@ -774,7 +797,7 @@ fun isSampler(type: String): Boolean = type in SAMPLER_TYPES
  * its 0 stayed 0 and the executor's cache handed back the last song at once, "repeats like a locked seed" (Telegram
  * Saved #8970, #9035).
  */
-val ROLLED_SEED_TYPES: Set<String> = SAMPLER_TYPES + "music.sample"
+val ROLLED_SEED_TYPES: Set<String> = SAMPLER_TYPES + "music.sample" + "object.sample"
 
 /**
  * ⭐⭐ The seed a sampler sends for the text on its node. ⚠⚠ Audit A03-6 + A07-5: read with `toIntOrNull`, a seed of

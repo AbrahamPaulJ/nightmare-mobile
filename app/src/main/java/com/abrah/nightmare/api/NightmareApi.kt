@@ -80,7 +80,11 @@ class NightmareApi(private val ctx: Context) {
                 res.json(200, core.describe(DescribeRequest.parse(req.text())).toString())
             req.method == "GET" && parts.size == 3 && parts[0] == "results" -> {
                 val f = core.resultFile(parts[1], parts[2])
-                res.send(200, if (f.name.endsWith(".mp4")) "video/mp4" else "image/png", f.readBytes())
+                res.send(200, when {
+                    f.name.endsWith(".mp4") -> "video/mp4"
+                    f.name.endsWith(".glb") -> com.abrah.nightmare.three.GLB_MIME
+                    else -> "image/png"
+                }, f.readBytes())
             }
             parts.isEmpty() || parts[0] !in setOf("models", "flows", "run", "cancel", "results", "describe", "vlm") ->
                 throw ApiError(404, "no such endpoint: ${req.path}")

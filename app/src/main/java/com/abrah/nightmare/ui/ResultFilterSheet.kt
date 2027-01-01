@@ -90,11 +90,13 @@ internal fun ResultFilterSheet(
 
 @Composable
 private fun FilterBody(f: ResultFilter, o: ResultFilterOptions, onChange: (ResultFilter) -> Unit) {
-    if (o.hasClips) {
+    if (o.hasClips || o.hasObjects) {
         Heading(stringResource(R.string.results_filter_kind))
         Chips(
-            listOf(ResultKind.ANY to stringResource(R.string.all), ResultKind.PICTURES to stringResource(R.string.results_kind_pictures),
-                ResultKind.CLIPS to stringResource(R.string.results_kind_clips)),
+            // ⚠ A kind nothing has is not offered, but one that is picked stays to be seen.
+            listOfNotNull(ResultKind.ANY to stringResource(R.string.all), ResultKind.PICTURES to stringResource(R.string.results_kind_pictures),
+                (ResultKind.CLIPS to stringResource(R.string.results_kind_clips)).takeIf { o.hasClips || f.kind == ResultKind.CLIPS },
+                (ResultKind.OBJECTS to stringResource(R.string.mb_kind_objects)).takeIf { o.hasObjects || f.kind == ResultKind.OBJECTS }),
             f.kind,
         ) { onChange(f.copy(kind = it)) }
     }

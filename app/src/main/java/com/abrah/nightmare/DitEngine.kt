@@ -413,6 +413,9 @@ object DitEngine {
      */
     internal const val HAS_IDEOGRAM46 = true
 
+    /** ⚠⚠ ...and `dit/324`, the Krea edits: an engine without it takes the photo for something else and draws a broken picture. The same rule as [HAS_IDEOGRAM46]. */
+    internal const val HAS_KREA2_EDIT = false
+
     /** ⭐ The interface (`DIT_ENGINE_ABI_VERSION`) the pinned engine speaks, read off its release's name, so it moves with the pin. */
     val INTERFACE: Int get() = interfaceOf(URL)
 

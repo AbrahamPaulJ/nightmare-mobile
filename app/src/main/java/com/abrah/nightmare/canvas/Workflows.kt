@@ -413,6 +413,8 @@ data class Recipe(
     @androidx.annotation.StringRes val gen1AboutRes: Int? = null,
     /** ⭐ The one line that stays on its card, what a run costs; [aboutRes] is behind the (i) (the user, 2026-12-28). */
     @androidx.annotation.StringRes val costRes: Int? = null,
+    /** ⭐ A flow whose model is a tool, not in the catalogue: its own answer for this phone ([com.abrah.nightmare.three.Trellis.offeredOn]), with [minArch] as the floor its badge names. */
+    val offeredOn: ((com.abrah.nightmare.DeviceProbe.Caps) -> Boolean)? = null,
 ) {
 
     /** ⭐ What this flow says of itself on this phone. */
@@ -444,7 +446,7 @@ data class Recipe(
      */
     // ⭐ ...but a chip KNOWN to have no NPU for us runs only what needs none ([anyChip], [DeviceProbe.Caps.noNpu]).
     fun runsOnDevice(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
-        if (caps.noNpu) anyChip else !caps.known || (chipOpen(caps) && modelHere(caps))
+        if (caps.noNpu) anyChip else !caps.known || (chipOpen(caps) && modelHere(caps) && offeredOn?.invoke(caps) != false)
 
     /** ⭐ The chip's half of [runsOnDevice]. */
     fun chipOpen(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
@@ -484,6 +486,8 @@ data class Recipe(
 /** ⭐ Image edit's models on a v73 chip ([Recipe.v73Models]). */
 private const val FIBO_EDIT = "fibo2_edit_turbo"
 private const val IDEOGRAM46_EDIT = "ideogram_46_dev"
+private const val KREA_EDIT = com.abrah.nightmare.ModelCatalog.KREA2_EDIT
+private const val KREA_IDENTITY = com.abrah.nightmare.ModelCatalog.KREA2_IDENTITY
 
 /** ⭐ What the two Advanced flows render with ([Recipe.models]): no SD 1.5 Swap model of ours runs on an 8 Gen 1, 7+ Gen 3 or 8s Gen 3; an import may. */
 private val SWAP_MODELS = { com.abrah.nightmare.ModelCatalog.all.filter { it.family == com.abrah.nightmare.Family.SD15_SWAP } }
@@ -660,7 +664,7 @@ val RECIPES: List<Recipe> = listOf(
         // ⚠ The requirement is IN the copy, the way the video flows state
         // theirs. This list is not filtered by device or by checkpoint, so a
         // card that cannot run here has to say so itself.
-        "FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit, Ideogram 4.6 or MiniMax H3 Image, on an 8 Gen 3 or newer (alpha on 8 Gen 3). " +
+        "FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit, Ideogram 4.6, Krea 2 Edit or MiniMax H3 Image, on an 8 Gen 3 or newer (alpha on 8 Gen 3). " +
             "A photo and a prompt: the " +
             "whole picture is re-rendered to follow it, rather than nudged. " +
             "Wire a second picture into the reference port and name them as " +
@@ -668,7 +672,7 @@ val RECIPES: List<Recipe> = listOf(
         ::fluxEditWorkflow,
         families = com.abrah.nightmare.Family.entries.filter { it.edit }.toSet(),
         minArch = com.abrah.nightmare.ModelCatalog.DIT_GGML_MIN_ARCH,
-        v73Models = listOf(FIBO_EDIT, IDEOGRAM46_EDIT),
+        v73Models = listOf(FIBO_EDIT, IDEOGRAM46_EDIT, KREA_EDIT, KREA_IDENTITY),
         section = EDIT,
         labelRes = R.string.flow_flux_edit_name,
         aboutRes = R.string.flow_flux_edit_about,
@@ -784,6 +788,19 @@ val RECIPES: List<Recipe> = listOf(
         aboutRes = R.string.flow_music_about,
         offeredPerModel = false,
     ),
+    // ⭐⭐ Image to 3D (TRELLIS.2, `three.ObjectNode`). Its own section; no checkpoint: its weights are a tool's, as Music's.
+    Recipe(
+        IMAGE_TO_3D, "Image to 3D",
+        "A 3D object from one picture, made on the phone by TRELLIS.2. Best with things; people come out soft.",
+        ::imageTo3dWorkflow,
+        usesCheckpoint = false,
+        minArch = 73,
+        offeredOn = com.abrah.nightmare.three.Trellis::offeredOn,
+        section = OBJECTS_SECTION,
+        labelRes = R.string.flow_image_to_3d_name,
+        aboutRes = R.string.flow_image_to_3d_about,
+        offeredPerModel = false,
+    ),
 ).filter { it.id != SNAPREF || com.abrah.nightmare.SnapRef.inBuild }
 
 /** ⭐ The video recipes' ids ([com.abrah.nightmare.HarnessViewModel.askUseWan]). ⚠ `t2v`/`i2v` are the
@@ -797,6 +814,10 @@ const val H3REF = "h3_ref"
 const val SNAPREF = "snapref"
 const val MOTION = "motion"
 const val REMOVE_BG = "remove_bg"
+const val IMAGE_TO_3D = "image_to_3d"
+
+/** ⭐ [Recipe.section] of [IMAGE_TO_3D]. */
+const val OBJECTS_SECTION = "objects"
 
 /**
  * ⭐⭐⭐ Inpainting — the SAME four nodes as image to image, with a mask painted
@@ -1069,6 +1090,18 @@ fun snapRefWorkflow(): Workflow {
         flowLayout("prompt", "image", "character", "output"),
     )
 }
+
+/** ⭐ [IMAGE_TO_3D]: a picture, [com.abrah.nightmare.three.ObjectNode], its Output. */
+fun imageTo3dWorkflow(): Workflow = Workflow(
+    Graph(
+        listOf(
+            Node("image", "core.image", params = mapOf("uri" to "")),
+            Node("object", com.abrah.nightmare.three.ObjectNode.name, params = mapOf("model" to com.abrah.nightmare.three.Trellis.ID, "seed" to "0"), inputs = sources("image" to "image")),
+            Node("output", "core.output", inputs = sources("media" to "object")),
+        )
+    ),
+    flowLayout("image", "object", "output"),
+)
 
 /**
  * ⭐ [REMOVE_BG]: a picture through BiRefNet ([com.abrah.nightmare.segment.CutoutNode]), or with [rmbg] through the edit sampler on

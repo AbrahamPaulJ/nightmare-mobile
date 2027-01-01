@@ -23,6 +23,7 @@ import org.robolectric.RobolectricTestRunner
 
 /** ⭐ Image to 3D's model ([Trellis]): where it is offered, what counts as installed, a damaged file; and the cut of its picture ([ObjectCut]). */
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class TrellisTest {
     private val ctx get() = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val big = 11L shl 30

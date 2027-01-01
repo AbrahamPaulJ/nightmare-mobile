@@ -34,7 +34,7 @@ object LoraLibrary {
                 Family.ZIMAGE -> ZIMAGE
                 Family.QWEN21 -> QWEN
                 Family.ANIMA_DIT -> ANIMA
-                Family.KREA2 -> KREA2
+                Family.KREA2, Family.KREA2_EDIT -> KREA2
                 Family.WAN -> WAN
                 Family.MOSS -> MOSS
                 Family.H3IMAGE -> H3

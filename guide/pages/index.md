@@ -52,6 +52,7 @@ step.
 | A clip of up to 5 seconds from text or a photo | Text / Image to video | [Video](flows/video.md) |
 | Your picture moving like a video you choose | Motion transfer | [Video](flows/video.md#motion-transfer) |
 | A song from a description and your lyrics | Music | [Music](flows/music.md) |
+| A 3D object from one picture | Image to 3D | [Image to 3D](flows/image-to-3d.md) |
 | Try many seeds or settings at once | any flow + Batch | [Batching](flows/batch.md) |
 
 ## What your phone needs

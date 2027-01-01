@@ -237,6 +237,7 @@
     <string name="enhance_again">Ещё вариант</string>
     <string name="enhance_failed">Не удалось улучшить промпт: %1$s</string>
     <string name="vlm_song_running">сейчас создаётся песня, и памяти на обе задачи не хватает, поэтому повторите, когда она будет готова</string>
+    <string name="vlm_solid_running">сейчас создаётся 3D-объект, и памяти на обе задачи не хватает, поэтому повторите, когда он будет готов</string>
     <string name="enhance_unusable">ответ не подходит как промпт</string>
     <string name="minor_refused">Приложение не пишет сексуальный контент с участием несовершеннолетних. Ваш текст не изменён.</string>
     <string name="translate_about">Модель Firefox Translations от Mozilla, работает на телефоне без интернета.</string>
@@ -849,7 +850,8 @@
     <string name="models_family_flux2">Klein 4B: около 6,7 ГБ (5,1 ГБ на 8 Gen 2, 8s Gen 3 и 8s Gen 4, 6,9 ГБ на 8 Gen 3), работает на любом Snapdragon (ниже 8 Gen 2 на GPU). Klein 9B: около 10,7 ГБ, медленнее, 8 Gen 2 или новее. Для редактирования фото нужен 8 Gen 3 или новее. Любой размер от 512 до 2048. Используйте Wi-Fi.</string>
     <string name="models_family_zimage">Около 8,8 ГБ на 8 Elite или новее; более лёгкая сборка Q4_0 на 8 Gen 3 и 8 Gen 2. Используйте Wi-Fi.</string>
     <string name="models_family_qwen">Около 10,8 ГБ. 8 Gen 3 или новее; Turbo также на 8 Gen 2, 7+ Gen 3, 8s Gen 3, 8s Gen 4 и 7 Gen 4 (экспериментально). Редактирует и генерирует; медленнее FLUX.2. Используйте Wi-Fi.</string>
-    <string name="models_family_krea">Около 9,5 ГБ. Телефоны с 12 ГБ и больше, 8 Gen 3 или новее. На телефоне с 12 ГБ модель работает по частям. Текст в изображение, изображение в изображение и инпейнт; редактировать не умеет. Используйте Wi-Fi.</string>
+    <string name="models_family_krea">Около 9,5 ГБ. Телефоны с 12 ГБ и больше, 8 Gen 3 или новее. На телефоне с 12 ГБ модель работает по частям. Текст в изображение, изображение в изображение и инпейнт; для редактирования есть Krea 2 Edit. Используйте Wi-Fi.</string>
+    <string name="models_family_krea2edit">Около 10,4 ГБ, рядом с Krea 2 Turbo ещё 0,9 ГБ: файлы у них общие. Телефоны с 12 ГБ и больше, 8 Gen 3 или новее (8 Gen 2 экспериментально). Krea 2 Edit меняет фотографию по описанию; Krea 2 Identity Edit переносит человека с фотографии в новую сцену. Одна фотография за раз, начальный размер 768x768. Только некоммерческое использование. Используйте Wi-Fi.</string>
     <string name="models_family_animadit">Около 3,2 ГБ. Загружает официальный файл Anima (4,2 ГБ) и конвертирует его на телефоне, поэтому при установке нужно ~7,5 ГБ свободного места. Около полуминуты на изображение 1024² на 8 Elite, любой размер от 512. 8 Gen 1 или новее (на 8 Gen 1 около минуты на 512x768). Не модель редактирования. Используйте Wi-Fi.</string>
     <string name="models_family_moss">Около 10 ГБ. 8 Gen 2 или новее (ниже 8 Gen 3 медленнее и экспериментально). Тщательная, детальная модель. Модель MOSS-Image SFT на 4 шага рисует 1024x1024 около 30 секунд на 8 Elite; для модели на 6–8 шагов нужна ещё небольшая загрузка. Выбор рядом с кнопкой запуска. Текст в изображение, изображение в изображение и инпейнт. На 8 Gen 1 и 8+ Gen 1 MOSS-Image SFT работает на NPU через ядра HexAnima: при первом запуске создаётся копия модели на 12 ГБ (несколько минут, один раз; всего около 22 ГБ), и она читается потоком, поэтому подойдут и телефоны с 8 ГБ. Используйте Wi-Fi.</string>
     <string name="models_family_ideogram">Около 11,6 ГБ. Телефоны с 12 ГБ и больше, 8 Elite или новее. Лучше всех пишет читаемый текст на картинке: вывески, постеры, надписи. 8-шаговое ускорение применяется всегда. Около 1 минуты при 768x768 на 8 Elite. Только текст в изображение. Только некоммерческое использование (лицензия Ideogram). Используйте Wi-Fi.</string>
@@ -1090,7 +1092,7 @@
     <string name="flow_swap_i2i_name">Изображение в изображение: LoRA, ControlNet, IP-Adapter</string>
     <string name="flow_swap_i2i_about">Фотография перерисовывается моделью Swap с теми же тремя возможностями. ControlNet читает саму фотографию, если не дать ему другое изображение.</string>
     <string name="flow_flux_edit_name">Редактирование изображения</string>
-    <string name="flow_flux_edit_about">Напишите, что изменить на фотографии: «сделай зиму», «убери машину». Snapdragon 8 Gen 3 или новее; на 8 Gen 2 только Fibo 2.0 Edit и Ideogram 4.6, на 8s Gen 3 и 8s Gen 4 только Ideogram 4.6.</string>
+    <string name="flow_flux_edit_about">Напишите, что изменить на фотографии: «сделай зиму», «убери машину». Snapdragon 8 Gen 3 или новее; на 8 Gen 2 только Fibo 2.0 Edit, Ideogram 4.6 и Krea 2 Edit / Identity Edit, на 8s Gen 3 и 8s Gen 4 только Ideogram 4.6.</string>
     <string name="flow_remove_bg_name">Удалить фон</string>
     <string name="flow_remove_bg_about">Фотография с прозрачным фоном, сохраняется как PNG. Волосы и мягкие края остаются мягкими. Работает на любом телефоне, на 8 Elite за несколько секунд.</string>
     <string name="flow_snapref_name">Персонаж по одной картинке</string>
@@ -1356,6 +1358,11 @@
     <string name="phase_decoding_cover">чтение исходной песни</string>
     <string name="phase_reading_cover">чтение мелодии исходной песни</string>
     <string name="phase_making_clip">создание клипа</string>
+    <string name="phase_reading_picture">чтение картинки</string>
+    <string name="phase_rough_form">поиск общей формы</string>
+    <string name="phase_building_shape">построение формы</string>
+    <string name="phase_adding_colours">добавление цвета</string>
+    <string name="phase_finishing_solid">завершение 3D-объекта</string>
     <string name="phase_pose">поза</string>
     <string name="phase_drawing_person">рисую персонажа</string>
     <string name="phase_measuring">измеряю</string>
@@ -1364,6 +1371,7 @@
     <string name="notification_download_failed">загрузка не удалась</string>
     <string name="notification_keeping_model">держу загруженную модель в памяти</string>
     <string name="notification_making_song">создаю песню</string>
+    <string name="notification_making_solid">создаю 3D-объект</string>
     <string name="notification_model_loaded_channel">Модель загружена</string>
     <string name="notification_moving_models">перенос моделей</string>
     <string name="notification_downloading">продолжаю загрузку</string>
@@ -2270,4 +2278,22 @@
         <item quantity="many">Остановлено после %1$d картинок, %2$s из %3$s. Они в разделе «Результаты».</item>
         <item quantity="other">Остановлено после %1$d картинки, %2$s из %3$s. Они в разделе «Результаты».</item>
     </plurals>
+    <string name="flow_image_to_3d_name">Картинка в 3D</string>
+    <string name="flow_image_to_3d_about">3D-объект из одной картинки, созданный на телефоне моделью TRELLIS.2 и сохранённый как файл GLB. Лучше всего с одним предметом; лица людей выходят нечёткими.</string>
+    <string name="palette_about_object">3D-объект из одной картинки (TRELLIS.2)</string>
+    <string name="picture_cd_keep_object">сохранить этот 3D-объект в результатах</string>
+    <string name="picture_cd_save_object">сохранить этот 3D-объект в Download/Nightmare</string>
+    <string name="picture_cd_share_object">поделиться этим 3D-объектом</string>
+    <string name="picture_cd_info_object">как создан этот 3D-объект</string>
+    <string name="picture_clear_object_title">Очистить этот 3D-объект?</string>
+    <string name="pictures_only_object">Это работает с изображениями, но не с 3D-объектами</string>
+    <string name="object_triangles">Треугольники: %1$s</string>
+    <string name="info_triangles">Треугольники</string>
+    <string name="cd_object">3D-объект, открыть или закрыть полный экран</string>
+    <string name="cd_result_back">Предыдущий результат</string>
+    <string name="cd_result_forward">Следующий результат</string>
+    <string name="results_cd_tile_object">3D-объект %1$d из %2$d, %3$s</string>
+    <string name="save_object_downloads">3D-объект сохранён в Download/Nightmare</string>
+    <string name="save_objects_downloads">3D-объектов сохранено в Download/Nightmare: %1$d</string>
+    <string name="results_save_selected_body_objects">Изображения будут записаны в полном размере в Pictures/%1$s, клипы в Movies/%1$s, а 3D-объекты в Download/%1$s. Большая выборка может занять много времени и места.</string>
 </resources>

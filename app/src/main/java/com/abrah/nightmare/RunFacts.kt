@@ -200,9 +200,9 @@ object RunFacts {
 
     private const val ENGINE_LINES = 300
 
-    /** ⚠ Pure: a step or token counter, or ACE-Step's list of every model file it knows. */
+    /** ⚠ Pure: a step or token counter, the 3D program's own and its sign of life, or ACE-Step's list of every model file it knows. */
     internal fun counter(line: String): Boolean = line.trimStart().let { t ->
-        t.startsWith("[ace_music.progress]") || t.startsWith("[Registry]") || COUNTER.containsMatchIn(t)
+        t.startsWith("[ace_music.progress]") || t.startsWith("[Registry]") || t.startsWith("@3d alive") || t.startsWith("@3d step") || COUNTER.containsMatchIn(t)
     }
 
     private val COUNTER = Regex("""^\[(DiT|NAR|LM-Phase\d)] Step \d+|^\[AR] \w+ \d+/\d+|^\[SheetSage] Decoding \d+/""")

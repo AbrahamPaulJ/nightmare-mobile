@@ -522,6 +522,29 @@ class ModelCatalogTest {
         assertEquals(true, SdSampler.isEdit(SdSampler.IDEOGRAM46.name))
     }
 
+    /** ⭐ The Krea edits: Krea 2 Turbo's four files as they are, a vision file and a LoRA of their own, one picture to a render. */
+    @Test
+    fun theKreaEditsRunOnKrea2Turbo() {
+        val krea = ModelCatalog.byId("krea2_turbo")!!
+        val edits = listOf("krea2_edit", "krea2_identity_edit").map { ModelCatalog.byId(it)!! }
+        for (m in edits) {
+            assertEquals("krea2_turbo", m.partsFrom)
+            assertEquals(krea.files, m.files.take(4))
+            assertEquals(listOf("llm_vision.gguf", m.ownLora), m.files.drop(4).map { it.name })
+            assertEquals(false, m.ownLora in krea.requiredFiles)
+            assertEquals(krea.backendType, m.backendType)
+            assertEquals(krea.builds.single().minArch, m.builds.single().minArch)
+            assertEquals(krea.builds.single().minRamBytes, m.builds.single().minRamBytes)
+            assertEquals(Res(768, 768), m.startRes)
+            assertEquals(true, SdSampler.isEdit(SdSampler.KREA2_EDIT.name))
+        }
+        // ⚠ The two LoRAs are the same size: the same local name would take one for the other.
+        assertEquals(2, edits.map { it.ownLora }.toSet().size)
+        assertEquals(false, krea.family.edit)
+        assertEquals(listOf("prompt", "image"), SdSampler.KREA2_EDIT.inputs.map { it.name }.filter { it in listOf("prompt", "image", "reference", "reference_3", "reference_4") })
+        assertEquals("control: an editor that takes more", true, SdSampler.IDEOGRAM46.inputs.any { it.name == "reference" })
+    }
+
     /**
      * ⭐ FLUX.3 Image Klein: Krea 2's encoder and tokenizer from the same urls (the same bytes), Klein's VAE from
      * Ideogram's url, a `krea2` launch, 16 steps at CFG 1, the 8 Elite only until a lower chip is measured.

@@ -1864,6 +1864,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val musicTypes = typesFor(graph)
             ordered.filter { it.type == com.abrah.nightmare.music.MusicNode.name }
                 .forEach { n -> labels += modelOf(n, musicTypes) ?: com.abrah.nightmare.music.MusicModel.LABEL }
+            ordered.filter { it.type == com.abrah.nightmare.three.ObjectNode.name }.forEach { n -> modelOf(n, musicTypes)?.let { labels += it } }
             return labels.distinct().joinToString(" + ").ifEmpty {
                 ModelCatalog.byId(SelectedModel.id)?.let(::labelOf) ?: SelectedModel.id
             }
@@ -3731,6 +3732,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             fixed = fixedFor(shown, g),
             clip = clip?.let(::clipLengthOf),
             leaving = leaving,
+            triangles = clip?.let(::trianglesOf),
         ) { id -> seedOf(g, id, nodeId, shown) }.let { madeElsewhere(it, com.abrah.nightmare.canvas.ResultNotes.madeWith(took.ranOn)) }
     }
 
@@ -4667,8 +4669,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 return false
             }
         }
+        // ⭐ Image to 3D's own model, then the background remover it starts with.
+        val solid = graph.nodes.any { it.type == com.abrah.nightmare.three.ObjectNode.name }
+        if (solid && !com.abrah.nightmare.three.SolidEngine.isReady(ctx)) {
+            missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.OBJECT)
+            return false
+        }
         // ⭐ Remove background's BiRefNet, asked before the run as every tool is.
-        if (graph.nodes.any { it.type == com.abrah.nightmare.segment.CutoutNode.name } && !com.abrah.nightmare.segment.Cutout.isInstalled(ctx)) {
+        if ((solid || graph.nodes.any { it.type == com.abrah.nightmare.segment.CutoutNode.name }) && !com.abrah.nightmare.segment.Cutout.isInstalled(ctx)) {
             missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.CUTOUT)
             return false
         }
@@ -10171,10 +10179,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         // ⭐ GitHub #106: what made it goes into the file. Read here, on main, where the canvas is.
         val info = if (clip == null) canvasPngInfo(imageId) else null
+        val solid = com.abrah.nightmare.three.isObjectFile(clip?.path)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val name = "nightmare-" + System.currentTimeMillis()
             val where = runCatching {
-                if (clip != null) {
+                if (clip != null && solid) {
+                    com.abrah.nightmare.three.publishObject(ctx, clip, name + ".glb").toString()
+                } else if (clip != null) {
                     com.abrah.nightmare.npu.VideoWriter
                         .publish(ctx, clip, name + ".mp4").toString()
                 } else {
@@ -10182,12 +10193,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
-                val what = if (clip != null) "clip" else "picture"
+                val what = if (solid) "3D object" else if (clip != null) "clip" else "picture"
                 where.fold(
                     onSuccess = {
                         say("saved " + what + " to " + it)
                         worked("save")
-                        toast(text(if (clip != null) R.string.save_clip_gallery else R.string.save_gallery))
+                        toast(text(if (solid) R.string.save_object_downloads else if (clip != null) R.string.save_clip_gallery else R.string.save_gallery))
                     },
                     onFailure = {
                         say("could not save the " + what + ". ${it.message}", bad = true)
@@ -11307,7 +11318,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val whole = SameRun.drawn(r, flow.graph, typesFor(flow.graph), nodeRanOn) { canvasStatus[it]?.detail }
         for ((id, v) in r.outputs) if (flow.graph.byId[id]?.type == MediaOutputNode.name) v.previewImage()?.id?.let {
             if (whole == null) drawn.remove(it)
-            else drawn[it] = SameRun.Drawn(whole, beside, (v as? Value.Video)?.takeIf { c -> !c.isStill }?.path)
+            else drawn[it] = SameRun.Drawn(whole, beside, v.fileBehind())
         }
     }
 
@@ -11511,7 +11522,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val seed = sampler?.id?.let { seedOf(graph, it, origin, imageId) }
         // ⚠ The sampler's OWN checkpoint — a model is a per-node choice
         // (`docs/ARCHITECTURE.md` §5.7), so the selected one names only one branch.
-        val modelLabel = (ModelCatalog.byId(sampler?.params?.get("model").orEmpty()) ?: SelectedModel.spec).label
+        val modelLabel = sampler?.takeIf { it.type == com.abrah.nightmare.three.ObjectNode.name }?.let { modelOf(it, nodeTypes) }
+            ?: (ModelCatalog.byId(sampler?.params?.get("model").orEmpty()) ?: SelectedModel.spec).label
         // ⚠ The video sampler carries its prompt itself; every picture recipe
         // puts it on a `core.prompt`. Neither graph has both. ⚠⚠ The prompt WIRED into this
         // sampler first: the load renames `sd.clip_encode` to `core.prompt`
@@ -11881,7 +11893,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // there is the whole reason `ResultsStore` copies it ([Result.videoPath]).
         keptClip(id)?.let { clip ->
             // ⭐ With its Info as the message, as a picture's is: the clip's length included.
-            Share.video(getApplication(), clip, "nightmare-" + id, shareTextFor(id))
+            Share.file(getApplication(), clip, "nightmare-" + id, shareTextFor(id))
             return@shareOffMain null
         }
         val png = results.fullBytes(id) ?: return@shareOffMain text(R.string.share_picture_missing)
@@ -12003,7 +12015,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val text = if (clip == null && bmp == null) null else nodeShareText(imageId)
         shareOffMain {
             when {
-                clip != null -> Share.video(getApplication(), clip, name, text)
+                clip != null -> Share.file(getApplication(), clip, name, text)
                 bmp == null -> return@shareOffMain text(R.string.run_picture_not_in_memory)
                 else -> Share.image(
                     getApplication(),
@@ -12024,6 +12036,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // selection can hold both, and "Saved 5" when three of them were
             // clips does not tell the user which folder to look in.
             var clips = 0
+            var objects = 0
             var lastError: String? = null
             for (id in ids) {
                 // ⭐⭐ Each item saves in its own kind — see [saveImage].
@@ -12034,23 +12047,25 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 val file = if (clip == null) results.pngFile(id) else null
                 if (clip == null && file == null) { lastError = text(R.string.run_picture_unreadable); continue }
                 runCatching {
-                    if (clip != null) {
+                    if (com.abrah.nightmare.three.isObjectFile(clip?.path)) {
+                        com.abrah.nightmare.three.publishObject(ctx, clip!!, "nightmare-" + id + ".glb")
+                    } else if (clip != null) {
                         com.abrah.nightmare.npu.VideoWriter
                             .publish(ctx, clip, "nightmare-" + id + ".mp4")
                     } else {
                         ImageSaver.savePngFile(ctx, file!!, "nightmare-" + id, resultPngInfo(id))
                     }
                 }.fold(
-                    onSuccess = { ok++; if (clip != null) clips++ },
+                    onSuccess = { ok++; if (com.abrah.nightmare.three.isObjectFile(clip?.path)) objects++ else if (clip != null) clips++ },
                     onFailure = { ErrorReport.record(it); lastError = it.message ?: it.javaClass.simpleName },
                 )
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 if (ok > 0) {
                     // ⚠ Counted in the person's language: "3 + 2 clips" was English in every locale, and read as five clips.
-                    val said = com.abrah.nightmare.ui.savedToGallery(getApplication<Application>().resources, ok, clips, ids.size, lastError)
+                    val said = com.abrah.nightmare.ui.savedToGallery(getApplication<Application>().resources, ok, clips, ids.size, lastError, objects)
                     if (ok < ids.size) failed("save", said) else { worked("save"); toast(said) }
-                    say("saved " + ok + " of " + ids.size + " to the gallery, " + clips + " of them clips" + (lastError?.let { ". $it" } ?: ""), bad = ok < ids.size)
+                    say("saved " + ok + " of " + ids.size + " to the gallery, " + clips + " of them clips, " + objects + " 3D objects to Download" + (lastError?.let { ". $it" } ?: ""), bad = ok < ids.size)
                 } else {
                     failed("save", text(R.string.save_failed, lastError ?: text(R.string.save_nothing)))
                     say("could not save. " + lastError, bad = true)
@@ -12186,13 +12201,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val types = typesFor(g)
             val order = (topoSort(g) as? Order.Ok)?.nodes ?: g.nodes
             val samplers = order.filter { isSampler(it.type) }
+            // ⭐ A 3D object is found by its model too.
+            val makers = samplers + order.filter { it.type == com.abrah.nightmare.three.ObjectNode.name }
             // ⭐ [modelOf], not the `model` knob alone: a video node IS its model and has no knob, so every clip was
             // missing from the filter's model list (GitHub #117).
             // ⭐ ...and an item whose flow does not say it: one edited from Results (no sampler), one another program made.
             val edited = r.prompt?.takeIf { samplers.isEmpty() && g.nodes.none { it.type == com.abrah.nightmare.music.MusicNode.name } }
             val models = com.abrah.nightmare.canvas.ResultNotes.madeWith(r)?.let { setOf(it).filter { m -> m.isNotEmpty() }.toSet() }
                 // ⚠ Only with a seed, as [modelBehind]: a photo that was only enlarged has the model that was selected.
-                ?: if (edited != null) setOfNotNull(r.model.takeIf { r.seed != null }) else samplers.mapNotNull { modelOf(it, types) }.toSet()
+                ?: if (edited != null) setOfNotNull(r.model.takeIf { r.seed != null }) else makers.mapNotNull { modelOf(it, types) }.toSet()
             // ⭐ A filter on CFG or a sampler must not find a picture that was made without one.
             val runner = { n: Node -> HexMossKnobs.marked(r.ranOn, n.id) }
             val params = samplers.map { HexMossKnobs.told(applyDefaults(types[it.type]?.widgets.orEmpty(), it), runner(it)) }
@@ -12347,7 +12364,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ The same Time rows as the canvas's info ([detailsOfNode]), from the run that made it.
         return detailsOfGraph(
             g, null, r.width, r.height, times = { id: String -> r.times[id] }.takeIf { r.times.isNotEmpty() }, ranOn = r.ranOn,
-            fixed = r.fixedPrompts, clip = r.clipLength ?: r.videoPath?.let(::clipLengthOf), leaving = leaving, output = PostDone.ofOutput(r, g),
+            fixed = r.fixedPrompts, clip = r.clipLength ?: r.videoPath?.let(::clipLengthOf), leaving = leaving, output = PostDone.ofOutput(r, g), triangles = r.triangles,
         ) { r.seed }.let { rows ->
             // ⭐ A picture edited from Results: its little flow draws nothing, so what drew the picture is what the item says.
             if (r.prompt == null || g.nodes.any { isSampler(it.type) || it.type == com.abrah.nightmare.music.MusicNode.name }) rows
@@ -12365,6 +12382,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ Clip lengths read for Info and the viewer, by file path ([clipLengthOf]). Compose state: a read lands on screen. */
     private val clipLengths = androidx.compose.runtime.mutableStateMapOf<String, com.abrah.nightmare.canvas.ClipLength>()
     private val clipLengthAsked = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    internal fun trianglesOf(path: String): Int? =
+        if (com.abrah.nightmare.three.isObjectFile(path)) com.abrah.nightmare.three.glbFacts(java.io.File(path))?.triangles else null
 
     /**
      * ⭐ The length of the clip at [path], or null until it is read: the file is opened once, on IO, never on Main (Info
@@ -12412,15 +12432,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         leaving: Boolean = false,
         /** ⭐ Of several Outputs the one that showed the picture ([PostDone.ofOutput]); null when it is not said. */
         output: String? = null,
+        /** ⭐ Of a 3D object. */
+        triangles: Int? = null,
         rolled: (String) -> String?,
-    ): List<Pair<String, String>> = rowsOfGraph(g, upTo, width, height, times, ranOn, fixed, clip, leaving, output, rolled) +
+    ): List<Pair<String, String>> = rowsOfGraph(g, upTo, width, height, times, ranOn, fixed, clip, leaving, output, triangles, rolled) +
         // ⭐ Last, for whoever shares only this (Abraham, 2026-12-30). ⚠ Not on a photo of the person's own: no chip drew it.
         listOfNotNull(ranOn[com.abrah.nightmare.canvas.ResultNotes.CHIP]?.takeIf { upTo == null || g.byId[upTo]?.type != LoadImageNode.name }?.let { text(R.string.info_chip) to it })
 
     /** [detailsOfGraph] without its last row. */
     private fun rowsOfGraph(
         g: Graph, upTo: String?, width: Int, height: Int, times: ((String) -> Long?)?, ranOn: Map<String, String>, fixed: Map<String, String>,
-        clip: com.abrah.nightmare.canvas.ClipLength?, leaving: Boolean, output: String?, rolled: (String) -> String?,
+        clip: com.abrah.nightmare.canvas.ClipLength?, leaving: Boolean, output: String?, triangles: Int?, rolled: (String) -> String?,
     ): List<Pair<String, String>> {
         val types = typesFor(g)
         val order = (topoSort(g) as? Order.Ok)?.nodes ?: g.nodes
@@ -12439,7 +12461,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ Music is described as a sampler is, HERE only (the owner, 2026-12-24: a song's Info shows its settings like a
         // picture's): its knobs, Model and "Time · music". ⚠⚠ Not in [SAMPLER_TYPES]: [isSampler] also picks the inpaint
         // ancestor, the picture a run describes and the seed a transfer takes.
-        fun described(type: String) = isSampler(type) || type == com.abrah.nightmare.music.MusicNode.name
+        fun described(type: String) = isSampler(type) || type == com.abrah.nightmare.music.MusicNode.name || type == com.abrah.nightmare.three.ObjectNode.name
         val samplers = order.filter { described(it.type) && (reach == null || it.id in reach) }
         /** ⭐ A song: what is described is the Music node, and its picture is only the 512x512 waveform cover. */
         val song = samplers.lastOrNull()?.type == com.abrah.nightmare.music.MusicNode.name
@@ -12551,6 +12573,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val runner = HexMossKnobs.marked(ranOn, s.id)
         val p = withRolledVariation(HexMossKnobs.told(applyDefaults(type?.widgets.orEmpty(), s), runner), ranOn, s.id) + fixesOff(ranOn, s.id)
         out += text(R.string.info_node) to (type?.titleFor(s)?.localizedTitle(getApplication()) ?: s.type)
+        triangles?.let { out += text(R.string.info_triangles) to java.text.NumberFormat.getIntegerInstance().format(it) }
         s.inputs["prompt"]?.node?.let { g.byId[it] }?.params?.let { HexMossKnobs.told(it, runner) }?.let { pp ->
             // ⭐ A row of its own (audit CK-B1), so the prompt that goes back to a flow is the one that was typed.
             fixed[s.id]?.let { out += text(R.string.info_fixed_prompt) to it }
@@ -12605,7 +12628,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val v = p[w.name] ?: continue
             when (w.name) {
                 // ⚠ Music's `model` is turbo / xl / yue2 / flash, not a catalogue id: [modelOf] names the model.
-                "model" -> if (samplers.size == 1) out += text(R.string.knob_model) to (if (song) modelOf(s, types) ?: v else ModelCatalog.byId(v)?.label ?: v)
+                "model" -> if (samplers.size == 1) out += text(R.string.knob_model) to (modelOf(s, types) ?: v)
                 // ⚠ The ROLLED seed: the param is 0 ("new every Run") on most flows. ⚠ A song's rolled seed is not kept, and
                 // "Seed: 0" would be a number that never made it: no row.
                 "seed" -> (if (v == "0") rolled(s.id) ?: v.takeIf { !song } else v)?.let { out += text(R.string.knob_seed) to it }
@@ -12645,7 +12668,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         ranOn[PoseWords.mark(s.id)]?.let { out += text(R.string.info_words_added) to it }
         if (samplers.size == 1 && type?.widgets.orEmpty().none { it.name == "model" }) modelOf(s, types)?.let { out += text(R.string.knob_model) to it }
         // ⚠ A song's picture is its 512x512 waveform cover: a size that says nothing about the song. Its Length does.
-        if (width > 0 && !song) out += text(R.string.palette_node_output) to "${width}x$height"
+        if (width > 0 && !song && s.type != com.abrah.nightmare.three.ObjectNode.name) out += text(R.string.palette_node_output) to "${width}x$height"
         appendLength()
         appendUpscaler()
         appendTimes()
@@ -12923,6 +12946,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 else -> com.abrah.nightmare.music.MusicNode.modelLabel(id)
             }
         }
+        if (n.type == com.abrah.nightmare.three.ObjectNode.name) return com.abrah.nightmare.three.ObjectNode.modelLabel(n.params["model"])
         applyDefaults(type?.widgets.orEmpty(), n)["model"]?.takeIf { it.isNotBlank() }?.let { return ModelCatalog.byId(it)?.label ?: it }
         val app = getApplication<Application>()
         return when (n.type) {
@@ -12961,7 +12985,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 val entries = list.mapNotNull { id ->
                     keptClip(id)?.let { clip ->
-                        return@mapNotNull ("nightmare-$id.mp4") to { f: java.io.File -> clip.copyTo(f, overwrite = true); Unit }
+                        return@mapNotNull ("nightmare-$id." + clip.extension) to { f: java.io.File -> clip.copyTo(f, overwrite = true); Unit }
                     }
                     val png = results.imageFile(id).takeIf { it.isFile } ?: return@mapNotNull null
                     // ⭐ GitHub #106: with what made it, as a single share and a gallery save are.
@@ -12978,6 +13002,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 val mime = when {
                     entries.all { it.first.endsWith(".png") } -> "image/png"
                     entries.all { it.first.endsWith(".mp4") } -> "video/mp4"
+                    entries.all { it.first.endsWith(".glb") } -> com.abrah.nightmare.three.GLB_MIME
                     else -> "*/*"
                 }
                 // ⭐ The pictures' Info as the message ([shareTextFor]); several are told apart by a blank line.
@@ -14191,6 +14216,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ The model [n] runs, by the name the app shows for it. */
     private fun modelNameOf(n: Node): String? =
         if (n.type == com.abrah.nightmare.music.MusicNode.name) com.abrah.nightmare.music.MusicNode.modelLabel(com.abrah.nightmare.music.MusicNode.effectiveParams(n)[com.abrah.nightmare.music.MusicNode.MODEL].orEmpty())
+        else if (n.type == com.abrah.nightmare.three.ObjectNode.name) com.abrah.nightmare.three.ObjectNode.modelLabel(n.params["model"])
         else progressKeyOf(n)?.let { ModelCatalog.byId(it)?.label }
 
     /** The fixes [n] will run after its picture, faces first. */
@@ -14209,7 +14235,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val nodes = graph.nodes.mapNotNull { n ->
             progressKeyOf(n)?.let { com.abrah.nightmare.canvas.Ahead(n.id, it, decodes = ModelCatalog.byId(it)?.isDit == true, fixes = fixesOf(n)) } ?: when {
                 n.type == com.abrah.nightmare.music.MusicNode.name -> "music:" + com.abrah.nightmare.music.MusicNode.effectiveParams(n)[com.abrah.nightmare.music.MusicNode.MODEL]
-                n.type == com.abrah.nightmare.portrait.AnimatePortraitNode.name -> n.type
+                n.type == com.abrah.nightmare.portrait.AnimatePortraitNode.name || n.type == com.abrah.nightmare.three.ObjectNode.name -> n.type
                 MediaOutputNode.autoUpscales(n) -> "upscale:" + MediaOutputNode.effectiveParams(n)[MediaOutputNode.UPSCALER]
                 else -> null
             }?.let { com.abrah.nightmare.canvas.Ahead(n.id, it, whole = true) }

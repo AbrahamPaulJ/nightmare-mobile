@@ -161,7 +161,7 @@ class DitMemoryPlanInvariantsTest {
      */
     @Test
     fun krealikeSiblingsRunWholeOrStreamTogether() {
-        val ids = listOf("krea2_turbo", "ideogram_4_turbo", "ideogram_46_dev", "z_image_turbo")
+        val ids = listOf("krea2_turbo", "krea2_edit", "krea2_identity_edit", "ideogram_4_turbo", "ideogram_46_dev", "z_image_turbo")
         val bad = mutableListOf<String>()
         for (ram in rams) for (avail in avails.filter { it < ram }) {
             val whole = ids.associateWith { id ->
@@ -180,6 +180,6 @@ class DitMemoryPlanInvariantsTest {
          * differ only between 9.2 and 9.4. 5 GiB: from 6.9 GB free on 12 GB, from 6.6 on 16 GB (not measured there).
          */
         // ⭐ Ideogram 4 and Z-Image take Krea's footprint since budget step 2 (`DitMemoryPlan.footprint`), both costs with it.
-        val KNOWN_EXCEPTIONS = setOf(Family.KREA2, Family.IDEOGRAM, Family.IDEOGRAM46, Family.ZIMAGE)
+        val KNOWN_EXCEPTIONS = setOf(Family.KREA2, Family.KREA2_EDIT, Family.IDEOGRAM, Family.IDEOGRAM46, Family.ZIMAGE)
     }
 }

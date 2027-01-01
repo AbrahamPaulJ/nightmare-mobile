@@ -14,6 +14,7 @@ These are the nodes you can place. Every flow, ready-made or yours, is built fro
 | [Motion transfer](#motion-transfer) (Wan Fun Control) | Generate | prompt, image, control | video, last frame |
 | [Video with sound](#video-with-sound) (MiniMax H3) | Generate | prompt, image, reference | video, last frame |
 | [Music](../flows/music.md#the-music-nodes-settings) | Generate | prompt | video (the song) |
+| [Image to 3D](../flows/image-to-3d.md) | Generate | image | object |
 | [Face edit](../flows/face-edit.md) | Common | image | image |
 | [Animate portrait](../flows/face-edit.md#animate-a-portrait) | Common | image, driver | video |
 | [Remove background](../flows/remove-background.md) | Common | image | image |
@@ -118,7 +119,7 @@ The node that makes the picture. Its **title follows what is wired into it**:
 | prompt + reference | *Image edit* (the same models); on SD 1.5 Swap the title stays because the reference is IP-Adapter's picture |
 
 The palette card is **Image** with a chip per family: **SD 1.5**, **SD 1.5 Swap**, **SDXL**,
-**SDXL Swap**, **Anima**, **FLUX.2**, **Z-Image**, **Qwen Image**, **Krea 2**, **Anima DiT**, **MOSS-Image**, **Ideogram 4**, **Ideogram 4.6**, **FLUX.3**, **FLUX.1**, **Fibo 2.0**, **MiniMax H3 Image**. The family decides which settings appear.
+**SDXL Swap**, **Anima**, **FLUX.2**, **Z-Image**, **Qwen Image**, **Krea 2**, **Krea 2 Edit**, **Anima DiT**, **MOSS-Image**, **Ideogram 4**, **Ideogram 4.6**, **FLUX.3**, **FLUX.1**, **Fibo 2.0**, **MiniMax H3 Image**. The family decides which settings appear.
 
 **Scheduler** (with its Schedule), **Seed** and **CFG** sit under **Scheduler, seed and CFG**, closed until you
 open it; closed, it shows what they are set to (`Euler A · seed random · CFG 1.5`). The seed's padlock beside Run

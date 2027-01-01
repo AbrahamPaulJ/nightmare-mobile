@@ -8,8 +8,8 @@ description: "Change a photo by instruction, on the phone, with FLUX.2 Klein, FL
 *A photo and a prompt: the whole picture is re-rendered to follow it, rather than nudged.*
 
 **Nodes:** Prompt and Image → Image edit → Output. **Needs a Snapdragon 8 Gen 3 or newer** and
-one of the edit models: **FLUX.2 Klein** (4B or 9B), **FLUX.3 Klein**, **Qwen Image 2.1**, **Fibo 2.0 Edit**, **Ideogram 4.6** (experimental) or **MiniMax H3 Image**.
-On an **8 Gen 2** it opens with Fibo 2.0 Edit alone (experimental, 12 GB of RAM, up to 1024x1024).
+one of the edit models: **FLUX.2 Klein** (4B or 9B), **FLUX.3 Klein**, **Qwen Image 2.1**, **Fibo 2.0 Edit**, **Ideogram 4.6** (experimental), **Krea 2 Edit** or **Krea 2 Identity Edit** (experimental) or **MiniMax H3 Image**.
+On an **8 Gen 2** it opens with **Fibo 2.0 Edit** (12 GB of RAM, up to 1024x1024), **Ideogram 4.6** and the two Krea edits (up to 768x768), all experimental.
 FLUX.3 Klein follows direct changes best ("Change the text on the sign to say Fibo, and make the scarf blue");
 for a change to the whole scene ("make it winter"), use Fibo 2.0 Edit.
 
@@ -19,7 +19,7 @@ changes. *Make it winter*, *turn the car red*, *put a hat on the dog*.
 
 ## Steps
 
-1. Install **FLUX.2 Klein**, **FLUX.3 Klein**, **Qwen Image 2.1**, **Fibo 2.0 Edit**, **Ideogram 4.6** or **MiniMax H3 Image** under Models (see below for which).
+1. Install **FLUX.2 Klein**, **FLUX.3 Klein**, **Qwen Image 2.1**, **Fibo 2.0 Edit**, **Ideogram 4.6**, **Krea 2 Edit** or **MiniMax H3 Image** under Models (see below for which).
 2. **Flows → Image edit.** It opens on the edit model selected in Models; if the selected model is not an edit model, it opens as FLUX.2.
 3. Tap the **image** node and choose the photo.
 4. Write the instruction in the **prompt**: `make it a snowy winter evening`.
@@ -53,6 +53,8 @@ references are **image 2, 3 and 4**. Name them in the prompt:
   **reference 3** input, and that one shows **reference 4**.
 
 Each reference makes the edit slower and needs more memory, so add only the ones you need.
+
+**Krea 2 Edit** and **Krea 2 Identity Edit** read one picture, the one you wire into **image**; they have no References row.
 
 <figure markdown>
   ![The Image edit node with a reference](../img/inspector-flux-reference.png){ .screen }

@@ -294,7 +294,9 @@ internal fun FullscreenImage(
     val span = compareSpan(room, box, density, viewerSideways())
     var viewerLeft by remember { mutableStateOf(0f) }
     val swipe = rememberViewerSwipe()
-    val swipeZone = viewerSwipeZone(bands, frameOf(image, 1f, Offset.Zero).top)
+    val solid = videoPath?.takeIf { com.abrah.nightmare.three.isObjectFile(it) }
+    // ⚠ A 3D object fills its room: a drag that starts on it turns it.
+    val swipeZone = viewerSwipeZone(bands, if (solid != null) 0f else frameOf(image, 1f, Offset.Zero).top)
     // ⭐ The node's own pictures, one page each; null with a clip or a single picture, whose whole surface closes.
     val pager = if (videoPath != null || pages.size <= 1) null else androidx.compose.foundation.pager.rememberPagerState(
         initialPage = pageIndex.coerceIn(0, pages.size - 1),
@@ -350,7 +352,9 @@ internal fun FullscreenImage(
         // Save, Share, Keep and the seed all mean what they meant, and a
         // second fullscreen built for video would be a second place for them
         // to drift.
-        if (videoPath != null) {
+        if (solid != null) {
+            com.abrah.nightmare.three.ObjectPage(solid, image, room, onDismiss)
+        } else if (videoPath != null) {
             // ⭐ A clip zooms like a picture (GitHub #66): the player is a `TextureView`, so [viewerPicture] scales
             // it, and the gesture, the same [viewerZoom] as a picture's, is on the player's PARENT: in the Results
             // pager a box layered above it as a sibling never saw a touch (the player's view won the hit test).
@@ -480,6 +484,7 @@ internal fun FullscreenImage(
                     tint = Color.White,
                     deleteTint = Color.White,
                     isClip = videoPath != null,
+                    isObject = solid != null,
                     onDelete = onDeleteOutput,
                     // ⚠ The disk KEEPS and the arrow DOWNLOADS since 2026-09-15;
                     // `onSave` was always the gallery write, so it moved rather
@@ -516,8 +521,8 @@ internal fun FullscreenImage(
                 )
             },
             // ⭐ A clip's seek bar first, nearest the picture ([com.abrah.nightmare.ui.ClipSeekBar], TG-050); Results the same.
-            under = if (videoPath == null && !stripRoom) null else ({
-                if (videoPath != null) com.abrah.nightmare.ui.ClipSeekBar(clipHandle, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+            under = if ((videoPath == null || solid != null) && !stripRoom) null else ({
+                if (videoPath != null && solid == null) com.abrah.nightmare.ui.ClipSeekBar(clipHandle, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
                 if (comparing) CompareStrip(line, frameOf(if (pages.size > 1) pages[shownPage] else image, scale, offset), box, { viewerLeft }, compare?.choice == true, span = span)
                 else if (stripRoom) Spacer(Modifier.height(48.dp))
             }),
@@ -533,8 +538,12 @@ internal fun FullscreenImage(
             // asked for 2026-09-22. Two facts about different things, so two
             // containers ([SizePill]'s note).
             pills = { stacked ->
-                SizePill(image.width, image.height, tint = Color.White)
-                if (videoPath != null) LengthPill(videoPath, tint = Color.White)
+                // ⭐ An object has no size in pixels: what it is made of stands there.
+                if (solid != null) com.abrah.nightmare.three.TrianglesPill(solid, tint = Color.White)
+                else {
+                    SizePill(image.width, image.height, tint = Color.White)
+                    if (videoPath != null) LengthPill(videoPath, tint = Color.White)
+                }
                 if (seed != null) {
                     SeedRow(
                         seed, tint = Color.White,

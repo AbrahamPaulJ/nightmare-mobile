@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.abrah.nightmare.Graph
 import com.abrah.nightmare.NodeType
+import com.abrah.nightmare.three.isObjectFile
 import com.abrah.nightmare.variationMark
 import org.json.JSONObject
 import java.io.File
@@ -119,6 +120,8 @@ data class Result(
     val lookBase: Pair<String, Map<String, Long>>? = null,
     /** ⭐ The clip is a song under its waveform cover: its flow makes music and no video ([ResultsStore.read]). */
     val isSong: Boolean = false,
+    /** ⭐ Of a 3D object, for its pill and Info. */
+    val triangles: Int? = null,
 ) {
     /** ⭐ What the picture [original] took: this item's own when it shows it, else what its looks are counted from. Null: not known here. */
     fun timesOf(original: String): Map<String, Long>? =
@@ -128,6 +131,9 @@ data class Result(
     val byHand: Boolean get() = !auto || favourite
 
     val label: String get() = prompt?.take(60)?.ifBlank { null } ?: "no prompt"
+
+    /** ⭐ A 3D object: [videoPath] is its GLB. ⚠ Whatever refuses a clip as no picture refuses it by that alone. */
+    val isObject: Boolean get() = isObjectFile(videoPath)
 
     val clipLength: ClipLength? get() = clipMs?.let { ClipLength(it, clipFrames) }
 }
@@ -141,7 +147,7 @@ data class ClipLength(val ms: Long, val frames: Int? = null) {
 
     companion object {
         /** ⚠ Opens the file: never on the main thread. Null when it is not there or names no duration. */
-        fun of(f: File): ClipLength? = if (!f.isFile) null else runCatching {
+        fun of(f: File): ClipLength? = if (!f.isFile || isObjectFile(f.path)) null else runCatching {
             val r = android.media.MediaMetadataRetriever()
             try {
                 r.setDataSource(f.absolutePath)
@@ -219,6 +225,12 @@ class ResultsStore(
 
     /** ⚠ See [Result.videoPath] — absent for every picture result. */
     private fun mp4(id: String) = File(dir, "$id.mp4")
+
+    /** ⭐ …and of a 3D object. */
+    private fun glb(id: String) = File(dir, "$id.glb")
+
+    /** ⭐ The clip or the 3D object the picture stands for, or null. */
+    private fun beside(id: String): File? = listOf(mp4(id), glb(id)).firstOrNull { it.isFile }
 
     fun imageFile(id: String): File = png(id)
 
@@ -306,7 +318,7 @@ class ResultsStore(
         post: String? = null,
         times: ((Map<String, Long>) -> Map<String, Long>)? = null,
     ): Result? {
-        fun mine(j: JSONObject) = j.optBoolean("looks") && j.optBoolean("auto") && !j.optBoolean("favourite") && !mp4(id).isFile
+        fun mine(j: JSONObject) = j.optBoolean("looks") && j.optBoolean("auto") && !j.optBoolean("favourite") && beside(id) == null
         fun now() = meta(id).takeIf { it.isFile && png(id).isFile }?.let { JSONObject(it.readText()) }?.takeIf(::mine)
         if (now() == null) return null
         // ⚠ Encoded before the lock: a 4096 px PNG takes seconds, and a Run's own keep must not wait for it.
@@ -400,7 +412,7 @@ class ResultsStore(
      * a caller in a loop over a selection pays once per item — and the file is
      * the fact here, exactly as [Result.videoPath] says.
      */
-    fun clipFile(id: String): File? = mp4(id).takeIf { it.isFile }
+    fun clipFile(id: String): File? = beside(id)
 
     /**
      * ⭐⭐ Star or un-star a result that is already kept.
@@ -468,7 +480,7 @@ class ResultsStore(
          * so keeping it costs about what keeping the still already did. ⚠ A
          * copy that FAILS does not fail the keep: a result with a poster and a
          * flow is still worth having, and a clip is the one part of it the
-         * gallery may already hold.
+         * gallery may already hold. ⚠ A 3D object's does fail it.
          */
         video: File? = null,
         /** ⭐ True when the STAR kept this rather than the disk. */
@@ -535,15 +547,20 @@ class ResultsStore(
                     tmpPng.copyTo(png(id), overwrite = true); tmpPng.delete()
                 }
 
-                if (video != null && video.isFile) {
+                if (video != null && isObjectFile(video.path)) {
+                    // ⚠ An object without its file is nothing: a full storage left half of one under the result's name, and nobody was told.
+                    video.copyTo(glb(id), overwrite = true)
+                    if (glb(id).length() != video.length()) throw java.io.IOException("the 3D object could not be copied whole: is the storage full?")
+                } else if (video != null && video.isFile) {
                     runCatching { video.copyTo(mp4(id), overwrite = true) }
                 }
                 // ⭐ Read once, here (already off the main thread): Info is drawn on it and must not open the file.
                 val length = mp4(id).takeIf { it.isFile }?.let { runCatching { clipLength(it) }.getOrNull() }
+                val triangles = glb(id).takeIf { it.isFile }?.let { com.abrah.nightmare.three.glbFacts(it)?.triangles }
                 val r = Result(
                     id, savedAt ?: System.currentTimeMillis(), imageId, seed, model, prompt,
                     bitmap.width, bitmap.height, batchId, batchLabel,
-                    videoPath = mp4(id).takeIf { it.isFile }?.path,
+                    videoPath = beside(id)?.path,
                     favourite = favourite,
                     auto = auto,
                     times = times, lookBase = lookBase,
@@ -552,6 +569,7 @@ class ResultsStore(
                     fixedPrompts = fixedPrompts,
                     clipMs = length?.ms,
                     clipFrames = length?.frames,
+                    triangles = triangles,
                 )
                 val json = JSONObject()
                     .put("savedAt", r.savedAt)
@@ -573,6 +591,7 @@ class ResultsStore(
                     .put("ranOn", JSONObject(r.ranOn as Map<*, *>))
                     .put("fixedPrompts", JSONObject(r.fixedPrompts as Map<*, *>))
                     .apply { length?.let { putLength(this, it) } }
+                    .apply { triangles?.let { put("triangles", it) } }
                     // ⭐ Autosave's own picture, whose look may still change ([replaceLook]).
                     .put("looks", r.auto && r.videoPath == null)
                     // ⭐ The graph, as the same JSON a saved workflow uses — so
@@ -586,7 +605,7 @@ class ResultsStore(
                 }
                 return r
             } catch (e: Throwable) {
-                for (f in listOf(tmpPng, tmpMeta, png(id), mp4(id), meta(id))) f.delete()
+                for (f in listOf(tmpPng, tmpMeta, png(id), mp4(id), glb(id), meta(id))) f.delete()
                 throw e
             }
         }
@@ -660,7 +679,7 @@ class ResultsStore(
                 // ⚠ Read off the DISK rather than out of the metadata:
                 // the file is the fact, and a `hasVideo` flag in the
                 // JSON could outlive the clip it names.
-                videoPath = mp4(id).takeIf { it.isFile }?.path,
+                videoPath = beside(id)?.path,
                 version = j.optString("version").takeIf { !j.isNull("version") && it.isNotBlank() },
                 ranOn = j.optJSONObject("ranOn")?.let { t ->
                     t.keys().asSequence().associateWith { k -> t.optString(k) }.filterValues { it.isNotBlank() }
@@ -670,6 +689,7 @@ class ResultsStore(
                 }.orEmpty(),
                 clipMs = j.optLong("clipMs", 0L).takeIf { it > 0 },
                 clipFrames = j.optInt("clipFrames", 0).takeIf { it > 0 },
+                triangles = j.optInt("triangles", 0).takeIf { it > 0 },
                 isSong = mp4(id).isFile && songFlow(j.optString("flow")),
             )
         } catch (e: Exception) {
@@ -690,7 +710,7 @@ class ResultsStore(
      * its item. ⚠ Opens files: off the main thread, as [all] is.
      */
     fun withClipLengths(list: List<Result>): List<Result> = list.map { r ->
-        if (r.videoPath == null || r.clipMs != null || !lengthAsked.add(r.id)) return@map r
+        if (r.videoPath == null || r.isObject || r.clipMs != null || !lengthAsked.add(r.id)) return@map r
         val c = mp4(r.id).takeIf { it.isFile }?.let { runCatching { clipLength(it) }.getOrNull() } ?: return@map r
         runCatching {
             synchronized(KEEP_LOCK) {
@@ -844,6 +864,7 @@ class ResultsStore(
         // ⚠ The clip too, or un-starring a video leaves the biggest half of it
         // on disk with nothing left pointing at it.
         mp4(id).delete()
+        glb(id).delete()
         log(id).delete()
         for (f in listOf(nextPng(id), nextMeta(id))) f.delete()
     }
