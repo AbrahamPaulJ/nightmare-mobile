@@ -267,6 +267,5 @@ Where the result lands. It shows the picture or clip; tap it to see it full scre
 | **Adjust colours** | **Brightness**, **Contrast**, **Saturation** and **Warmth** sliders (each -1 to 1, 0 unchanged) in its window, after Colour correction |
 | **Upscaler** | In the Upscale window: which upscaler to use. Install them under Models → Upscalers |
 | **Scale** | In the Upscale window: 2×, 3× or 4×. A result that would pass 4096 px gets the largest scale that fits |
-| **Repaint with Klein 4B** | On an output fed by [Image to 3D](../flows/image-to-3d.md), and the only setting there: FLUX.2 Klein 4B paints the finished 3D model from several sides. Off at the start; 8 Gen 3 or newer |
 
 To put a picture or a clip in your phone's gallery, tap the save button on it. A clip goes to `Movies/Nightmare`.

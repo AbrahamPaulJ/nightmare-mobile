@@ -88,10 +88,8 @@ In the one comparison made so far, Edit changed a whole jacket where Identity Ed
 kept the face closest in a new scene.
 
 - **One photo at a time.** With a photo, the size goes up to 768x768 in any shape, on an 8 Gen 2 up to 640x640. Without one, both make pictures from text, up to 2048x2048.
-- **Phones:** 12 GB of memory and an 8 Gen 3 or newer, or an 8 Gen 2. The 8 Gen 2 was tried on a Galaxy S25 set to that chip, not on a real one. Not on the 8s chips today.
+- **Phones:** 12 GB of memory and an 8 Gen 3 or newer, or an 8 Gen 2. On the 8 Gen 2 they are experimental. Not on the 8s chips today.
 - On an 8 Elite or newer with less than 16 GB of memory, an edit needs about 4.5 GB of it free. With less, the app says so before it starts.
-
-<!-- OPEN --> **[OPEN: both were run on a Galaxy S25 Ultra by the engine alone, not in the app yet. The 8 Gen 3 and the 8 Elite Gen 5 have not been tried.]**
 
 ## MiniMax H3 Image: large edits
 
