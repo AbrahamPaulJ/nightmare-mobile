@@ -13822,6 +13822,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The pending autosave. ⚠ At most one: see [saveWorkflow]. */
     private var saveJob: kotlinx.coroutines.Job? = null
+    private val saveOrder = com.abrah.nightmare.canvas.SaveOrder()
 
     /**
      * ⚠ Off the main thread: small, but a file write is a file write.
@@ -13842,19 +13843,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (restored && !restoreLanded) return
         val snapshot = canvas.workflow
         val view = canvas.savedView
+        val ticket = saveOrder.ticket()
         saveJob?.cancel()
         saveJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             kotlinx.coroutines.delay(150)
-            writeWorkflow(snapshot, view)
+            writeWorkflow(ticket, snapshot, view)
         }
     }
 
     /** ⚠ On a full disk every edit fails again: said once per reason, until a save works. */
     private var autosaveSaid: String? = null
 
-    private fun writeWorkflow(w: Workflow, view: com.abrah.nightmare.canvas.SavedView? = null) {
+    private fun writeWorkflow(ticket: Long, w: Workflow, view: com.abrah.nightmare.canvas.SavedView? = null) {
         try {
-            store.save(CURRENT, w, nodeTypes, view)
+            saveOrder.write(ticket) { store.save(CURRENT, w, nodeTypes, view) }
             viewModelScope.launch { autosaveSaid = null; worked("autosave") }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -13886,7 +13888,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (pending != null && pending.isActive) {
             pending.cancel()
             // ⚠ With the view: without it the flush dropped the locks and viewport.
-            writeWorkflow(canvas.workflow, canvas.savedView)
+            writeWorkflow(saveOrder.ticket(), canvas.workflow, canvas.savedView)
         }
     }
 

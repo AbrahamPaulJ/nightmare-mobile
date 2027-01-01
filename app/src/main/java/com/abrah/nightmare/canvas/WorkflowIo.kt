@@ -382,6 +382,28 @@ private fun JSONObject?.toStringMap(): Map<String, String> {
 }
 
 /**
+ * ⭐ Saves of ONE file, in the order of what they hold: one after another, and an older one never over a newer.
+ *
+ * ⚠ A save that is being written cannot be called off. A slow one ended after the newer one and put the older canvas back over it: with
+ * the app closed then, the last change was gone.
+ */
+internal class SaveOrder {
+    private val taken = java.util.concurrent.atomic.AtomicLong()
+    private var landed = 0L
+
+    /** ⚠ Taken together with what is to be saved, not when the writing starts. */
+    fun ticket(): Long = taken.incrementAndGet()
+
+    /** ⚠ A save that fails is not counted: an older one is better than none. */
+    @Synchronized
+    fun write(ticket: Long, save: () -> Unit) {
+        if (ticket < landed) return
+        save()
+        landed = ticket
+    }
+}
+
+/**
  * Where workflows live.
  *
  * ⚠ `filesDir`, not external storage: a workflow is app data, and external
