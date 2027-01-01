@@ -10,6 +10,7 @@ import com.abrah.nightmare.DitEngine
 import com.abrah.nightmare.Executor
 import com.abrah.nightmare.Graph
 import com.abrah.nightmare.HarnessViewModel
+import com.abrah.nightmare.MediaOutputNode
 import com.abrah.nightmare.NeedsDownload
 import com.abrah.nightmare.Node
 import com.abrah.nightmare.NodeCtx
@@ -102,6 +103,27 @@ class ObjectRepaintTest {
         val seen = mutableListOf<Value>()
         Executor(WholeRenderHost(), types = mapOf(ObjectNode.name to type)).run(Graph(listOf(node(true))), onValue = { _, v -> seen += v })
         assertEquals(listOf<Value>(plain, painted), seen)
+    }
+
+    /** ⭐ A Cancel in the middle of the repainting: the finished object is in Results, with the flow that made it. */
+    @Test
+    fun aStoppedRepaintingKeepsTheObject() {
+        val vm = HarnessViewModel(app)
+        try {
+            vm.openWorkflow(flow(true))
+            val g = vm.canvas.workflow.graph
+            val glb = File(app.cacheDir, "stopped.glb").apply { writeBytes(SmallGlb.bytes()) }
+            val id = vm.ops.images.put(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF224466.toInt()) })
+            val plain = Value.Object(glb.path, 2, 8, 8, id)
+            assertEquals("an Output that has its own keeps it", mapOf("output" to plain), MediaOutputNode.withSoFar(g, mapOf("output" to plain), mapOf("object" to plain.copy(path = "/x/other.glb"))))
+            vm.keepLanded(MediaOutputNode.withSoFar(g, emptyMap(), mapOf("object" to plain)), vm.canvas.workflow, stopped = true)
+            for (k in 1..200) {
+                shadowOf(Looper.getMainLooper()).idle()
+                if (vm.kept.any { it.imageId == id }) break
+                Thread.sleep(10)
+            }
+            assertTrue(vm.kept.first { it.imageId == id }.videoPath!!.endsWith(".glb"))
+        } finally { vm.viewModelScope.cancel() }
     }
 
     @Test

@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -62,7 +64,7 @@ class ObjectPainterTest {
         override suspend fun free() { frees++ }
         override suspend fun paint(view: ObjectBrush.View, render: Bitmap, photo: Bitmap, seed: Int): Bitmap? {
             last = "${view.name} $seed"; painted += last
-            stopsAt?.let { (v, e) -> if (v == view.name) throw e }
+            stopsAt?.let { (v, e) -> if (v == view.name) { if (e is CancellationException) currentCoroutineContext().cancel(); throw e } }
             if (view.name == early) return null
             val withFace = if (view.name == "back") seed in ghostBehind else photoHasFace
             return Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(if (withFace) face else noFace) }
@@ -200,7 +202,8 @@ class ObjectPainterTest {
         assertNull(colour(tool)); assertTrue(said.last(), "colour broke" in said.last())
         assertNull("a file with nothing in it", colour(ObjectPainter.Tool { a -> File(a[3]).writeText(""); emptyList() }))
         assertEquals("the object", solid.readText())
-        assertTrue(runCatching { colour(ObjectPainter.Tool { throw CancellationException("stop") }) }.exceptionOrNull() is CancellationException)
+        assertTrue(runCatching { colour(ObjectPainter.Tool { currentCoroutineContext().cancel(); throw CancellationException("stop") }) }.exceptionOrNull() is CancellationException)
+        assertNull("a stray one is the step failing", colour(ObjectPainter.Tool { throw CancellationException("timed out") }))
     }
 
     @Test

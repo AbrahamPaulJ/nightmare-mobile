@@ -15011,6 +15011,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // the forming frame as if it were the result. ⇒ In a `finally`, only when the run did not come back.
         var landed = false
         val outputsDone = LinkedHashMap<String, Value>()
+        val objects = HashMap<String, Value.Object>()
         val made = LinkedHashMap<String, Value>()
         val widths = HashMap<String, Pair<String, Int>>()
         val r = try { ops.runWorkflow(
@@ -15033,6 +15034,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 showDrawn(ran.graph, id, v, livePrior)
                 notePost(ran.graph, widths, id, v)
                 if (ran.graph.byId[id]?.type == MediaOutputNode.name) outputsDone[id] = v
+                else if (v is Value.Object) objects[id] = v
                 noteMade(made, id, v)
                 if (canvas.workflow.graph.byId[id]?.type == MediaOutputNode.name) {
                     shownPreview(id, v)?.let {
@@ -15079,7 +15081,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 liveRunActive = false
                 canvas = canvas.copy(previews = com.abrah.nightmare.canvas.restoreLiveFrames(canvas.previews, livePrior))
                 dropLiveFrames()
-                keepLanded(outputsDone, ran, fixed, made, stopped = true, own = own.graph)
+                keepLanded(MediaOutputNode.withSoFar(ran.graph, outputsDone, objects), ran, fixed, made, stopped = true, own = own.graph)
             }
         }
         // ⚠ `startedAtMs = 0` stops the panel's ticking clock; `totalMs` is what

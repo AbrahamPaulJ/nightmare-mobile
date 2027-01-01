@@ -3,6 +3,8 @@ package com.abrah.nightmare.three
 import android.graphics.Bitmap
 import com.abrah.nightmare.ContextKey
 import com.abrah.nightmare.DeviceProbe
+import com.abrah.nightmare.DitEngine
+import com.abrah.nightmare.NeedsDownload
 import com.abrah.nightmare.Node
 import com.abrah.nightmare.NodeCtx
 import com.abrah.nightmare.NodeType
@@ -16,7 +18,6 @@ import com.abrah.nightmare.canvas.Doing
 import com.abrah.nightmare.clipSeedOf
 import com.abrah.nightmare.detail.PartDetector
 import com.abrah.nightmare.text
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -92,7 +93,12 @@ object ObjectNode : NodeType {
         // ⚠ Asked before the cut, which takes seconds and up to 1.7 GB.
         SolidEngine.ready(android)
         val repaint = repaints(node)
-        if (repaint) check(ObjectBrush.spec.installed(android)) { "Repainting needs ${ObjectBrush.spec.label}: download it in Models" }
+        if (repaint) {
+            // ⚠ A Run on the canvas has asked already; another way in has not, and minutes later is too late.
+            check(ObjectBrush.spec.installed(android)) { "Repainting needs ${ObjectBrush.spec.label}: download it in Models" }
+            check(DitEngine.isInstalled(android)) { "Repainting needs the DiT engine: download it in Models" }
+            if (!PartDetector.isInstalled(android)) throw NeedsDownload(NeedsDownload.DETAILER, "Repainting needs ${PartDetector.LABEL}: download it in Models, Tools")
+        }
         val seed = seedFor(node.params[SEED])
         ctx.log("seed $seed")
         val folder = File(android.cacheDir, "solid").apply { mkdirs() }
@@ -162,9 +168,8 @@ object ObjectNode : NodeType {
             }
             val kept = File(made.file.parentFile, made.file.nameWithoutExtension + "_painted.glb")
             return r.file?.let { f -> if (!f.renameTo(kept)) f.copyTo(kept, overwrite = true); kept }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            if (ObjectPainter.cancelled(e)) throw e
             ctx.dontCache()
             ctx.note(ctx.text(R.string.run_object_not_repainted, "The 3D object was not repainted: %1\$s", e.message ?: e.javaClass.simpleName))
             return null

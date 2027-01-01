@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 
 /**
  * ⭐ The repainting of a finished 3D object (`docs/TRELLIS2.md` §8): pictures of it are painted clean by an edit model and laid back on it.
@@ -90,11 +92,10 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
                     headDone = headDone || group.any { it.head }
                 }
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: FinishedEarly) {
             log("finished early")
         } catch (e: Throwable) {
+            if (cancelled(e)) throw e
             log("the repainting stopped: ${e.message ?: e.javaClass.simpleName}")
             failed = e
         } finally {
@@ -103,7 +104,8 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
         val good = laid?.takeIf { headDone } ?: return Painted(null, emptyList(), of, failed)
         val done = at("painted.glb")
         // ⭐ Klein turns some hues; the last step brings the photo's back. Without it the painting is still good.
-        val end = try { tool.run("colour", good.path, at("cut.png").path, done.path, "--only"); done.also { check(it.length() > 0) { "the painter wrote nothing" } } } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+        val end = try { tool.run("colour", good.path, at("cut.png").path, done.path, "--only"); done.also { check(it.length() > 0) { "the painter wrote nothing" } } } catch (e: Throwable) {
+            if (cancelled(e)) throw e
             log("its colours were not matched at the end: ${e.message}"); good
         }
         return Painted(end, layers, of, failed)
@@ -141,6 +143,9 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
             return ((lowerEdge - top) / (bottom - top) + BELOW).takeIf { it > BELOW }?.coerceAtMost(1f)
         }
 
+        /** ⚠ Only a real cancel ends the node, as in the executor: a stray one (a timeout in a step) is that step failing, and the object is kept. */
+        internal suspend fun cancelled(e: Throwable): Boolean = e is CancellationException && currentCoroutineContext()[Job]?.isActive == false
+
         internal fun number(line: String, key: String): Float? = line.split(' ').firstOrNull { it.startsWith("$key=") }?.substringAfter('=')?.toFloatOrNull()
 
         /**
@@ -150,9 +155,8 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
         suspend fun colour(tool: Tool?, solid: File, cutOut: File, out: File, log: (String) -> Unit): File? = try {
             checkNotNull(tool) { "there is no painter in this build" }.run("colour", solid.path, cutOut.path, out.path)
             out.also { check(it.length() > 0) { "the painter wrote nothing" } }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            if (cancelled(e)) throw e
             log("the object keeps the colours it was made with: ${e.message ?: e.javaClass.simpleName}")
             null
         }

@@ -95,7 +95,8 @@ internal object ObjectBrush {
             // ⚠ Both as references and no start picture: that is how the trials gave them.
             imagePng = null, denoise = 1.0,
             referencePngs = listOfNotNull(render, photo.takeIf { view.words == Words.COPY }).map(ImageStore::encodePng),
-            onProgress = ctx.onProgress,
+            // ⚠ No live pictures: a half drawn grey view would stand over the object that is being shown.
+            onProgress = { ctx.onProgress(it.copy(preview = null)) },
         )
         val made = when (r) {
             is Ops.Result.Ok -> r.value

@@ -81,6 +81,24 @@ class ObjectBrushTest {
         }
     }
 
+    /** ⚠ A half drawn view would stand on the Output, over the object. */
+    @Test
+    fun noLivePictureLeavesIt() = runBlocking<Unit> {
+        val seen = mutableListOf<Ops.Progress>()
+        val live = object : OpHost by host {
+            override suspend fun generate(
+                prompt: String, negative: String, steps: Int, cfg: Double, seed: Int, width: Int, height: Int, imagePng: ByteArray?, denoise: Double,
+                maskPng: ByteArray?, referencePngs: List<ByteArray>, loras: List<Pair<String, Double>>, onProgress: (Ops.Progress) -> Unit, scheduler: String?, control: DepthControl?,
+            ): Ops.Result<Ops.Decoded> {
+                onProgress(Ops.Progress(2, 4, 0L, preview = ByteArray(3)))
+                return host.generate(prompt, negative, steps, cfg, seed, width, height, imagePng, denoise, maskPng, referencePngs, loras, {}, scheduler, control)
+            }
+        }
+        val c = NodeCtx(live, images, ApplicationProvider.getApplicationContext(), onProgress = { seen += it })
+        ObjectBrush.paint(c, views[0], plain(Color.RED), plain(Color.BLUE), 42)
+        assertEquals(2 to 4, seen.single().let { it.step to it.total }); assertNull(seen.single().preview)
+    }
+
     /** ⚠ Twelve pictures fit in the store: a round of views must not push out the ones the person looks at. */
     @Test
     fun nothingIsLeftInTheStore() = runBlocking<Unit> {

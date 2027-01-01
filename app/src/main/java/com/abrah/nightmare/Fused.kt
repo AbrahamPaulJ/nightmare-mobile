@@ -3426,6 +3426,11 @@ object MediaOutputNode : NodeType {
         }
     }
 
+    /** ⭐ What a stopped Run keeps: [done], and a 3D object its Output had shown already ([soFar], by the node that made it) while it was still being repainted. */
+    fun withSoFar(graph: Graph, done: Map<String, Value>, soFar: Map<String, Value.Object>): Map<String, Value> = done + graph.nodes.mapNotNull { n ->
+        if (n.type != name || n.id in done) null else soFar[n.inputs["media"]?.node]?.let { n.id to it }
+    }
+
     /** ⭐ [ran] with every step of [outputs] off: the flow a picture that never got them is kept with, so it claims no enlargement. */
     fun asPlain(ran: com.abrah.nightmare.canvas.Workflow, outputs: Set<String>): com.abrah.nightmare.canvas.Workflow =
         if (outputs.isEmpty()) ran else ran.copy(graph = Graph(ran.graph.nodes.map { if (it.id in outputs) it.copy(params = PostSteps.off(it.params)) else it }))
