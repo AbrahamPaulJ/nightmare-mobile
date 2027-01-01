@@ -43,7 +43,10 @@ class ReferenceRoomTest {
         assertTrue("the edit's budget relaunches it", relaunchFrees(klein, "flux2_klein_4b", "4"))
         assertTrue("another model relaunches it", relaunchFrees(klein, "flux2_klein_9b", null))
         assertFalse(relaunchFrees(klein.copy(memoryBudget = "4"), "flux2_klein_4b", "4"))
-        assertTrue("no edit runs in the smallest parts", relaunchFrees(klein.copy(model = "flux2_klein_9b", smallParts = true), "flux2_klein_9b", null))
+        val small = klein.copy(model = "flux2_klein_9b", memoryBudget = "4", smallParts = true)
+        assertTrue("a second reference leaves the small edit's launch", relaunchFrees(small, "flux2_klein_9b", "4"))
+        assertFalse("the same small edit keeps it", relaunchFrees(small, "flux2_klein_9b", "4", smallParts = true))
+        assertTrue("…and a small one does not join a large one's", relaunchFrees(small.copy(smallParts = false), "flux2_klein_9b", "4", smallParts = true))
     }
 
     @Test

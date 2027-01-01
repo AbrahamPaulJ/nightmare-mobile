@@ -1433,10 +1433,21 @@ object BackendProcess {
                 // the reference cap below all read this plan. Free RAM is read now, at launch, as it always was.
                 // ⚠ Diagnostic: families tried on the GPU before they are measured ([DitRoute.trialFamilies]).
                 DitRoute.trialFamilies = readGpuFamilies(context)
-                val ditDevice = DitMemoryPlan.Device.of(DeviceProbe.caps(), ErrorReport.availableRamBytes())
+                val atFirst = DitMemoryPlan.Device.of(DeviceProbe.caps(), ErrorReport.availableRamBytes())
                 val ditReq = launchRequest(context, spec, res, gpu = dit && !npu && !diagnosing && DitGpu.runs(spec)).copy(
                     snapRef = snapRef, snapRefStyle = snapRefStyle, snapRefWeighed = snapRefStrength != null, control = control, nets = nets, clip = clip, smallParts = smallParts,
                 )
+                // ⭐ Klein 9B short of its smallest parts ([DitMemoryPlan.leastNeeded]): what this app itself still holds goes first, and the engine just
+                // stopped gets its seconds, before anything is decided by that reading. ⚠ Not where the diagnostic budget file decides. Asked as the NPU's: so
+                // short of memory the GPU route has no room either.
+                val least = if (!dit || readDitMaxVramOverride(context) != null) null else DitMemoryPlan.leastNeeded(ditReq.copy(gpu = false), atFirst)
+                val ditDevice = if (least == null) atFirst else {
+                    val total = least + DitMemoryPlan.LEAST_FLOOR
+                    if (atFirst.availBytes in 1 until total) PictureModels.releaseAll()
+                    atFirst.copy(availBytes = DitMemoryPlan.settledFree(total, atFirst.availBytes, ErrorReport::availableRamBytes, { job?.isActive == false }))
+                }
+                if (least != null && spec != null) com.abrah.nightmare.music.MusicModel.ramRefusal(spec.label, least, ditDevice.availBytes, DitMemoryPlan.LEAST_FLOOR)
+                    ?.let { return@withContext Start.Failed(if (job?.isActive == false) "cancelled" else it) }
                 // ⭐⭐ GitHub #105: Klein 9B on the GPU route only when free RAM holds its streamed footprint now; short of it
                 // this launch takes the NPU route, as every launch did before ([DitMemoryPlan.gpuRouteFits]).
                 val gpuRoute = ditReq.gpu && DitMemoryPlan.gpuRouteFits(ditReq, ditDevice)

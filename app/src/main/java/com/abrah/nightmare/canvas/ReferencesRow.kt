@@ -177,15 +177,16 @@ internal fun referenceRoomless(
     val spec = modelId?.let { com.abrah.nightmare.ModelCatalog.byId(it) }
     val device = com.abrah.nightmare.DitMemoryPlan.Device.of(com.abrah.nightmare.DeviceProbe.caps())
     // ⭐ The edit's own launch budget, as its sampler's key gets it (`SdSampler.contextKey`): one picture more than is wired.
+    val asked = spec?.let { com.abrah.nightmare.DitMemoryPlan.Request(it, family ?: it.family, w, h, wired + 1, gpu = com.abrah.nightmare.DitGpu.runs(it)) }
     val keyBudget = spec?.let {
         com.abrah.nightmare.DitMemoryPlan.keyBudget(
-            com.abrah.nightmare.DitMemoryPlan.Request(it, family ?: it.family, w, h, wired + 1, gpu = com.abrah.nightmare.DitGpu.runs(it)),
+            asked!!,
             device,
             learnedCap = if ((family ?: it.family).dit) com.abrah.nightmare.DeviceProbe.ditMapCapFor(it.id) else null,
         )
     }
     val launched = com.abrah.nightmare.BackendProcess.launchedKey
-    val held = if (!relaunchFrees(launched, modelId, keyBudget)) 0L else runCatching {
+    val held = if (!relaunchFrees(launched, modelId, keyBudget, asked != null && com.abrah.nightmare.DitMemoryPlan.smallParts(asked, device))) 0L else runCatching {
         com.abrah.nightmare.ModelCatalog.byId(launched!!.model)?.let {
             com.abrah.nightmare.Residency.heldBytes(
                 it.loadedBytes(context), com.abrah.nightmare.BackendProcess.launchedKeptBytes, com.abrah.nightmare.BackendProcess.launchedDropsParts,
@@ -218,10 +219,10 @@ internal fun referenceFits(w: Int, h: Int, wired: Int, roomBytes: Long, streams:
 
 /**
  * ⚠ Pure: whether the edit's launch relaunches the backend now loaded ([launched]), so the memory it holds comes back
- * first: another model, another key budget, or Klein 9B started for text to image in its smallest parts. Nothing loaded frees nothing.
+ * first: another model, another key budget, or Klein 9B started for runs that may take smaller parts, or for others ([smallParts]). Nothing loaded frees nothing.
  */
-internal fun relaunchFrees(launched: com.abrah.nightmare.ContextKey?, modelId: String?, keyBudget: String?): Boolean =
-    launched != null && (launched.model != modelId || launched.memoryBudget != keyBudget || launched.smallParts)
+internal fun relaunchFrees(launched: com.abrah.nightmare.ContextKey?, modelId: String?, keyBudget: String?, smallParts: Boolean = false): Boolean =
+    launched != null && (launched.model != modelId || launched.memoryBudget != keyBudget || launched.smallParts != smallParts)
 
 /** ⭐ Whether [node] gets the References row: a DiT edit sampler, the kind with [com.abrah.nightmare.SdSampler.EXTRA_REFS]. */
 internal fun nodeShowsReferences(node: com.abrah.nightmare.Node, types: Map<String, com.abrah.nightmare.NodeType>): Boolean =

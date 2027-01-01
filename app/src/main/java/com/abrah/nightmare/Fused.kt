@@ -1385,7 +1385,8 @@ class SdSampler(
             learnedCap = if (family.dit) DeviceProbe.ditMapCapFor(key.model) else null,
         )
         val withBudget = (if (capped == null) key else key.copy(memoryBudget = capped))
-            .let { k -> if (DitMemoryPlan.smallParts(asked, phone)) k.copy(smallParts = true) else k }
+            // ⚠ Not for text to image with Fix faces or Fix hands: each patch is a 768x768 picture that is READ, in this same engine ([detailPatch]), and no edit was measured under 2.75.
+            .let { k -> if (DitMemoryPlan.smallParts(asked, phone) && !(pictures == 0 && detailWanted(node))) k.copy(smallParts = true) else k }
             .let { k -> if (takesShift(family)) k.copy(flowShift = shiftOf(p)) else k }
             .let { k -> if (H3ImageEdit.isFor(family) && H3ImageEdit.startsFrom(node.copy(params = p))) k.copy(plainStart = true) else k }
             // ⭐ On the NPU whatever "Runs on" says: the adapter was measured nowhere else.
