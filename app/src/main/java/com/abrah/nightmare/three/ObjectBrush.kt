@@ -4,8 +4,11 @@ import android.graphics.Bitmap
 import com.abrah.nightmare.ContentBlocked
 import com.abrah.nightmare.ContentFilter
 import com.abrah.nightmare.ContextKey
+import com.abrah.nightmare.DeviceProbe
 import com.abrah.nightmare.Family
 import com.abrah.nightmare.ImageStore
+import com.abrah.nightmare.ModelCatalog
+import com.abrah.nightmare.ModelSpec
 import com.abrah.nightmare.NODE_TYPES
 import com.abrah.nightmare.Node
 import com.abrah.nightmare.NodeCtx
@@ -25,6 +28,14 @@ import com.abrah.nightmare.Value
  */
 internal object ObjectBrush {
     const val MODEL = "flux2_klein_4b"
+    val spec: ModelSpec get() = checkNotNull(ModelCatalog.byId(MODEL))
+
+    /** ⚠ Off until the 3D pack holds the painter program ([SolidEngine.painter]): a switch that could only fail is not shown. */
+    @Volatile
+    internal var inBuild = false
+
+    /** ⭐ Where the object itself is offered and Klein 4B has a build. */
+    fun offeredOn(caps: DeviceProbe.Caps): Boolean = inBuild && Trellis.offeredOn(caps) && spec.buildFor(caps) != null
 
     /** ⚠ The trials painted at 1024; at 768 one view was made, on the S25 in 36 s. Whether all five hold up at 768 is being looked at. */
     const val SIDE = 768
@@ -97,11 +108,11 @@ internal object ObjectBrush {
         return Painted(picture, early = made.finished != null)
     }
 
-    /** ⭐ The same look every picture gets ([ContentFilter.screen]). ⚠ It is not left in the store: that holds twelve, and the person's own are among them. */
+    /** ⭐ The same look every picture gets ([ContentFilter.screen]). ⚠ In a store of its own: the run's holds twelve, and one more pushes out a picture of the person's. */
     private fun hidden(ctx: NodeCtx, picture: Bitmap): String? {
         val android = ctx.android ?: return null
-        val id = ctx.images.put(picture)
-        return try { ContentFilter.screen(android, ctx.images, Value.Image(id, picture.width, picture.height)) } finally { ctx.images.remove(id) }
+        val own = ImageStore(1)
+        return ContentFilter.screen(android, own, Value.Image(own.put(picture), picture.width, picture.height))
     }
 }
 

@@ -2,13 +2,20 @@ package com.abrah.nightmare.three
 
 import android.graphics.Bitmap
 import com.abrah.nightmare.ContextKey
+import com.abrah.nightmare.DeviceProbe
 import com.abrah.nightmare.Node
 import com.abrah.nightmare.NodeCtx
 import com.abrah.nightmare.NodeType
 import com.abrah.nightmare.Port
+import com.abrah.nightmare.R
+import com.abrah.nightmare.RunFacts
 import com.abrah.nightmare.Value
 import com.abrah.nightmare.Widget
+import com.abrah.nightmare.canvas.Doing
 import com.abrah.nightmare.clipSeedOf
+import com.abrah.nightmare.detail.PartDetector
+import com.abrah.nightmare.text
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -23,6 +30,10 @@ object ObjectNode : NodeType {
     override val version = "1"
     const val MODEL = "model"
     const val SEED = "seed"
+    const val REPAINT = "repaint"
+
+    /** ⭐ Whether a new node repaints. The one place that says so. */
+    private const val REPAINTS_AT_START = false
 
     /** ⭐ The still's side, on the node, in Results and in the Chat. */
     const val POSTER = 768
@@ -43,6 +54,7 @@ object ObjectNode : NodeType {
     override val widgets = listOf(
         Widget(MODEL, "string", Trellis.ID, options = listOf(Trellis.ID)),
         Widget(SEED, "int", "0", min = 0.0, max = SEED_MAX.toDouble(), hint = "0 = a new one every Run. Type the seed shown on the node to get that one back."),
+        Widget(REPAINT, "bool", REPAINTS_AT_START.toString(), hintRes = R.string.hint_repaint_object),
     )
 
     /** ⭐ A Model value by its name. */
@@ -55,7 +67,14 @@ object ObjectNode : NodeType {
 
     /** ⭐ The cut out photos of an app that was killed in the middle: a person's own picture does not stay behind. */
     internal fun dropOldPictures(folder: File, ours: String = OURS) =
-        folder.listFiles { f -> f.name.startsWith(PICTURE) && !f.name.startsWith(ours) }.orEmpty().forEach { it.delete() }
+        folder.listFiles { f -> f.name.startsWith(PICTURE) && !f.name.startsWith(ours) }.orEmpty().forEach { it.deleteRecursively() }
+
+    /** ⭐ How many views were painted ("5/5"), in the run's record under this name ([com.abrah.nightmare.RunFacts.Part.painted]), for Info. */
+    fun paintedMark(id: String) = "$id#painted"
+
+    /** ⭐ [node] asks for it and this phone can ([ObjectBrush.offeredOn]): a flow from another phone runs here without. */
+    fun repaints(node: Node, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
+        node.type == name && (node.params[REPAINT] ?: REPAINTS_AT_START.toString()).equals("true", ignoreCase = true) && ObjectBrush.offeredOn(caps)
 
     override fun contextKey(node: Node): ContextKey? = null
 
@@ -70,22 +89,70 @@ object ObjectNode : NodeType {
             ?: throw IllegalStateException("node \"${node.id}\": the picture is no longer held. Run again")
         // ⚠ Asked before the cut, which takes seconds and up to 1.7 GB.
         SolidEngine.ready(android)
+        val repaint = repaints(node)
+        if (repaint) check(ObjectBrush.spec.installed(android)) { "Repainting needs ${ObjectBrush.spec.label}: download it in Models" }
         val seed = seedFor(node.params[SEED])
         ctx.log("seed $seed")
         val folder = File(android.cacheDir, "solid").apply { mkdirs() }
         dropOldPictures(folder)
         val picture = File(folder, "$OURS${System.nanoTime()}.png")
         try {
-            withContext(Dispatchers.Default) {
+            val cutOut = withContext(Dispatchers.Default) {
                 val cut = ObjectCut.of(android, photo) { ctx.freeEngine?.let { free -> runBlocking { free() } } }
                 picture.outputStream().use { check(cut.compress(Bitmap.CompressFormat.PNG, 100, it)) { "the cut out picture could not be written" } }
+                cut
             }
             val made = SolidEngine.make(android, picture, seed, ctx.onProgress)
             // ⚠ A phone whose OpenGL refuses still keeps its object: the picture it was made from stands for it.
             val still = objectStill(made.file, POSTER) ?: photo
-            return Value.Object(made.file.absolutePath, made.triangles, still.width, still.height, ctx.images.put(still, id = objectPosterId(made.file)))
+            val plain = Value.Object(made.file.absolutePath, made.triangles, still.width, still.height, ctx.images.put(still, id = objectPosterId(made.file)))
+            if (!repaint) return plain
+            // ⭐ Shown now, and what stays when the person cancels the rest.
+            ctx.onSoFar(plain)
+            return repainted(ctx, android, made, cutOut)?.let { file ->
+                val seen = objectStill(file, POSTER) ?: still
+                plain.copy(path = file.absolutePath, w = seen.width, h = seen.height, posterId = ctx.images.put(seen, id = objectPosterId(file)))
+            } ?: plain
         } finally {
             picture.delete()
+        }
+    }
+
+    /** ⭐ [made] painted ([ObjectPainter]), as a file beside it, or null: it stays as it is, and the person is told why. ⚠ Throws on a cancel alone. */
+    private suspend fun repainted(ctx: NodeCtx, android: android.content.Context, made: Solid, cutOut: Bitmap): File? {
+        // ⚠ Named as this start's pictures are, so what a killed app leaves goes with them ([dropOldPictures]).
+        val work = File(made.file.parentFile, "$OURS${System.nanoTime()}_paint").apply { mkdirs() }
+        try {
+            val tool = SolidEngine.painter(android, work) ?: error("this build has no painter")
+            val brush = object : ObjectPainter.Brush {
+                override suspend fun load() = ObjectBrush.load(ctx)
+                override suspend fun paint(view: ObjectBrush.View, render: Bitmap, photo: Bitmap, seed: Int) =
+                    ObjectBrush.paint(ctx, view, render, photo, seed).let { if (it.early) { ctx.dontCache(); null } else it.picture }
+                override suspend fun free() { ctx.freeEngine?.invoke() }
+            }
+            val faces = ObjectPainter.Faces { b -> PartDetector.detect(android, b, PartDetector.Part.FACE)?.maxByOrNull { it.score }?.let { it.y2 / b.height } }
+            val r = SolidEngine.holding(android) {
+                withContext(Dispatchers.Default) {
+                    ObjectPainter(tool, brush, faces, ctx.log).paint(made.file, cutOut, work) { n, of -> ctx.part(Doing.Counted.What.VIEW, n, of) }
+                }
+            }
+            if (r.file != null) RunFacts.add(RunFacts.Part(model = ObjectBrush.spec.label, modelId = ObjectBrush.MODEL, params = listOf("repainted ${r.views.size} of ${r.of} views"), painted = "${r.views.size}/${r.of}"))
+            r.failed?.let {
+                ctx.dontCache()
+                val why = it.message ?: it.javaClass.simpleName
+                if (r.file == null) ctx.note(ctx.text(R.string.run_object_not_repainted, "The 3D object was not repainted: %1\$s", why))
+                else ctx.note(ctx.text(R.string.run_object_repainted_part, "The repainting of the 3D object stopped: %1\$s. What was painted is kept", why))
+            }
+            val kept = File(made.file.parentFile, made.file.nameWithoutExtension + "_painted.glb")
+            return r.file?.let { f -> if (!f.renameTo(kept)) f.copyTo(kept, overwrite = true); kept }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ctx.dontCache()
+            ctx.note(ctx.text(R.string.run_object_not_repainted, "The 3D object was not repainted: %1\$s", e.message ?: e.javaClass.simpleName))
+            return null
+        } finally {
+            work.deleteRecursively()
         }
     }
 }

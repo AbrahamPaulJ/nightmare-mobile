@@ -94,6 +94,21 @@ class ObjectScreensTest {
         shoot("page-empty")
     }
 
+    /** ⭐ The switch under the seed, with its words behind the (i). */
+    @Test
+    fun thePageOffersTheRepainting() {
+        com.abrah.nightmare.DeviceProbe.measuredForTest(com.abrah.nightmare.DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11_500_000_000L))
+        ObjectBrush.inBuild = true
+        try {
+            page(made = false)
+            assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText(text(R.string.knob_repaint_object)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+            shoot("page-repaint")
+        } finally {
+            ObjectBrush.inBuild = false
+            com.abrah.nightmare.DeviceProbe.measuredForTest(null)
+        }
+    }
+
     @Test
     fun theObjectOnItsOutput() {
         page(made = true)

@@ -120,6 +120,23 @@ object SolidEngine {
         }
     }
 
+    /** ⭐ [block] with the app kept alive as while an object is made: its repainting goes on with the screen off too. */
+    suspend fun <T> holding(context: Context, block: suspend () -> T): T = one.withLock {
+        making = true
+        try { SongHold.during(context, R.string.notification_making_solid) { block() } } finally { making = false }
+    }
+
+    /** ⭐ The painter program ([PainterProgram]) of the pack, or null: this build has none. ⚠ `painter.sh` beside [standIn]'s, under its rule. */
+    internal fun painter(context: Context, work: File): PainterProgram? {
+        if (PACK != null) return null
+        val script = File(context.getExternalFilesDir(null) ?: return null, "standin/painter.sh").takeIf { it.isFile } ?: return null
+        val command = listOf("/system/bin/env", "TMPDIR=${work.absolutePath}", "/system/bin/sh", script.absolutePath)
+        return PainterProgram(
+            launch = { args -> ProcessBuilder(command + args).directory(work).redirectErrorStream(true).start().also(::firstToGo) },
+            log = { Log.i(TAG, it); RunFacts.engineLine(it) },
+        )
+    }
+
     private const val WORK = "work_"
     private const val KEPT_MS = 7 * 24 * 60 * 60 * 1000L
 

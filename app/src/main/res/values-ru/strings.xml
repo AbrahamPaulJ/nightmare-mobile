@@ -2296,4 +2296,11 @@
     <string name="save_object_downloads">3D-объект сохранён в Download/Nightmare</string>
     <string name="save_objects_downloads">3D-объектов сохранено в Download/Nightmare: %1$d</string>
     <string name="results_save_selected_body_objects">Изображения будут записаны в полном размере в Pictures/%1$s, клипы в Movies/%1$s, а 3D-объекты в Download/%1$s. Большая выборка может занять много времени и места.</string>
+    <string name="knob_repaint_object">Перекрасить с Klein 4B</string>
+    <string name="hint_repaint_object">Чётче глаза, одежда и цвета: FLUX.2 Klein 4B раскрашивает готовый объект с нескольких сторон. Занимает больше времени.</string>
+    <string name="status_view">Раскраска\u00A0%1$d\u00A0из\u00A0%2$d</string>
+    <string name="run_object_not_repainted">3D-объект не перекрашен: %1$s</string>
+    <string name="run_object_repainted_part">Раскраска 3D-объекта остановилась: %1$s. Уже раскрашенное сохранено</string>
+    <string name="info_repainted">Перекрашено с FLUX.2 Klein 4B</string>
+    <string name="info_repainted_views">видов: %1$s из %2$s</string>
 </resources>

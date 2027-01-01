@@ -46,6 +46,8 @@ object RunFacts {
         val plainBody: Boolean = false,
         /** ⭐ [InpaintFix] was used. */
         val inpaintFix: Boolean = false,
+        /** ⭐ A 3D object's views painted, of how many: "5/5" ([com.abrah.nightmare.three.ObjectNode]). */
+        val painted: String? = null,
     ) {
         /** ⭐ The live log's line. */
         val line: String get() = (listOfNotNull(model, where) + params).filter { it.isNotBlank() }.joinToString(" · ")

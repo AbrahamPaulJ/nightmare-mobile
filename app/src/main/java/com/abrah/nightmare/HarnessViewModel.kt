@@ -4680,6 +4680,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.CUTOUT)
             return false
         }
+        // ⭐ …and with Repaint on, Klein 4B and the face finder: asked before the object is made, never minutes into it.
+        if (graph.nodes.any { com.abrah.nightmare.three.ObjectNode.repaints(it, caps) }) {
+            val klein = com.abrah.nightmare.three.ObjectBrush.spec
+            missingModel = when {
+                !klein.installed(ctx) -> MissingModel.Checkpoint(klein.id, klein, substitute = false)
+                !com.abrah.nightmare.DitEngine.isInstalled(ctx) -> MissingModel.Engine
+                !com.abrah.nightmare.detail.PartDetector.isInstalled(ctx) -> toolMissing(com.abrah.nightmare.NeedsDownload.DETAILER)
+                else -> null
+            }
+            if (missingModel != null) return false
+        }
         // ⭐ Smooth motion's IFRNet: asked here, as Pose is, so a clip is never rendered and then left unsmoothed.
         // ⚠ Not on a chip with no build: the run says so and keeps the clip's own rate.
         val smoothing = graph.nodes.any { n ->
@@ -9185,6 +9196,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         nodeRanOn.remove(variationMark(from))?.let { nodeRanOn[variationMark(to)] = it }
         nodeRanOn.remove(PoseWords.mark(from))?.let { nodeRanOn[PoseWords.mark(to)] = it }
         nodeRanOn.remove(InpaintFix.mark(from))?.let { nodeRanOn[InpaintFix.mark(to)] = it }
+        nodeRanOn.remove(com.abrah.nightmare.three.ObjectNode.paintedMark(from))?.let { nodeRanOn[com.abrah.nightmare.three.ObjectNode.paintedMark(to)] = it }
         nodeRanOn.remove(OwnBody.mark(from))?.let { nodeRanOn[OwnBody.mark(to)] = it }
         nodeRanOn.remove(com.abrah.nightmare.canvas.ResultNotes.mark(from))?.let { nodeRanOn[com.abrah.nightmare.canvas.ResultNotes.mark(to)] = it }
         nodeRanOn.remove(com.abrah.nightmare.canvas.ResultNotes.scoreMark(from))?.let { nodeRanOn[com.abrah.nightmare.canvas.ResultNotes.scoreMark(to)] = it }
@@ -12643,6 +12655,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 SnapRef.TAKES -> out += w.name.knobLabel(getApplication()) to text(if (v == SnapRef.STYLE) R.string.snapref_takes_style else R.string.snapref_takes_character)
+                // ⭐ What was painted, not what was asked for.
+                com.abrah.nightmare.three.ObjectNode.REPAINT -> ranOn[com.abrah.nightmare.three.ObjectNode.paintedMark(s.id)]?.split('/')?.takeIf { it.size == 2 }?.let { (n, of) ->
+                    out += text(R.string.info_repainted) to text(R.string.info_repainted_views, n, of)
+                }
                 else -> when (val r = InfoKnobs.row(w, v, p, facts)) {
                     InfoKnobs.Row.Omit -> null
                     // ⭐ A switch in words, in the person's language: never "true" or "false".
@@ -14167,6 +14183,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             part?.words?.let { nodeRanOn[PoseWords.mark(n.id)] = it } ?: nodeRanOn.remove(PoseWords.mark(n.id))
             if (part?.inpaintFix == true) nodeRanOn[InpaintFix.mark(n.id)] = "true" else nodeRanOn.remove(InpaintFix.mark(n.id))
             if (part?.plainBody == true) nodeRanOn[OwnBody.mark(n.id)] = "true" else nodeRanOn.remove(OwnBody.mark(n.id))
+            val painted = com.abrah.nightmare.three.ObjectNode.paintedMark(n.id)
+            RunFacts.snapshot().parts.lastOrNull()?.painted?.takeIf { n.type == com.abrah.nightmare.three.ObjectNode.name }?.let { nodeRanOn[painted] = it } ?: nodeRanOn.remove(painted)
             RunFacts.takeFixesLeft().let { if (sampler) fixesLeft[n.id] = it.joinToString(",") }
             val notes = com.abrah.nightmare.canvas.ResultNotes.mark(n.id)
             noted.remove(n.id)?.let { nodeRanOn[notes] = it.joinToString("\n") } ?: nodeRanOn.remove(notes)
@@ -15023,17 +15041,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         RunFacts.pictureShown()?.let { t -> android.util.Log.i("PictureTimes", t) }
                     }
                 }
-                // ⭐ A video as it lands, finished or so far ([NodeCtx.onClipSoFar]: parts, a chain's film), on its
+                // ⭐ A video as it lands, finished or so far ([NodeCtx.onSoFar]: parts, a chain's film, an object before its repainting), on its
                 // node and on the Output it feeds, so a long clip is watched as it grows (the user's ask, 2026-10-31).
                 // The run's end writes the final ones over these.
-                if (v is Value.Video) {
+                val landed = when (v) { is Value.Video -> v.path; is Value.Object -> v.path; else -> null }
+                if (landed != null) {
                     val g = canvas.workflow.graph
                     val ids = listOf(id) + g.nodes.filter { n ->
                         n.type == MediaOutputNode.name && n.inputs.values.any { it.node == id }
                     }.map { it.id }
                     canvas = canvas.copy(
                         // ⚠ A still (one frame) is a picture: no clip on its node ([com.abrah.nightmare.canvas.videosAfter]).
-                        videos = if (v.isStill) canvas.videos - ids.toSet() else canvas.videos + ids.associateWith { v.path },
+                        videos = if (v is Value.Video && v.isStill) canvas.videos - ids.toSet() else canvas.videos + ids.associateWith { landed },
                         previews = canvas.previews + ids.mapNotNull { shownPreview(it, v) },
                     )
                 }

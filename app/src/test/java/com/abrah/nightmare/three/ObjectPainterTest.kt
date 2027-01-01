@@ -36,6 +36,9 @@ class ObjectPainterTest {
     private var stopsAt: Pair<String, Throwable>? = null
     private var broken: (List<String>) -> Boolean = { false }
     private var photoHasFace = true
+    /** A render too dull for the finder; a view the person finishes early. */
+    private var dull = false
+    private var early: String? = null
     private var ghostBehind = setOf<Int>()
     private var last = ""
 
@@ -48,7 +51,7 @@ class ObjectPainterTest {
         if (broken(a)) throw IllegalStateException("${a[0]} broke")
         when (a[0]) {
             "cut" -> { picture(File(a[2]), if (photoHasFace) face else noFace); listOf("@3d figure top=0.1 bottom=0.9") }
-            "render" -> { picture(File(a[3] + ".png"), if (a[2] == "back" || !photoHasFace) noFace else face); listOf("@3d figure top=0.1 bottom=0.9") }
+            "render" -> { picture(File(a[3] + ".png"), if (a[2] == "back" || !photoHasFace || dull) noFace else face); listOf("@3d figure top=0.1 bottom=0.9") }
             "check" -> listOf("log", "@3d check outside=0.004 gone=0.00 inside=0.06 ok=${if (last in refused) 0 else 1}")
             else -> { File(a[2]).writeText(a.joinToString(" ")); emptyList() }
         }
@@ -56,9 +59,10 @@ class ObjectPainterTest {
     private val brush = object : ObjectPainter.Brush {
         override suspend fun load() { loads++ }
         override suspend fun free() { frees++ }
-        override suspend fun paint(view: ObjectBrush.View, render: Bitmap, photo: Bitmap, seed: Int): Bitmap {
+        override suspend fun paint(view: ObjectBrush.View, render: Bitmap, photo: Bitmap, seed: Int): Bitmap? {
             last = "${view.name} $seed"; painted += last
             stopsAt?.let { (v, e) -> if (v == view.name) throw e }
+            if (view.name == early) return null
             val withFace = if (view.name == "back") seed in ghostBehind else photoHasFace
             return Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(if (withFace) face else noFace) }
         }
@@ -108,6 +112,34 @@ class ObjectPainterTest {
         assertEquals(listOf("back 42", "back 43", "back 44"), painted.filter { "back" in it })
         painted.clear(); ghostBehind = setOf(42, 43, 44)
         assertTrue("back" !in run().views)
+    }
+
+    /** ⭐ A face too blurred to be found before its painting and found after it is what the painting is for. */
+    @Test
+    fun aFaceThatOnlyThePaintingShowsIsNoGhost() {
+        dull = true
+        assertEquals(5, run().views.size)
+        assertEquals("each at its first seed", ObjectBrush.GROUPS.flatten().map { "${it.name} 42" }, painted)
+    }
+
+    /** ⭐ On purpose, unlike a round that stops there: no seed gives this head, and the front painted the face too. */
+    @Test
+    fun aRefusedHeadLeavesTheRestPainted() {
+        refused = ObjectBrush.SEEDS.map { "head $it" }.toSet()
+        val r = run()
+        assertEquals(listOf("front", "slant-left", "slant-right", "back"), r.views)
+        assertNotNull(r.file); assertNull(r.failed)
+    }
+
+    @Test
+    fun aPictureFinishedEarlyIsNotLaidOn() {
+        early = "slant-right"
+        val r = run()
+        assertEquals("the round ends with what it has", listOf("head", "front"), r.views)
+        assertNotNull(r.file); assertNull("the person ended it, nothing failed", r.failed)
+        early = "front"
+        assertNull(run().file)
+        assertEquals(loads, frees)
     }
 
     @Test

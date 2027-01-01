@@ -84,10 +84,9 @@ class ObjectBrushTest {
     /** ⚠ Twelve pictures fit in the store: a round of views must not push out the ones the person looks at. */
     @Test
     fun nothingIsLeftInTheStore() = runBlocking<Unit> {
-        val theirs = images.put(plain(Color.GREEN))
+        val theirs = (1..images.limit).map { images.put(plain(Color.rgb(it, 0, 0))) }
         for (v in views) ObjectBrush.paint(ctx(), v, plain(Color.RED), plain(Color.BLUE), 42)
-        assertEquals(1, images.size)
-        assertTrue(images.get(theirs) != null)
+        assertEquals(theirs.toSet(), theirs.filter { images.get(it) != null }.toSet())
     }
 
     /** ⭐ Klein 4B under an edit's budget, which a 12 GB phone needs at this size; the control is the same model without a picture. */

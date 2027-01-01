@@ -19,7 +19,8 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
     interface Brush {
         /** ⭐ Once, before the first picture. ⚠ It may take the place of another engine in memory. */
         suspend fun load()
-        suspend fun paint(view: ObjectBrush.View, render: Bitmap, photo: Bitmap, seed: Int): Bitmap
+        /** Null: the person finished the picture early. ⚠ It is half painted, so the round ends there with what it has. */
+        suspend fun paint(view: ObjectBrush.View, render: Bitmap, photo: Bitmap, seed: Int): Bitmap?
         /** ⭐ Out of memory again. Called when [load] was, however the round ended. */
         suspend fun free()
     }
@@ -29,6 +30,8 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
 
     /** [file] null: the object stays as it was. [failed]: what stopped the round before its end, if anything did. */
     class Painted(val file: File?, val views: List<String>, val of: Int, val failed: Throwable?)
+
+    private class FinishedEarly : Exception()
 
     /**
      * ⭐ [solid] painted by [photo] (cut out, see-through round the object). [work] is this round's own folder. [onView]: the n-th of m is begun.
@@ -44,7 +47,8 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
         var failed: Throwable? = null
         var of = all.size
         var fade = FADE
-        // ⚠ Painted, refused or not needed. A clean body under a blurred face is worse than neither, so a round that stops before this keeps nothing.
+        // ⚠ Painted, refused or not needed. A round that STOPS before this keeps nothing: another Run gives the face its own picture. A head refused
+        // with every seed is as good as this object gets: the face then has the front's paint, and the other views are still worth laying on.
         var headDone = false
         try {
             val cutOut = at("cut.png").also { write(photo, it) }
@@ -90,6 +94,8 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: FinishedEarly) {
+            log("finished early")
         } catch (e: Throwable) {
             log("the repainting stopped: ${e.message ?: e.javaClass.simpleName}")
             failed = e
@@ -109,11 +115,12 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
     private suspend fun taken(v: ObjectBrush.View, stem: File, photo: Bitmap): Bitmap? {
         val render = read(File(stem.path + ".png"))
         for (seed in ObjectBrush.SEEDS) {
-            val made = brush.paint(v, render, photo, seed)
+            val made = brush.paint(v, render, photo, seed) ?: throw FinishedEarly()
             write(made, File(stem.path + "-new.png"))
             val said = tool.run("check", stem.path).firstOrNull { it.startsWith("@3d check ") } ?: error("the painter did not say whether ${v.name} is right")
-            // ⚠ An eye drawn into the hair behind a head passes every other rule.
-            val ghost = faces.lowerEdge(made) != null && faces.lowerEdge(render) == null
+            // ⚠ An eye drawn into the hair behind a head passes every other rule. Asked there alone: on the front a face that was too dull to be
+            // found before its painting and is found after it is what the painting is for.
+            val ghost = v.words == ObjectBrush.Words.BEHIND && faces.lowerEdge(made) != null && faces.lowerEdge(render) == null
             log("${v.name}, seed $seed: ${said.removePrefix("@3d check ")}${if (ghost) ", a face where none was" else ""}")
             if (number(said, "ok") == 1f && !ghost) return made
         }

@@ -436,8 +436,9 @@ class NodeCtx(
     /**
      * ⭐ A playable MP4 of what this node has made SO FAR, shown on its card while it carries on: a video in parts
      * plays each part as it lands, joined up to the latest (the user's ask, 2026-10-31). The node's result replaces it.
+     * ⭐ Or a 3D object before it is repainted: after a Cancel it is what stays.
      */
-    val onClipSoFar: (Value.Video) -> Unit = {},
+    val onSoFar: (Value) -> Unit = {},
     /**
      * ⭐ Stops the loaded engine for a node that needs its memory; the next keyed node loads it again. Null where the rest
      * of the graph needs the engine as it is (something it holds, an upscale), or the runner cannot load one.
@@ -1271,7 +1272,7 @@ class Executor(
                         // ⭐ The clip so far goes the way a finished value does ([onValue]); the result replaces it.
                         // ⚠ Screened like the result ([screen]): a part the filter hides is not shown (a failed
                         // look hides it too). The result's own screen still fails the node.
-                        onClipSoFar = { v -> val sc = screen; if (sc == null || runCatching { sc(v) }.getOrElse { "unchecked" } == null) back { onValue(node.id, v) } },
+                        onSoFar = { v -> val sc = screen; if (sc == null || runCatching { sc(v) }.getOrElse { "unchecked" } == null) back { onValue(node.id, v) } },
                     )
                     // ⚠⚠ The node is run with the SAME params the key was computed
                     // from. Keying on the effective values but running on the

@@ -1763,7 +1763,7 @@ object WanVideoNode : NodeType {
 
     /**
      * ⭐ After part [part] of [parts] (not the last: the result follows it), the clip so far as an MP4 on the node's
-     * card ([NodeCtx.onClipSoFar]), so a 10-part clip is watched as it grows (the user's ask, 2026-10-31). [all] is
+     * card ([NodeCtx.onSoFar]), so a 10-part clip is watched as it grows (the user's ask, 2026-10-31). [all] is
      * the frame file being written, [total] frames long. Silent: the parts' sound is joined at the end. ⚠ Never fails
      * the run: a preview that cannot be made is a line in the log.
      */
@@ -1777,7 +1777,7 @@ object WanVideoNode : NodeType {
             all.fd.sync()
             val out = File(cache, "parts_${key}_$part.mp4")
             val (poster, _) = encodeClip(raw, out, log = { Log.i(TAG, it) })
-            ctx.onClipSoFar(Value.Video(out.absolutePath, total, w, h, ctx.images.put(poster, id = VideoWriter.posterIdFor(out))))
+            ctx.onSoFar(Value.Video(out.absolutePath, total, w, h, ctx.images.put(poster, id = VideoWriter.posterIdFor(out))))
             if (part > 0) File(cache, "parts_${key}_${part - 1}.mp4").delete()
             ctx.log("  parts 1 to ${part + 1} on the node (%.1f s, made in %.1f s)".format(total.toDouble() / fps, (System.currentTimeMillis() - t0) / 1000.0))
         }.onFailure { ctx.log("  the clip so far could not be shown: ${it.message ?: it.javaClass.simpleName}") }
