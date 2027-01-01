@@ -37,6 +37,7 @@ static bool nm_unit_mul_mat(const struct ggml_compute_params * params, struct gg
         return true;
     }
     if (mode != 2 || !nm_unit_takes(w, x)) return false;
+    static long long took = 0; if (ith == 0 && (++took == 1 || took % 2000 == 0)) fprintf(stderr, "NM_UNIT: %lld products on the 8-bit unit\n", took);
     const int64_t k = w->ne[0], n = w->ne[1], m = x->ne[1], groups = (k + 2047) / 2048;
     GGML_ASSERT(params->wsize >= (size_t) (m * (k + groups * 4)));
     if (ith == 0) {
