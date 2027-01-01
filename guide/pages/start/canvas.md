@@ -23,7 +23,7 @@ controls around it.
 - **Default**: every step one under another: the prompt, the generate step and the output. The
   easy way in. Turn off **Default view top to bottom** in Settings to swipe between them instead.
 - **Advanced**: the whole flow as connected boxes, for building your own.
-- **Chat**: ask for pictures in words; an AI model, with your own key or on the phone (experimental), builds and runs
+- **Chat**: ask for pictures in words; an AI model, with your own key or on the phone, builds and runs
   the flow. [Chat](../reference/agent.md) Not using it? **Hide chat view** in Settings.
 
 All three edit the same flow, and Run is at the bottom of each. The bottom

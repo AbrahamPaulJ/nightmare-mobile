@@ -20,7 +20,8 @@ class DocsMatchCodeTest {
         val readme = doc("README.md")
         val bare = Regex("(?<!int8 |INT4 )ConvRot").findAll(readme).map { readme.substring(maxOf(0, it.range.first - 60), it.range.last + 1) }
         assertEquals("", bare.joinToString("\n"))
-        assertTrue("README does not say INT4 ConvRot becomes Q4_0", "INT4 ConvRot files become Q4_0" in readme)
+        // ⭐ README only says that they are converted, the guide says into what.
+        assertTrue("the guide does not say INT4 ConvRot becomes Q4_0", "in the INT4 ConvRot format is converted to Q4_0" in doc("guide/pages/models/bring-your-own.md"))
     }
 
     /** ⭐ The NPU runtime a phone downloads ([QnnPack.FILES]): the shared pair plus its arch's trio, 35.5 to 37.9 MB. */

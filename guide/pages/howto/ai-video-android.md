@@ -13,7 +13,7 @@ Checked against app version 1.6.486, December 2026.
 
 ## What you need
 
-- **Chip:** a Snapdragon 8 Elite is what we measure on. Wan 2.2 Turbo is in an alpha state on the 8 Gen 3, and experimental on the 8 Gen 2,
+- **Chip:** a Snapdragon 8 Elite is what we measure on. Wan 2.2 Turbo also opens on the 8 Gen 3, 8 Gen 2,
   7+ Gen 3, 8s Gen 3, 8s Gen 4, 7 Gen 4, 8 Gen 1 and 8+ Gen 1.
 - **Storage:** 6.25 GB for Wan 2.2 Turbo.
 - **System:** Android 12 or newer.
@@ -58,7 +58,7 @@ Neodragon is the quick one and needs a Snapdragon 8 Elite or 8 Elite Gen 5. Wan 
 - **Longer clips:** set **Parts** on the video node, up to 10. Each part starts on the last frame of the one before.
 - **Smoother motion:** the **Smooth motion** switch doubles the frames. It needs an 8 Gen 3 or newer.
 - **Copy a movement:** the **Motion transfer** flow makes your picture move like the person in a video you choose. It is a separate
-  download, for an 8 Gen 2 or newer, and experimental below the 8 Gen 3.
+  download, for an 8 Gen 2 or newer.
 - **Clips with speech and sound:** MiniMax H3 makes them, on an 8 Gen 3 or newer with 12 GB of RAM. Its licence does not
   cover the European Union, the United Kingdom, South Korea or the United States.
 
