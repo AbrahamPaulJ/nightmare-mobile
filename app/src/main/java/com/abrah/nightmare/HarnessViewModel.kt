@@ -4852,7 +4852,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun dismissMissingModel() {
-        repaintWaits = null
+        // ⚠ Not on Hide: the download goes on, and the window comes back for its Run.
+        if (missingModel?.installId != installing) repaintWaits = null
         chatWish = null
         // ⭐ The face model landed for a Results picture: its editor opens now ([askFaceModel]). Hidden mid-download,
         // it still waits; Not now forgets it.

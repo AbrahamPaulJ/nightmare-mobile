@@ -100,6 +100,22 @@ class ObjectTapTest {
         assertFalse("no other Run", vm.busy)
     }
 
+    /** ⚠ Klein 4B is a long download: hidden meanwhile, its window comes back with the same wish. */
+    @Test
+    fun hidingTheDownloadKeepsTheRepainting() {
+        val plain = value("solid_6_coloured.glb")
+        made(plain, plain)
+        vm.repaintRuns = { asked += it; vm.missingModel = MissingModel.Engine; null }
+        switch(true)
+        vm.installing = MissingModel.Engine.installId
+        vm.dismissMissingModel()
+        vm.installing = null
+        vm.missingModel = MissingModel.Engine
+        vm.repaintRuns = { asked += it; null }
+        vm.runFromWindow(); settle()
+        assertEquals(2, asked.size)
+    }
+
     /** ⭐ Not now: the window's wish ends with it. */
     @Test
     fun notNowForgetsTheRepainting() {
