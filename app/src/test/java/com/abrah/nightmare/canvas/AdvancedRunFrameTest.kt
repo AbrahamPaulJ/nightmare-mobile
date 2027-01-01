@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import com.abrah.nightmare.FastIdle
 import com.abrah.nightmare.MainView
 import com.abrah.nightmare.NODE_TYPES
+import com.abrah.nightmare.goldenPath
 import com.abrah.nightmare.ui.NightmareTheme
 import org.junit.Rule
 import org.junit.Test
