@@ -1,0 +1,31 @@
+name: phone-crash
+# Where a phone program from another run falls: gdb on its copy with names, and the same under fewer threads.
+on:
+  workflow_dispatch:
+  push:
+    branches: [gpu-kinds]
+    paths: [".github/workflows/phone-crash.yml"]
+permissions:
+  contents: read
+  actions: read
+env:
+  FROM: "53198816974"
+jobs:
+  place:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: words-phone, path: phone, run-id: "${{ env.FROM }}", github-token: "${{ github.token }}" }
+      - name: gdb
+        run: |
+          set +e -uo pipefail; T="$RUNNER_TEMP"; chmod +x phone/*
+          curl -sfL --retry 5 -o $T/llm.gguf https://huggingface.co/mradermacher/Qwen3-0.6B-Base-GGUF/resolve/main/Qwen3-0.6B-Base.Q8_0.gguf &
+          curl -sfL --retry 5 -o $T/dit.safetensors https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/diffusion_models/anima-turbo-v1.1.safetensors &
+          (sudo apt-get update -q; sudo apt-get install -yq gdb) > apt.log 2>&1 || { tail -5 apt.log; exit 1; }
+          wait; ls -l $T/*.gguf $T/*.safetensors || exit 1
+          for n in 1 2 4; do phone/prompt $T/dit.safetensors $T/llm.gguf x$n.st 512 11 $n "a red house" > o.txt 2>&1; echo "threads $n: $?"; done
+          gdb -batch -ex run -ex 'bt 30' -ex 'info registers' -ex 'x/10i $pc-20' -ex 'info threads' -ex 'info sharedlibrary' \
+            --args phone/prompt-names $T/dit.safetensors $T/llm.gguf g.st 512 11 4 "a red house" > g.txt 2>&1
+          grep -v '^\[New\|^\[Thread\|MB/s\|GB/s' g.txt | tail -110 | cut -c1-400
