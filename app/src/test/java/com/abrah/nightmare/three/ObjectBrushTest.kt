@@ -21,6 +21,7 @@ import com.abrah.nightmare.Prefs
 import com.abrah.nightmare.SdSampler
 import com.abrah.nightmare.WholeRenderHost
 import com.abrah.nightmare.sparseFile
+import com.abrah.nightmare.canvas.opensWith
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
