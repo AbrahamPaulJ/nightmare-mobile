@@ -91,7 +91,7 @@ kept the face closest in a new scene.
 - **Phones:** 12 GB of memory and an 8 Gen 3 or newer. Not on the 8 Gen 2 or the 8s chips today.
 - On a phone with less than 16 GB of memory an edit needs about 4.5 GB of it free. With less, the app says so before it starts.
 
-**[OPEN: both were run on a Galaxy S25 Ultra by the engine alone, not in the app yet. The 8 Gen 3 and the 8 Elite Gen 5 have not been tried.]**
+<!-- OPEN --> **[OPEN: both were run on a Galaxy S25 Ultra by the engine alone, not in the app yet. The 8 Gen 3 and the 8 Elite Gen 5 have not been tried.]**
 
 ## MiniMax H3 Image: large edits
 

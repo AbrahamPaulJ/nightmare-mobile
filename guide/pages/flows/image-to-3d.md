@@ -15,7 +15,7 @@ description: "Make a 3D model (a GLB file) from one picture on the phone with TR
   but the 8 Elite is experimental: nobody has run it there yet.
 - **TRELLIS.2**, 6.4 GB, once.
 - **The background remover**, 0.2 GB, once. If you have used **Remove background** before, it may be there already.
-- **Only for repainting:** FLUX.2 Klein 4B and the face and hand detector (25 MB). See below.
+- **Only for repainting** (8 Gen 3 or newer): FLUX.2 Klein 4B and the face and hand detector (25 MB). See below.
 
 ## Steps
 
@@ -44,23 +44,23 @@ Measured on a Galaxy S25 Ultra (8 Elite), one run each, with the picture already
 
 The more of its space a thing fills, the longer it takes.
 
-**[OPEN: these three are runs of the 3D program alone, in an earlier state. A whole run in the app, with the cutting out and the newer colour steps, is still to be measured.]**
+<!-- OPEN --> **[OPEN: these three are runs of the 3D program alone, in an earlier state. A whole run in the app, with the cutting out and the newer colour steps, is still to be measured.]**
 
-**[OPEN: no other chip has been measured.]**
+<!-- OPEN --> **[OPEN: no other chip has been measured.]**
 
 ## Settings
 
 | setting | what it does |
 |---|---|
 | **Model** | TRELLIS.2 |
-| **Repaint with Klein 4B** | See below. Shown where the phone can run it |
+| **Repaint with Klein 4B** | See below. On an 8 Gen 3 or newer |
 | **Seed** | Random: a new 3D model each run. Open it and keep a number to make the same one again |
 
 The info button on a result shows its triangles, its seed and the time it took.
 
 ## Repaint with Klein 4B
 
-**[OPEN: this section stays only if the repainting is in the release. It has not run in the app on a phone yet.]**
+<!-- OPEN --> **[OPEN: this section stays only if the repainting is in the release. It has not run in the app on a phone yet.]**
 
 The shape comes out better than its colours: eyes are blurred, and small things such as buttons and trims are missing. With
 this switch on, FLUX.2 Klein 4B paints the finished 3D model from five sides, and the app lays that paint onto it.
@@ -68,7 +68,7 @@ this switch on, FLUX.2 Klein 4B paints the finished 3D model from five sides, an
 - You see the 3D model before the repainting starts. If you cancel, or if a step fails, you keep it.
 - A view that comes out wrong is painted again, up to twice. If it is still wrong, that side keeps its old colours.
 - Klein 4B is a download of its own (6.7 GB on an 8 Elite, see [Models](../models/index.md)).
-- **[OPEN: how much longer it takes. Measured so far on a Galaxy S25 Ultra: 36 s for one of the five views, and 15 to 19 s for all the steps that are not Klein's.]**
+- <!-- OPEN --> **[OPEN: how much longer it takes. Measured so far on a Galaxy S25 Ultra: 36 s for one of the five views, and 15 to 19 s for all the steps that are not Klein's.]**
 
 ## What to expect
 
