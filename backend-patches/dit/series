@@ -31,6 +31,7 @@
 # 324 (engine only): Krea 2 edits a picture as its edit LoRAs were trained (preset krea2_edit: the photo on the picture's own grid, Qwen3-VL sees it rightly) and takes ref_boost, a value the caller sends; 1 = as trained, no mask.
 # 328 (engine only): a GGUF that notes the real shape of a tensor stored in rows of 256 is read in that shape (#242)
 # 329 (engine only, host side of ggml-hexagon): a test switch for 107, GGML_HEXAGON_WIDE_ROW_RULE=0 leaves its rule out; unset, nothing changes. Set at all, the log names where products with rows over 65,535 bytes go.
+# 331 (engine only, host side of ggml-hexagon, NOT in a release): GGML_HEXAGON_W8A8_MIN_COLS = 64, 96, 128 or 256 lets the INT8 products choose rows and columns by a cost; unset, nothing changes. 256 should choose as today. Same bytes: sim-mm-ex runs each INT8 case with its other chunks.
 # 330 (engine only): NM_DIT_REF_ARGS, e.g. "preset=krea2_edit,ref_boost=2", takes the place of "preset=default" for an own-files model (Krea 2). Unset: as before. The log names what every edit was sent with.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
@@ -278,3 +279,4 @@ backend-patches/dit/324-krea2-edit.sdcpp.patch
 backend-patches/dit/328-gguf-noted-shape.sdcpp.patch
 backend-patches/dit/329-wide-row-rule-switch.ggml.patch
 backend-patches/dit/330-ref-args-from-the-app.patch
+backend-patches/dit/331-hexagon-int8-chunks-by-cost.ggml.patch

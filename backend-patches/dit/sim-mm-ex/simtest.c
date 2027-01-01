@@ -124,6 +124,33 @@ static void keep_2d(struct htp_tensor * w, struct htp_tensor * x, uint32_t nc, b
     memcpy((void *) (uintptr_t) w->data, orig, keep_bytes(w));
 }
 
+// dit/331: which rows and columns go together must not change a byte, in dit/136's op (run() below) and in dit/115's driver
+static int chunks_tried = 0;
+static void same_bytes(const char * what, const uint8_t * a, uint8_t * b, size_t n, int mc, int nc) {
+#ifdef CHUNK_CONTROL
+    b[n / 2] ^= 1;  // the check must notice one bit
+#endif
+    chunks_tried++;
+    if (memcmp(a, b, n) != 0) { printf("FARF chunks, %s: %d rows x %d columns give other bytes\n", what, mc, nc); keep_bad++; }
+    if (sim_w != sim_r) { printf("FARF chunks, %s: %u DMAs pushed, %u popped\n", what, sim_w, sim_r); keep_bad++; }
+}
+static void chunks_2d(struct htp_tensor * w, struct htp_tensor * x, bool fwht) {
+    const size_t out = (size_t) w->ne[1] * x->ne[1] * 4; const uint32_t ats = htp_mm_get_weight_aligned_tile_size(w->type);
+    uint8_t * first = NULL;
+    for (int mc = 64; mc < (int) x->ne[1] + 64; mc += 64) for (int nc = 32; nc <= (int) w->ne[1] && nc <= 96; nc += 32) for (int pipe = 0; pipe < 2; pipe++) {
+        struct htp_mm_w8a8_layout L; htp_mm_w8a8_layout_build(&L, w->ne[0], mc, nc, w->ne[1], ats, pipe, ctx.n_threads);
+        if (L.total > ctx.vtcm_size) continue;
+        struct htp_mm_kernel_params kp; memset(&kp, 0, sizeof(kp));
+        kp.m_chunk = mc; kp.n_chunk = nc; kp.pipeline = pipe; kp.n_threads = ctx.n_threads; kp.n_prefetch = fwht ? HTP_MM_W8A8_FLAG_FWHT : 0;
+        uint8_t * r = memalign(128, out); memset(r, 0, out); memset(ctx.vtcm_base, 0x5a, ctx.vtcm_size); sim_w = sim_r = 0;
+        if (hmx_w8a8_mm_2d_f32(&ctx, (float *) r, NULL, 0, (const float *) (uintptr_t) x->data, (const uint8_t *) (uintptr_t) w->data, x->ne[1], w->ne[0], w->ne[1], x->nb[1] / 4, w->nb[1],
+                               w->type, w->ne[1], w->ne[1], &kp, 1.0f, NULL, 0, 0, NULL, 0, 0) != 0) { printf("FARF chunks_2d: %d x %d failed\n", mc, nc); keep_bad++; }
+        if (!first) { first = r; continue; }
+        same_bytes("plain", first, r, out, mc, nc); free(r);
+    }
+    free(first);
+}
+
 // dit/128's inputs for the next case: the input scale, and the weight scale (0 none, 1 one value, 2 one a channel)
 static float X_SCALE = 1.0f, WS0 = 0.0011f;
 static int   WS      = 0;
@@ -298,6 +325,22 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     if (L.total_bytes > vsize) { printf("case too big: %u\n", (unsigned) L.total_bytes); return 1; }
     sim_w = sim_r = 0;
     const int rc = op_matmul_ex(&o);
+    if (I8) {  // dit/331
+        const size_t out = (size_t) ND * M * (f16_out ? 2 : 4);
+        uint8_t * first = malloc(out); memcpy(first, (void *) (uintptr_t) dst->data, out);
+        const struct htp_mm_kernel_params was = *kp;
+        for (int mc2 = 64; mc2 < M + 64; mc2 += 64) for (int nc2 = unit; nc2 <= N && nc2 <= 3 * unit; nc2 += unit) {
+            struct htp_mm_ex_i8_layout J; htp_mm_ex_i8_layout_build(&J, K, rtot, N, mc2, nc2, ctx.n_threads, ats);
+            if (J.total_bytes > vsize || (mc2 == mc && nc2 == nc)) continue;
+            kp->m_chunk = mc2; kp->n_chunk = nc2;
+            memset((void *) (uintptr_t) dst->data, 0, out); memset(vtcm, 0x5a, vsize); sim_w = sim_r = 0;
+            if (op_matmul_ex(&o) != HTP_STATUS_OK) { printf("FARF chunks: %d x %d failed\n", mc2, nc2); keep_bad++; }
+            same_bytes("joined", first, (uint8_t *) (uintptr_t) dst->data, out, mc2, nc2);
+        }
+        *kp = was; memcpy((void *) (uintptr_t) dst->data, first, out); free(first);
+        if (rtot == 0 && !swiglu && !WS) chunks_2d(w, x, I8 == 2);
+        sim_w = sim_r = 0;
+    }
     if (KEEP) {
         const size_t out = (size_t) ND * M * (f16_out ? 2 : 4);
         uint8_t * first = malloc(out), * orig[2];
@@ -475,9 +518,9 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     if (sim_past) { printf("FARF %d prefetches past the rotary angles\n", sim_past); keep_bad++; }
     const float rel = sqrtf(e2 / r2);
     const int bad = keep_bad || rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? (swiglu ? 0.085f : 0.06f) : I8 ? (swiglu || (situ && WS) ? 0.015f : 0.012f) : 0.004f))  /* swiglu: two such products multiplied, and no worse than the separate ops below */ || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2 + (I8 ? 1e-4f * l2 / r2 : 0)) + 1e-4f))  /* INT8: 1 % of the LoRA, whose first product is INT8 too (dit/137) */ || (heads && n_bits != 0 && !((rownorm || b) && dmax < 8e-3f * sqrtf(r2 / (ND * M)))  /* dit/252: a bias added in fp16, a norm after the store: one fp16 step of a value 8 times the rms */ && !(WS && !I8) && !((act == 7 || act == 9) && (act == 9 && f16_out ? steps <= 1 : dmax < (f16_out ? 1e-3f : 4e-6f) * sqrtf(r2 / (ND * M)))))  /* dit/161: last bits alone; 292: no value more than one fp16 step off */  /* dit/160: fp8's scale is in the HMX's output, not a product after it: the same error, other roundings */;
-    printf("simtest %s%s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ, at most %.1e of the rms %s\n",
+    printf("simtest %s%s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ, at most %.1e of the rms, %d other chunks %s\n",
            wtype == HTP_TYPE_Q4_0 ? "q4_0" : wtype == HTP_TYPE_MXFP4 ? "mxfp4" : wtype == HTP_TYPE_F8_E4M3 ? "fp8" : "f16 ", I8 == 2 ? " int8 rotated" : I8 ? " int8" : "", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
-           (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, dmax / sqrtf(r2 / (ND * M)), bad ? "WRONG" : "ok");
+           (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, dmax / sqrtf(r2 / (ND * M)), chunks_tried, bad ? "WRONG" : "ok");
     return bad;
 }
 
