@@ -1,6 +1,7 @@
 package com.abrah.nightmare.three
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import com.abrah.nightmare.ContextKey
 import com.abrah.nightmare.DeviceProbe
 import com.abrah.nightmare.DitEngine
@@ -152,7 +153,7 @@ object ObjectNode : NodeType {
             check(ObjectBrush.spec.installed(android)) { "it needs ${ObjectBrush.spec.label}: download it in Models" }
             check(DitEngine.isInstalled(android)) { "it needs the DiT engine: download it in Models" }
             check(PartDetector.isInstalled(android)) { "it needs ${PartDetector.LABEL}: download it in Models, Tools" }
-            val cutOut = checkNotNull(android.graphics.BitmapFactory.decodeFile(cutOf(made).path)) { "the picture it was made from is no longer held" }
+            val cutOut = checkNotNull(BitmapFactory.decodeFile(cutOf(made).path)) { "the picture it was made from is no longer held" }
             val tool = SolidEngine.painter(android, work) ?: error("this build has no painter")
             val brush = object : ObjectPainter.Brush {
                 override suspend fun load() = ObjectBrush.load(ctx)

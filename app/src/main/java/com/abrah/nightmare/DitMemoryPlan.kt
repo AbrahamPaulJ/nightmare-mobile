@@ -528,6 +528,9 @@ object DitMemoryPlan {
         return Footprint(whole, listOf("5" to (if (big) KREA_5_COST else KREA12_5_COST), "4" to 0L), if (big) FLOOR else KREA12_FLOOR)
     }
 
+    /** ⚠ Krea 2 below the 16 GB class only: what a 12 GB tester's phone kept free and still finished (1.6.177). */
+    private const val KREA12_FLOOR = 1_500_000_000L
+
     /**
      * ⭐⭐ The Krea edits below the 16 GB class: 2.75 GiB, whatever is free. S25, 2027-01-01, 768x768, 8 steps, one photo, the same Identity edit twice: 4 GiB
      * 137 s, 2.75 GiB 138 s, the same picture byte for byte. Most blocks are read again in every step either way (21 and 26 of 28), so more room buys nothing.
@@ -793,9 +796,6 @@ object DitMemoryPlan {
      * which FLUX.1 and the import rule also kept (its 2.2 GB headroom was this plus [IMPORT_OVERHEAD]).
      */
     const val FLOOR = 2_000_000_000L
-
-    /** ⚠ Krea 2 below the 16 GB class only: what a 12 GB tester's phone kept free and still finished (1.6.177). */
-    private const val KREA12_FLOOR = 1_500_000_000L
 
 
     /**
