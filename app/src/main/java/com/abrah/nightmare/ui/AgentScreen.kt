@@ -82,6 +82,7 @@ import com.abrah.nightmare.agent.AgentMode
 import com.abrah.nightmare.agent.ChatItem
 import com.abrah.nightmare.agent.Provider
 import com.abrah.nightmare.agent.SetupInput
+import com.abrah.nightmare.agent.WebSearch.WebProvider
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material.icons.filled.Delete
 import com.abrah.nightmare.canvas.RunLogState
@@ -488,6 +489,10 @@ internal fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> 
     var key by remember(config) { mutableStateOf("") }
     var model by remember(config) { mutableStateOf(config.model) }
     var instructions by remember(config) { mutableStateOf(config.instructions) }
+    // ⭐ The chat's web search switch and the provider it searches with (saved with the setup).
+    var webSearch by remember(config) { mutableStateOf(config.webSearch) }
+    var searchProvider by remember(config) { mutableStateOf(config.searchProvider) }
+    var searchKey by remember(config) { mutableStateOf("") }
     var profileName by remember { mutableStateOf("") }
     // ⚠ A saved setup holds its API key: forgetting one asks first (`docs/UI.md` §8.2).
     var forgetting by remember { mutableStateOf<String?>(null) }
@@ -608,13 +613,51 @@ internal fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> 
             minLines = 3, maxLines = 8,
             modifier = Modifier.fillMaxWidth(),
         )
+        // ⭐ Web search, on or off: off, the model is not offered web_search at all.
+        SwitchRow(
+            label = stringResource(R.string.agent_web_search),
+            hint = stringResource(R.string.agent_web_search_hint),
+            checked = webSearch,
+            onChange = { webSearch = it },
+        )
+        if (webSearch) {
+            // ⭐ The provider: the two free result pages, or a mainstream AI search API with its own key.
+            com.abrah.nightmare.canvas.Chooser(
+                label = stringResource(R.string.agent_search_provider),
+                hint = null,
+                options = WebProvider.entries.map { it.label },
+                current = searchProvider.label,
+                onPick = { label ->
+                    WebProvider.entries.firstOrNull { it.label == label }?.let {
+                        searchProvider = it
+                        searchKey = ""
+                    }
+                },
+            )
+            if (searchProvider.needsKey) {
+                StudioTextField(
+                    value = searchKey, onValueChange = { searchKey = it.trim() }, singleLine = true,
+                    label = { Text(stringResource(R.string.agent_search_key)) },
+                    placeholder = {
+                        if (config.hasSearchKey && config.searchProvider == searchProvider) Text(stringResource(R.string.agent_key_saved))
+                    },
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                searchProvider.keyPage?.let { page ->
+                    StudioTextButton(onClick = { runCatching { uri.openUri(page) } }) {
+                        Text(stringResource(R.string.agent_get_key, searchProvider.label))
+                    }
+                }
+            }
+        }
         StudioTextField(
             value = profileName, onValueChange = { profileName = it }, singleLine = true,
             label = { Text(stringResource(R.string.agent_profile_name)) },
             modifier = Modifier.fillMaxWidth(),
         )
         StudioButton(
-            onClick = { onSave(SetupInput(provider, base, if (phone) com.abrah.nightmare.vlm.PhoneChat.label else model, key.ifBlank { null }, instructions, profileName.ifBlank { null })) },
+            onClick = { onSave(SetupInput(provider, base, if (phone) com.abrah.nightmare.vlm.PhoneChat.label else model, key.ifBlank { null }, instructions, profileName.ifBlank { null }, webSearch = webSearch, searchProvider = searchProvider, searchKey = searchKey.ifBlank { null })) },
             // ⚠ A cloud provider needs a key, typed now or saved before: without one the setup closed
             // and every Send was refused in silence, the box clearing (the user, 2026-10-12).
             enabled = canSaveSetup(provider, base, model, key, ui.config),

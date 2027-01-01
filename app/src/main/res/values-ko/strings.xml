@@ -1467,6 +1467,10 @@
     <string name="agent_profile_name">이 이름으로 설정 저장… (선택)</string>
     <string name="agent_instructions">내 지시 (선택)</string>
     <string name="agent_instructions_hint">예: 항상 사실적으로; 영어로 답해; NSFW 괜찮음</string>
+    <string name="agent_web_search">웹 검색</string>
+    <string name="agent_web_search_hint">어시스턴트가 최신 정보를 인터넷에서 검색하고 출처를 밝힐 수 있게 합니다. 끄면 이미 아는 정보로만 답합니다.</string>
+    <string name="agent_search_provider">검색 제공자</string>
+    <string name="agent_search_key">검색 API 키</string>
     <string name="shell_unsaved">저장 안 됨</string>
     <string name="copy">복사</string>
     <string name="copied">복사했습니다</string>

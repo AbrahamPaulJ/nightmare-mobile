@@ -1484,6 +1484,10 @@
 <string name="agent_profile_name">名前を付けて設定として保存…（任意）</string>
 <string name="agent_instructions">カスタム指示（任意）</string>
 <string name="agent_instructions_hint">例：常に写実的に、英語で回答、NSFW 可</string>
+<string name="agent_web_search">ウェブ検索</string>
+<string name="agent_web_search_hint">アシスタントが最新の情報をウェブ検索し、出典を示せるようにします。オフでは既存の知識だけで答えます。</string>
+<string name="agent_search_provider">検索プロバイダー</string>
+<string name="agent_search_key">検索 API キー</string>
 <string name="shell_unsaved">未保存</string>
 <string name="copy">コピー</string>
 <string name="copied">コピーしました</string>

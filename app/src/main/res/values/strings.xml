@@ -1505,6 +1505,10 @@
     <string name="agent_profile_name">Save as a setup named… (optional)</string>
     <string name="agent_instructions">Your instructions (optional)</string>
     <string name="agent_instructions_hint">e.g. always photorealistic; answer in English; NSFW is fine</string>
+    <string name="agent_web_search">Web search</string>
+    <string name="agent_web_search_hint">Let the assistant search the internet for current facts and name its sources. Off: it answers from what it already knows.</string>
+    <string name="agent_search_provider">Search provider</string>
+    <string name="agent_search_key">Search API key</string>
     <string name="shell_unsaved">Unsaved</string>
     <string name="copy">Copy</string>
     <string name="copied">Copied</string>
