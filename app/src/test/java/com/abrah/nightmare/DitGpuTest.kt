@@ -435,6 +435,7 @@ class DitGpuTest {
         assertEquals("…never in less", "2.75", budget(edit, 3_500_000_000L))
         assertEquals("…with room", "4", budget(edit, 7 * gb))
         assertEquals("…nor ever whole", "4", budget(edit, 11 * gb))
+        assertEquals("a cap in the edit's key never makes it text to image", "2.75", budget(edit.copy(memoryBudget = "3"), 3_500_000_000L))
         assertEquals("a second reference", "4", budget(key(768, 1024, "image", "reference"), 5 * gb))
         assertEquals("a small edit", "2.75", budget(key(512, 512, "image"), 5 * gb))
         assertNotEquals("a small edit never runs in the engine started for less", plain, key(512, 512, "image"))
@@ -442,6 +443,22 @@ class DitGpuTest {
         DeviceProbe.measuredForTest(s25.copy(ramBytes = 15_500_000_000L))
         assertEquals("16 GB: text to image and a small edit share one launch", key(1024, 1024), key(512, 512, "image"))
         assertEquals("16 GB, short of memory", "2.75", budget(key(1024, 1024), 5 * gb))
+    }
+
+    /** ⭐ A model just stopped gives its memory back over a few seconds: a short reading is taken again before it refuses, and no longer than 5 s. */
+    @Test
+    fun aShortReadingIsTakenAgainBeforeItRefuses() {
+        val total = 3_090_000_000L
+        fun settled(first: Long, vararg later: Long, cancelled: Boolean = false): Pair<Long, Int> {
+            var slept = 0
+            val free = DitMemoryPlan.settledFree(total, first, { later.getOrElse(slept - 1) { later.last() } }, { cancelled }, { slept++ })
+            return free to slept
+        }
+        assertEquals("enough at once", 4_000_000_000L to 0, settled(4_000_000_000L, 0L))
+        assertEquals("not read", 0L to 0, settled(0L, 1L))
+        assertEquals("the stopped engine's memory comes back", 6_000_000_000L to 3, settled(3_000_000_000L, 3_000_000_000L, 3_050_000_000L, 6_000_000_000L))
+        assertEquals("it stays short", 2_500_000_000L to 10, settled(2_400_000_000L, 2_500_000_000L))
+        assertEquals("a Cancel does not wait", 2_400_000_000L to 0, settled(2_400_000_000L, 2_500_000_000L, cancelled = true))
     }
 
     /** ⭐ The sentence before a start that would end in the middle: Klein 9B on the NPU alone, from its smallest measured cost and 1 GB (S25, 2027-01-01). */

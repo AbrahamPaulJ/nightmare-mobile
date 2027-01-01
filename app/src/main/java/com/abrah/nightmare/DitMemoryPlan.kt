@@ -140,7 +140,8 @@ object DitMemoryPlan {
         // ⭐ Step 2 of the budget audit: ONE free-RAM rule ([footprint], [freeRamBudget]) on every RAM class.
         val fp = footprint(req, device)
         // ⚠ Not under a Klein 9B edit's own 4 GiB, unless it is as small as the one measured below that ([smallParts]).
-        val klein9Edit = keyBudget == KLEIN_EDIT_BUDGET && (fp === KLEIN9 || fp === KLEIN9_SMALL)
+        // ⚠ Any budget in the key, not "4" alone: a learned cap changes an edit's, and it must not pass for text to image then.
+        val klein9Edit = keyBudget != null && (fp === KLEIN9 || fp === KLEIN9_SMALL)
         val freeRam = when {
             fp == null || klein9Edit && !req.smallParts -> null
             else -> freeRamBudget(if (klein9Edit) KLEIN9 else fp, device.availBytes)
@@ -584,6 +585,23 @@ object DitMemoryPlan {
 
     /** ⚠ A choice, not a measurement, and YuE2's too ([com.abrah.nightmare.music.MusicModel.YUE_FLOOR]): Android closed the app at 0.53 GB free, 0.86 went well. */
     const val LEAST_FLOOR = 1_000_000_000L
+
+    /**
+     * ⭐ The free memory to decide by when a launch needs [total]: [first] when that is enough or unread, else read again every 0.5 s for up to 5 s, as the
+     * music models do ([com.abrah.nightmare.music.MusicNode]): a picture model just stopped gives its memory back over a few seconds.
+     * ⚠ [sleep] blocks on purpose: the launch holds a lock that only the thread that took it may give back, and a delay() can resume on another.
+     */
+    fun settledFree(
+        total: Long, first: Long, read: () -> Long, cancelled: () -> Boolean = { false }, sleep: () -> Unit = { Thread.sleep(500) },
+    ): Long {
+        var free = first
+        for (i in 0 until 10) {
+            if (free <= 0L || free >= total || cancelled()) break
+            sleep()
+            free = read()
+        }
+        return free
+    }
 
     /**
      * ⭐ Anima with a character reference ([SnapRef]), whole: ~4.1 GB plus ~0.5 GB a megapixel, the most it took. Measured in the app on the S25 (12 GB,
