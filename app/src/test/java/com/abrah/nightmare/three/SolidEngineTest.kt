@@ -47,7 +47,8 @@ class SolidEngineTest {
         }
 
         fun say(line: String) { said.write((line + "\n").toByteArray()); said.flush() }
-        fun go(): Boolean = stdin.readLine() == "go"
+        fun answer(): String? = stdin.readLine()
+        fun go(): Boolean = answer() == "go"
         override fun destroy() { killed = true; t.interrupt() }
         override fun getInputStream(): InputStream = stdout
         override fun getErrorStream(): InputStream = "".byteInputStream()
@@ -122,6 +123,31 @@ class SolidEngineTest {
         assertTrue(p.killed); assertFalse(went)
     }
 
+    /** ⭐ The engine paints a nearly black object once more. ⚠ The first painting is there by then: no room for the second never loses the object. */
+    @Test
+    fun aSecondColouringWithoutRoomKeepsTheFirst() {
+        fun painted(freeThen: Long): Pair<List<String?>, Int> {
+            free.set(8_000_000_000L)
+            val answers = mutableListOf<String?>()
+            val made = run(program = Program {
+                say("@3d stage 7/8 colour_decode need=2400 steps=0"); answers += answer(); say("@3d end 7/8 seconds=9")
+                free.set(freeThen)
+                say("@3d stage 6/8 colour need=1900 steps=12 again=1"); answers += answer()
+                if (answers.last() == "go") say("@3d step 1/12 seconds=3")
+                free.set(8_000_000_000L)
+                say("@3d stage 8/8 mesh need=1000 steps=0"); answers += answer()
+                out.writeBytes("glTF0123".toByteArray())
+                say("@3d done triangles=138870 bytes=8 seconds=9 file=x"); 0
+            })
+            return answers to made.triangles
+        }
+        assertEquals(listOf("go", "no", "go") to 138870, painted(freeThen = 2_000_000_000L))
+        assertTrue("the log says why", log.any { it.startsWith("[no second colouring: TRELLIS.2 needs 3.0 GB") })
+        seen.clear()
+        assertEquals(listOf("go", "go", "go") to 138870, painted(freeThen = 8_000_000_000L))
+        assertTrue("its steps are counted from the start again", Triple("adding the colours", 0, 12) in seen && Triple("adding the colours", 1, 12) in seen)
+    }
+
     /** The stage before it, or a picture model, gives its memory back over a few seconds. */
     @Test
     fun aStageWaitsForMemoryThatIsStillComingBack() {
@@ -172,6 +198,7 @@ class SolidEngineTest {
             assertNull(l, SolidLine.of(l))
         }
         assertEquals(SolidLine.Step(3, 12), SolidLine.of("@3d step 3/12 seconds=14 more=1"))
+        assertEquals(SolidLine.Stage(6, 8, "colour", 1900, 12, again = true), SolidLine.of("@3d stage 6/8 colour need=1900 steps=12 again=1"))
     }
 
     /** ⭐ Every stage has words in every language: [com.abrah.nightmare.phaseText] gives an unknown one back in English. */
