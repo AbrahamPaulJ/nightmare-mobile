@@ -43,6 +43,7 @@ class ReferenceRoomTest {
         assertTrue("the edit's budget relaunches it", relaunchFrees(klein, "flux2_klein_4b", "4"))
         assertTrue("another model relaunches it", relaunchFrees(klein, "flux2_klein_9b", null))
         assertFalse(relaunchFrees(klein.copy(memoryBudget = "4"), "flux2_klein_4b", "4"))
+        assertTrue("no edit runs in the smallest parts", relaunchFrees(klein.copy(model = "flux2_klein_9b", smallParts = true), "flux2_klein_9b", null))
     }
 
     @Test

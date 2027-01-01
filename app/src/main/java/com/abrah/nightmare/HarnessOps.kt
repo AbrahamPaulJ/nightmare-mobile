@@ -6853,6 +6853,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             ownEngine = want?.ownEngine == true,
             control = want?.control == true,
             nets = want?.nets ?: 0,
+            smallParts = want?.smallParts == true,
             clip = want?.clip,
         )) {
             is BackendProcess.Start.Failed -> {

@@ -61,6 +61,8 @@ object DitMemoryPlan {
         val control: Boolean = false,
         /** ⭐ Anima's small nets in this launch ([AnimaNets]), 0 for none: [netsFootprint]. A v79 phone with under ~6.5 GB free loads Anima in pieces for them, where plain Anima is always whole. */
         val nets: Int = 0,
+        /** ⭐ This launch may use Klein 9B's smallest parts ([ContextKey.smallParts]): only the key knows the picture's size and whether the run reads one. */
+        val smallParts: Boolean = false,
     )
 
     /**
@@ -86,7 +88,8 @@ object DitMemoryPlan {
 
     /** ⭐⭐ Both halves at once: the plan a launch for [req] gets on [device] with [learnedCap]. */
     fun plan(req: Request, device: Device, learnedCap: String? = null, maxVramOverride: String? = null): Plan =
-        launch(keyBudget(req, device, learnedCap), req, device, maxVramOverride)
+        // ⚠ As the app does it: a launch never sees the pictures ([BackendProcess.launchRequest]), only what the key says of them.
+        launch(keyBudget(req, device, learnedCap), req.copy(pictures = 0, smallParts = smallParts(req, device)), device, maxVramOverride)
 
     /**
      * ⭐ The launch key's budget: the request's own ([videoBudget] for a clip, [kleinEditBudget] for a picture), then
@@ -136,7 +139,8 @@ object DitMemoryPlan {
         val chip = lowArchDitBudget(spec, device.arch).takeIf { device.belowV79 && spec?.family != Family.WAN && !gpuStreams(req) }
         // ⭐ Step 2 of the budget audit: ONE free-RAM rule ([footprint], [freeRamBudget]) on every RAM class.
         val fp = footprint(req, device)
-        val freeRam = fp?.let { freeRamBudget(it, device.availBytes) }
+        // ⚠ Not under a Klein 9B edit's own 4 GiB: smaller parts were never measured with a picture ([KLEIN9]).
+        val freeRam = fp?.takeUnless { it === KLEIN9 && keyBudget == KLEIN_EDIT_BUDGET }?.let { freeRamBudget(it, device.availBytes) }
         // ⚠ The key's budget never RAISES the free-RAM one (a learned 2.25 over SnapRef's 2, [snapRefFootprint]): the smaller of the two.
         // ⭐ [oldGpuBudget] is for a phone short of memory; with room (or free memory unread) the chip's own reads less from storage.
         // ⚠ Nor for what only the launch knows: a 16-bit import, whose block alone is about 490 MB ([gpuStreams]), or a run the GPU has no room for.
@@ -331,10 +335,12 @@ object DitMemoryPlan {
     // ⚠ Not below v79: a chip there already runs every DiT at its own smaller budget ([lowArchDitBudget]: 2.75, Klein 9B
     // 2.25, v73 0.75 less, under the ~3.1 GB map), and a key budget would override it with this larger one.
     fun kleinEditBudget(family: Family, pictures: Int, w: Int, h: Int, ramBytes: Long, arch: Int): String? =
-        "4".takeIf {
+        KLEIN_EDIT_BUDGET.takeIf {
             family == Family.FLUX2 && pictures > 0 && w.toLong() * h > KLEIN_RESIDENT_EDIT_PX &&
                 ramBytes in 1 until Prefs.LOWRAM_BELOW_BYTES && arch !in 1..78
         }
+
+    private const val KLEIN_EDIT_BUDGET = "4"
 
     /** ⚠ The largest Klein edit measured to fit resident on a 12 GB phone ([kleinEditBudget]). */
     const val KLEIN_RESIDENT_EDIT_PX = 512L * 512L
@@ -486,11 +492,11 @@ object DitMemoryPlan {
                     if (spec.family == Family.ZIMAGE) it else it.copy(rungs = it.rungs.filter { r -> r.first != "4" } + listOf("4" to (if (big) IDEOGRAM_4_COST else IDEOGRAM12_4_COST), "2.75" to 0L))
                 }
             // ⭐ Klein 4B (GitHub #170): measured whole, it took a 12 GB Fold from 5.4 GB free to 534 MB at 1024² and lmkd
-            // closed the app; text to image only here (an edit's budget comes first, [kleinEditBudget]).
-            // ⚠⚠ TG-030 (a 16 GB 8 Elite Gen 5, 1.6.389): everything the Klein 4B rule does not cover (an edit, a 9B-sized DiT)
+            // closed the app. An edit follows it too, under its own 4 GiB at most ([kleinEditBudget]; Klein 9B's keeps that, [launch]).
+            // ⚠⚠ TG-030 (a 16 GB 8 Elite Gen 5, 1.6.389): everything the Klein rules do not cover (an import bigger than our 9B)
             // falls through to the import rule, as every FLUX.2 run did up to 1.6.364. Without it a 9.98 GB Klein 9B Q8_0
             // import edited whole from 10.3 GB free and Android killed it loading the DiT (every version since 1.6.365).
-            Family.FLUX2 -> (if (req.gpuWhole || req.pictures > 0) null else kleinFootprint(req, spec)) ?: importFootprint(spec, req.ditBytes)
+            Family.FLUX2 -> (if (req.gpuWhole) null else kleinFootprint(req, spec)) ?: importFootprint(spec, req.ditBytes)
             else -> importFootprint(spec, req.ditBytes)
         }
     }
@@ -518,14 +524,46 @@ object DitMemoryPlan {
     /**
      * ⭐ Klein 4B's text to image, whole: ~5.13 GB plus ~0.66 GB a megapixel. Measured in the app on the S25 (12 GB, 1024², 2026-12-19) with
      * its encoder released (`te=disk`, [ModelSpec.lowram]): 7.90 GB free to 2.08. The 4.58 before it (2026-12-09) was too low. Below that plus [FLOOR] it streams at 2.75 GiB with `all=disk`.
-     * Null for Klein 9B (its DiT alone is 5.6 GB; its edits have their own budget) and for an unknown size.
+     * Klein 9B has its own, [KLEIN9]. Null for an unknown size and for a DiT bigger than the built-in 9B's: an import, by its size ([importFootprint]).
      */
     private fun kleinFootprint(req: Request, spec: ModelSpec): Footprint? {
         val dit = req.ditBytes.takeIf { it > 0 } ?: catalogueDitBytes(spec)
+        if (dit in KLEIN4_DIT_MAX..builtInDitBytes(Family.FLUX2)) return if (req.smallParts) KLEIN9_SMALL else KLEIN9
         if (dit !in 1 until KLEIN4_DIT_MAX || req.width <= 0 || req.height <= 0) return null
         val mp = req.width.toLong() * req.height / 1_000_000.0
         return Footprint((KLEIN4_BASE + KLEIN4_PER_MP * mp).toLong(), listOf("2.75" to 0L))
     }
+
+    /**
+     * ⭐⭐ Klein 9B's text to image on the NPU. It had no entry here, so it was held whole at ANY free memory: on the S25 (12 GB, 1024², 1.6.501, 2027-01-01)
+     * 7.24 GB free fell to 0.97 at the first step and 5.36 to 1.40 while loading; both were stopped by hand.
+     * In parts, same day, one picture each, the same bytes (engine next18): 4 GiB took 4.12 GB, 30.6 s; 2.75 took 3.57, 33.6 s. Both counts hold the
+     * text encoder, which keeps its layers until the budget is full, so a smaller budget lowers it too. No LoRA in either.
+     * ⚠ An edit reaches this as well ([BackendProcess.launchRequest] has no pictures): above 512x512 on a phone below the 16 GB class it keeps its 4 GiB ([launch]),
+     * since with a reference one block alone needed 2,344 MB at 960x1024 (GitHub #35) and nothing under 4 was measured.
+     * ⚠ The whole cost is RECKONED, not measured: 6.3 GB is only what it had taken when it was stopped, so the DiT plus what Klein 4B took over its own (1.7 GB).
+     * ⚠ An import of the same file is the same run. S#7755 failed in parts (1.6.276, 2026-11-04) because that app gave an import the budget without
+     * `all=disk`: every block stayed loaded until the budget was full (segment 16 at 4 GiB, 25 at 5: 1,024 MB over nine blocks of 117). [launch] sets both since 1.6.361.
+     */
+    private val KLEIN9 = Footprint(7_300_000_000L, listOf("4" to 4_120_000_000L, "2.75" to 3_570_000_000L))
+
+    /**
+     * ⭐ …and for text to image up to 1024x1024 one smaller step, what the 8 Gen 2 runs at ([lowArchDitBudget]): 1.5 made the same bytes as 2.0 at 1024² on
+     * the S25 forced to v73. ⚠ Its memory on v79 is RECKONED, about 2.2 GB.
+     */
+    private val KLEIN9_SMALL = KLEIN9.copy(rungs = KLEIN9.rungs + ("1.5" to 0L))
+
+    /**
+     * ⭐ Whether [req], as the NODE asks it, may use [KLEIN9_SMALL]. ⚠ It is part of the launch key, so an edit or a larger picture starts the engine again
+     * and never runs in parts too small for it. Not on a 16 GB phone: there text to image and a small edit go on sharing one launch.
+     */
+    fun smallParts(req: Request, device: Device): Boolean {
+        val spec = req.spec ?: return false
+        return spec.family == Family.FLUX2 && spec.ownDitParts && !req.gpu && req.pictures == 0 && device.ramBytes in 1 until Prefs.LOWRAM_BELOW_BYTES &&
+            !device.belowV79 && req.width > 0 && req.height > 0 && req.width.toLong() * req.height <= SMALL_PARTS_PIXELS
+    }
+
+    private const val SMALL_PARTS_PIXELS = 1024L * 1024
 
     /**
      * ⭐ Anima with a character reference ([SnapRef]), whole: ~4.1 GB plus ~0.5 GB a megapixel, the most it took. Measured in the app on the S25 (12 GB,
@@ -779,8 +817,8 @@ object DitMemoryPlan {
         if (!spec.isCustom || !spec.isDit || ditBytes <= IMPORT_STREAM_FROM) return null
         // ⚠⚠ An import no bigger than its family's largest built-in runs as that built-in does (S#7755, 2026-11-04): a
         // tester's Klein 9B Q4_0 import (5,616 MB, leejet's own file) failed at 4 GiB on a 12 GB S25, segment 16/34 short
-        // by 0.9 MB (the graph-cut cache keeps 44 MB a segment; 5 GiB failed at 25/34). The built-in 9B renders whole
-        // there: S25, 768², 45 s, 857 MB free at the worst. This rule is for the fp16 MOSS kind, not a file we ship.
+        // by 0.9 MB, for want of `all=disk` ([KLEIN9]). Text to image has the built-in's
+        // own footprint since 2027-01-01 ([KLEIN9]). This rule is for the fp16 MOSS kind, not a file we ship.
         if (ditBytes <= builtInDitBytes(spec.family)) return null
         return Footprint(ditBytes + IMPORT_OVERHEAD, listOf("4" to 0L))
     }

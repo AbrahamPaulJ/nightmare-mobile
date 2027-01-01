@@ -1375,15 +1375,17 @@ class SdSampler(
         val pictures = (listOf("image", "reference") + EXTRA_REFS).count { node.inputs[it] != null }
         // ⭐ The edit's own budget and what this phone's NPU taught us (GitHub #97), in ONE place ([DitMemoryPlan.keyBudget]):
         // a changed budget in the key is what relaunches the backend.
+        val asked = DitMemoryPlan.Request(
+            ModelCatalog.byId(key.model), family, p["width"]?.toIntOrNull() ?: 0, p["height"]?.toIntOrNull() ?: 0, pictures,
+            gpu = ModelCatalog.byId(key.model)?.let { DitGpu.runs(it) } == true,
+        )
+        val phone = DitMemoryPlan.Device.of(DeviceProbe.caps())
         val capped = DitMemoryPlan.keyBudget(
-            DitMemoryPlan.Request(
-                ModelCatalog.byId(key.model), family, p["width"]?.toIntOrNull() ?: 0, p["height"]?.toIntOrNull() ?: 0, pictures,
-                gpu = ModelCatalog.byId(key.model)?.let { DitGpu.runs(it) } == true,
-            ),
-            DitMemoryPlan.Device.of(DeviceProbe.caps()),
+            asked, phone,
             learnedCap = if (family.dit) DeviceProbe.ditMapCapFor(key.model) else null,
         )
         val withBudget = (if (capped == null) key else key.copy(memoryBudget = capped))
+            .let { k -> if (DitMemoryPlan.smallParts(asked, phone)) k.copy(smallParts = true) else k }
             .let { k -> if (takesShift(family)) k.copy(flowShift = shiftOf(p)) else k }
             .let { k -> if (H3ImageEdit.isFor(family) && H3ImageEdit.startsFrom(node.copy(params = p))) k.copy(plainStart = true) else k }
             // ⭐ On the NPU whatever "Runs on" says: the adapter was measured nowhere else.

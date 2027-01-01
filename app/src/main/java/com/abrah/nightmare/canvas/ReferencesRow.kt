@@ -218,10 +218,10 @@ internal fun referenceFits(w: Int, h: Int, wired: Int, roomBytes: Long, streams:
 
 /**
  * ⚠ Pure: whether the edit's launch relaunches the backend now loaded ([launched]), so the memory it holds comes back
- * first: another model, or another key budget. Nothing loaded frees nothing.
+ * first: another model, another key budget, or Klein 9B started for text to image in its smallest parts. Nothing loaded frees nothing.
  */
 internal fun relaunchFrees(launched: com.abrah.nightmare.ContextKey?, modelId: String?, keyBudget: String?): Boolean =
-    launched != null && (launched.model != modelId || launched.memoryBudget != keyBudget)
+    launched != null && (launched.model != modelId || launched.memoryBudget != keyBudget || launched.smallParts)
 
 /** ⭐ Whether [node] gets the References row: a DiT edit sampler, the kind with [com.abrah.nightmare.SdSampler.EXTRA_REFS]. */
 internal fun nodeShowsReferences(node: com.abrah.nightmare.Node, types: Map<String, com.abrah.nightmare.NodeType>): Boolean =

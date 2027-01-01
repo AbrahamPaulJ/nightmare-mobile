@@ -27,8 +27,8 @@ class ImportBudgetTest {
 
     @Test
     fun aKlein9bImportTheSizeOfOursRunsAsOursDoes() {
-        // ⭐ S#7755: leejet's 5,616 MB Klein 9B Q4_0, imported with its own parts, 5.8 GB free on a 12 GB S25. At 4 GiB it
-        // failed at segment 16/34; the built-in renders whole there (768², 45 s).
+        // ⭐ S#7755: leejet's 5,616 MB Klein 9B Q4_0 is the built-in's file, so the import rule leaves it alone: its text to image
+        // has the built-in's own footprint ([DitMemoryPlan], the S#7755 row of DitMemoryPlanCasesTest).
         val klein9 = ModelCatalog.byId("flux2_klein_9b")!!.copy(isCustom = true)
         assertEquals(5_616_208_032L, BackendProcess.builtInDitBytes(Family.FLUX2))
         assertNull(BackendProcess.importBudget(klein9, 5_616_208_032L, 11L shl 30, 5_790L shl 20))

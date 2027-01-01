@@ -309,6 +309,8 @@ data class ContextKey(
     val control: Boolean = false,
     /** ⭐ …or by Anima's small nets ([AnimaNets]: which are in the file it is launched with, 0 for none). Never both at one launch. */
     val nets: Int = 0,
+    /** ⭐ Klein 9B text to image up to 1024x1024 on a phone below the 16 GB class: the only run that may use its smallest parts ([DitMemoryPlan.smallParts]). */
+    val smallParts: Boolean = false,
 ) {
     /**
      * ⭐ The clip this launch is for: a Wan clip streams when little memory is free AT LAUNCH ([DitMemoryPlan.footprint]).
@@ -321,7 +323,8 @@ data class ContextKey(
         (if (npu) " (NPU)" else "") + (flowShift?.let { " (shift $it)" } ?: "") + (if (plainStart) " (image to image)" else "") +
         (when (snapRef) { 0 -> ""; 1 -> if (snapRefStyle) " (SnapRef, style)" else " (SnapRef)"; else -> " (SnapRef, $snapRef characters)" }) +
         (snapRefStrength?.let { " (reference strength $it)" } ?: "") +
-        (if (ownEngine) " (own engine)" else "") + (if (control) " (ControlNet)" else "") + (when (nets) { 0 -> ""; AnimaNets.SCENE -> " (Inpaint fix)"; AnimaNets.POSE -> " (Pose)"; else -> " (Inpaint fix, Pose)" })
+        (if (ownEngine) " (own engine)" else "") + (if (control) " (ControlNet)" else "") + (when (nets) { 0 -> ""; AnimaNets.SCENE -> " (Inpaint fix)"; AnimaNets.POSE -> " (Pose)"; else -> " (Inpaint fix, Pose)" }) +
+        (if (smallParts) " (small parts)" else "")
 }
 
 /**

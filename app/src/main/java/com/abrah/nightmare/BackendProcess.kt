@@ -1113,6 +1113,18 @@ object BackendProcess {
             ?.mapNotNull { n -> Family.entries.firstOrNull { it.name.equals(n.trim(), ignoreCase = true) } }?.toSet().orEmpty()
 
     /**
+     * ⭐ Pure: the key a launch is recorded under ([launchedKey]), from what it was started with. ⚠ The next Run compares its own key with this one: a field
+     * left out here starts the engine again for every picture, or serves a run with an engine started for another. DitGpuTest asks for every field back.
+     */
+    internal fun keyStarted(
+        modelId: String, res: Res, memoryBudget: String?, npu: Boolean, flowShift: String?, plainStart: Boolean, snapRef: Int, snapRefStrength: String?,
+        snapRefStyle: Boolean, ownEngine: Boolean, control: Boolean, nets: Int, smallParts: Boolean,
+    ) = ContextKey(
+        ModelCatalog.backendTypeOf(modelId), modelId, res.width, res.height, memoryBudget, npu, flowShift, plainStart, snapRef, snapRefStrength, snapRefStyle,
+        ownEngine, control, nets, smallParts,
+    )
+
+    /**
      * ⭐ What a launch asks [DitMemoryPlan] for. ⚠ [res] is the launch KEY's size ([backendContextKey]: the model's native one), never the picture's: a
      * rule that needs that belongs in [DitMemoryPlan.keyBudget].
      */
@@ -1340,6 +1352,8 @@ object BackendProcess {
         control: Boolean = false,
         /** ⭐ [ContextKey.nets]: Anima's small nets beside its model. */
         nets: Int = 0,
+        /** ⭐ [ContextKey.smallParts]: Klein 9B may use its smallest parts for this launch. */
+        smallParts: Boolean = false,
         /** ⭐ [ContextKey.clip]: the clip this launch is for, held whole or streamed by the memory free now. */
         clip: DitMemoryPlan.Clip? = null,
     ): Start =
@@ -1421,7 +1435,7 @@ object BackendProcess {
                 DitRoute.trialFamilies = readGpuFamilies(context)
                 val ditDevice = DitMemoryPlan.Device.of(DeviceProbe.caps(), ErrorReport.availableRamBytes())
                 val ditReq = launchRequest(context, spec, res, gpu = dit && !npu && !diagnosing && DitGpu.runs(spec)).copy(
-                    snapRef = snapRef, snapRefStyle = snapRefStyle, snapRefWeighed = snapRefStrength != null, control = control, nets = nets, clip = clip,
+                    snapRef = snapRef, snapRefStyle = snapRefStyle, snapRefWeighed = snapRefStrength != null, control = control, nets = nets, clip = clip, smallParts = smallParts,
                 )
                 // ⭐⭐ GitHub #105: Klein 9B on the GPU route only when free RAM holds its streamed footprint now; short of it
                 // this launch takes the NPU route, as every launch did before ([DitMemoryPlan.gpuRouteFits]).
@@ -1866,8 +1880,8 @@ object BackendProcess {
                 // a launch key that can lie.
                 // ⚠ Null for an upscale-only process: it holds no checkpoint, so
                 // there is no context key and nothing for the readout to name.
-                launchedKey = if (upscalerOnly) null else ContextKey(
-                    ModelCatalog.backendTypeOf(modelId), modelId, res.width, res.height, memoryBudget, npu, flowShift, plainStart, snapRef, snapRefStrength, snapRefStyle, ownEngine, control, nets,
+                launchedKey = if (upscalerOnly) null else keyStarted(
+                    modelId, res, memoryBudget, npu, flowShift, plainStart, snapRef, snapRefStrength, snapRefStyle, ownEngine, control, nets, smallParts,
                 )
                 upscalerServer = upscalerOnly
                 restorerServer = upscalerOnly && restorer
