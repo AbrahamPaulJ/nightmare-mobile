@@ -16,7 +16,7 @@ jobs:
       matrix:
         arch: [v73, v75, v79]
         test: [guardtest 222, gelutest 223]  # 223 is not in the series, the 3D engine has it (engine-3d-step.yml)
-        include: [{arch: v81, test: gelutest 223}]  # guardtest on v81: "the product itself, rel-err 1.0000", cause not known (run 53121010133)
+        include: [{arch: v81, test: gelutest 223}]  # no guardtest on v81: SDK 6.6's simulator gives 0 for any fp16 HMX product there (run 53121823275)
     timeout-minutes: 30
     env:
       TEST: ${{ matrix.test }}
