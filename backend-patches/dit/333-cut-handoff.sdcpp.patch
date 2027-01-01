@@ -1,5 +1,75 @@
+diff --git a/src/core/compute_workspace.cpp b/src/core/compute_workspace.cpp
+index a40e2db..6413502 100644
+--- a/src/core/compute_workspace.cpp
++++ b/src/core/compute_workspace.cpp
+@@ -70,11 +70,26 @@ namespace sd {
+         if (measurement.buffers.empty()) {
+             return false;
+         }
+-        const bool grows = std::any_of(measurement.buffers.begin(), measurement.buffers.end(),
+-                                       [&](const BackendBufferSize& size) { return size.bytes > bytes(size.backend); });
++        // dit/333: a measurement counts the segment's outputs, which now lie outside, so the buffer may come out smaller. Without what it was
++        // prepared for, every segment would free it and build it again.
++        auto prepared = [&](ggml_backend_t backend) {
++            return std::find_if(prepared_.begin(), prepared_.end(), [&](const BackendBufferSize& size) { return size.backend == backend; });
++        };
++        const bool grows = std::any_of(measurement.buffers.begin(), measurement.buffers.end(), [&](const BackendBufferSize& size) {
++            auto before = prepared(size.backend);
++            return size.bytes > std::max(bytes(size.backend), before == prepared_.end() ? 0 : before->bytes);
++        });
+         if (measurement.scheduler != (scheduler_ != nullptr) || grows) {
+             release();
+         }
++        for (const auto& size : measurement.buffers) {
++            auto before = prepared(size.backend);
++            if (before == prepared_.end()) {
++                prepared_.push_back(size);
++            } else {
++                before->bytes = std::max(before->bytes, size.bytes);
++            }
++        }
+         return true;
+     }
+ 
+@@ -112,6 +127,7 @@ namespace sd {
+                 release();
+             }
+             if (allocator_ == nullptr) {
++                ++builds_;
+                 allocator_ = ggml_gallocr_new(ggml_backend_get_default_buffer_type(backend_));
+             }
+             auto signature = ggml_graph_cut::graph_layout(graph, true);
+@@ -245,6 +261,7 @@ namespace sd {
+         scheduler_          = nullptr;
+         scheduler_capacity_ = 0;
+         reservation_.clear();
++        prepared_.clear();
+         return true;
+     }
+ 
+diff --git a/src/core/compute_workspace.h b/src/core/compute_workspace.h
+index 7e73c23..71e9e1f 100644
+--- a/src/core/compute_workspace.h
++++ b/src/core/compute_workspace.h
+@@ -23,6 +23,8 @@ namespace sd {
+         std::vector<uint64_t> reservation_;
+         bool active_         = false;
+         size_t reservations_ = 0;
++        size_t builds_       = 0;
++        std::vector<BackendBufferSize> prepared_;  // dit/333: the largest measurements this workspace was prepared for
+ 
+         ggml_backend_sched_t make_scheduler(size_t graph_size);
+         bool needs_scheduler(ggml_cgraph* graph) const;
+@@ -58,6 +60,7 @@ namespace sd {
+         ggml_backend_t cpu_backend() const { return cpu_backend_; }
+         size_t bytes(ggml_backend_t backend) const;
+         size_t reservation_count() const { return reservations_; }
++        size_t build_count() const { return builds_; }
+     };
+ }
+ 
 diff --git a/src/core/ggml_runner.cpp b/src/core/ggml_runner.cpp
-index bd173e6..479f110 100644
+index bd173e6..54b857c 100644
 --- a/src/core/ggml_runner.cpp
 +++ b/src/core/ggml_runner.cpp
 @@ -1,5 +1,6 @@
@@ -22,15 +92,16 @@ index bd173e6..479f110 100644
  static size_t add_bytes(size_t a, size_t b) {
      return b > SIZE_MAX - a ? SIZE_MAX : a + b;
  }
-@@ -872,6 +879,7 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+@@ -872,6 +879,8 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
      enum { T_BIND, T_MEASURE, T_WEIGHTS, T_ALLOC, T_RESERVE, T_EXEC, T_STALL, T_CAPTURE, T_LOAD, T_N };
      int64_t seg_us[T_N] = {};
      int preloads        = 0;
 +    cut_cache_.counts   = {};
++    const size_t builds = workspace_.build_count();
      const int64_t seg_t0 = ggml_time_us();
      int64_t seg_tq       = seg_t0;
      auto lap             = [&](int i) { const int64_t n = ggml_time_us(); seg_us[i] += n - seg_tq; seg_tq = n; };
-@@ -911,8 +919,8 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+@@ -911,8 +920,8 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
          if (!workspace_.prepare(measurement)) {
              return fail_segment("workspace preparation");
          }
@@ -41,7 +112,7 @@ index bd173e6..479f110 100644
          auto ensure_capacity         = [&]() {
              sync_runtime_residency();
              auto requests = memory_requests(measurement.buffers, new_cache_bytes);
-@@ -934,6 +942,13 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+@@ -934,6 +943,13 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
          if (!workspace_.prepare(measurement) || !ensure_capacity()) {
              return fail_segment("workspace capacity check");
          }
@@ -55,14 +126,14 @@ index bd173e6..479f110 100644
          if (!workspace_.allocate(segment_graph, [&](ggml_backend_sched_t scheduler, ggml_cgraph* current) {
                  pin_multi_device_nodes(scheduler, current);
              })) {
-@@ -1009,6 +1024,10 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+@@ -1009,6 +1025,10 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
                   get_desc().c_str(), (ggml_time_us() - seg_t0) / 1e6, seg_us[T_EXEC] / 1e6, seg_us[T_STALL] / 1e6,
                   seg_us[T_WEIGHTS] / 1e6, seg_us[T_RESERVE] / 1e6, seg_us[T_CAPTURE] / 1e6, seg_us[T_ALLOC] / 1e6, seg_us[T_MEASURE] / 1e6,
                   seg_us[T_BIND] / 1e6, preloads, seg_us[T_LOAD] / 1e6);
 +        const auto& cuts = cut_cache_.counts;  // dit/333: of `capture` and `alloc`, what the outputs themselves took
-+        LOG_INFO("%s outputs between segments: %d handed over, %d copied (%d through the heap), %.0f MB in %.3fs, %d new buffers in %.3fs",
++        LOG_INFO("%s outputs between segments: %d handed over, %d copied (%d through the heap), %.0f MB in %.3fs, %d new buffers in %.3fs, working memory built %zu times",
 +                 get_desc().c_str(), cuts.handed, cuts.copied, cuts.host, cuts.bytes / (1024.0 * 1024.0), cuts.copy_us / 1e6,
-+                 cuts.made, cuts.make_us / 1e6);
++                 cuts.made, cuts.make_us / 1e6, workspace_.build_count() - builds);
      }
      if (segments_changed || peak_compute_bytes != logged_compute_bytes_) {
          for (const auto& entry : peak_compute_bytes) {

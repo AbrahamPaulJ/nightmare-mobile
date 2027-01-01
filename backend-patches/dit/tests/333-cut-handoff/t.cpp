@@ -1,5 +1,5 @@
 // dit/333: a made-up model in parts on the real runner, with everything a part can pass on. usage: t; a line a step: hash of the output, outputs handed
-// over, copied. Compiled with -fno-access-control: it reads the runner's counts.
+// over, copied, and how often the working memory was built since the step before. Compiled with -fno-access-control: it reads the runner's counts.
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -43,7 +43,8 @@ struct Parts : GGMLRunner {
             auto block = [&](ggml_tensor* h) { return ggml_add(c, h, ggml_silu(c, ggml_mul_mat(c, make_input(w[n++]), h))); };
             ggml_tensor* in  = make_input(x);
             ggml_tensor* ref = cut(ggml_scale(c, make_input(photo), 1.5f), "first", "photo");  // a reference picture: read by part 5 and the last
-            ggml_tensor* h   = cut(block(in), "first", "h");
+            ggml_build_forward_expand(g, ref);  // made first, so it lies in this part's peak: the part is measured larger than it is once its outputs lie outside
+            ggml_tensor* h   = cut(block(ggml_scale(c, in, .75f)), "first", "h");
             ggml_tensor* h1  = cut(block(h), "1", "h");                       // read by part 2 and again by part 3, a skip connection
             ggml_tensor* h2  = cut(block(h1), "2", "h");
             ggml_tensor* h3  = cut(ggml_add(c, block(h2), h1), "3", "h");
@@ -66,12 +67,14 @@ int main() {
     Parts run(cpu, loaded);
     run.photo = noise(5, D, N);
     for (int i = 0; i < 7; i++) run.w[i] = noise(100 + i, D, D);
+    size_t built = 0;
     for (int s = 0; s < 3; s++) {  // three steps of one picture
         run.x = noise(1000 + s, D, N);
         auto out = run.step();
         if (!out.has_value() || out->numel() != D * N) { printf("FAILED\n"); return 2; }
         unsigned long long h = 1469598103934665603ull; bool good = true; float top = 0;
         for (int64_t i = 0; i < out->numel(); i++) { uint32_t b; memcpy(&b, out->data() + i, 4); h = (h ^ b) * 1099511628211ull; good = good && std::isfinite(out->data()[i]); top = std::max(top, std::fabs(out->data()[i])); }
-        printf("%016llx %d %d%s\n", h, run.cut_cache_.counts.handed, run.cut_cache_.counts.copied, good && top > 0 ? "" : " BAD-NUMBERS");
+        const size_t now = run.workspace_.build_count();
+        printf("%016llx %d %d%s %zu\n", h, run.cut_cache_.counts.handed, run.cut_cache_.counts.copied, good && top > 0 ? "" : " BAD-NUMBERS", now - built); built = now;
     }
 }
