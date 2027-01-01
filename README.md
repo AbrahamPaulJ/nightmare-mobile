@@ -5,7 +5,7 @@ Anima, MOSS-Image, FLUX.2, Z-Image, Qwen Image, Ideogram 4.6, Wan 2.2 video and 
 over 110 ready models, plus your own from CivitAI, with ComfyUI-style nodes made for touch. Download a model once: after that,
 no server, no account, no cloud.
 
-No Snapdragon? Stable Diffusion 1.5 also runs on the CPU or GPU of Dimensity, Exynos and Tensor phones. More GPU and NPU support
+No Snapdragon? Stable Diffusion 1.5 also runs on the CPU or GPU of Dimensity, Exynos and Tensor phones, and NitroFusion 2 on the CPU. More GPU and NPU support
 for these phones is planned.
 
 **[Download the APK](https://github.com/AbrahamPaulJ/nightmare-mobile/releases/latest)** ·
@@ -19,7 +19,8 @@ for these phones is planned.
 or a 7 Gen 4. [What runs on your chip](#what-your-phone-needs).
 
 **No Snapdragon?** On a MediaTek Dimensity, Samsung Exynos or Google Tensor phone, Stable Diffusion 1.5 runs on the **CPU or GPU**: five
-models to download, or your own (experimental). The other models need a Snapdragon. [More](#without-a-snapdragon).
+models to download, or your own (experimental). NitroFusion 2 runs on the **CPU** there too, at 512x512, with 8 GB of RAM or more (experimental):
+a picture takes minutes, not seconds. The other models need a Snapdragon. [More](#without-a-snapdragon).
 
 <p align="center">
   <a href="https://abrahampaulj.github.io/nightmare-mobile/demo/"><img src="docs/media/demo-race.jpg" alt="15 text to image models racing on one Galaxy S25 Ultra, from Anything V5 in 3 seconds to Krea 2 Turbo in 1 minute 54; links to the 65 second demo video"></a>
@@ -191,6 +192,9 @@ Image to image and Inpaint, up to 512x512 (experimental):
   model uses the GPU where it can.
   On a Galaxy S25 Ultra, a 512x512 picture in 20 steps took about 1 min 20 s on the GPU and 2 min 10 s on the CPU; 384x384 on the CPU took 1 min 15 s. Other phones will differ.
 - If you try it, [please tell us](https://github.com/AbrahamPaulJ/nightmare-mobile/issues) how it goes.
+
+**NitroFusion 2** runs there too, on the CPU, for Text to image at 512x512 (experimental). It needs 8 GB of RAM or more and a download of about 6.1 GB,
+and a picture takes minutes, not seconds.
 
 Remove background and some upscalers run there too. The other picture models, video and Edit a face need a Snapdragon.
 

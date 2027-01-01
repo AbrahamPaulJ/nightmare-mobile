@@ -64,7 +64,7 @@ that is why it is so much quicker.
 
 ## Phones without a Snapdragon
 
-On MediaTek Dimensity, Exynos and Google Tensor, five Stable Diffusion 1.5 models run on the processor or the graphics chip (experimental):
+On MediaTek Dimensity, Exynos and Google Tensor, five Stable Diffusion 1.5 models run on the processor or the graphics chip, and NitroFusion 2 on the processor (experimental):
 see [My phone has no Snapdragon](which-phones.md#my-phone-has-no-snapdragon).
 
 SDXL runs there only as a model in MNN format that you import yourself with the **+** beside **Models**, on the graphics chip or the
