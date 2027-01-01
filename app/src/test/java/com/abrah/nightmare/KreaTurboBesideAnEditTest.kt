@@ -66,7 +66,10 @@ class KreaTurboBesideAnEditTest {
 
     /** ⚠ On every chip until a larger one has run on a phone. */
     @Test fun anEditStopsAt768() {
-        for (id in listOf(ModelCatalog.KREA2_EDIT, ModelCatalog.KREA2_IDENTITY)) assertEquals(id, 768 * 768, ModelCatalog.gen2EditMaxPixels(id))
+        for (id in listOf(ModelCatalog.KREA2_EDIT, ModelCatalog.KREA2_IDENTITY)) {
+            assertEquals(id, 768 * 768, ModelCatalog.gen2EditMaxPixels(id))
+            assertEquals("$id on an 8 Gen 2", 640 * 640, ModelCatalog.gen2EditMaxPixels(id, DeviceProbe.Caps(arch = 73, vtcmMb = 8, measured = true, soc = "SM8550", ramBytes = 12_000_000_000L)))
+        }
         assertEquals(null, ModelCatalog.gen2EditMaxPixels(ModelCatalog.KREA2_TURBO))
     }
 }

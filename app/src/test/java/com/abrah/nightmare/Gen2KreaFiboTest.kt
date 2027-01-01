@@ -122,10 +122,12 @@ class Gen2KreaFiboTest {
         assertNull("in any shape", ran(SdSampler.FIBO2.name, fibo.id, "image", 768, 1344))
         assertNull("no picture", ran(SdSampler.FIBO2.name, fibo.id, null, 960, 1280))
         assertNull("an import keeps what it could do", ran(SdSampler.FIBO2.name, "my_fibo_import", "image", 960, 1280))
-        // ⭐ The Krea edits stop at 768x768 there, in any shape; from words alone every size goes.
+        // ⭐ The Krea edits start and stop at 640x640 there, in any shape; from words alone every size goes.
         for (m in kreaEdits) {
-            assertNull(m.id, ran(SdSampler.KREA2_EDIT.name, m.id, "image", 768, 768))
-            assertNull(m.id, ran(SdSampler.KREA2_EDIT.name, m.id, "image", 640, 896))
+            assertEquals(m.id, Res(640, 640), m.bornAt)
+            assertNull(m.id, ran(SdSampler.KREA2_EDIT.name, m.id, "image", 640, 640))
+            assertNull(m.id, ran(SdSampler.KREA2_EDIT.name, m.id, "image", 512, 768))
+            assertTrue(m.id, ran(SdSampler.KREA2_EDIT.name, m.id, "image", 768, 768)!!.contains(said))
             assertTrue(m.id, ran(SdSampler.KREA2_EDIT.name, m.id, "image", 1024, 768)!!.contains(said))
             assertNull(m.id, ran(SdSampler.KREA2_EDIT.name, m.id, null, 1024, 1024))
         }

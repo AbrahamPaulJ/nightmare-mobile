@@ -15550,6 +15550,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun learnFromFailure(raw: String): String {
         val error = humanized(raw)
+        // ⭐ The NPU stopped in a run with a LoRA: the engine's old rule holds on this phone from now on ([LoraRowRule]). ⚠ Before the silent engine below: that can be the same fault.
+        if (LoraRowRule.learn(getApplication(), BackendProcess.launchedWithoutRowRule, BackendProcess.newestLaunch(), BackendProcess.launchAfterAbnormalEnd)) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
+            backend = BackendState.DOWN
+            say("hexagon: the NPU stopped with a LoRA, its wide rows stay off the matrix unit on this phone", bad = true)
+            return "$error. The app now uses a slower setting for LoRAs on this phone. Press Run again"
+        }
         // ⭐ An engine that hangs: stopped, or the next Run's request waits behind the one it is stuck in.
         if (stopIfSilent(raw)) return error
         // ⭐ GitHub #154 on 1.6.369: the first render after a Cancel or a crash failed to map. Not this phone's ceiling:

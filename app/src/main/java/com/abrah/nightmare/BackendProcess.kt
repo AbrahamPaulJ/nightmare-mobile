@@ -1002,6 +1002,11 @@ object BackendProcess {
     var launchedV73Qwen = false
         private set
 
+    /** ⭐ This launch left the engine's rule for a LoRA's wide rows out ([LoraRowRule]). */
+    @Volatile
+    var launchedWithoutRowRule = false
+        private set
+
     internal fun lowArchOpFilter(arch: Int, int8Only: Boolean = false, family: Family? = null): String = when {
         int8Only -> if (arch < 75 && family != Family.ZIMAGE) "CONCAT|SWIGLU" else "CONCAT"
         arch < 75 -> "CONV_2D_UPSCALE|CONCAT|SWIGLU|SITU"
@@ -1373,6 +1378,7 @@ object BackendProcess {
             launchedDitCeiling = null
             launchedNpuDecode = false
             launchedV73Qwen = false
+            launchedWithoutRowRule = false
             launchedDitModel = modelId.takeUnless { upscalerOnly }
             launchedHexAnima = false
             // ⭐ GitHub #154 on 1.6.369: the launch after a Cancel or a crash carries the doubt ([restartCleanInstead]).
@@ -1791,6 +1797,8 @@ object BackendProcess {
                         // wrong for Anima above. Off is 1.6.251's state. The S25 forced to v75 (Wan 14B 480x832
                         // 1 s): the same 700 MB compute, sampling 126 s against 138 fused, both clean; a real 8 Gen 3 owed.
                         if (belowV79) put("GGML_HEXAGON_OPFUSION", "0")
+                        // ⭐ A LoRA on an 8 Gen 2: without the engine's old rule until this phone's NPU objects ([LoraRowRule]).
+                        putAll(LoraRowRule.env(hc, LoraRowRule.holds(context)))
                         // ⭐ MOSS-Image's Qwen3.5 is not Qwen2's vocabulary: the engine reads its tokenizer.json from here
                         // (`dit/028`), and refuses to start without it.
                         // ⭐ Its own tokenizer, else whichever model holds it now ([ModelSpec.partFile]).
@@ -1814,6 +1822,7 @@ object BackendProcess {
                         // ⚠ Read back from what the engine really gets: a CPU pick and the diagnostic files come after [v73CpuVae].
                         val runsOn = get("NM_DIT_BACKEND")
                         launchedV73Qwen = QwenDecode.applies(spec, hc) && !diagnosing && runsOn != BlankDiagnosis.CPU_ALL
+                        launchedWithoutRowRule = get(LoraRowRule.KEY) == "0"
                         launchedNpuDecode = launchedV73Qwen && QwenDecode.vaeOnNpu(runsOn)
                         // ⭐ GitHub #104: the HexAnima skel's folder first on the route. ⚠ FastRPC reads DSP_LIBRARY_PATH before
                         // ADSP_LIBRARY_PATH, and the runners inherit it: without it `mega_open` failed 0x80000406 (S25, 1.6.372).
@@ -2362,6 +2371,7 @@ object BackendProcess {
             ) hmxFailedThisLaunch = true
         }
         RunFacts.backendLine(line)
+        LoraRowRule.line(line)
         synchronized(output) {
             output.addFirst(line)
             while (output.size > 400) output.removeLast()
