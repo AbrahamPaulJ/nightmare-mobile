@@ -975,6 +975,7 @@
     <string name="upscale_kept">Upscaled. Kept as a new result</string>
     <string name="info_time_upscale">Time · upscale</string>
     <string name="info_time_repaint">Time · repaint</string>
+    <string name="info_time_details">Time · details</string>
     <string name="info_time_ultrafix">Time · UltraFix</string>
     <string name="info_node">Node</string>
     <string name="info_fixed_prompt">Fixed prompt</string>
@@ -2296,10 +2297,13 @@
     <string name="save_object_downloads">3D object saved to Download/Nightmare</string>
     <string name="save_objects_downloads">3D objects saved to Download/Nightmare: %1$d</string>
     <string name="results_save_selected_body_objects">Pictures are written to Pictures/%1$s, clips to Movies/%1$s and 3D objects to Download/%1$s, each as a full-size file. A large selection can take a while and a lot of space.</string>
+    <string name="knob_object_details">Add details from image</string>
+    <string name="hint_object_details">Gives the object your picture\'s colours, and its front the fine details. Off shows it as the 3D model made it.</string>
     <string name="knob_repaint_object">Repaint with Klein 4B</string>
     <string name="hint_repaint_object">FLUX.2 Klein 4B paints the finished object from several sides. Takes longer.</string>
     <string name="status_view">Painting\u00A0%1$d\u00A0of\u00A0%2$d</string>
     <string name="run_object_not_repainted">The 3D object was not repainted: %1$s</string>
+    <string name="run_object_no_details">The details of the image were not added to the 3D object: %1$s</string>
     <string name="run_object_repainted_part">The repainting of the 3D object stopped: %1$s. What was painted is kept</string>
     <string name="info_repainted">Repainted with FLUX.2 Klein 4B</string>
     <string name="info_repainted_views">%1$s of %2$s views</string>

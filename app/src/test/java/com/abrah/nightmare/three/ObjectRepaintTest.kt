@@ -48,7 +48,7 @@ import org.robolectric.Shadows.shadowOf
 class ObjectRepaintTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val elite = DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11_500_000_000L)
-    private fun node(on: Boolean) = Node("output", MediaOutputNode.name, mapOf(ObjectNode.REPAINT to "$on"))
+    private fun node(on: Boolean) = Node("output", MediaOutputNode.name, mapOf(ObjectNode.REPAINT to "$on", ObjectNode.DETAILS to "false"))
     private fun flow(on: Boolean): Workflow = imageTo3dWorkflow().let { w ->
         w.copy(graph = Graph(w.graph.nodes.map { if (it.id == "output") it.copy(params = it.params + (ObjectNode.REPAINT to "$on")) else it }))
     }

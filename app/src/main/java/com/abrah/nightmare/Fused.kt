@@ -3539,7 +3539,8 @@ object MediaOutputNode : NodeType {
         Widget(CONTRAST, "float", "0", -1.0, 1.0),
         Widget(SATURATION, "float", "0", -1.0, 1.0),
         Widget(WARMTH, "float", "0", -1.0, 1.0, hintRes = R.string.hint_warmth),
-        // ⭐ Of a 3D object alone ([takesObject]), the only step there.
+        // ⭐ Of a 3D object alone ([takesObject]), the only steps there.
+        Widget(com.abrah.nightmare.three.ObjectNode.DETAILS, "bool", "true", hintRes = R.string.hint_object_details),
         Widget(com.abrah.nightmare.three.ObjectNode.REPAINT, "bool", "false", hintRes = R.string.hint_repaint_object),
         // ⚠⚠ **No `name` box.** It was the filename prefix for the gallery
         // write this node used to do, and that write is gone — autosave keeps

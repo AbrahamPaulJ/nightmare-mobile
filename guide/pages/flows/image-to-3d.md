@@ -33,8 +33,8 @@ description: "Make a 3D model (a GLB file) from one picture on the phone with TR
 
 ## How long it takes
 
-The 3D program alone, with the picture already cut out, took **about 5 and a half minutes** for a whole figure on a Galaxy S25 Ultra
-(8 Elite, two runs). Removing the background comes on top. The more of its space a thing fills, the longer it takes.
+**About 6 minutes** in the app on a Galaxy S25 Ultra (8 Elite, one run with other apps in use), from Run to the finished colours, removing
+the background included. The more of its space a thing fills, the longer it takes.
 
 ## Settings
 
@@ -49,5 +49,5 @@ The info button on a result shows its triangles, its seed and the time it took.
 
 - One thing with a clear shape comes out best: a toy, a tool, a piece of furniture, a figurine.
 - A face that looks straight at you comes out best. A small or turned one can smear.
-- The colours follow your picture. Where the 3D model fits it well, the front also takes its details from the picture itself.
+- The colours follow your picture. Where the 3D model fits it well, the front also takes its details from the picture itself. **Add details from image**, under Post-processing on the result, switches this off and on, without making the object again.
 - The side the picture does not show is made up, and small things such as eyes and buttons can be blurred.

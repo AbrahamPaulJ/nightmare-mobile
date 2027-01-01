@@ -36,6 +36,38 @@ object ObjectNode : NodeType {
     /** ⭐ A switch of the OUTPUT this node feeds ([com.abrah.nightmare.MediaOutputNode]), under Post-processing (Abraham, 2027-01-01), off at the start. */
     const val REPAINT = "repaint"
 
+    /**
+     * ⭐ "Add details from image" (Abraham, 2027-01-01), the other switch there, ON at the start: the photo's colours, and its details on the front
+     * ([ObjectPainter.colour]). ⚠ Absent is on: every flow made before it had the step.
+     */
+    const val DETAILS = "photo_details"
+
+    /** ⭐ The Output's switches of a 3D object, in the order they work. */
+    val SWITCHES = listOf(DETAILS, REPAINT)
+
+    /** ⭐ What is done to an object after it was made, each or both. */
+    data class Steps(val details: Boolean, val repaint: Boolean) {
+        internal fun params() = mapOf(DETAILS to "$details", REPAINT to "$repaint")
+    }
+
+    private const val COLOURED = "_coloured"
+    private const val PAINTED = "_painted"
+
+    /** ⭐ [DETAILS] on this Output. ⚠ No such step where the 3D pack holds no painter program ([SolidEngine.paints]). */
+    fun details(node: Node): Boolean = node.type == MediaOutputNode.name && !node.params[DETAILS].equals("false", ignoreCase = true) && detailsOffered
+
+    val detailsOffered: Boolean get() = SolidEngine.PACK.let { it == null || SolidEngine.paints(it) }
+
+    /** ⭐ What [node] asks for. */
+    internal fun steps(node: Node): Steps = Steps(details(node), repaints(node))
+
+    /** ⭐ …and what [file], made of the object in [plain], has had: by its name, so a step that failed is not claimed. */
+    internal fun stepsOf(plain: String, file: String): Steps =
+        File(file).nameWithoutExtension.removePrefix(File(plain).nameWithoutExtension).let { Steps(COLOURED in it, PAINTED in it) }
+
+    /** ⭐ A switch differs between the two. */
+    internal fun switched(was: Node, now: Node): Boolean = SWITCHES.any { was.params[it] != now.params[it] }
+
     /** ⭐ The still's side, on the node, in Results and in the Chat. */
     const val POSTER = 768
 
@@ -108,7 +140,7 @@ object ObjectNode : NodeType {
                 val cut = ObjectCut.of(android, photo) { ctx.freeEngine?.let { free -> runBlocking { free() } } }
                 picture.outputStream().use { check(cut.compress(Bitmap.CompressFormat.PNG, 100, it)) { "the cut out picture could not be written" } }
             }
-            val made = coloured(ctx, android, SolidEngine.make(android, picture, seed, ctx.onProgress), picture)
+            val made = SolidEngine.make(android, picture, seed, ctx.onProgress)
             // ⚠ A phone whose OpenGL refuses still keeps its object: the picture it was made from stands for it.
             val still = objectStill(made.file, POSTER) ?: photo
             picture.renameTo(cutOf(made.file))
@@ -119,40 +151,50 @@ object ObjectNode : NodeType {
     }
 
     /**
-     * ⭐ [plain] as the Output [node] hands it on: repainted where it asks for that, else as it is. The object is a node's finished value by then: it is on
-     * the page already, it stays when the person cancels, and a second Run with its seed paints without making it again.
+     * ⭐ [plain] as the Output [node] hands it on: with the photo's details and repainted, where it asks for that ([steps]), else as it is. The object is
+     * a node's finished value by then: it is on the page already, it stays when the person cancels, and a second Run with its seed does these steps
+     * without making it again.
      */
     suspend fun finished(ctx: NodeCtx, node: Node, plain: Value.Object): Value.Object {
         val android = ctx.android
-        if (android == null || !repaints(node)) return plain
-        val file = repainted(ctx, android, File(plain.path)) ?: return plain
+        if (android == null) return plain
+        val want = steps(node)
+        val made = File(plain.path)
+        var file = made
+        if (want.details) coloured(ctx, android, made, cutOf(made))?.let { file = it }
+        if (want.repaint) repainted(ctx, android, file, cutOf(made))?.let { file = it }
+        if (file == made) return plain
         val seen = objectStill(file, POSTER) ?: ctx.images.get(plain.posterId) ?: return plain.copy(path = file.absolutePath)
         return plain.copy(path = file.absolutePath, w = seen.width, h = seen.height, posterId = ctx.images.put(seen, id = objectPosterId(file)))
     }
 
     /**
-     * ⭐ [made] in the photo's colours ([ObjectPainter.colour]), whatever the Output's switch says; as it is when that fails, and the log says why.
-     * ⚠ No step at all where the 3D [pack] holds no painter program ([SolidEngine.paints]).
+     * ⭐ [made] in the photo's colours ([ObjectPainter.colour]) as a file beside it, which stays: the switch goes between the two. Null when that
+     * fails, and the person is told why, as of a repainting. ⚠ No step at all where the 3D [pack] holds no painter program ([SolidEngine.paints]).
      */
     internal suspend fun coloured(
-        ctx: NodeCtx, android: android.content.Context, made: Solid, picture: File, pack: com.abrah.nightmare.music.MusicEngine.Pack? = SolidEngine.PACK,
-    ): Solid {
-        if (pack != null && !SolidEngine.paints(pack)) return made
+        ctx: NodeCtx, android: android.content.Context, made: File, picture: File, pack: com.abrah.nightmare.music.MusicEngine.Pack? = SolidEngine.PACK,
+    ): File? {
+        if (pack != null && !SolidEngine.paints(pack)) return null
+        val to = File(made.parentFile, made.nameWithoutExtension + COLOURED + ".glb")
+        if (to.length() > 0) return to
         ctx.onProgress(Ops.Progress(0, 0, 0L, phase = "finishing the 3D object"))
-        val to = File(made.file.parentFile, made.file.nameWithoutExtension + "_coloured.glb")
-        val work = File(made.file.parentFile, "$OURS${System.nanoTime()}_colour").apply { mkdirs() }
+        val work = File(made.parentFile, "$OURS${System.nanoTime()}_colour").apply { mkdirs() }
+        var why = "its file could not be moved: is the storage full?"
         try {
             val out = SolidEngine.holding(android) {
-                ObjectPainter.colour(SolidEngine.painter(android, work, pack), made.file, picture, File(work, "coloured.glb"), log = ctx.log)
-            } ?: return made
-            if (!out.renameTo(to)) return made
-            made.file.delete()
-            return made.copy(file = to, bytes = to.length())
+                ObjectPainter.colour(SolidEngine.painter(android, work, pack), made, picture, File(work, "coloured.glb"), failed = { why = it }, log = ctx.log)
+            }
+            if (out?.renameTo(to) == true) return to
+            // ⚠ The next Run tries again.
+            ctx.dontCache()
+            ctx.failed(ctx.text(R.string.run_object_no_details, "The details of the image were not added to the 3D object: %1\$s", why))
+            return null
         } finally { work.deleteRecursively() }
     }
 
     /** ⭐ [made] painted ([ObjectPainter]), as a file beside it, or null: it stays as it is, and the person is told why. ⚠ Throws on a cancel alone. */
-    private suspend fun repainted(ctx: NodeCtx, android: android.content.Context, made: File): File? {
+    private suspend fun repainted(ctx: NodeCtx, android: android.content.Context, made: File, cut: File): File? {
         // ⚠ Named as this start's pictures are, so what a killed app leaves goes with them ([dropOldPictures]).
         val work = File(made.parentFile, "$OURS${System.nanoTime()}_paint").apply { mkdirs() }
         try {
@@ -160,7 +202,7 @@ object ObjectNode : NodeType {
             check(ObjectBrush.spec.installed(android)) { "it needs ${ObjectBrush.spec.label}: download it in Models" }
             check(DitEngine.isInstalled(android)) { "it needs the DiT engine: download it in Models" }
             check(PartDetector.isInstalled(android)) { "it needs ${PartDetector.LABEL}: download it in Models, Tools" }
-            val cutOut = checkNotNull(BitmapFactory.decodeFile(cutOf(made).path)) { "the picture it was made from is no longer held" }
+            val cutOut = checkNotNull(BitmapFactory.decodeFile(cut.path)) { "the picture it was made from is no longer held" }
             val tool = SolidEngine.painter(android, work) ?: error("this build has no painter")
             val brush = object : ObjectPainter.Brush {
                 override suspend fun load() = ObjectBrush.load(ctx)
@@ -178,15 +220,15 @@ object ObjectNode : NodeType {
             r.failed?.let {
                 ctx.dontCache()
                 val why = it.message ?: it.javaClass.simpleName
-                if (r.file == null) ctx.note(ctx.text(R.string.run_object_not_repainted, "The 3D object was not repainted: %1\$s", why))
-                else ctx.note(ctx.text(R.string.run_object_repainted_part, "The repainting of the 3D object stopped: %1\$s. What was painted is kept", why))
+                if (r.file == null) ctx.failed(ctx.text(R.string.run_object_not_repainted, "The 3D object was not repainted: %1\$s", why))
+                else ctx.failed(ctx.text(R.string.run_object_repainted_part, "The repainting of the 3D object stopped: %1\$s. What was painted is kept", why))
             }
-            val kept = File(made.parentFile, made.nameWithoutExtension + "_painted.glb")
+            val kept = File(made.parentFile, made.nameWithoutExtension + PAINTED + ".glb")
             return r.file?.let { f -> if (!f.renameTo(kept)) f.copyTo(kept, overwrite = true); kept }
         } catch (e: Exception) {
             if (ObjectPainter.cancelled(e)) throw e
             ctx.dontCache()
-            ctx.note(ctx.text(R.string.run_object_not_repainted, "The 3D object was not repainted: %1\$s", e.message ?: e.javaClass.simpleName))
+            ctx.failed(ctx.text(R.string.run_object_not_repainted, "The 3D object was not repainted: %1\$s", e.message ?: e.javaClass.simpleName))
             return null
         } finally {
             work.deleteRecursively()

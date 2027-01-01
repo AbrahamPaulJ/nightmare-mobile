@@ -956,6 +956,7 @@
 <string name="upscale_kept">アップスケールしました。新しい結果として保存されました</string>
 <string name="info_time_upscale">時間 · アップスケール</string>
 <string name="info_time_repaint">時間 · 塗り直し</string>
+    <string name="info_time_details">時間 · 細部</string>
 <string name="info_time_ultrafix">時間 · UltraFix</string>
 <string name="info_node">ノード</string>
 <string name="info_fixed_prompt">固定プロンプト</string>
@@ -2265,10 +2266,13 @@
     <string name="save_object_downloads">3Dオブジェクトを Download/Nightmare に保存しました</string>
     <string name="save_objects_downloads">Download/Nightmare に保存した3Dオブジェクト：%1$d</string>
     <string name="results_save_selected_body_objects">画像は Pictures/%1$s に、クリップは Movies/%1$s に、3Dオブジェクトは Download/%1$s に、それぞれフルサイズのファイルとして書き込まれます。大量に選択すると時間がかかり、容量も多く使います。</string>
+    <string name="knob_object_details">画像の細部を加える</string>
+    <string name="hint_object_details">画像の色を物体に移し、正面には細部も加えます。オフにすると、3D モデルが作ったままの物体になります。</string>
     <string name="knob_repaint_object">Klein 4B で塗り直す</string>
     <string name="hint_repaint_object">FLUX.2 Klein 4B が完成した物体を複数の方向から塗り直します。時間は長くなります。</string>
     <string name="status_view">塗り直し\u00A0%1$d/%2$d</string>
     <string name="run_object_not_repainted">3Dオブジェクトは塗り直されませんでした: %1$s</string>
+    <string name="run_object_no_details">画像の細部は3Dオブジェクトに加えられませんでした: %1$s</string>
     <string name="run_object_repainted_part">3Dオブジェクトの塗り直しが止まりました: %1$s。塗れた部分は残しています</string>
     <string name="info_repainted">FLUX.2 Klein 4B で塗り直し</string>
     <string name="info_repainted_views">%2$s 方向のうち %1$s 方向</string>

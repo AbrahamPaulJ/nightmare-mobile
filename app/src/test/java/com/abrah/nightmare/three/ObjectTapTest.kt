@@ -53,7 +53,7 @@ class ObjectTapTest {
     /** The flow with its seed set to 7, as a Run left it: [shown] on the Output. */
     private fun made(plain: Value.Object, shown: Value.Object) {
         val w = imageTo3dWorkflow()
-        val g = w.graph.withParams("object", mapOf(ObjectNode.SEED to "7")).withParams("output", mapOf(ObjectNode.REPAINT to "${shown != plain}"))
+        val g = w.graph.withParams("object", mapOf(ObjectNode.SEED to "7")).withParams("output", ObjectNode.stepsOf(plain.path, shown.path).params())
         // ⚠ From an empty canvas: of a node that is there already, the clips handed in are not taken ([HarnessViewModel.updateCanvas]).
         vm.openWorkflow(Workflow(Graph(emptyList()), emptyMap()))
         vm.updateCanvas(CanvasState(w.copy(graph = g)).copy(videos = mapOf("object" to plain.path, "output" to shown.path)))
@@ -66,9 +66,47 @@ class ObjectTapTest {
     private fun switch(on: Boolean) { vm.updateCanvas(vm.canvas.setParam("output", ObjectNode.REPAINT, "$on")); settle() }
     private fun isOn() = vm.canvas.workflow.graph.byId["output"]!!.params[ObjectNode.REPAINT] == "true"
 
+    private fun details(on: Boolean) { vm.updateCanvas(vm.canvas.setParam("output", ObjectNode.DETAILS, "$on")); settle() }
+    private fun steps() = ObjectNode.steps(vm.canvas.workflow.graph.byId["output"]!!)
+
+    /** ⭐ "Add details from image" (Abraham, 2027-01-01): on from the start, and turning it makes nothing again. */
+    @Test
+    fun theDetailsGoOffAndOnWithoutARun() {
+        assertTrue("on from the start", ObjectNode.details(imageTo3dWorkflow().graph.byId["output"]!!))
+        val plain = value("solid_7.glb"); val coloured = value("solid_7_coloured.glb")
+        made(plain, coloured)
+        details(false)
+        assertEquals(plain.path, vm.canvas.videos["output"]); assertEquals(plain.posterId, vm.canvas.previews["output"]!!.first)
+        details(true)
+        assertEquals(coloured.path, vm.canvas.videos["output"])
+        assertTrue("nothing was made again", asked.isEmpty())
+    }
+
+    /** ⭐ Made with it off: on, the step is a Run on that object's own seed. Stopped, the switch says what is shown. */
+    @Test
+    fun theDetailsAreAddedToTheObjectThatIsThere() {
+        val plain = value("solid_8.glb")
+        made(plain, plain)
+        details(true)
+        assertEquals(listOf(mapOf("object" to mapOf("seed" to "7"))), asked)
+        assertEquals(ObjectNode.Steps(details = false, repaint = false), steps())
+    }
+
+    /** ⭐ Both switches: each pair of them is an object of its own, and a repainting stopped leaves the details on. */
+    @Test
+    fun theTwoSwitchesDoNotMixUpTheirObjects() {
+        val plain = value("solid_9.glb"); val coloured = value("solid_9_coloured.glb")
+        made(plain, coloured)
+        switch(true)
+        assertEquals("the one with both is not there yet", 1, asked.size)
+        assertEquals(coloured.path, vm.canvas.videos["output"])
+        assertEquals(ObjectNode.Steps(details = true, repaint = false), steps())
+        assertEquals(ObjectNode.Steps(details = true, repaint = true), ObjectNode.stepsOf(plain.path, plain.path.removeSuffix(".glb") + "_coloured_painted.glb"))
+    }
+
     @Test
     fun switchedOnItRepaintsTheObjectThatIsThere() {
-        val plain = value("solid_1_coloured.glb")
+        val plain = value("solid_1.glb")
         made(plain, plain)
         switch(true)
         assertEquals("a Run on that object's own seed", listOf(mapOf("object" to mapOf("seed" to "7"))), asked)
@@ -79,7 +117,7 @@ class ObjectTapTest {
 
     @Test
     fun offAndOnAgainGoBetweenTheTwoWithoutARun() {
-        val plain = value("solid_2_coloured.glb"); val painted = value("solid_2_coloured_painted.glb")
+        val plain = value("solid_2.glb"); val painted = value("solid_2_painted.glb")
         made(plain, painted)
         switch(false)
         assertEquals(plain.path, vm.canvas.videos["output"]); assertEquals(plain.posterId, vm.canvas.previews["output"]!!.first)
@@ -91,7 +129,7 @@ class ObjectTapTest {
     /** ⚠ Everybody's first use: Klein 4B is not here yet, and a plain Run after its download would roll a seed and make another object. */
     @Test
     fun theRunAfterTheDownloadRepaintsTheSameObject() {
-        val plain = value("solid_4_coloured.glb")
+        val plain = value("solid_4.glb")
         made(plain, plain)
         vm.updateCanvas(vm.canvas.setParam("object", ObjectNode.SEED, "0").setParam("output", MediaOutputNode.AUTOSAVE, "false")); settle()
         vm.repaintRuns = { asked += it; vm.missingModel = MissingModel.Engine; null }
@@ -106,7 +144,7 @@ class ObjectTapTest {
     /** ⚠ Klein 4B is a long download: hidden meanwhile, its window comes back with the same wish. */
     @Test
     fun hidingTheDownloadKeepsTheRepainting() {
-        val plain = value("solid_6_coloured.glb")
+        val plain = value("solid_6.glb")
         made(plain, plain)
         vm.repaintRuns = { asked += it; vm.missingModel = MissingModel.Engine; null }
         switch(true)
@@ -122,7 +160,7 @@ class ObjectTapTest {
     /** ⭐ Not now: the window's wish ends with it. */
     @Test
     fun notNowForgetsTheRepainting() {
-        val plain = value("solid_5_coloured.glb")
+        val plain = value("solid_5.glb")
         made(plain, plain)
         vm.repaintRuns = { asked += it; vm.missingModel = MissingModel.Engine; null }
         switch(true)
@@ -134,7 +172,7 @@ class ObjectTapTest {
 
     @Test
     fun aChangedFlowWaitsForTheNextRun() {
-        val plain = value("solid_3_coloured.glb")
+        val plain = value("solid_3.glb")
         made(plain, plain)
         vm.updateCanvas(vm.canvas.setParam("object", ObjectNode.SEED, "8")); settle()
         switch(true)

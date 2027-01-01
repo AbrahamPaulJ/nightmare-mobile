@@ -153,16 +153,18 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
         private const val COLOUR_MS = 240_000L
 
         /**
-         * ⭐ [solid] with the photo's own colours and, where the two agree, its own pixels in front: every object gets this before it is shown.
-         * [cutOut]: the PNG the 3D program read. Null: it did not work, and [solid] is as good as it was. ⚠ Throws on a cancel alone.
+         * ⭐ [solid] with the photo's own colours and, where the two agree, its own pixels in front (the Output's [ObjectNode.DETAILS]).
+         * [cutOut]: the PNG the 3D program read. Null: it did not work, [failed] has the reason, and [solid] is as good as it was. ⚠ Throws on a cancel alone.
          */
-        suspend fun colour(tool: Tool?, solid: File, cutOut: File, out: File, limitMs: Long = COLOUR_MS, log: (String) -> Unit): File? = try {
+        suspend fun colour(tool: Tool?, solid: File, cutOut: File, out: File, limitMs: Long = COLOUR_MS, failed: (String) -> Unit = {}, log: (String) -> Unit): File? = try {
             checkNotNull(tool) { "there is no painter in this build" }
             checkNotNull(withTimeoutOrNull(limitMs) { tool.run("colour", solid.path, cutOut.path, out.path) }) { "the painter was not done after ${limitMs / 60_000} minutes" }
             out.also { check(it.length() > 0) { "the painter wrote nothing" } }
         } catch (e: Exception) {
             if (cancelled(e)) throw e
-            log("the object keeps the colours it was made with: ${e.message ?: e.javaClass.simpleName}")
+            val why = e.message ?: e.javaClass.simpleName
+            log("the object keeps the colours it was made with: $why")
+            failed(why)
             null
         }
 

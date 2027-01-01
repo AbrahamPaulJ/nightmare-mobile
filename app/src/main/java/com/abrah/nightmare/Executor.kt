@@ -366,7 +366,8 @@ object BackendHost : OpHost {
 /** ⭐ What a node says while it runs, by class ([NodeCtx]). */
 sealed interface Said {
     data class Stage(val text: String) : Said
-    data class Note(val text: String) : Said
+    /** [failed]: a part of the work broke, and the rest stands ([NodeCtx.failed]). */
+    data class Note(val text: String, val failed: Boolean = false) : Said
     data class Alert(val text: String) : Said
     data class Paused(val celsius: Double?) : Said
     data class Part(val what: com.abrah.nightmare.canvas.Doing.Counted.What, val n: Int, val of: Int) : Said
@@ -396,6 +397,8 @@ class NodeCtx(
      * listed in Info. ⚠ Not for advice, and not for what only the log needs. Logged too.
      */
     val note: (String) -> Unit = log,
+    /** ⭐ A [note] because a part of the work FAILED and the result stands without it: shown where the person is too, with the share icon ([com.abrah.nightmare.ui.FailureNotice]). */
+    val failed: (String) -> Unit = note,
     /** ⭐ About the phone or the next Run, not about this result: a toast ([BatteryHeat], a clip's kept frames). Logged too. */
     val alert: (String) -> Unit = log,
     /** ⭐ The engine waits for the battery to cool, at this many °C; null: it goes on. */
@@ -1253,6 +1256,7 @@ class Executor(
                         log = { line -> back { onLog(node.id, line) } },
                         stage = { line -> back { onLog(node.id, line); onSaid(node.id, Said.Stage(line)) } },
                         note = { line -> back { onLog(node.id, line); onWarn(node.id, line); onSaid(node.id, Said.Note(line)) } },
+                        failed = { line -> back { onLog(node.id, line); onWarn(node.id, line); onSaid(node.id, Said.Note(line, failed = true)) } },
                         alert = { line -> back { onLog(node.id, line); onWarn(node.id, line); onSaid(node.id, Said.Alert(line)) } },
                         paused = { c -> back { onSaid(node.id, Said.Paused(c)) } },
                         part = { p, n, of -> back { onSaid(node.id, Said.Part(p, n, of)) } },
