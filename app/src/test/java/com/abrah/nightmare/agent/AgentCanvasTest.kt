@@ -921,9 +921,60 @@ class AgentCanvasTest {
         vm.ops.images.remove("one")
         var used: String? = null
         vm.chatPictures.use(p) { used = it }
-        repeat(200) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); if (used == null) Thread.sleep(5) }
+        arrives { used != null }
         assertEquals("one", used)
         assertNotNull(vm.imageOf("one"))
+    }
+
+    /** ⭐ Waits for what a thread of the app's brings, a picture read from its file: that comes, late on a slow PC. */
+    private fun arrives(done: () -> Boolean) {
+        val until = System.nanoTime() + 20_000_000_000L
+        while (!done() && System.nanoTime() < until) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); if (!done()) Thread.sleep(5) }
+    }
+
+    /** ⭐ Save on an older picture of the Chat: its pixels are read from its file again, and what is saved is that picture, with its own seed. */
+    @Test
+    fun savingAnOldPictureOfTheChatWritesThatPicture() {
+        opened("txt2img")
+        val g = vm.canvas.workflow.graph
+        val sampler = g.nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }
+        val out = g.nodes.first { it.type == com.abrah.nightmare.MediaOutputNode.name }.id
+        val ran = vm.canvas.workflow.copy(graph = g.withParams(out, mapOf(com.abrah.nightmare.MediaOutputNode.AUTOSAVE to "false")))
+        vm.updateCanvas(vm.canvas.copy(workflow = ran))
+        fun pixels(colour: Int) = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(colour) }
+        fun land(id: String, seed: Long, colour: Int) {
+            vm.noteNodeRun(com.abrah.nightmare.NodeRun(sampler.id, sampler.type, com.abrah.nightmare.Outcome.RAN, 23_900, "seed $seed"))
+            vm.ops.images.put(pixels(colour), id = id)
+            val made = mapOf(out to com.abrah.nightmare.Value.Image(id, 8, 8))
+            vm.landBatchRun(com.abrah.nightmare.GraphRun(emptyList(), made, totalMs = 1))
+            vm.keepLanded(made, ran)
+        }
+        val red = android.graphics.Color.RED; val blue = android.graphics.Color.BLUE
+        land("one", 11, red)
+        val file = java.io.File(app.cacheDir, "one.png").apply { outputStream().use { pixels(red).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+        land("two", 22, blue)
+        vm.ops.images.remove("one")
+        assertNull("the control: its pixels are gone", vm.ops.images.get("one"))
+
+        val row = android.net.Uri.parse("content://${android.provider.MediaStore.AUTHORITY}/external/row/7")
+        val written = java.io.ByteArrayOutputStream()
+        var shown = false
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(android.provider.MediaStore.AUTHORITY, object : android.content.ContentProvider() {
+            override fun onCreate() = true
+            override fun query(u: android.net.Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = null
+            override fun getType(u: android.net.Uri): String? = null
+            override fun insert(u: android.net.Uri, v: android.content.ContentValues?): android.net.Uri = row
+            override fun delete(u: android.net.Uri, s: String?, a: Array<String>?) = 1
+            override fun update(u: android.net.Uri, v: android.content.ContentValues?, s: String?, a: Array<String>?): Int { shown = true; return 1 }
+        })
+        org.robolectric.Shadows.shadowOf(app.contentResolver).registerOutputStreamSupplier(row) { written }
+        vm.chatPictures.use(ChatItem.Picture(file.path, node = out, image = "one")) { vm.saveImage(it) }
+        arrives { shown }
+        assertTrue("it is in the gallery", shown)
+        val bytes = written.toByteArray()
+        assertEquals("the older picture, not the one on the canvas", red, android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size).getPixel(4, 4))
+        val said = String(bytes, Charsets.ISO_8859_1)
+        assertTrue("its own seed", "Seed: 11" in said && "Seed: 22" !in said)
     }
 
     /** ⭐⭐ More pictures than the session remembers flows of: an autosaved one is described by the flow Results kept, not by the canvas's. */

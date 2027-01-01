@@ -101,21 +101,23 @@ class ResultBesideTest {
     private fun show(flow: Workflow, postOpen: Boolean = true) {
         Prefs.setPostOpen(rule.activity, postOpen)
         state = CanvasState(flow).withView(null)
-        rule.setContent {
-            val phone = androidx.compose.ui.platform.LocalConfiguration.current
-            val held = if (!turned) phone else android.content.res.Configuration(phone).apply { screenWidthDp = phone.screenHeightDp; screenHeightDp = phone.screenWidthDp }
-            CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides held) { NightmareTheme(darkTheme = true) {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                    CanvasScreen(
-                        state = state, types = NODE_TYPES, status = emptyMap(), busy = log != null, image = null, onGesture = { state = it }, onEdit = { e -> state = e(state) },
-                        imageFor = { shown }, onRun = {}, onBack = {}, mainView = MainView.NODES, modelLabel = "MOSS-Image SFT (4-step model)",
-                        nodesVertical = true, zoom = zoom, onZoom = { zoom = it }, runLog = log ?: RunLogState(), runStatus = status,
-                        runCards = RunCards(com.abrah.nightmare.ModelCatalog.byId("moss_image_4step")!!, "NPU INT8"),
-                    )
-                }
-            } }
+        FastIdle.opening {
+            rule.setContent {
+                val phone = androidx.compose.ui.platform.LocalConfiguration.current
+                val held = if (!turned) phone else android.content.res.Configuration(phone).apply { screenWidthDp = phone.screenHeightDp; screenHeightDp = phone.screenWidthDp }
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides held) { NightmareTheme(darkTheme = true) {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                        CanvasScreen(
+                            state = state, types = NODE_TYPES, status = emptyMap(), busy = log != null, image = null, onGesture = { state = it }, onEdit = { e -> state = e(state) },
+                            imageFor = { shown }, onRun = {}, onBack = {}, mainView = MainView.NODES, modelLabel = "MOSS-Image SFT (4-step model)",
+                            nodesVertical = true, zoom = zoom, onZoom = { zoom = it }, runLog = log ?: RunLogState(), runStatus = status,
+                            runCards = RunCards(com.abrah.nightmare.ModelCatalog.byId("moss_image_4step")!!, "NPU INT8"),
+                        )
+                    }
+                } }
+            }
+            rule.waitForIdle()
         }
-        rule.waitForIdle()
     }
 
     private fun set(what: () -> Unit) { rule.runOnIdle(what); rule.waitForIdle() }
