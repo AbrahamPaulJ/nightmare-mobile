@@ -1,10 +1,10 @@
 #!/bin/bash
 # SD_TREE=<stable-diffusion.cpp with the series> SD_BUILD=<its CPU build: target stable-diffusion, static> bash run.sh
-# OLD_TREE=<the same without dit/176>: also proves that the built-in layout (q, k, v apart, no scale) builds the graph it did.
+# OLD_TREE=<the same without dit/176> OLD_BUILD=<its CPU build>: also proves that the built-in layout (q, k, v apart, no scale) builds the graph it did.
 set -euo pipefail
 D=$(cd "$(dirname "$0")" && pwd) O=$(mktemp -d); trap 'rm -rf "$O"' EXIT
 build() { g++ -std=c++17 -O2 -w -DGGML_MAX_NAME=160 -I"$1/include" -I"$1/src" -I"$1" -I"$1/ggml/include" -I"$1/ggml/src" -I"$1/thirdparty" "$D/mosstest.cpp" \
-  -o "$2" -Wl,--start-group $(find "$SD_BUILD" -name '*.a') -Wl,--end-group -lpthread -ldl -lm; }
+  -o "$2" -Wl,--start-group $(find "${3:-$SD_BUILD}" -name '*.a') -Wl,--end-group -lpthread -ldl -lm; }
 build "$SD_TREE" "$O/new"
 OFF="NM_LORA_FUSED=0 NM_MOSS_FFN_FUSED=0 NM_MOSS_QKV_FUSED=0 NM_MOSS_IMPORT_FUSED=0"
 cmp_() { python3 - "$1" "$2" <<'P'
@@ -53,10 +53,8 @@ for n in 0 1 2 3; do
   for t in q4_0 fp8; do same NO_EX=1 "$O/new" "env NM_MOSS_IMPORT_FUSED=0 $O/new" "qkv $t $n parts 0" "no MUL_MAT_EX, switch on and off"; done
 done
 if [ -n "${OLD_TREE:-}" ]; then
-  # the library is today's, so the runner's classes must be too (dit/333 gave them fields): of the old tree only the models' headers
-  cp -r "$OLD_TREE" "$O/oldtree"; rm -rf "$O/oldtree/src/core"; cp -r "$SD_TREE/src/core" "$O/oldtree/src/core"
-  ! cmp -s "$O/oldtree/src/model/diffusion/moss_image.hpp" "$SD_TREE/src/model/diffusion/moss_image.hpp" || { echo "the old tree has today's MOSS"; exit 1; }
-  build "$O/oldtree" "$O/old"
+  ! cmp -s "$OLD_TREE/src/model/diffusion/moss_image.hpp" "$SD_TREE/src/model/diffusion/moss_image.hpp" || { echo "the old tree has today's MOSS"; exit 1; }
+  build "$OLD_TREE" "$O/old" "$OLD_BUILD"  # its own library: with today's, the runner's classes have other fields than its headers say (dit/190, 333)
   for n in 0 1 2 3; do for t in q4_0 q8_0; do for r in 0 1; do same A=1 "$O/new" "$O/old" "split $t $n parts $r" "with and without dit/176"; done; done
     for t in q4_0 fp8; do same NM_MOSS_IMPORT_FUSED=0 "$O/new" "$O/old" "qkv $t $n parts 0" "switch off against without dit/176"; same NO_EX=1 "$O/new" "$O/old" "qkv $t $n parts 0" "no MUL_MAT_EX, with and without dit/176"; done; done
 fi
