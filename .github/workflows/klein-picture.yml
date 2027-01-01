@@ -162,7 +162,7 @@ jobs:
           curl -sfL --retry 5 -o $T/fp8.safetensors "$DIT" && tools/neutral $T/fp8.safetensors $T/n.safetensors && rm $T/fp8.safetensors || exit 1
           curl -fsSL --retry 5 -o $T/tae.safetensors "$TAE" || exit 1
           N=1024; [ $P = large ] && N=4096
-          tools/klein_check tokens=$N type=int8f32 prio=normal seconds=15000 model=$T/n.safetensors sum=0.0625 parts=5 swap=$T/five.bin words=words/$P.st decoder=$T/tae.safetensors png=got/$P.png 2>&1 | grep -v '^output'; [ ${PIPESTATUS[0]} = 0 ] || exit 1
+          tools/klein_check steps=4 tokens=$N type=int8f32 prio=normal seconds=15000 model=$T/n.safetensors sum=0.0625 parts=5 swap=$T/five.bin words=words/$P.st decoder=$T/tae.safetensors png=got/$P.png 2>&1 | grep -v '^output'; [ ${PIPESTATUS[0]} = 0 ] || exit 1
           [ $P = sign ] || exit 0
           for k in f16 w8; do tools/decode $T/tae.safetensors ref/$k/final.f32 got/engine-$k.png || exit 1; done
           python3 - <<'P'
