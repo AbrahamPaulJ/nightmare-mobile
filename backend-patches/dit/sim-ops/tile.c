@@ -2,9 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <hexagon_standalone.h>
-#include "hvx-base.h"
-#include "hvx-arith.h"
-#include "hvx-reduce.h"
+#include "hvx-utils.h"
 #include "hmx-utils.h"
 int main(void) {
     SIM_ACQUIRE_HVX;
