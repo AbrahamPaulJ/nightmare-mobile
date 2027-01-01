@@ -47,6 +47,7 @@ The info button on a result shows its triangles, its seed and the time it took.
 
 ## What to expect
 
-- One thing with a clear shape comes out best: a toy, a tool, a piece of furniture, a figurine. Faces come out soft.
-- The colours follow your picture.
+- One thing with a clear shape comes out best: a toy, a tool, a piece of furniture, a figurine.
+- A face that looks straight at you comes out best. A small or turned one can smear.
+- The colours follow your picture. Where the 3D model fits it well, the front also takes its details from the picture itself.
 - The side the picture does not show is made up, and small things such as eyes and buttons can be blurred.
