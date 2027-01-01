@@ -527,11 +527,13 @@ object DitMemoryPlan {
     }
 
     /**
-     * ⭐⭐ The Krea edits below the 16 GB class: 2.75 GiB, whatever is free. Measured on the S25 (2027-01-01, INT8, 768x768, 8 steps, one photo), the same Identity edit
-     * twice: 4 GiB 137 s and 5.0 GB taken (7.16 GB free to 2.20), 2.75 GiB 138 s and 2.8 taken (6.32 to 3.54), the same picture byte for byte. Most blocks are read
-     * again in every step either way (21 and 26 of 28), so more room buys nothing. ⚠ Not lower: with a photo the first block alone needs 2,133 MB, and 2 GiB failed.
-     * ⚠ Without a photo up to 1024x1024 as well: run at 4 GiB only (768x768: 3.9 GB taken, 602 MB to compute in against an edit's 1,349), at 2.75 RECKONED: fewer
-     * tokens there than in an edit at 768x768. ⚠ Larger ones keep Krea 2's 4 GiB: 2.75 is reckoned to end near 2 MP, and up to 2048x2048 is offered.
+     * ⭐⭐ The Krea edits below the 16 GB class: 2.75 GiB, whatever is free. S25, 2027-01-01, 768x768, 8 steps, one photo, the same Identity edit twice: 4 GiB
+     * 137 s, 2.75 GiB 138 s, the same picture byte for byte. Most blocks are read again in every step either way (21 and 26 of 28), so more room buys nothing.
+     * ⚠ Not lower: with a photo the first block alone needs 2,133 MB, and 2 GiB failed.
+     * ⚠ What it takes is known roughly, read as free memory lost: 2.8, 3.0 and 4.5 GB at 2.75 GiB, 3.8 to 5.0 at 4. The 4.5 was a 16-bit run whose engine held
+     * the same buffers as the 2.8 one, so the rest was the phone's. [KREA_EDIT_COST] is the smallest, for the sentence, which must not stop a run that would go.
+     * ⭐ Without a photo up to 1024x1024 as well: at 768x768 the same bytes as at 4 GiB, 57 s and 63; 1024x1024 is reckoned, with fewer tokens than that edit.
+     * ⚠ Larger ones keep Krea 2's 4 GiB: 2.75 is reckoned to end near 2 MP, and up to 2048x2048 is offered.
      */
     private const val KREA_EDIT_COST = 2_780_000_000L
     private val KREA_EDIT = Footprint(null, listOf("2.75" to KREA_EDIT_COST), KREA12_FLOOR)
