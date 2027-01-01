@@ -147,7 +147,7 @@ private fun StepLabel(label: String, word: String?, modifier: Modifier) {
  * filling the rest and following the tail, over a slowly moving gradient so a long render reads
  * as alive rather than frozen.
  *
- * The Default view shows it in the OUTPUT page's picture slot while a run goes — the pages stay,
+ * The Default view and Advanced show it in the OUTPUT page's picture slot while a run goes — the pages stay,
  * the run opens on that one ([NodeInspector]); no dialog on a tap there. Chat shows it in place of
  * its live card (`AgentScreen`), where a tap opens the whole log. One function, so the two cannot
  * drift (`docs/UI.md` §8).
