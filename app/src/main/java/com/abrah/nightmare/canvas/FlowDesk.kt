@@ -62,6 +62,8 @@ class FlowDesk(
     var runError by mutableStateOf<String?>(null)
     /** What it waits for the person to do: nothing failed. */
     var runWaits: String? = null
+    /** The report of the last one that failed or was cancelled, being written. */
+    var failedLog: kotlinx.coroutines.Deferred<String?>? = null
     var lastRunMs by mutableStateOf<Long?>(null)
     /** ⚠ Pictures a cancelled Run had already landed: [lastRunMs] is another run's for them. */
     var partialRun: Set<String> = emptySet()

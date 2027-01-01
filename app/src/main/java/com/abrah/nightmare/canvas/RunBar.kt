@@ -127,7 +127,7 @@ internal fun RunBar(
     /** ⚠ [status] is the other side's ([RunElsewhere]): its log is not this flow's, so a tap opens none. */
     others: Boolean = false,
     onCloseStatus: () -> Unit = {},
-    /** The failed run's own log (`HarnessViewModel.lastFailedLog`). */
+    /** This flow's failed run's own log (`HarnessViewModel.lastFailedLog`). */
     failedLog: suspend () -> String? = { null },
     /**
      * ⚠ Computed by the caller, which is the only scope with the run status and

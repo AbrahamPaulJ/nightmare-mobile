@@ -206,6 +206,23 @@ class ChatOwnFlowTest {
         assertNull(vm.missingModel)
     }
 
+    /** ⭐ …and a replacement goes into that flow alone, also where both name the same missing model. */
+    @Test
+    fun aReplacementGoesIntoTheFlowThatAsked() {
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        call("new_flow", """{"flow":"txt2img"}""")
+        val named = model(vm.canvas)!!
+        assertEquals("the control: both name it", named, model(vm.chatDesk.canvas))
+        val spec = ModelCatalog.byId(named)!!
+        val other = ModelCatalog.all.first { it.family == spec.family && it.id != named && !it.isCustom && !it.fill && !it.matte }
+        vm.on(vm.chatDesk) { vm.missingModel = HarnessViewModel.MissingModel.Checkpoint(named, other, substitute = true) }
+        // ⚠ Its download is on its way already: no test opens the network.
+        vm.installing = other.id
+        vm.downloadMissingModel()
+        assertEquals("the Chat's, which asked", other.id, model(vm.chatDesk.canvas))
+        assertEquals("Default's stays", named, model(vm.canvas))
+    }
+
     /** ⭐ "Send flow to Chat" gives a copy, "Open flow" on a picture of the Chat opens what made it in Default; each leaves the other side's flow alone. */
     @Test
     fun aFlowGoesFromOneSideToTheOther() {

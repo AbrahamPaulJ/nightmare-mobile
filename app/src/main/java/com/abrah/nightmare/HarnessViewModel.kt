@@ -3939,7 +3939,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private val chatFlowsFiled = HashSet<String>()
+    private val chatFlowsFiled = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     /** ⭐ [useChatPicture]'s flow for after a restart ([com.abrah.nightmare.agent.ChatStore.flowName]), once for each picture. */
     internal fun fileChatFlow(p: com.abrah.nightmare.agent.ChatItem.Picture) {
@@ -3947,7 +3947,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val name = com.abrah.nightmare.agent.ChatStore.flowName(p.path)
         if (!chatFlowsFiled.add(name)) return
         val types = typesFor(flow.graph)
-        viewModelScope.launch(Dispatchers.IO) { runCatching { chatStore.save(name, flow, types) }.onFailure { android.util.Log.w("Harness", "a chat picture's flow was not filed: $it") } }
+        viewModelScope.launch(Dispatchers.IO) { runCatching { chatStore.save(name, flow, types) }.onFailure { chatFlowsFiled -= name; android.util.Log.w("Harness", "a chat picture's flow was not filed: $it") } }
     }
 
     /** ⭐ The bin on such a picture: out of the Chat, and autosave's copy out of Results, as [clearOutput] has it. */
@@ -4993,7 +4993,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         when (val m = missingModel ?: return) {
             is MissingModel.Checkpoint -> {
-                if (m.substitute) flowOnto(m)
+                // ⚠ The flow that asked, and no more than that: what lands is for the whole app.
+                if (m.substitute) on(missingOn ?: desk) { flowOnto(m) }
                 if (other == null || m.offer.id !in downloadQueue) installModel(m.offer)
                 if (other != null && m.offer.id in downloadQueue) {
                     toast(text(R.string.download_starts_after, m.offer.label, downloadLabel(other)))
@@ -16024,23 +16025,22 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             "\n\nChip: " + DeviceProbe.caps().name
     }
 
-    /** ⭐ The report of the last Run that failed or was cancelled: a result keeps its own, and that one made none. Null: none yet. */
-    suspend fun lastFailedLog(): String? {
+    /** ⭐ The report of [of]'s last Run that failed or was cancelled: a result keeps its own, and that one made none. Null: none yet. */
+    suspend fun lastFailedLog(of: FlowDesk = desk): String? {
         // ⚠ Tapped in the moment the run ended, it is still being written; on a full phone it never is, so memory comes first.
-        failedLog?.let { return it.await() }
-        return withContext(Dispatchers.IO) { runCatching { failedLogFile.takeIf { it.isFile }?.readText() }.getOrNull() }
+        of.failedLog?.let { return it.await() }
+        return withContext(Dispatchers.IO) { runCatching { failedLogFile(of).takeIf { it.isFile }?.readText() }.getOrNull() }
     }
 
-    private var failedLog: kotlinx.coroutines.Deferred<String?>? = null
-
-    private val failedLogFile get() = java.io.File(getApplication<Application>().filesDir, "last_failed_run.txt")
+    private fun failedLogFile(of: FlowDesk) = java.io.File(getApplication<Application>().filesDir, if (of.chat) "last_failed_run_chat.txt" else "last_failed_run.txt")
 
     /** ⚠ The lines are read NOW: a Run that starts by itself after this one begins its own. */
     internal fun keepFailedLog(message: String?) {
         val lines = history.run()
-        failedLog = viewModelScope.async(Dispatchers.IO) {
+        val file = failedLogFile(desk)
+        desk.failedLog = viewModelScope.async(Dispatchers.IO) {
             val report = runCatching { errorReport(message, lines) }.getOrNull() ?: return@async null
-            runCatching { failedLogFile.writeText(report) }
+            runCatching { file.writeText(report) }
                 .onFailure { android.util.Log.w("Harness", "could not keep the failed run's log: ${it.message}") }
             report
         }

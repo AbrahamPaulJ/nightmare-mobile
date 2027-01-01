@@ -770,7 +770,7 @@ fun HarnessScreen(
                     onSet = vm::chooseLowRam, load = { vm.load?.let { shellLoadOf(it, vm.on(d) { vm.modelLabel }, words) } },
                 )
             },
-            failedLog = vm::lastFailedLog,
+            failedLog = { vm.lastFailedLog(d) },
             modelLabel = vm.on(d) { vm.modelLabel },
             build = com.abrah.nightmare.ui.AppBuild.of(BuildConfig.VERSION_NAME, DeviceProbe.caps()),
             backendUp = vm.backend == BackendState.UP,
