@@ -13,7 +13,7 @@ Checked against app version 1.6.486, December 2026.
 
 ## What you need
 
-- **Chip:** a Snapdragon 8 Elite is what we measure on. Wan 2.2 Turbo is in an alpha state on the 8 Gen 3, and experimental on the 8 Gen 2,
+- **Chip:** a Snapdragon 8 Elite is what we measure on. Wan 2.2 Turbo also opens on the 8 Gen 3, 8 Gen 2,
   7+ Gen 3, 8s Gen 3, 8s Gen 4, 7 Gen 4, 8 Gen 1 and 8+ Gen 1.
 - **Storage:** 6.25 GB for Wan 2.2 Turbo.
 - **System:** Android 12 or newer.

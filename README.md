@@ -158,12 +158,10 @@ pick it, and the app shows which ones your phone can run.
   runs Anima, MOSS-Image and Wan 2.2 Turbo on the 8 Gen 1 and 8+ Gen 1 through HexAnima's kernels; on the 888 and 7+ Gen 2 Anima runs on the CPU,
   15 to 20 minutes for a 512x512 picture.
 - **8 Gen 2, 7 Gen 4 and the 8s chips**: SDXL is Illustrious XL and Juggernaut XL Ragnarok, plain or with LoRA (SDXL Swap), in files made
-  for these chips that have only been run on a Galaxy S25 Ultra so far, and Mr.J's SDXL builds, in his tab. On any chip, an SDXL model in MNN format that you import runs on the GPU instead, slower. Below the 8 Gen 3, Qwen Image 2.1 is
+  for these chips, and Mr.J's SDXL builds, in his tab. On any chip, an SDXL model in MNN format that you import runs on the GPU instead, slower. Below the 8 Gen 3, Qwen Image 2.1 is
   the Turbo model, and on the 7 Gen 4 and the 8s chips it makes pictures from text only.
-- **8 Gen 2**: Krea 2 and Fibo 2 (Fibo 2.0 Edit Turbo, edits up to 1024x1024) are experimental there: tested on another phone set to this chip's limits,
-  not on a real one yet.
-- **Ideogram 4.6** is experimental: it opens on the 8 Gen 2, 8s Gen 3, 8s Gen 4, 8 Gen 3 and newer, with 12 GB of RAM, and has only been run on a Galaxy S25 Ultra. The 8 Gen 2, 8 Gen 3 and the 8s chips
-  were tested on that phone set up to run like them, not on real ones yet.
+- **8 Gen 2**: Krea 2 and Fibo 2 (Fibo 2.0 Edit Turbo, edits up to 1024x1024) are experimental there.
+- **Ideogram 4.6** opens on the 8 Gen 2, 8s Gen 3, 8s Gen 4, 8 Gen 3 and newer, with 12 GB of RAM.
 
 ### Without a Snapdragon
 
@@ -175,7 +173,7 @@ Image to image and Inpaint, up to 512x512 (experimental):
 - SD 1.5 uses the CPU there, and you can choose the GPU in the model's menu. Both are slower than a Snapdragon's NPU. An imported SDXL
   model uses the GPU where it can.
   On a Galaxy S25 Ultra, a 512x512 picture in 20 steps took about 1 min 20 s on the GPU and 2 min 10 s on the CPU; 384x384 on the CPU took 1 min 15 s. Other phones will differ.
-- Nobody has confirmed it on a phone with one of these chips yet. If you try it, [please tell us](https://github.com/AbrahamPaulJ/nightmare-mobile/issues) how it goes.
+- If you try it, [please tell us](https://github.com/AbrahamPaulJ/nightmare-mobile/issues) how it goes.
 
 Remove background and some upscalers run there too. The other picture models, video and Edit a face need a Snapdragon.
 

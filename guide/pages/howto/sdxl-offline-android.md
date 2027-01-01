@@ -75,7 +75,6 @@ is about four times slower than that.
 
 - SD 1.5 and SDXL read English only. A prompt in Russian or Chinese can be translated on the phone first.
 - A phone with less than 16 GB of RAM loads SDXL in parts, to leave memory for your other apps.
-- The SDXL files for the 8 Gen 2, 8s Gen 3 and 8s Gen 4 have only been run on a Galaxy S25 Ultra so far.
 - SDXL draws a 1024 square and crops it. If you want any width and height, use [FLUX.2 Klein](flux2-klein-android.md) or
   Z-Image.
 

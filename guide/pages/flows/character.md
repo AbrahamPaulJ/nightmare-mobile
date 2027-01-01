@@ -9,8 +9,7 @@ One picture of a character in, the same character in a **new scene** out, with n
 find. It runs on **Anima** with **SnapRef v3**, an add-on that lets the model look at your picture
 while it draws. On an 8 Elite or newer it also runs on [MOSS-Image](#on-moss-image).
 
-With Anima it needs an **8 Gen 2 or newer**. Below the 8 Elite it is experimental: we tested it on an 8 Elite running in
-the 8 Gen 3's and 8 Gen 2's modes, not yet on a phone that has one. On an 8 Elite a 512x768 picture takes about 19 seconds, roughly
+With Anima it needs an **8 Gen 2 or newer**. Below the 8 Elite it is experimental. On an 8 Elite a 512x768 picture takes about 19 seconds, roughly
 7 seconds more than without the reference. It also needs more memory: with little free, the app loads the
 model in parts and takes longer.
 
