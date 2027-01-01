@@ -412,8 +412,8 @@ class DitGpuTest {
         DeviceProbe.measuredForTest(s25)
         val k9 = ModelCatalog.byId("flux2_klein_9b")!!
         val gb = 1_000_000_000L
-        fun key(w: Int, h: Int, vararg wires: String) = SdSampler.FLUX2.contextKey(
-            Node("a", SdSampler.FLUX2.name, mapOf("model" to k9.id, "width" to "$w", "height" to "$h"), wires.associateWith { Source("p", "image") }),
+        fun key(w: Int, h: Int, vararg wires: String, more: Map<String, String> = emptyMap()) = SdSampler.FLUX2.contextKey(
+            Node("a", SdSampler.FLUX2.name, mapOf("model" to k9.id, "width" to "$w", "height" to "$h") + more, wires.associateWith { Source("p", "image") }),
         )
         fun budget(k: ContextKey, free: Long) = DitMemoryPlan.launch(
             k.memoryBudget, BackendProcess.launchRequest(ctx, k9, Res(k.width, k.height), gpu = false).copy(smallParts = k.smallParts),
@@ -425,6 +425,10 @@ class DitGpuTest {
         assertEquals("…up to where 4 GiB fits, never 2.75", "2", budget(plain, 6_110_000_000L))
         assertEquals("with room", "4", budget(plain, 7 * gb))
         assertEquals("a larger picture", "2.75", budget(key(1280, 1280), 5 * gb))
+        for (fix in listOf(com.abrah.nightmare.detail.Detailer.FIX_FACES, com.abrah.nightmare.detail.Detailer.FIX_HANDS)) {
+            assertEquals("$fix reads a picture in the same engine", "2.75", budget(key(1024, 1024, more = mapOf(fix to "true")), 5 * gb))
+            assertEquals("$fix on the measured edit", "2.75", budget(key(768, 1024, "image", more = mapOf(fix to "true")), 5 * gb))
+        }
         assertEquals("an edit larger than the measured one keeps what it had", "4", budget(key(1024, 1024, "image"), 5 * gb))
         val edit = key(768, 1024, "image")
         assertEquals("the measured edit", "2.75", budget(edit, 5 * gb))
