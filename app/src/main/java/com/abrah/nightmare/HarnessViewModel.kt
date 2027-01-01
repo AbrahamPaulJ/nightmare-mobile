@@ -10335,6 +10335,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ An upscaler NAMED here is chosen, also when it is the default by now.
             val named = was.params[MediaOutputNode.UPSCALER] != n.params[MediaOutputNode.UPSCALER]
             if (named || PostSteps.read(was) != PostSteps.read(n)) postLooks.sync(n.id, PostSteps.read(was))
+            if (was.params[com.abrah.nightmare.three.ObjectNode.REPAINT] != n.params[com.abrah.nightmare.three.ObjectNode.REPAINT]) syncObject(n.id)
         }
     }
 
@@ -14927,9 +14928,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private var retryAfterLearning = false
     private var autoRetry = false
 
-    fun runCanvas() = runCanvas(auto = false)
+    fun runCanvas(): String? = runCanvas(auto = false)
 
-    private fun runCanvas(auto: Boolean) = run("canvas", ::canvasModels) {
+    /** [pinned]: seeds for this Run alone ([HarnessOps.runWorkflow]). */
+    private fun runCanvas(auto: Boolean, pinned: Map<String, Map<String, String>> = emptyMap()): String? = run("canvas", ::canvasModels) {
         autoRetry = auto
         BackendProcess.runStarts(repeat = auto)
         lookKeeper.flush()
@@ -15020,6 +15022,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val r = try { ops.runWorkflow(
             ran,
             fixed = fixed,
+            pinned = pinned,
             onPreview = { id, bytes -> showLivePreview(id, bytes, livePrior) },
             // ⭐ Named before it runs, so a 24 s sampler is a node with a name
             // rather than a frozen screen.
@@ -15137,6 +15140,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val videos = com.abrah.nightmare.canvas.videosAfter(canvas.videos, r.outputs)
         if (videos != canvas.videos) canvas = canvas.copy(videos = videos)
         rememberRanFlow(r, ran, fixed, beside)
+        noteObjects(ran.graph, r.outputs)
 
         // ⭐⭐⭐ **Autosave**: the output node says every Run is worth keeping,
         // so it is kept here — with the flow, the seed and the prompt, exactly
@@ -15282,7 +15286,83 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 postLooks.follow(n.id)
                 val was = ran.byId[n.id] ?: continue
                 if (PostSteps.read(was) != PostSteps.read(n)) postLooks.sync(n.id, PostSteps.read(was))
+                if (was.params[com.abrah.nightmare.three.ObjectNode.REPAINT] != n.params[com.abrah.nightmare.three.ObjectNode.REPAINT]) syncObject(n.id)
             }
+        }
+    }
+
+    // ---- repainting the 3D object that is there -----------------------------------------------------
+
+    private val objectLooks = com.abrah.nightmare.three.ObjectLooks()
+
+    /** The Run that repaints, on these seeds: a test stands in for it. */
+    internal var repaintRuns: (Map<String, Map<String, String>>) -> String? = { runCanvas(auto = false, pinned = it) }
+
+    /** ⭐ The Output whose object a Run of [syncObject]'s own repaints. */
+    private var repainting: String? = null
+
+    /**
+     * ⭐⭐ "Repaint with Klein 4B" works on the object that is THERE, as the picture switches do (Abraham, 2027-01-01): on, it is repainted now; off,
+     * the unpainted one is back, and on again the painted one. The repainting is a Run on that object's own seed, so the object comes
+     * from the node cache and progress and Cancel are a Run's. ⚠ Only while the flow is still the one that made it: with anything
+     * else changed the switch waits for the next Run, for this one would make another object.
+     */
+    internal fun syncObject(out: String) {
+        val g = canvas.workflow.graph
+        val n = g.byId[out]?.takeIf { MediaOutputNode.takesObject(g, it) } ?: return
+        val source = n.inputs.getValue("media").node
+        val plain = canvas.videos[source] ?: return
+        val shown = canvas.videos[out] ?: return
+        val on = com.abrah.nightmare.three.ObjectNode.repaints(g, n)
+        if (!on && repainting == out) { cancelRun(); return }
+        // ⚠ A Run is going: asked again once it has landed ([syncPostAfter]).
+        if (busy) return
+        objectLooks.of(plain, painted = on)?.let { look ->
+            if (look.file != shown) showObject(out, look)
+            return
+        }
+        if (!on || shown != plain) return
+        // ⚠ The Output's: a stopped Run notes what landed there alone.
+        val poster = canvas.rendered[out] ?: return
+        val made = ranFlows[poster]?.graph ?: return
+        if (!com.abrah.nightmare.three.ObjectLooks.sameObject(made, g, source, out, typesFor(g))) return
+        val seed = objectLooks.seeds[plain] ?: seedShownOn(out, setOf(com.abrah.nightmare.three.ObjectNode.name)) ?: return
+        objectLooks.seeds[plain] = seed
+        runStartsOn = canvas.editing
+        if (repaintRuns(mapOf(source to mapOf("seed" to seed))) != null) return
+        repainting = out
+        val job = runJob
+        viewModelScope.launch {
+            job?.join()
+            repainting = null
+            // ⭐ Stopped or failed: the object is as it was, and the switch says so. ⚠ Not while a download it needs is offered.
+            if (missingModel == null && canvas.videos[out] == plain && canvas.workflow.graph.byId[out] != null) {
+                canvas = canvas.setParam(out, com.abrah.nightmare.three.ObjectNode.REPAINT, "false")
+                saveWorkflow()
+            }
+        }
+    }
+
+    private fun showObject(out: String, look: com.abrah.nightmare.three.ObjectLooks.Look) {
+        ops.images.put(look.still, id = look.poster)
+        canvas = canvas.copy(
+            previews = canvas.previews + (out to (look.poster to look.still.width.toFloat() / look.still.height)),
+            rendered = canvas.rendered + (out to look.poster), videos = canvas.videos + (out to look.file),
+        )
+        val flow = ranFlows[look.poster]?.let { it.copy(graph = it.graph.withParams(out, mapOf(com.abrah.nightmare.three.ObjectNode.REPAINT to look.painted.toString()))) } ?: return
+        ranFlows[look.poster] = flow
+        if (MediaOutputNode.autosaves(canvas.workflow.graph)) autosaveOutputs(
+            mapOf(out to Value.Object(look.file, look.triangles, look.still.width, look.still.height, look.poster)), flow, whole = false,
+        )
+    }
+
+    /** ⭐ Each object [values] holds, unpainted and painted, for the switch to go between. */
+    internal fun noteObjects(g: Graph, values: Map<String, Value>) {
+        for (n in g.nodes) {
+            if (!MediaOutputNode.takesObject(g, n)) continue
+            val plain = values[n.inputs.getValue("media").node] as? Value.Object ?: continue
+            com.abrah.nightmare.canvas.seedFor(g, n.id, setOf(com.abrah.nightmare.three.ObjectNode.name)) { canvasStatus[it]?.detail }?.let { objectLooks.seeds.putIfAbsent(plain.path, it) }
+            for (v in listOfNotNull(plain, values[n.id] as? Value.Object)) shownPixels(v.posterId)?.let { objectLooks.add(plain.path, v, it) }
         }
     }
 

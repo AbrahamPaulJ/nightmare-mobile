@@ -1,0 +1,98 @@
+package com.abrah.nightmare.three
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.DeviceProbe
+import com.abrah.nightmare.HarnessViewModel
+import com.abrah.nightmare.NODE_TYPES
+import com.abrah.nightmare.Value
+import com.abrah.nightmare.canvas.imageTo3dWorkflow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+
+/** ⭐ "Repaint with Klein 4B" switched on a finished object repaints that one, and off brings the unpainted one back (Abraham, 2027-01-01). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ObjectTapTest {
+    private val app: Application get() = ApplicationProvider.getApplicationContext()
+    private lateinit var vm: HarnessViewModel
+    private val asked = mutableListOf<Map<String, Map<String, String>>>()
+    private val was = ObjectBrush.inBuild
+
+    @Before fun setUp() {
+        ObjectBrush.inBuild = true
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 12L shl 30))
+        vm = HarnessViewModel(app)
+        vm.repaintRuns = { asked += it; null }
+    }
+
+    @After fun tearDown() { ObjectBrush.inBuild = was; DeviceProbe.measuredForTest(null) }
+
+    private fun settle() = repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+
+    private fun value(name: String): Value.Object {
+        val f = File(app.cacheDir, name).apply { writeBytes(SmallGlb.bytes()) }
+        val still = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        return Value.Object(f.path, 2, 8, 8, vm.ops.images.put(still, id = objectPosterId(f)))
+    }
+
+    /** The flow with its seed set to 7, as a Run left it: [shown] on the Output. */
+    private fun made(plain: Value.Object, shown: Value.Object) {
+        val w = imageTo3dWorkflow()
+        val g = w.graph.withParams("object", mapOf(ObjectNode.SEED to "7")).withParams("output", mapOf(ObjectNode.REPAINT to "${shown != plain}"))
+        vm.openWorkflow(w.copy(graph = g))
+        vm.noteObjects(g, mapOf("object" to plain, "output" to shown))
+        vm.keepLanded(mapOf("output" to shown), w.copy(graph = g))
+        vm.updateCanvas(vm.canvas.copy(videos = mapOf("object" to plain.path, "output" to shown.path)))
+        settle()
+    }
+
+    private fun switch(on: Boolean) { vm.updateCanvas(vm.canvas.setParam("output", ObjectNode.REPAINT, "$on")); settle() }
+    private fun isOn() = vm.canvas.workflow.graph.byId["output"]!!.params[ObjectNode.REPAINT] == "true"
+
+    @Test
+    fun switchedOnItRepaintsTheObjectThatIsThere() {
+        val plain = value("solid_1_coloured.glb")
+        made(plain, plain)
+        switch(true)
+        assertEquals("a Run on that object's own seed", listOf(mapOf("object" to mapOf("seed" to "7"))), asked)
+        // The stand-in painted nothing, as a Run that was stopped.
+        assertEquals(plain.path, vm.canvas.videos["output"])
+        assertFalse("the switch says what is shown", isOn())
+    }
+
+    @Test
+    fun offAndOnAgainGoBetweenTheTwoWithoutARun() {
+        val plain = value("solid_2_coloured.glb"); val painted = value("solid_2_coloured_painted.glb")
+        made(plain, painted)
+        switch(false)
+        assertEquals(plain.path, vm.canvas.videos["output"]); assertEquals(plain.posterId, vm.canvas.previews["output"]!!.first)
+        switch(true)
+        assertEquals(painted.path, vm.canvas.videos["output"]); assertEquals(painted.posterId, vm.canvas.previews["output"]!!.first)
+        assertTrue("nothing was made again", asked.isEmpty()); assertTrue(isOn())
+    }
+
+    @Test
+    fun aChangedFlowWaitsForTheNextRun() {
+        val plain = value("solid_3_coloured.glb")
+        made(plain, plain)
+        vm.updateCanvas(vm.canvas.setParam("object", ObjectNode.SEED, "8")); settle()
+        val g = vm.canvas.workflow.graph
+        assertTrue("another seed is no other flow", ObjectLooks.sameObject(g, g.withParams("object", mapOf(ObjectNode.SEED to "9")), "object", "output", NODE_TYPES))
+        val image = g.nodes.first { it.type == "core.image" }.id
+        vm.updateCanvas(vm.canvas.setParam(image, "uri", "another.png")); settle()
+        switch(true)
+        assertTrue("it would make another object", asked.isEmpty()); assertTrue("on, for the next Run", isOn())
+    }
+}
