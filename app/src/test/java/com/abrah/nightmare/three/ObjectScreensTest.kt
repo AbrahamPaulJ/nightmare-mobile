@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.FastIdle
@@ -152,7 +153,11 @@ class ObjectScreensTest {
     private fun narrow(name: String) {
         page(made = true)
         val copy = hasContentDescription(text(R.string.inspector_cd_copy_seed))
-        rule.waitUntil(5_000) { rule.onAllNodes(copy, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        // ⚠ The page's list makes only what is seen: the Output is under the edge here.
+        rule.waitUntil(5_000) {
+            runCatching { rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0].performScrollToNode(copy) }
+            rule.onAllNodes(copy, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
         rule.onNode(copy).performScrollTo()
         rule.waitForIdle()
         shoot(name)
