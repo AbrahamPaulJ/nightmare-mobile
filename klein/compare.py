@@ -1,4 +1,4 @@
-"""compare.py <dir>: <dir>/<kind>/<n>.png and its first step and last latent, everything against f16."""
+"""compare.py <dir>: <dir>/<kind>/<n>.png and its first step and last latent, everything against f16. All drawn by the same small decoder."""
 import pathlib, sys
 import numpy as np
 from PIL import Image, ImageDraw
