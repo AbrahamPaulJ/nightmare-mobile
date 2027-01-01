@@ -2369,7 +2369,7 @@ object ModelCatalog {
                 RemoteFile(HF + "unsloth/Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen3-VL-8B-Instruct-Q4_0.gguf", "llm.gguf", 4_787_333_984L),
                 RemoteFile(HF + "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors", "vae.safetensors", 336_213_556L),
                 RemoteFile(HF + "Qwen/Qwen3-VL-8B-Instruct/resolve/main/tokenizer.json", "tokenizer.json", 7_032_403L),
-                RemoteFile(HF + "lvladikov/Ideogram-4.6-dev-Distill-3steps-eDMD-LADD-LoRA/resolve/main/ideogram46_3steps_edmd_ladd_rank_64_lora_comfyui.safetensors", IDEOGRAM46_LORA, 501_413_728L),
+                RemoteFile(HF + "lvladikov/Ideogram-4.6-dev-Distill-3steps-eDMD-LADD-LoRA/resolve/0e0a21847a1848ba62ecf9ed8d95a83db64b01df/ideogram46_3steps_edmd_ladd_rank_64_lora_comfyui.safetensors", IDEOGRAM46_LORA, 501_413_728L),
             ),
         ),
         // ⭐ MiniMax H3 Image ([Family.H3IMAGE], `docs/MINIMAX-H3.md` §7): our Q4_0 of Comfy-Org's pruned bf16 DiT (40.2 GB:
