@@ -95,8 +95,12 @@ class ChatOwnFlowTest {
         assertFalse("the open flow is free to edit and to open another", vm.renderingNow)
         vm.openRecipe(RECIPES.first { it.id == "img2img" })
         assertTrue("it opened", vm.canvas.workflow.graph.nodes.any { it.type == LoadImageNode.name })
-        // ⭐ Both run: the second is refused with a sentence.
-        assertEquals(app.getString(R.string.run_already_running), vm.runCanvas())
+        // ⭐ Both run: the second is refused with a sentence that names the first.
+        assertEquals(app.getString(R.string.run_chat_draws), vm.runCanvas())
+        assertEquals("the same side again", app.getString(R.string.run_already_running), vm.on(vm.chatDesk) { vm.runCanvas() })
+        // ⭐ The line in Default's bar, and none in the Chat's own.
+        assertEquals(1L, vm.elsewhere(vm.openDesk)?.startedAtMs)
+        assertNull(vm.elsewhere(vm.chatDesk))
         vm.showView(MainView.NODES)
         go.complete(Unit)
         until { !vm.busy }
@@ -104,6 +108,27 @@ class ChatOwnFlowTest {
         assertNull(vm.canvasStatus[node])
         assertNull("its time too", vm.nodeMs[node])
         assertFalse(vm.chatDesk.runLog.running)
+        assertNull("over", vm.elsewhere(vm.openDesk))
+    }
+
+    /** ⭐ The new user: the Chat's flow began before any model was here, then one came; or its own was deleted. It asks only when nothing fits. */
+    @Test
+    fun theChatsFlowTakesAModelThatIsHereAndAsksOnlyForNone() {
+        val (gone, here) = ModelCatalog.builtIn.filter { it.family == ModelCatalog.byId(V1_MODEL)!!.family && !it.isInpaint && !it.matte && !it.fill }.take(2)
+        SelectedModel.set(app, gone.id)
+        call("new_flow", """{"flow":"txt2img"}""")
+        fun run() { vm.on(vm.chatDesk) { vm.runCanvas() }; until { !vm.busy } }
+        run()
+        assertNotNull("nothing is here: it asks", vm.missingModel)
+        assertEquals(gone.id, model(vm.chatDesk.canvas))
+        vm.dismissMissingModel()
+        for (f in here.toFetch(app)) sparseFile(File(here.ownDir(app), f.name), f.bytes)
+        ModelCatalog.refreshInstalled(app)
+        vm.useIfNoneHere(here, first = true)
+        vm.ops.start = { false }
+        run()
+        assertNull("no question: ${vm.missingModel}", vm.missingModel)
+        assertEquals(here.id, model(vm.chatDesk.canvas))
     }
 
     @Test

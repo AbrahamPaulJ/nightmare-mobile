@@ -340,8 +340,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⚠ The Chat's only once there is one: asking must not make it. */
     private fun desks(): List<FlowDesk> = if (chatLater.isInitialized()) listOf(openDesk, chatDesk) else listOf(openDesk)
 
-    /** ⭐ Whose Run, sweep or enlargement has the latch, while [busy]. */
-    private var runDesk: FlowDesk? = null
+    /** ⭐ Whose Run, sweep or enlargement has the latch, while [busy]. State: the other side's bar says so. */
+    private var runDesk by mutableStateOf<FlowDesk?>(null)
+
+    /** ⭐ What goes on on the OTHER side of [d], for its bar: the Chat's by name. Null when that side draws nothing. */
+    internal fun elsewhere(d: FlowDesk): com.abrah.nightmare.canvas.RunElsewhere? {
+        val it = runDesk?.takeIf { busy && it !== d && drawing } ?: return null
+        val now = it.statusLine.now
+        return com.abrah.nightmare.canvas.RunElsewhere(if (it.chat) now?.by(text(R.string.agent_title)) else now, it.runLog.startedAtMs)
+    }
+
+    /** What holds the latch draws a picture: no health check, nothing of Results'. */
+    private val drawing get() = runLabel == "canvas" || runLabel == "batch" || runLabel == POST_RUN
 
     /** ⭐ [block] about [d]'s flow. */
     internal fun <T> on(d: FlowDesk, block: () -> T): T {
@@ -4598,6 +4608,26 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         runFromWindow()
     }
 
+    /**
+     * ⭐ The Chat's flow names a model that is not here (none was when it began, or it was deleted since): it takes the one a fresh starter flow
+     * would, the selected, and where that one cannot run this flow another of its family, with nothing asked. Nothing fits: it asks, as ever.
+     * ⚠ Not while its own is on its way.
+     */
+    private fun chatTakesAModelHere() {
+        val ctx = getApplication<Application>()
+        val id = modelsNamed(canvas.workflow).singleOrNull() ?: return
+        val was = ModelCatalog.byId(id)
+        if (was?.installed(ctx) == true || was in ModelCatalog.video || was?.matte == true || id == installing || id in downloadQueue || ModelStorage.strandedModel(ctx, id)) return
+        val to = SelectedModel.spec
+        notByHand {
+            if (to.installed(ctx) && !to.matte && !to.fill && to !in ModelCatalog.video && keepsWires(canvas.workflow.graph, to)) retargetCanvas(to, SelectedModel.res)
+            else {
+                val sampler = canvas.workflow.graph.nodes.firstNotNullOfOrNull { nodeTypes[it.type] as? SdSampler } ?: return@notByHand
+                modelHereFor(sampler, null)?.let { flowOnto(MissingModel.Checkpoint(id, it, substitute = true, here = true)) }
+            }
+        }
+    }
+
     /** The checks behind [modelsPresentOrAsk]: sets [missingModel] for the first model not here. */
     private fun firstMissingOrAsk(): Boolean {
         val ctx = getApplication<Application>()
@@ -4605,6 +4635,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         canvas.workflow.graph.nodes.forEach { n ->
             n.params["model"]?.let { ModelCatalog.hereInstead(ctx, it) }?.let { here -> notByHand { editCanvas { it.setParam(n.id, "model", here) } } }
         }
+        if (desk.chat) chatTakesAModelHere()
         val graph = asRun(canvas.workflow).graph
         val types = typesFor(graph)
         val caps = DeviceProbe.caps()
@@ -8105,7 +8136,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     internal fun openForAgent(w: Workflow, recipeId: String?): Unit = on(chatDesk) {
         val own = w.withoutEmptyControl()
         layOut(own, null)
-        laidOut(own)
+        chatTakesAModelHere()
+        laidOut(canvas.workflow)
         openedRecipeId = recipeId
     }
 
@@ -16318,7 +16350,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (busy) {
             say("$label ignored. Already running", bad = true)
-            return text(R.string.run_already_running)
+            val who = runDesk.takeIf { drawing && it !== desk }
+            return text(if (who == null) R.string.run_already_running else if (who.chat) R.string.run_chat_draws else R.string.run_default_draws)
         }
         // ⭐ The API may be rendering on the same backend ([RunLock]).
         if (!RunLock.tryAcquire(BackendIdle.CANVAS, reentrant = true, picture = label != "health")) {
@@ -16331,10 +16364,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return why
         }
         busy = true
+        runLabel = label
         runDesk = desk
         // ⚠ A cancelled run leaves its last count behind.
         progress = null
-        runLabel = label
         nextRunCarriesOn = false
         renderStarting = label == "canvas" || label == "batch" || label == POST_RUN
         // ⚠ Both ends, for the same reason [applyNodeModel] does it: the

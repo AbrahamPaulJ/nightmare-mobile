@@ -761,6 +761,7 @@ fun HarnessScreen(
             onDismissRunError = { vm.on(d) { vm.dismissRunError() } },
             runLog = d.runLog,
             runStatus = d.statusLine.now,
+            elsewhere = vm.elsewhere(d),
             onCloseRunLog = { vm.on(d) { vm.closeRunStatus() } },
             barShows = androidx.compose.ui.platform.LocalContext.current.resources.let { words ->
                 com.abrah.nightmare.canvas.BarShows(

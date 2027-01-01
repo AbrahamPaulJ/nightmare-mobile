@@ -997,6 +997,8 @@
     <string name="upscale_pictures_only">Увеличивать можно изображения, но не клипы</string>
     <string name="upscale_too_big">Слишком большое для увеличения: %1$dx%2$d. Допускаются изображения с длинной стороной до %3$d пикс. (%4$d пикс. после увеличения 2x).</string>
     <string name="run_already_running">уже выполняется другая задача: повторите после её завершения</string>
+    <string name="run_chat_draws">Сейчас рисует чат: запустите снова, когда он закончит</string>
+    <string name="run_default_draws">Сейчас рисуется схема из «Обычного» вида: запустите снова, когда она будет готова</string>
     <string name="run_download_named">%1$s скачивается: запустите, когда загрузка закончится</string>
     <string name="run_download_video">Видеомодели скачиваются: запустите, когда загрузка закончится</string>
     <string name="run_download_other">Модель скачивается: запустите, когда загрузка закончится</string>

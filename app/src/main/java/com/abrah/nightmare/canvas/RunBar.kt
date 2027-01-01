@@ -124,6 +124,8 @@ internal fun RunBar(
     status: RunStatus? = null,
     /** ⭐ When the run that goes on began ([RunLogState.startedAtMs]): its clock beside [status]. 0 = none goes. */
     startedAtMs: Long = 0L,
+    /** ⚠ [status] is the other side's ([RunElsewhere]): its log is not this flow's, so a tap opens none. */
+    others: Boolean = false,
     onCloseStatus: () -> Unit = {},
     /** The failed run's own log (`HarnessViewModel.lastFailedLog`). */
     failedLog: suspend () -> String? = { null },
@@ -229,7 +231,7 @@ internal fun RunBar(
                 }
                 shows?.let { BarReadout(it) }
                 val seedSweeps = armedSweeps.filter { it.param == "seed" }
-                val door = told?.let { rememberLogDoor(it, runError, failedLog) }
+                val door = told?.takeIf { !others }?.let { rememberLogDoor(it, runError, failedLog) }
                 // ⚠ The bar's windows are held here: what opens them changes its line, or goes with "Done", while they are open.
                 var choosing by remember { mutableStateOf(false) }
                 var listing by remember { mutableStateOf(false) }

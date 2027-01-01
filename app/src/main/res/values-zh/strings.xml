@@ -979,6 +979,8 @@
     <string name="upscale_pictures_only">放大仅适用于图片，不适用于视频</string>
     <string name="upscale_too_big">图片太大，无法放大：%1$dx%2$d。长边最多为 %3$d px（2 倍放大后为 %4$d px）。</string>
     <string name="run_already_running">已有任务正在运行，请等待完成后重试</string>
+    <string name="run_chat_draws">对话正在生成，完成后再运行</string>
+    <string name="run_default_draws">默认视图中的流程正在生成，完成后再运行</string>
     <string name="run_download_named">%1$s 正在下载，完成后再运行</string>
     <string name="run_download_video">视频模型正在下载，完成后再运行</string>
     <string name="run_download_other">有模型正在下载，完成后再运行</string>

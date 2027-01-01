@@ -1012,6 +1012,8 @@
     <string name="upscale_pictures_only">Upscale works on pictures, not clips</string>
     <string name="upscale_too_big">Too big to upscale: %1$dx%2$d. Pictures up to %3$d px on the long edge only (%4$d px after 2x).</string>
     <string name="run_already_running">something is already running. Try again when it finishes</string>
+    <string name="run_chat_draws">The Chat is drawing. Run again when it has finished</string>
+    <string name="run_default_draws">The flow in Default is being drawn. Run again when it has finished</string>
     <string name="run_download_named">%1$s is downloading. Run once it has finished</string>
     <string name="run_download_video">The video models are downloading. Run once they have finished</string>
     <string name="run_download_other">A model is downloading. Run once it has finished</string>

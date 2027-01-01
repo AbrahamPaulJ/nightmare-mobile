@@ -36,7 +36,13 @@ data class RunStatus(
         /** ⚠ A longer line leaves [beside] no room. */
         const val MAX_WIDTH_BESIDE = 32
     }
+
+    /** ⭐ The same line, said of [who]. */
+    fun by(who: String): RunStatus = copy(text = "$who: $text", short = "$who: $short")
 }
+
+/** ⭐ The other side draws (the Chat, or the flow in Default): its line and its clock stand in this side's bar, with Cancel (Abraham, 2027-01-01). ⚠ Never its picture. */
+data class RunElsewhere(val status: RunStatus?, val startedAtMs: Long)
 
 /** Whose work it is. ⚠ The order breaks a tie within a class: a run before an upscale, an upscale before a download. */
 enum class Job { RUN, UPSCALE, DOWNLOAD }

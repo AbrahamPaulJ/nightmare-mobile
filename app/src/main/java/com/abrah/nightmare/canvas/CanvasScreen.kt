@@ -98,6 +98,8 @@ fun CanvasScreen(
     runLog: RunLogState = RunLogState(),
     /** ⭐⭐ The one line in the bar that says what goes on ([RunStatus]). */
     runStatus: RunStatus? = null,
+    /** ⭐ …of the other side's run, in its place ([RunElsewhere]). */
+    elsewhere: RunElsewhere? = null,
     /** A tap on "Done" gives the seed its place back. ⚠ It does not cancel the render. */
     onCloseRunLog: () -> Unit = {},
     /** The failed run's own log, for a tap on "Failed". */
@@ -547,8 +549,9 @@ fun CanvasScreen(
             runError = runError.takeIf { mainView != com.abrah.nightmare.MainView.AGENT },
             onDismissRunError = onDismissRunError,
             onDismissMessage = { onEdit { s -> s.copy(message = null) } },
-            status = runStatus,
-            startedAtMs = runLog.startedAtMs,
+            status = if (elsewhere != null) elsewhere.status else runStatus,
+            startedAtMs = (elsewhere?.startedAtMs ?: runLog.startedAtMs),
+            others = elsewhere != null,
             keptCount = runLog.keptCount.takeIf { mainView != com.abrah.nightmare.MainView.AGENT && !runLog.running } ?: 0,
             onCloseStatus = onCloseRunLog,
             failedLog = failedLog,
