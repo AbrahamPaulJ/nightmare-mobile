@@ -282,7 +282,7 @@ class DitMemoryPlanCasesTest {
         Case("1.6.501 Krea 2 at 2048x2048, 8 Gen 2", 73, gb12, 7_100_000_000L, "krea2_turbo", 2048, 2048, expect = "budget=2.0 disk", why = "the chip's own"),
         Case("GitHub #240 Krea 2 Edit, 16 GB, an edit", 79, gb16, 7_900_000_000L, "krea2_edit", 768, 768, pictures = 1, expect = "budget=5", why = "as Krea 2; no edit was run on a 16 GB phone"),
         Case("GitHub #240 Krea 2 Edit, 8 Gen 3, an edit", 75, gb12, 5 * gb, "krea2_edit", 768, 768, pictures = 1, expect = "budget=2.75 disk", why = "reckoned, not run"),
-        Case("GitHub #240 Krea 2 Identity Edit, 8 Gen 2, an edit", 73, gb12, 5 * gb, "krea2_identity_edit", 768, 768, pictures = 1, expect = "budget=2.0 disk", why = "reckoned, not run"),
+        Case("GitHub #240 Krea 2 Identity Edit, 8 Gen 2, an edit", 73, gb12, 5 * gb, "krea2_identity_edit", 640, 640, pictures = 1, expect = "budget=2.0 disk", why = "reckoned, not run"),
         Case("1.6.500 Ideogram 4.6, 16 GB with room", 79, gb16, 10 * gb, "ideogram_46_dev", 768, 768, expect = "whole"),
     )
 

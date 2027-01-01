@@ -262,9 +262,9 @@ object ModelCatalog {
     fun ditMaxPixels(family: Family?): Int? = if (family == Family.H3IMAGE) DitMemoryPlan.h3ImageMaxPixelsHere() else null
 
     /**
-     * ⭐ The most Fibo 2.0 Edit Turbo EDITS on an 8 Gen 2, by Abraham's word (2026-12-29), or null for no limit: the S25 held to v73 mapped 2,065 MB
+     * ⭐ The most pixels an EDIT may have: the Krea edits on every chip (below), and Fibo 2.0 Edit Turbo on an 8 Gen 2, by Abraham's word (2026-12-29), or null for no limit: the S25 held to v73 mapped 2,065 MB
      * at 1024x1024 under the 2.0 GiB budget, and at 960x1280 one segment asked for 2,187. ⚠ The built-in one alone ([Build.gen2Too]): an
-     * import keeps what it could do, and a picture from a prompt alone, and Krea 2, take every size.
+     * import keeps what it could do, and a picture from a prompt alone, and Krea 2 Turbo, take every size.
      */
     fun gen2EditMaxPixels(modelId: String, caps: DeviceProbe.Caps = DeviceProbe.caps()): Int? =
         when {

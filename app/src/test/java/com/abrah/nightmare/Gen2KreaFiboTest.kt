@@ -100,7 +100,7 @@ class Gen2KreaFiboTest {
         for (s in listOf("SM8550", "SM8550P", "QCS8550", "SM85501", "SM8650", "SM8650-AC", "")) assertEquals(s, DeviceProbe.tabledSoc(s))
     }
 
-    /** ⭐ One limit alone: the built-in Fibo's edit. An import, a picture from a prompt and Krea keep every size, as Qwen Turbo and MOSS there. */
+    /** ⭐ The built-in Fibo's edit; the Krea edits have their own ([aBiggerEditIsRefusedAtRunAndABiggerPictureIsNot]). An import, a picture from a prompt and Krea 2 Turbo keep every size, as Qwen Turbo and MOSS there. */
     @Test
     fun onlyFibosEditStopsAt1024x1024() {
         val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
@@ -167,7 +167,7 @@ class Gen2KreaFiboTest {
         }
     }
 
-    /** ⭐ Image edit there is Fibo's and Ideogram 4.6's: their own Use offers it, Klein's does not, and the flow opens on Fibo with neither selected nor installed. */
+    /** ⭐ Image edit there is Fibo's, Ideogram 4.6's and the Krea edits': their own Use offers it, Klein's does not, and the flow opens on Fibo with neither selected nor installed. */
     @Test
     fun imageEditOpensThereForTheModelsItNames() {
         DeviceProbe.measuredForTest(gen2)
