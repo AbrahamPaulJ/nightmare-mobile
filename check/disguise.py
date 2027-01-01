@@ -15,7 +15,8 @@ edit('cl/cl_device.cc', [
          info.IsMali() && info.mali_info.gpu_version == MaliGpu::kG715, info.IsMali() && info.mali_info.gpu_version == MaliGpu::kG925,
          info.IsAMD(), info.IsAMD() && info.amd_info.IsXclipse(), info.IsPowerVR(), info.IsAdreno());'''),
 ('  const std::vector<std::string> unsupported_extensions =\n      GetUnsupportedExtensions();', '''  if (const char* more = getenv("NM_EXT")) {
-    for (const std::string e : absl::StrSplit(more, ' ')) {
+    const std::vector<std::string> added = absl::StrSplit(more, ' ');
+    for (const std::string& e : added) {
       auto& all = info.opencl_info.extensions;
       if (e == "-khr_dot") all.erase(std::remove(all.begin(), all.end(), "cl_khr_integer_dot_product"), all.end());
       else if (!e.empty()) all.push_back(e);
