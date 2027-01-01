@@ -1,7 +1,7 @@
 # pwilkin/trellis.cpp (MIT) on this app's own ggml: norm, factor and rotation as one operation on the NPU. Its values on the simulator and on a processor, and a build for Android. A test, nothing is published.
 name: engine-3d-step
 on:
-  push: { branches: ["engine-3d-step"] }
+  push: { branches: ["engine-3d-step", "engine-3d-guard"] }
 permissions: { contents: read, actions: read }
 env: { PORT: 6b9d57f, NDK: 29.0.14206865, TAG: v0.7, W: "https://huggingface.co/ilintar/trellis2-gguf/resolve/main/q8", RUN: "52879425546" }
 jobs:
