@@ -52,6 +52,8 @@ interface CanvasHost {
     fun images(): Map<String, String>
     /** ⭐ The seed behind the picture each Output shows, by its id: of the sampler the "seed" shortcut is written on ([com.abrah.nightmare.api.shortcutTypes]). */
     fun seeds(): Map<String, Long>
+    /** ⭐ The flow that made [p], filed beside the chat: its icons work after the app was closed too. Main thread. */
+    fun keepFlowOf(p: ChatItem.Picture) {}
     fun loras(): List<String>
     /** Downloads [version] and waits; null = done, else why not. */
     fun downloadLora(label: String, version: LoraSources.Version): String?
@@ -170,6 +172,8 @@ class VmCanvasHost(
         vm.canvas.workflow.graph.nodes.filter { it.type == com.abrah.nightmare.MediaOutputNode.name }
             .mapNotNull { n -> vm.seedShownOn(n.id, among)?.toLongOrNull()?.let { n.id to it } }.toMap()
     }
+
+    override fun keepFlowOf(p: ChatItem.Picture) = vm.fileChatFlow(p)
 
     override fun loras() = main { vm.loraRows.map { it.name } }
 

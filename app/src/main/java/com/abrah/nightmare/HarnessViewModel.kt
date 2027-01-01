@@ -3926,16 +3926,28 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val pixels = ops.images.get(id) != null
         if (known && pixels) return act(id)
         // ⭐ [ranFlows] holds 64: after that the flow is the one Results kept with the picture, filed again for every reader ([flowBehind]).
-        val held = if (known) null else kept.firstOrNull { it.imageId == id } ?: return toast(text(R.string.run_picture_not_in_memory))
+        // ⭐ …or the one the Chat filed, which is there after the app was closed too.
+        val held = if (known) null else kept.firstOrNull { it.imageId == id }
         viewModelScope.launch {
             val (flow, bmp) = withContext(Dispatchers.IO) {
-                held?.let { results.flow(it.id)?.workflow } to if (pixels) null else runCatching { android.graphics.BitmapFactory.decodeFile(p.path) }.getOrNull()
+                (if (known) null else held?.let { results.flow(it.id)?.workflow } ?: runCatching { chatStore.load(com.abrah.nightmare.agent.ChatStore.flowName(p.path))?.workflow }.getOrNull()) to if (pixels) null else runCatching { android.graphics.BitmapFactory.decodeFile(p.path) }.getOrNull()
             }
-            if ((held != null && flow == null) || (!pixels && bmp == null)) return@launch toast(text(R.string.run_picture_not_in_memory))
-            if (held != null && flow != null) { ranFlows[id] = flow; ranFixed[id] = held.fixedPrompts }
+            if ((!known && flow == null) || (!pixels && bmp == null)) return@launch toast(text(R.string.run_picture_not_in_memory))
+            if (flow != null) { ranFlows[id] = flow; held?.let { ranFixed[id] = it.fixedPrompts } }
             if (bmp != null) ops.images.put(bmp, id = id)
             act(id)
         }
+    }
+
+    private val chatFlowsFiled = HashSet<String>()
+
+    /** ⭐ [useChatPicture]'s flow for after a restart ([com.abrah.nightmare.agent.ChatStore.flowName]), once for each picture. */
+    internal fun fileChatFlow(p: com.abrah.nightmare.agent.ChatItem.Picture) {
+        val flow = p.image?.let { ranFlows[it] } ?: return
+        val name = com.abrah.nightmare.agent.ChatStore.flowName(p.path)
+        if (!chatFlowsFiled.add(name)) return
+        val types = typesFor(flow.graph)
+        viewModelScope.launch(Dispatchers.IO) { runCatching { chatStore.save(name, flow, types) }.onFailure { android.util.Log.w("Harness", "a chat picture's flow was not filed: $it") } }
     }
 
     /** ⭐ The bin on such a picture: out of the Chat, and autosave's copy out of Results, as [clearOutput] has it. */
@@ -14100,7 +14112,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐ Write a pending autosave now. ⚠ Called from the activity's onStop as well: the view model lives for the
      * process ([AppViewModels]), so [onCleared] is no longer the moment the app closes.
      */
-    fun flushAutosave() = desks().forEach { d -> on(d) { flushDesk() } }
+    fun flushAutosave() {
+        desks().forEach { d -> on(d) { flushDesk() } }
+        if (agentLater.isInitialized()) agent.keep(now = true)
+    }
 
     private fun flushDesk() {
         lookKeeper.flush()

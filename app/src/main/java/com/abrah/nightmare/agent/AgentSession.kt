@@ -33,7 +33,10 @@ class AgentSession(
     private val scope: CoroutineScope,
     clock: () -> Long = android.os.SystemClock::elapsedRealtime,
 ) {
-    val items = mutableStateListOf<ChatItem>()
+    private val store = ChatStore(ctx)
+    /** ⭐ The chat as the app was closed on it ([ChatStore]). */
+    private val kept: ChatStore.Kept? = store.read()
+    val items = mutableStateListOf<ChatItem>().apply { addAll(kept?.items.orEmpty()) }
     var busy by mutableStateOf(false)
         private set
     var config by mutableStateOf(AgentConfig.load(ctx))
@@ -41,12 +44,12 @@ class AgentSession(
     var profiles by mutableStateOf(AgentConfig.profiles(ctx))
         private set
     /** ⭐ The chat's start (Create · Create & Run · Edit current); null = just talk. */
-    var mode by mutableStateOf<AgentMode?>(null)
+    var mode by mutableStateOf<AgentMode?>(kept?.mode)
     /** ⭐ The picture waiting to go with the next message — a copy on disk. */
-    var attached by mutableStateOf<String?>(null)
+    var attached by mutableStateOf<String?>(kept?.attached)
         private set
     /** ⭐ The words in the message box, not sent yet. ⚠ Here and not in the box: a look at the flow or at the setup takes the box away. */
-    var draft by mutableStateOf("")
+    var draft by mutableStateOf(kept?.draft.orEmpty())
 
     /** ⭐ Each provider's model ids, fetched once per address and key ([loadedFor]) for the search box. */
     val models = mutableStateMapOf<Provider, List<String>>()
@@ -71,7 +74,9 @@ class AgentSession(
         }
     }
 
-    private var agent: Agent? = null
+    @Volatile private var agent: Agent? = null
+    /** What was said to the model before the app was closed, until an [Agent] has it. */
+    @Volatile private var before: org.json.JSONArray? = kept?.history
     /** The person's newest message, their own words only: a picture's description has numbers too. */
     @Volatile private var said = ""
     /** The chat's answer it is about ([answerBefore]). */
@@ -82,20 +87,36 @@ class AgentSession(
     private val meter = ChatMeter(clock)
     @Volatile private var stopping = false
     private val asks = ConcurrentHashMap<Int, CompletableFuture<Int>>()
-    private val nextAsk = AtomicInteger()
+    private val nextAsk = AtomicInteger(kept?.items.orEmpty().maxOfOrNull { (it as? ChatItem.Ask)?.id ?: 0 } ?: 0)
     /** `attachment:N` → its file, for the agent's `input_images`. */
-    private val attachments = ConcurrentHashMap<String, String>()
+    private val attachments = ConcurrentHashMap<String, String>(kept?.attachments.orEmpty())
 
     /**
-     * ⭐ A chat lives in memory only, so at start every file a past one left (attachments, the run
-     * pictures shown in it, its `results/`) is nobody's: `filesDir/agent` grew without bound.
+     * ⭐ At the start every file the kept chat does not name (a dropped attachment, a picture taken out of it) is nobody's:
+     * `filesDir/agent` grew without bound.
      * ⚠ Joined before anything writes there, or a picture attached at once could be swept.
      */
-    @Volatile private var cleanup: Job = scope.launch(Dispatchers.IO) { clearFiles() }
+    @Volatile private var cleanup: Job = scope.launch(Dispatchers.IO) { store.sweep(kept) }
 
-    /** ⚠ Only with no chat on screen: its pictures are these files. */
-    private fun clearFiles() {
-        File(ctx.filesDir, "agent").listFiles().orEmpty().forEach { runCatching { it.deleteRecursively() } }
+    private val states = java.util.concurrent.atomic.AtomicLong()
+
+    /** ⭐ The chat as it is now, to disk. [now]: before this returns, as the app goes out of sight. Main thread. */
+    fun keep(now: Boolean = false) {
+        val n = states.incrementAndGet()
+        val lines = items.toList()
+        lines.forEach { if (it is ChatItem.Picture && it.image != null) host.keepFlowOf(it) }
+        // ⚠ In this order: [send] sets the one before it drops the other, on its own thread.
+        val past = before
+        val a = agent
+        val named = attachments.toMap()
+        val m = mode
+        val typed = draft
+        val picture = attached
+        val write = {
+            runCatching { store.put(n) { ChatStore.Kept(lines, a?.sofar() ?: past ?: org.json.JSONArray(), named, m, typed, picture) } }
+                .onFailure { android.util.Log.w("Agent", "the chat was not kept: $it") }
+        }
+        if (now) write() else scope.launch(Dispatchers.IO) { write() }
     }
 
     /** False = not sent: the box keeps the words. */
@@ -119,6 +140,9 @@ class AgentSession(
         said = t
         picture?.let { items += ChatItem.Picture(it) }
         attached = null
+        // ⚠ The box empties itself after this: the words are in the list.
+        draft = ""
+        keep()
         busy = true
         stopping = false
         job = scope.launch {
@@ -136,7 +160,8 @@ class AgentSession(
                         meter.of(AgentTools(ctx, core, host, ::ask, attachments = { attachments.toMap() }, stopped = { stopping }, said = { said.takeIf { onPhone } }, offered = { offered })),
                         AgentTools.systemPrompt(language(), config.instructions),
                         words = { english, said -> said(english, said).orEmpty() },
-                    ).also { agent = it }
+                        before = before,
+                    ).also { agent = it; before = null }
                     a.send(sent, emit = { item -> withLog(explained(item), a).takeUnless { it is ChatItem.Assistant && it.text.isBlank() }?.let { scope.launch(Dispatchers.Main) { items += it } } }, cancelled = { stopping })
                 }
             } catch (e: Exception) {
@@ -144,6 +169,7 @@ class AgentSession(
             } finally {
                 items += meter.took(head())
                 busy = false
+                keep()
             }
         }
         return true
@@ -248,6 +274,7 @@ class AgentSession(
                 bitmaps.mapIndexed { i, m -> filed(m.picture, "$i") }
             }
             paths.zip(bitmaps).forEach { (path, m) -> items += ChatItem.Picture(path, m.clip, m.node, m.image) }
+            keep()
         }
     }
 
@@ -265,6 +292,7 @@ class AgentSession(
             // ⚠ Id and file together, or a full disk leaves the old look's file under the new id. ⚠ Another look was chosen while this one was written.
             if (newestLook[node] != image) return@launch
             items.indices.forEach { i -> items[i].let { if (mine(it)) items[i] = (it as ChatItem.Picture).copy(path = path, image = image) } }
+            keep()
         }
     }
 
@@ -272,7 +300,7 @@ class AgentSession(
     private val newestLook = mutableMapOf<String, String>()
 
     /** ⭐ Out of the chat: the picture was cleared from here. */
-    fun remove(image: String) { items.removeAll { it is ChatItem.Picture && it.image == image } }
+    fun remove(image: String) { if (items.removeAll { it is ChatItem.Picture && it.image == image }) keep() }
 
     fun detach() {
         attached = null
@@ -324,12 +352,14 @@ class AgentSession(
         if (busy) return
         items.clear()
         agent = null
+        before = null
         mode = null
         attached = null
         draft = ""
         attachments.clear()
         // ⚠ Every file the chat showed, not only what it sent: run pictures and a dropped attachment were kept forever.
-        cleanup = scope.launch(Dispatchers.IO) { clearFiles() }
+        val n = states.incrementAndGet()
+        cleanup = scope.launch(Dispatchers.IO) { store.clear(n) }
     }
 
     fun saveConfig(input: SetupInput) = changing {
@@ -360,7 +390,7 @@ class AgentSession(
         profiles = AgentConfig.profiles(ctx)
         // ⚠ A new provider, model or instructions starts a new conversation: the old one's tool
         // calls were made in another model's format, under other instructions.
-        if (!sameSetup) agent = null
+        if (!sameSetup) { agent = null; before = null; keep() }
         // ⚠ The saved key may be another one now: each list is fetched again at its next focus, and a
         // fetch still running for the old key is dropped when it lands.
         loadedFor.clear()

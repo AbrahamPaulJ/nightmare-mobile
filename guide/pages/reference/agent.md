@@ -73,7 +73,7 @@ Chat. If you started a run in another view, its bar with **Cancel** is there unt
 The Chat works on **a flow of its own**: what you have open in Default and Advanced stays as it is. While the Chat draws, the bar there
 says so, with **Cancel**; one picture is made at a time. To go on with your flow in the Chat, open the sidebar (☰) and tap the
 chat icon beside **Save flow**: it gets a copy. **Stop** ends its turn, answers any question with Cancel and stops a render in
-flight. The bin clears the chat.
+flight. The chat stays when you close the app, words and pictures, on the phone only. The bin clears it.
 
 Scroll up to re-read and the chat stays put: replies that arrive meanwhile show as a
 **N new messages** button, which takes you to the first of them.

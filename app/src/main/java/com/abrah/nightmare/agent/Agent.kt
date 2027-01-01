@@ -75,16 +75,40 @@ class Agent(
     system: String,
     /** ⭐ An error as the person reads it: [Said]'s text in their language, else the English one ([AgentSession]). */
     private val words: (english: String, said: Said?) -> String = { english, _ -> english },
+    /** ⭐ A conversation from before the app was closed ([sofar]); it goes on from there. */
+    before: JSONArray? = null,
 ) {
 
     val history = JSONArray().put(JSONObject().put("role", "system").put("content", system))
+
+    init {
+        before?.let { b -> for (i in 0 until b.length()) history.put(b.get(i)) }
+        answerCutCalls()
+    }
+
+    /** ⚠ Every write goes through here: [sofar] reads the same list from another thread. */
+    private fun add(message: JSONObject) { synchronized(history) { history.put(message) } }
+
+    /** ⭐ [history] without its first message, as it is now: for the disk ([ChatStore]). */
+    fun sofar(): JSONArray = synchronized(history) { JSONArray().apply { for (i in 1 until history.length()) put(history.get(i)) } }
+
+    /** ⚠ The app was closed while a tool worked: a call with no answer after it is refused by providers, on this turn and every later one. */
+    private fun answerCutCalls() {
+        val last = (history.length() - 1 downTo 0).firstOrNull { history.getJSONObject(it).optString("role") != "tool" } ?: return
+        val calls = history.getJSONObject(last).optJSONArray("tool_calls") ?: return
+        val answered = (last + 1 until history.length()).map { history.getJSONObject(it).optString("tool_call_id") }
+        for (i in 0 until calls.length()) {
+            val id = calls.getJSONObject(i).optString("id")
+            if (id !in answered) add(JSONObject().put("role", "tool").put("tool_call_id", id).put("content", JSONObject().put("error", CUT).toString()))
+        }
+    }
 
     /** The turn that just ended was cut by the person's Stop: which note [closeOpenTurn] writes. */
     private var stopped = false
 
     fun send(text: String, emit: (ChatItem) -> Unit, cancelled: () -> Boolean = { false }) {
         closeOpenTurn()
-        history.put(JSONObject().put("role", "user").put("content", text))
+        add(JSONObject().put("role", "user").put("content", text))
         repeat(MAX_STEPS) { step ->
             if (cancelled()) {
                 stopped = true
@@ -107,7 +131,7 @@ class Agent(
                 return
             }
             // ⚠ Echoed back as the provider sent it, minus fields some providers refuse on input.
-            history.put(
+            add(
                 JSONObject().put("role", "assistant").put("content", content ?: JSONObject.NULL)
                     .apply { calls?.let { put("tool_calls", it) } },
             )
@@ -136,7 +160,7 @@ class Agent(
                 emit(ChatItem.Tool(name, args?.let { tools.summary(name, it) } ?: name, result.ok))
                 if (result.log.isNotEmpty()) emit(ChatItem.Log(result.log))
                 result.pictures.forEach { emit(ChatItem.Picture(it, result.clips[it], result.made[it]?.first, result.made[it]?.second)) }
-                history.put(
+                add(
                     JSONObject().put("role", "tool").put("tool_call_id", call.optString("id"))
                         .put("content", result.json.toString()),
                 )
@@ -162,7 +186,7 @@ class Agent(
         val note = if (stopped) NOTE_STOPPED else NOTE_NO_ANSWER
         stopped = false
         val last = history.optJSONObject(history.length() - 1)?.optString("role")
-        if (last == "user" || last == "tool") history.put(JSONObject().put("role", "assistant").put("content", note))
+        if (last == "user" || last == "tool") add(JSONObject().put("role", "assistant").put("content", note))
     }
 
     companion object {
@@ -191,6 +215,7 @@ class Agent(
 
         /** ⭐ [closeOpenTurn]'s notes, for the model only. In brackets, as the app's other words to it are (an attached picture's). */
         const val NOTE_STOPPED = "[The person stopped this turn before it was answered.]"
+        private const val CUT = "the app was closed before this was done"
         const val NOTE_NO_ANSWER = "[This turn ended without an answer.]"
     }
 }
