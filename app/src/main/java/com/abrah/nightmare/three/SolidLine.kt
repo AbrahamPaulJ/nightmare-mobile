@@ -27,6 +27,17 @@ internal sealed interface SolidLine {
     companion object {
         const val VERSION = 1
 
+        /** ⭐ Seconds of each stage, one whole run on an S25 Ultra (2027-01-01, 338 s). ⚠ For the bar's shares alone: another phone takes longer in all of them. */
+        private val SECONDS = linkedMapOf(
+            "look" to 9, "form" to 102, "form_decode" to 22, "shape" to 51, "shape_decode" to 46, "colour" to 32, "colour_decode" to 36, "mesh" to 37,
+        )
+        val ALL_MS = SECONDS.values.sum() * 1000L
+
+        /** ⭐ How long stage [name] takes and how much comes after it; null for one this version does not know. */
+        fun shareOf(name: String): Pair<Long, Long>? = SECONDS[name]?.let { s ->
+            s * 1000L to SECONDS.entries.dropWhile { it.key != name }.drop(1).sumOf { it.value } * 1000L
+        }
+
         /** ⭐ Null for a log line and for a word this version does not know. ⚠ A line that is cut off is no line: a half number would be believed. */
         fun of(line: String): SolidLine? {
             val w = line.trimEnd().split(' ').filter { it.isNotEmpty() }

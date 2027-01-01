@@ -9,6 +9,7 @@ import com.abrah.nightmare.Said
 
 /** ⭐ A node of the run that takes time. [key]: what its time is learned under. [whole]: known by its whole time, not by steps ([RunPiece.whole]). */
 data class Ahead(val node: String, val key: String, val decodes: Boolean = false, val whole: Boolean = false,
+    /** ⭐ How long a [whole] one takes on a phone it was measured on, until this phone has done it once. */ val usualMs: Long? = null,
     /** The fixes switched on. */ val fixes: List<Doing.Counted.What> = emptyList())
 
 /**
@@ -55,7 +56,7 @@ class StatusTeller(
         ahead = nodes
         if (!goesOn) began = false
         startedAt = clock()
-        tell { t -> start(t, loadOf(model), nodes.map { val t0 = RunProgress.of(it.key); if (it.whole) RunPiece.whole(it.node, t0) else RunPiece.of(it.node, t0, it.decodes).copy(fixes = it.fixes.associateWith { f -> partOf(f, it.key) }) }).copy(notes = if (goesOn) notes else emptySet()) }
+        tell { t -> start(t, loadOf(model), nodes.map { val t0 = RunProgress.of(it.key); if (it.whole) RunPiece.whole(it.node, t0, it.usualMs) else RunPiece.of(it.node, t0, it.decodes).copy(fixes = it.fixes.associateWith { f -> partOf(f, it.key) }) }).copy(notes = if (goesOn) notes else emptySet()) }
     }
 
     fun loading(model: String?, copied: Float?) {
@@ -98,11 +99,12 @@ class StatusTeller(
     }
 
     /** ⭐ What a node said, by class. ⚠ [Said.Alert] is a toast and [Said.Part] needs its model ([part]). */
-    fun said(what: Said) = tell {
+    fun said(what: Said) = tell { t ->
         when (what) {
             is Said.Stage -> stage(what.text)
             is Said.Note -> note(what.text)
             is Said.Paused -> waiting(what.celsius?.let { Doing.Waiting(Math.round(it).toInt()) })
+            is Said.Stretch -> stretch(what.lastsMs, what.restMs, t)
             is Said.Alert, is Said.Part -> this
         }
     }
