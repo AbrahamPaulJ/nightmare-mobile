@@ -203,10 +203,11 @@ object ModelCatalog {
     const val KREA2_EDIT = "krea2_edit"
     const val KREA2_IDENTITY = "krea2_identity_edit"
     /**
-     * ⭐ Whether the Krea edits open on the 8 Gen 2, as Krea 2 Turbo does. ⚠ Not now: on the S25 held to one (2027-01-01) 768x768 did not fit, and at 640x640 one
-     * step of 8 took 220 s. To open them: true here, and the chip lines of `models_family_krea2edit` and `flow_flux_edit_about` with them.
+     * ⭐ Whether the Krea edits open on the 8 Gen 2, as Krea 2 Turbo does: yes, at 640x640 ([gen2EditMaxPixels]), since the engine's old LoRA
+     * rule is off there ([LoraRowRule]). ⚠ Run on the S25 held to one alone, no real one yet. To close them: false here, and the chip lines of
+     * `models_family_krea2edit` and `flow_flux_edit_about` with them.
      */
-    internal const val KREA_EDITS_ON_GEN2 = false
+    internal const val KREA_EDITS_ON_GEN2 = true
     const val KREA2_EDIT_LORA = "krea2_general_edit_v2_r64.safetensors"
     const val KREA2_IDENTITY_LORA = "krea2_identity_edit_v2_r64.safetensors"
     /** The part that makes an editor of a Krea 2 launch ([ModelSpec.notMineIn]). */

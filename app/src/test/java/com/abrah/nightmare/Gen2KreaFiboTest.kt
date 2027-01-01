@@ -75,17 +75,21 @@ class Gen2KreaFiboTest {
         assertNull("its fp16 unit failed", krea.buildFor(gen2))
     }
 
-    /** ⭐ The Krea edits are not offered on any v73 chip, by the list or by Edit an image; Krea 2 Turbo stays ([ModelCatalog.KREA_EDITS_ON_GEN2]). */
+    /** ⭐ The Krea edits open on the 8 Gen 2 as Krea 2 Turbo does, by the list and by Edit an image, and on no other v73 chip ([ModelCatalog.KREA_EDITS_ON_GEN2]). */
     @Test
-    fun theKreaEditsStayOffThe8Gen2() {
-        for (c in otherV73 + gen2) {
+    fun theKreaEditsOpenOnThe8Gen2AndOnNoOtherChipOfItsGeneration() {
+        for (m in kreaEdits) {
+            assertNotNull(m.id, m.buildFor(gen2)); assertTrue(m.id, m.v73ExperimentalOn(gen2)); assertEquals(GEN2_LABEL, modelChipLabel(m, gen2))
+            assertTrue("offered by Edit an image", m in edit.v73Here(gen2) + edit.v73Specs(gen2))
+            assertNull("8 GB", m.buildFor(caps("SM8550", gb = 7)))
+        }
+        for (c in otherV73) {
             for (m in kreaEdits) { assertNull("${m.id} on ${c.soc}", m.buildFor(c)); assertFalse(m.v73ExperimentalOn(c)) }
             assertTrue(c.soc, (edit.v73Here(c) + edit.v73Specs(c)).none { it in kreaEdits })
         }
         for (m in kreaEdits) for (c in listOf(caps("SM8650", 75), caps("SM8750", 79))) {
-            assertNotNull("${m.id} on ${c.soc}", m.buildFor(c)); assertEquals("8 Gen 3+", modelChipLabel(m, c))
+            assertNotNull("${m.id} on ${c.soc}", m.buildFor(c)); assertEquals(GEN2_LABEL, modelChipLabel(m, c))
         }
-        assertNotNull(krea.buildFor(gen2))
         assertEquals("the texts go with it", ModelCatalog.KREA_EDITS_ON_GEN2, "8 Gen 2" in ApplicationProvider.getApplicationContext<android.app.Application>().getString(R.string.models_family_krea2edit))
     }
 
@@ -171,7 +175,7 @@ class Gen2KreaFiboTest {
         assertEquals(GEN2_LABEL, flowChipLabel(edit, gen2))
         assertTrue(edit.opensWith(fibo, gen2))
         assertTrue(edit.opensWith(ideogram46, gen2))
-        for (m in kreaEdits) assertFalse(m.id, edit.opensWith(m, gen2))
+        for (m in kreaEdits) assertTrue(m.id, edit.opensWith(m, gen2))
         assertFalse(edit.opensWith(klein, gen2))
         assertFalse("Krea does not edit", edit.opensWith(krea, gen2))
         assertTrue("control: Klein on an 8 Gen 3", edit.opensWith(klein, caps("SM8650", 75)))

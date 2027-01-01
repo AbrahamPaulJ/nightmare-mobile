@@ -9,7 +9,7 @@ description: "Change a photo by instruction, on the phone, with FLUX.2 Klein, FL
 
 **Nodes:** Prompt and Image → Image edit → Output. **Needs a Snapdragon 8 Gen 3 or newer** and
 one of the edit models: **FLUX.2 Klein** (4B or 9B), **FLUX.3 Klein**, **Qwen Image 2.1**, **Fibo 2.0 Edit**, **Ideogram 4.6** (experimental), **Krea 2 Edit** or **Krea 2 Identity Edit** (experimental) or **MiniMax H3 Image**.
-On an **8 Gen 2** it opens with **Fibo 2.0 Edit** (12 GB of RAM, up to 1024x1024) and **Ideogram 4.6**, both experimental.
+On an **8 Gen 2** it opens with **Fibo 2.0 Edit** (12 GB of RAM, up to 1024x1024), **Ideogram 4.6** and the two **Krea 2** edits (12 GB of RAM, up to 640x640), all experimental.
 FLUX.3 Klein follows direct changes best ("Change the text on the sign to say Fibo, and make the scarf blue");
 for a change to the whole scene ("make it winter"), use Fibo 2.0 Edit.
 
@@ -87,8 +87,8 @@ non-commercial use only.
 In the one comparison made so far, Edit changed a whole jacket where Identity Edit changed only its sleeves, and Identity Edit
 kept the face closest in a new scene.
 
-- **One photo at a time.** With a photo, the size goes up to 768x768 in any shape. Without one, both make pictures from text, up to 2048x2048.
-- **Phones:** 12 GB of memory and an 8 Gen 3 or newer. Not on the 8 Gen 2 or the 8s chips today.
+- **One photo at a time.** With a photo, the size goes up to 768x768 in any shape, on an 8 Gen 2 up to 640x640. Without one, both make pictures from text, up to 2048x2048.
+- **Phones:** 12 GB of memory and an 8 Gen 3 or newer, or an 8 Gen 2. The 8 Gen 2 was tried on a Galaxy S25 set to that chip, not on a real one. Not on the 8s chips today.
 - On a phone with less than 16 GB of memory an edit needs about 4.5 GB of it free. With less, the app says so before it starts.
 
 <!-- OPEN --> **[OPEN: both were run on a Galaxy S25 Ultra by the engine alone, not in the app yet. The 8 Gen 3 and the 8 Elite Gen 5 have not been tried.]**
