@@ -105,7 +105,7 @@ object DitMemoryPlan {
     fun keyBudget(req: Request, device: Device, learnedCap: String? = null): String? {
         val clip = req.clip
         val own = if (clip != null) videoBudget(clip.pinnedBytes, device.ramBytes, device.knownArch, clip.stream, clip.profile)
-        else req.family?.let { kleinEditBudget(it, req.pictures, req.width, req.height, device.ramBytes, device.knownArch) } ?: oldGpuBudget(req, device.knownArch)
+        else req.family?.let { kleinEditBudget(it, req.pictures, req.width, req.height, device.ramBytes, device.knownArch) } ?: oldGpuBudget(req, device.knownArch) ?: kreaLargeBudget(req, device)
         if (clip == null && req.family?.dit != true) return own
         if (learnedCap?.toDoubleOrNull() == null) return own
         // ⭐ The budget this launch would get without the cap (audit §4 item 3): the request's own, else the chip's.
@@ -151,7 +151,9 @@ object DitMemoryPlan {
         // ⚠ Nor for what only the launch knows: a 16-bit import, whose block alone is about 490 MB ([gpuStreams]), or a run the GPU has no room for.
         val old = keyBudget == OLD_GPU_BUDGET && req.family == Family.FLUX2 && device.knownArch in 1 until ModelCatalog.DIT_V73_MIN_ARCH
         val roomy = old && (!req.gpu || gpuStreams(req) || device.availBytes !in 1 until OLD_GPU_ROOM)
-        val budget = maxVramOverride ?: keyBudget?.takeUnless { roomy }?.let { cappedDitBudget(freeRam, it) } ?: chip ?: freeRam
+        // ⭐ A large Krea 2 picture ([kreaLargeBudget]): its own budget where free memory carries it, never a larger one or the whole model.
+        val kreaLarge = keyBudget == KREA_LARGE_BUDGET && req.family in KREA_LARGE_FAMILIES
+        val budget = maxVramOverride ?: (if (kreaLarge) kreaLargeAt(req, device.availBytes, freeRam) else null) ?: keyBudget?.takeUnless { roomy || kreaLarge }?.let { cappedDitBudget(freeRam, it) } ?: chip ?: freeRam
         return Plan(
             keyBudget = keyBudget,
             budget = budget,
@@ -537,6 +539,40 @@ object DitMemoryPlan {
      */
     private const val KREA_EDIT_COST = 3_500_000_000L
     private val KREA_EDIT = Footprint(null, listOf("2.75" to KREA_EDIT_COST), KREA12_FLOOR)
+
+    /**
+     * ⭐⭐ Krea 2 over [KREA_LARGE_PIXELS], image to image too (the photo is only its start): 4.25 GiB in place of 4. At 2048x2048, which is offered, the first block asked for 4,104 MB of 4,096 and
+     * the engine refused after 2.5 s (S25, 2027-01-01). In the launch KEY, for only that knows the picture's size. ⚠ A phone short of it stays at 4 and the
+     * person reads which size fits ([ModelCatalog.largestMeasured]).
+     * ⚠ Never 5 GiB or whole, whatever is free: those costs were measured at 1024x1024, and here the work memory alone is near 4 GB, so the whole model would take
+     * about 11 GB where the rule counts 7.4. Most of the 63 s a step is computing, so reading the blocks again costs little.
+     */
+    private fun kreaLargeBudget(req: Request, device: Device): String? =
+        KREA_LARGE_BUDGET.takeIf { req.family in KREA_LARGE_FAMILIES && !device.belowV79 && !req.gpu && (req.family == Family.KREA2 || req.pictures == 0) && req.width.toLong() * req.height > KREA_LARGE_PIXELS }
+
+    /**
+     * ⚠ Pure: what such a launch gets; 4 where free memory is short or unread. ⚠ An import clearly bigger than ours (GitHub #206: 14.6 GB in INT8) has blocks that
+     * do not fit 4.25 either, reckoned 4,385 MB: it keeps the free RAM rule's [freeRam], but not whole.
+     */
+    private fun kreaLargeAt(req: Request, availBytes: Long, freeRam: String?): String =
+        if (req.ditBytes > KREA_DIT_BYTES + KREA_LARGE_SPARE) freeRam ?: "5" else if (availBytes >= KREA_LARGE_NEED) KREA_LARGE_BUDGET else "4"
+
+    /** ⚠ Pure: the engine was started at 4 for want of memory, and now there is enough for the 4.25 its key asks for: another start, or every Run would be refused like the first. */
+    fun kreaLargeStale(keyBudget: String?, launched: String?, availBytes: Long): Boolean =
+        keyBudget == KREA_LARGE_BUDGET && launched == "4" && availBytes >= KREA_LARGE_NEED
+
+    /** ⭐ The free memory to wait for before such a launch decides ([settledFree]); null for every other. The engine just stopped gives its own back over seconds. */
+    fun kreaLargeNeed(keyBudget: String?, req: Request): Long? =
+        KREA_LARGE_NEED.takeIf { keyBudget == KREA_LARGE_BUDGET && req.family in KREA_LARGE_FAMILIES && !req.gpu }
+
+    const val KREA_LARGE_BUDGET = "4.25"
+    private const val KREA_LARGE_SPARE = 1_000_000_000L
+    private const val KREA_LARGE_PIXELS = 1792L * 1792
+    private val KREA_LARGE_FAMILIES = setOf(Family.KREA2, Family.KREA2_EDIT)
+
+    /** ⭐ 2048x2048, 8 steps, S25, 2027-01-01: 4.56 GB on the NPU and 0.54 of its own, 4.96 at most together; free memory fell by 5.03, 7.04 GB to 2.01. 523 s, a clean picture. */
+    private const val KREA_LARGE_COST = 5_000_000_000L
+    const val KREA_LARGE_NEED = KREA_LARGE_COST + KREA12_FLOOR
 
     private val KREA_DIT_BYTES: Long by lazy { builtInDitBytes(Family.KREA2) }
 
