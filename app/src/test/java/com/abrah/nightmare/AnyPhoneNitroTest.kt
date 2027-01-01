@@ -16,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.util.ReflectionHelpers
+import java.io.File
 
 /** ⭐⭐ NitroFusion 2 and Klein 4B on a phone without a Snapdragon: straight to the CPU, and nothing else moves ([DitGpu.offSnapdragon]). */
 @RunWith(RobolectricTestRunner::class)
@@ -101,11 +102,11 @@ class AnyPhoneNitroTest {
             DeviceProbe.measuredForTest(gb(ram))
             val said = "OpenCL $openCl, $ram GB, ${build.files.first().bytes} bytes"
             assertTrue("the control: nothing is here", nitro.missing(ctx).isNotEmpty())
-            for (f in build.files) java.io.File(nitro.ownDir(ctx), f.name).apply { parentFile!!.mkdirs() }.let { java.io.RandomAccessFile(it, "rw").use { r -> r.setLength(f.bytes) } }
+            for (f in build.files) sparseFile(File(nitro.ownDir(ctx), f.name), f.bytes)
             assertEquals(said, emptyList<String>(), nitro.missing(ctx))
             assertTrue(said, nitro.keptHere(DeviceProbe.caps()))
             // ⚠ Half a file is no copy.
-            java.io.RandomAccessFile(java.io.File(nitro.ownDir(ctx), "dit.gguf"), "rw").use { it.setLength(1000) }
+            sparseFile(File(nitro.ownDir(ctx), "dit.gguf"), 1000)
             assertEquals(said, listOf("dit.gguf"), nitro.missing(ctx))
             nitro.ownDir(ctx).deleteRecursively()
         }
