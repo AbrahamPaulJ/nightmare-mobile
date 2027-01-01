@@ -533,7 +533,8 @@ object DitMemoryPlan {
      * text encoder, which keeps its layers until the budget is full, so a smaller budget lowers it too. The last rung is what the 8 Gen 2 runs at
      * ([lowArchDitBudget]): 1.5 made the same bytes as 2.0 at 1024² on the S25 forced to v73; its memory on v79 is not measured.
      * ⚠ The whole cost is RECKONED, not measured: 6.3 GB is only what it had taken when it was stopped, so the DiT plus what Klein 4B took over its own (1.7 GB).
-     * ⚠ An import of the same file is the same run: it failed at 4 GiB on the engine of 2026-11-04 (S#7755), and next18 renders it there.
+     * ⚠ An import of the same file is the same run. S#7755 failed in parts (1.6.276, 2026-11-04) because that app gave an import the budget without
+     * `all=disk`: every block stayed loaded until the budget was full (segment 16 at 4 GiB, 25 at 5: 1,024 MB over nine blocks of 117). [launch] sets both since 1.6.361.
      */
     private val KLEIN9 = Footprint(7_300_000_000L, listOf("4" to 4_120_000_000L, "2.75" to 3_570_000_000L, "1.5" to 0L))
 
@@ -789,7 +790,7 @@ object DitMemoryPlan {
         if (!spec.isCustom || !spec.isDit || ditBytes <= IMPORT_STREAM_FROM) return null
         // ⚠⚠ An import no bigger than its family's largest built-in runs as that built-in does (S#7755, 2026-11-04): a
         // tester's Klein 9B Q4_0 import (5,616 MB, leejet's own file) failed at 4 GiB on a 12 GB S25, segment 16/34 short
-        // by 0.9 MB (the graph-cut cache keeps 44 MB a segment; 5 GiB failed at 25/34). Text to image has the built-in's
+        // by 0.9 MB, for want of `all=disk` ([KLEIN9]). Text to image has the built-in's
         // own footprint since 2027-01-01 ([KLEIN9]). This rule is for the fp16 MOSS kind, not a file we ship.
         if (ditBytes <= builtInDitBytes(spec.family)) return null
         return Footprint(ditBytes + IMPORT_OVERHEAD, listOf("4" to 0L))

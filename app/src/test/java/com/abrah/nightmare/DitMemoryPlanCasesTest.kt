@@ -132,7 +132,7 @@ class DitMemoryPlanCasesTest {
             expect = "budget=4"),
         Case("Saved #7339 Q8 MOSS import", 79, gb12, 4_569L shl 20, "moss_image", 768, 1280, importBytes = 5 * gb, expect = "budget=4"),
         Case("S#7755 Klein 9B import", 79, gb12, 5_790L shl 20, "flux2_klein_9b", 768, 768, importBytes = 5_616_208_032L,
-            expect = "budget=2.75 disk", why = "was whole: in parts it failed on the engine of 2026-11-04, and next18 renders the same file in parts at 1024"),
+            expect = "budget=2.75 disk", why = "was whole: in parts it failed in 1.6.276, which set no all=disk; the same file renders in parts at 1024 with it"),
         // ── Klein 9B text to image on the NPU (S25, 1.6.501, 2027-01-01): whole it never fits a 12 GB phone ──
         Case("2027-01-01 S25 Klein 9B, stopped at 1.40 GB", 79, gb12, 5_360_000_000L, "flux2_klein_9b", 1024, 1024, expect = "budget=1.5 disk",
             why = "whole, it had taken 4 GB while still loading; 2.75 takes 3.57 and would leave 1.8"),
