@@ -89,6 +89,49 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: layers, path: out/ }
+  drawing:
+    runs-on: ubuntu-24.04
+    if: "contains(github.event.head_commit.message, 'the drawing')"
+    timeout-minutes: 240
+    steps:
+      - name: Room
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL; df -h /
+      - uses: actions/checkout@v4
+        with: { path: this }
+      - uses: actions/checkout@v4
+        with: { ref: main, path: nightmare }
+      - name: Sources, with the engine's own patches in order
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git local-dream
+          SD=$PWD/local-dream/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          ( cd local-dream; git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp )
+          grep -v '^#' nightmare/backend-patches/dit/series | tr -d '\r' | grep . > list; wc -l list
+          while read -r rel; do
+            case "$rel" in *.ggml.patch) repo=$SD/ggml; a="";; *.sdcpp.patch) repo=$SD; a="";; *) repo=local-dream; a="--directory=app/src/main/cpp";; esac
+            git -C "$repo" add -A -N; b=$(git -C "$repo" diff | sha256sum); git -C "$repo" apply $a "$PWD/nightmare/$rel"
+            [ "$b" != "$(git -C "$repo" diff | sha256sum)" ] || { echo "$rel applied nothing"; exit 1; }
+          done < list
+          git -C $SD/ggml apply "$PWD/local-dream/app/src/main/cpp/dit/ggml.patch"
+          git clone -q https://github.com/pwilkin/trellis.cpp src; git -C src checkout -q $PORT
+          git -C $SD/ggml apply "$PWD/this/step/gg.patch"; git -C src apply "$PWD/this/step/src.patch"
+          rm -rf src/thirdparty/ggml; cp -r $SD/ggml src/thirdparty/ggml; rm -rf src/thirdparty/ggml/.git; ls src/thirdparty/ggml
+      - uses: actions/download-artifact@v4
+        with: { name: pictures, path: in, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - name: Build, and the test of the black check
+        run: |
+          set -euo pipefail; sudo apt-get update -qq; sudo apt-get install -y -qq ninja-build > /dev/null
+          cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_OPENMP=OFF -DGGML_LLAMAFILE=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.10; cmake --build build --target trellis-cli painter trellis-test-black-check
+          $(find build -maxdepth 2 -type f -name trellis-test-black-check)
+          mkdir -p w; for f in birefnet dinov3 ss_flow ss_dec shape_flow_512 shape_dec tex_flow_512 tex_dec; do curl -fsSL --retry 5 -o w/$f.gguf $W/$f.gguf; done
+      - name: The drawing that came out black, whole
+        run: |
+          set +e; set -uo pipefail; mkdir -p out; B=$(find build -maxdepth 2 -type f -name trellis-cli | head -1)
+          stdbuf -oL -eL $B in/anime.png out/drawing.glb --models w --res 512 --seed 42 --backend CPU --threads 4 --bg-removal birefnet --dump-bg --progress > out/drawing.txt 2>&1; rc=$?
+          grep -E "@3d (stage|end|done|error)|nearly black|second colouring" out/drawing.txt; echo "exit $rc"; ls -la out; [ $rc = 0 ] && grep -q "nearly black in front" out/drawing.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: drawing, path: out/ }
   phone:
     runs-on: ubuntu-latest
     if: "!contains(github.event.head_commit.message, 'simulator only') && !contains(github.event.head_commit.message, 'processor only')"
@@ -132,10 +175,10 @@ jobs:
           cmake -S src -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static \
             -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_FLAGS=$M" "-DCMAKE_CXX_FLAGS=$M" -DHEXAGON_SDK_ROOT=$HEXAGON_SDK_ROOT -DPREBUILT_LIB_DIR=android_aarch64 -DCMAKE_POLICY_VERSION_MINIMUM=3.10 \
             -DBUILD_SHARED_LIBS=OFF -DGGML_HEXAGON=ON -DGGML_OPENMP=OFF -DGGML_LLAMAFILE=OFF -DGGML_NATIVE=OFF
-          cmake --build build --target trellis-cli trellis-devices
+          cmake --build build --target trellis-cli trellis-devices painter
           for v in v73 v75 v79 v81; do cmake --build build --target htp-$v; done
-          mkdir -p out; find build -maxdepth 2 -type f \( -name trellis-cli -o -name trellis-devices \) -exec cp {} out/ \;; find build -name 'libggml-htp-v*.so' -exec cp {} out/ \;
-          for f in out/trellis-*; do $ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip $f; $ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf -d $f | grep NEEDED; done
+          mkdir -p out; find build -maxdepth 2 -type f \( -name trellis-cli -o -name trellis-devices -o -name painter \) -exec cp {} out/ \;; find build -name 'libggml-htp-v*.so' -exec cp {} out/ \;
+          for f in out/trellis-* out/painter; do $ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip $f; $ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf -d $f | grep NEEDED; done
           ls -la out; sha256sum out/*
       - uses: actions/upload-artifact@v4
         with: { name: phone-step, path: out/ }

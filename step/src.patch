@@ -1,3 +1,56 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 2686fea..5cd77a0 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -148,6 +148,13 @@ add_executable(trellis-select-uv-overlap-cover tools/mesh_quad_matching/select_u
+ target_link_libraries(trellis-select-uv-overlap-cover PRIVATE trellis_core)
+ add_executable(trellis-filter-quads tools/mesh_quad_matching/filter_quad_components_core.cpp)
+ target_link_libraries(trellis-filter-quads PRIVATE trellis_core)
++# Colours matched, views drawn and laid back on: no model, nothing of trellis_core but two headers.
++add_executable(painter src/painter.cpp)
++target_include_directories(painter PRIVATE include thirdparty/cgltf thirdparty/stb)
++find_package(Threads REQUIRED)
++target_link_libraries(painter PRIVATE Threads::Threads)
++add_executable(trellis-test-black-check src/test_black_check.cpp)
++target_include_directories(trellis-test-black-check PRIVATE include)
+ add_executable(trellis-test-quad-component-cover src/test_quad_component_cover.cpp)
+ target_link_libraries(trellis-test-quad-component-cover PRIVATE trellis_core)
+ add_executable(trellis-audit-quad-topology tools/mesh_quad_matching/audit_quad_topology.cpp)
+diff --git a/include/black_check.h b/include/black_check.h
+new file mode 100644
+index 0000000..9d96b42
+--- /dev/null
++++ b/include/black_check.h
+@@ -0,0 +1,29 @@
++// black_check.h: now and then the colour stage paints an object nearly black. Seen from the front, far more of it is black than of its picture.
++// Raw points of six objects: the black one 0.42 more than its picture, the others at most 0.14; finished objects (front, 16 that were not black) at most 0.10, one weak 4-bit one 0.24 (docs/TRELLIS2.md 8).
++#pragma once
++#include <algorithm>
++#include <array>
++#include <cstdint>
++#include <vector>
++
++namespace trellis {
++
++constexpr double TOO_BLACK = 0.18;
++
++// Share of the picture's own pixels (RGBA, or RGB without a cut) that are nearly black.
++inline double black_in_picture(const std::vector<unsigned char>& px, int side) {
++    const size_t n = (size_t) side * side; if (side <= 0 || (px.size() != n * 4 && px.size() != n * 3)) return 1;
++    const size_t c = px.size() / n; size_t all = 0, black = 0;
++    for (size_t i = 0; i < n; ++i) { const unsigned char* p = &px[i * c]; if (c == 4 && p[3] <= 204) continue; all++; black += std::max({p[0], p[1], p[2]}) < 25; }
++    return all ? (double) black / all : 1; }
++
++// The same for the object, points x y z with z up and the viewer at -y: of each column of a 256 grid only the point in front counts. rgb: 0 to 1, `step` numbers a point.
++inline double black_in_front(const std::vector<std::array<int, 3>>& at, const std::vector<float>& rgb, size_t step) {
++    if (at.empty() || rgb.size() < at.size() * step) return 0;
++    std::array<int, 3> lo = at[0], hi = at[0]; for (auto& p : at) for (int k = 0; k < 3; ++k) { lo[k] = std::min(lo[k], p[k]); hi[k] = std::max(hi[k], p[k]); }
++    const int N = 256; const double k = (N - 1.0) / std::max({1, hi[0] - lo[0], hi[2] - lo[2]}); std::vector<int64_t> front((size_t) N * N, -1);
++    for (size_t i = 0; i < at.size(); ++i) { int64_t& f = front[(size_t) ((at[i][2] - lo[2]) * k) * N + (size_t) ((at[i][0] - lo[0]) * k)]; if (f < 0 || at[i][1] < at[(size_t) f][1]) f = (int64_t) i; }
++    size_t all = 0, black = 0; for (int64_t f : front) if (f >= 0) { all++; const float* c = &rgb[(size_t) f * step]; black += std::max({c[0], c[1], c[2]}) * 255 < 25; }
++    return (double) black / all; }
++
++}  // namespace trellis
 diff --git a/include/dit.h b/include/dit.h
 index 62e9594..88f1857 100644
 --- a/include/dit.h
@@ -21,6 +74,186 @@ index d33d9af..1858031 100644
      int  n_fwd_ = 0;
  };
  
+diff --git a/include/paint_front.h b/include/paint_front.h
+new file mode 100644
+index 0000000..ce7792c
+--- /dev/null
++++ b/include/paint_front.h
+@@ -0,0 +1,174 @@
++// paint_front.h: brings the colours of a finished object to those of the picture it was made from. Ours, no weights.
++//  1 finds the picture's camera from the outlines (turn, tilt, lens, size, shift)   2 moves the picture a little where the object differs from it
++//  3 learns "this stored colour, about here, is that colour in the picture" and applies it all round   4 lays the picture's own pixels on what faces it
++// Where picture and object do not fit, and on shiny things (their stored roughness says so), the stored colour stays.
++// Frame: x right, y up, z towards the viewer (the .glb's). Picture: RGBA, not multiplied by alpha.
++#pragma once
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <cmath>
++#include <cstdint>
++#include <functional>
++#include <thread>
++#include <unordered_map>
++#include <vector>
++
++namespace trellis {
++
++struct PaintReport { float turn = 0, tilt = 0, lens = 0, overlap = 0, overlap_moved = 0, moved = 0, rough = 0, matt = 0, painted = 0; int colours = 0, foreign = 0; };
++
++namespace paint {
++struct V2 { float x, y; };
++struct P3 { float x, y, z; };
++inline float clamp01(float v) { return std::min(1.f, std::max(0.f, v)); }
++inline float ramp(float v, float a, float b) { const float t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); }
++template <class Fn> void each(int n, Fn&& fn) {
++    const int nt = std::min<int>(n, std::max(1u, std::thread::hardware_concurrency())); std::atomic<int> next{0};
++    auto work = [&] { for (int i; (i = next.fetch_add(1)) < n;) fn(i); };
++    std::vector<std::thread> ts; for (int t = 1; t < nt; ++t) ts.emplace_back(work);
++    work(); for (auto& t : ts) t.join();
++}
++struct Img { int w = 0, h = 0, c = 0; std::vector<float> d; Img() {} Img(int w, int h, int c, float v = 0) : w(w), h(h), c(c), d((size_t) w * h * c, v) {}
++    float* at(int x, int y) { return &d[((size_t) y * w + x) * c]; } const float* at(int x, int y) const { return &d[((size_t) y * w + x) * c]; }
++    void read(float x, float y, float* o) const { x = std::min(std::max(x, 0.f), w - 1.f); y = std::min(std::max(y, 0.f), h - 1.f); const int a = std::min((int) x, w - 2 < 0 ? 0 : w - 2), b = std::min((int) y, h - 2 < 0 ? 0 : h - 2);
++        const float u = x - a, v = y - b; const float *p = at(a, b), *q = at(std::min(a + 1, w - 1), b), *r = at(a, std::min(b + 1, h - 1)), *s = at(std::min(a + 1, w - 1), std::min(b + 1, h - 1));
++        for (int k = 0; k < c; ++k) o[k] = (p[k] * (1 - u) + q[k] * u) * (1 - v) + (r[k] * (1 - u) + s[k] * u) * v; } };
++inline Img blur(const Img& a, int r) {
++    Img t(a.w, a.h, a.c), o(a.w, a.h, a.c); const float n = 1.f / (2 * r + 1);
++    each(a.h, [&](int y) { for (int k = 0; k < a.c; ++k) { float s = 0; for (int i = -r; i <= r; ++i) s += a.at(std::min(std::max(i, 0), a.w - 1), y)[k]; for (int x = 0; x < a.w; ++x) { t.at(x, y)[k] = s * n; s += a.at(std::min(x + r + 1, a.w - 1), y)[k] - a.at(std::max(x - r, 0), y)[k]; } } });
++    each(a.w, [&](int x) { for (int k = 0; k < a.c; ++k) { float s = 0; for (int i = -r; i <= r; ++i) s += t.at(x, std::min(std::max(i, 0), a.h - 1))[k]; for (int y = 0; y < a.h; ++y) { o.at(x, y)[k] = s * n; s += t.at(x, std::min(y + r + 1, a.h - 1))[k] - t.at(x, std::max(y - r, 0))[k]; } } });
++    return o;
++}
++// area average, to any smaller size
++inline Img shrink(const Img& a, int w, int h) {
++    Img o(w, h, a.c); const float sx = (float) a.w / w, sy = (float) a.h / h;
++    each(h, [&](int y) { std::vector<float> s(a.c); const int y0 = (int) (y * sy), y1 = std::max(y0 + 1, std::min(a.h, (int) std::ceil((y + 1) * sy))); for (int x = 0; x < w; ++x) { const int x0 = (int) (x * sx), x1 = std::max(x0 + 1, std::min(a.w, (int) std::ceil((x + 1) * sx)));
++        std::fill(s.begin(), s.end(), 0.f); for (int j = y0; j < y1; ++j) for (int i = x0; i < x1; ++i) for (int k = 0; k < a.c; ++k) s[k] += a.at(i, j)[k]; for (int k = 0; k < a.c; ++k) o.at(x, y)[k] = s[k] / ((y1 - y0) * (x1 - x0)); } });
++    return o;
++}
++struct Cam { float turn = 0, tilt = 0, lens = 0, size = 1, x = 0, y = 0;   // lens: 1 / distance, in object radii
++    P3 eye(const P3& p) const { const float a = turn * 0.01745329f, b = tilt * 0.01745329f, X = p.x * std::cos(a) - p.z * std::sin(a), Z = p.x * std::sin(a) + p.z * std::cos(a); return {X, p.y * std::cos(b) - Z * std::sin(b), p.y * std::sin(b) + Z * std::cos(b)}; }
++    V2 flat(const P3& e) const { const float k = 1.f / std::max(0.05f, 1.f - lens * e.z); return {e.x * k, -e.y * k}; }
++    V2 pixel(const P3& e) const { const V2 f = flat(e); return {f.x * size + x, f.y * size + y}; } };
++// How badly the object, seen by c, fits the picture (small sizes): outlines, and whether one stored colour meets one colour of the picture.
++struct Fit {
++    std::vector<P3> p; std::vector<uint8_t> cell; Img pic; float bx0, by0, bx1, by1; float total = 1;
++    Cam placed(Cam c, std::vector<V2>& f) const {
++        f.resize(p.size()); float x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
++        for (size_t i = 0; i < p.size(); ++i) { const V2 q = f[i] = c.flat(c.eye(p[i])); x0 = std::min(x0, q.x); x1 = std::max(x1, q.x); y0 = std::min(y0, q.y); y1 = std::max(y1, q.y); }
++        c.size *= .5f * ((bx1 - bx0) / (x1 - x0) + (by1 - by0) / (y1 - y0)); c.x += .5f * (bx0 + bx1) - .5f * (x0 + x1) * c.size; c.y += .5f * (by0 + by1) - .5f * (y0 + y1) * c.size; return c;
++    }
++    float cost(const Cam& in, float* iou = nullptr) const {
++        static thread_local std::vector<V2> f; const Cam c = placed(in, f); const int w = pic.w, h = pic.h; std::vector<float> z((size_t) w * h, -1e9f); std::vector<int> who((size_t) w * h, -1);
++        for (size_t i = 0; i < p.size(); ++i) { const int x = (int) std::lround(f[i].x * c.size + c.x), y = (int) std::lround(f[i].y * c.size + c.y); if (x < 0 || y < 0 || x >= w || y >= h) continue; const float d = c.eye(p[i]).z; const size_t k = (size_t) y * w + x; if (d > z[k]) { z[k] = d; who[k] = (int) i; } }
++        double both = 0, any = 0; struct S { double n = 0, s[3] = {0, 0, 0}, q = 0; }; std::vector<S> t(512);
++        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) { const float* a = pic.at(x, y); const int i = who[(size_t) y * w + x]; const bool m = i >= 0, n = a[3] > .5f; any += m || n; if (!(m && n)) continue; both++; S& s = t[cell[i]]; s.n++; for (int k = 0; k < 3; ++k) { s.s[k] += a[k]; s.q += a[k] * a[k]; } }
++        double within = 0; for (auto& s : t) if (s.n) within += s.q - (s.s[0] * s.s[0] + s.s[1] * s.s[1] + s.s[2] * s.s[2]) / s.n;
++        const float o = any ? (float) (both / any) : 0; if (iou) *iou = o;
++        return (1 - o) + .35f * (float) std::sqrt(within / std::max(1.0, both)) / total + .0004f * (std::fabs(in.turn) + std::fabs(in.tilt)) + .01f * in.lens;
++    }
++};
++template <class Px> void triangle(const V2& a, const V2& b, const V2& c, int w, int h, float grow, Px&& px) {
++    const float ar = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); if (std::fabs(ar) < 1e-12f) return;
++    const int x0 = std::max(0, (int) std::floor(std::min({a.x, b.x, c.x}) - grow)), x1 = std::min(w - 1, (int) std::ceil(std::max({a.x, b.x, c.x}) + grow)), y0 = std::max(0, (int) std::floor(std::min({a.y, b.y, c.y}) - grow)), y1 = std::min(h - 1, (int) std::ceil(std::max({a.y, b.y, c.y}) + grow));
++    auto len = [](const V2& p, const V2& q) { return std::hypot(p.x - q.x, p.y - q.y); }; const float ea = grow * len(b, c) / std::fabs(ar) + 1e-5f, eb = grow * len(a, c) / std::fabs(ar) + 1e-5f, ec = grow * len(a, b) / std::fabs(ar) + 1e-5f;
++    for (int y = y0; y <= y1; ++y) for (int x = x0; x <= x1; ++x) { const float u = ((b.x - x) * (c.y - y) - (b.y - y) * (c.x - x)) / ar, v = ((c.x - x) * (a.y - y) - (c.y - y) * (a.x - x)) / ar, s = 1 - u - v; if (u >= -ea && v >= -eb && s >= -ec) px(x, y, u, v, s); }
++}
++}  // namespace paint
++
++// base: T x T RGBA, replaced by a texture `finer` times as large. mr: glTF metal and roughness (G rough, B metal), same size as base.
++inline bool paint_front(const float* verts, int V, const float* uv, const int32_t* faces, int F, std::vector<uint8_t>& base, const uint8_t* mr, int T, int finer,
++                        const uint8_t* rgba, int pw, int ph, PaintReport& rep, bool colours_only = false) {
++    using namespace paint;
++    if (V < 4 || F < 4 || T < 8 || (int64_t) base.size() != (int64_t) T * T * 4) return false;
++    // ---- the picture, cut to the object, its longer side 1000, with air round it
++    int x0 = pw, y0 = ph, x1 = -1, y1 = -1; for (int y = 0; y < ph; ++y) for (int x = 0; x < pw; ++x) if (rgba[((size_t) y * pw + x) * 4 + 3] > 204) { x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y); }
++    if (x1 - x0 < 16 || y1 - y0 < 16) return false;
++    const float k = 1000.f / std::max(x1 - x0 + 1, y1 - y0 + 1); const int air = 60, W = (int) ((x1 - x0 + 1) * k) + 2 * air, H = (int) ((y1 - y0 + 1) * k) + 2 * air;
++    Img src(pw, ph, 4); for (size_t i = 0; i < (size_t) pw * ph; ++i) { const float a = rgba[4 * i + 3] / 255.f; for (int c = 0; c < 3; ++c) src.d[4 * i + c] = rgba[4 * i + c] * a; src.d[4 * i + 3] = a; }
++    if (k < 1) { Img s = shrink(src, std::max(1, (int) std::lround(pw * k)), std::max(1, (int) std::lround(ph * k))); src = std::move(s); }
++    const float sx = (float) src.w / pw, sy = (float) src.h / ph; Img pic(W, H, 4);
++    each(H, [&](int y) { for (int x = 0; x < W; ++x) { const float u = ((x - air + .5f) / k + x0) * sx - .5f, v = ((y - air + .5f) / k + y0) * sy - .5f; float* o = pic.at(x, y); if (u < -.5f || v < -.5f || u > src.w - .5f || v > src.h - .5f) continue; src.read(u, v, o); if (o[3] > .02f) for (int c = 0; c < 3; ++c) o[c] = std::min(255.f, o[c] / o[3]); } });
++    // ---- the object, centred, radius 1
++    float lo[3] = {1e9, 1e9, 1e9}, hi[3] = {-1e9, -1e9, -1e9}; for (int i = 0; i < V; ++i) for (int c = 0; c < 3; ++c) { lo[c] = std::min(lo[c], verts[3 * i + c]); hi[c] = std::max(hi[c], verts[3 * i + c]); }
++    const float R = .5f * std::sqrt((hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]) + (hi[2] - lo[2]) * (hi[2] - lo[2])); std::vector<P3> P(V); for (int i = 0; i < V; ++i) P[i] = {(verts[3 * i] - .5f * (lo[0] + hi[0])) / R, (verts[3 * i + 1] - .5f * (lo[1] + hi[1])) / R, (verts[3 * i + 2] - .5f * (lo[2] + hi[2])) / R};
++    auto stored = [&](float u, float v, float* o) { const int x = std::min(T - 1, std::max(0, (int) (u * T))), y = std::min(T - 1, std::max(0, (int) (v * T))); for (int c = 0; c < 3; ++c) o[c] = base[((size_t) y * T + x) * 4 + c]; };
++    // roughness of the surface, not of the atlas' empty parts
++    { std::vector<double> hist(256, 0); for (int f = 0; f < F; ++f) { const int a = faces[3 * f], b = faces[3 * f + 1], c = faces[3 * f + 2]; const P3 &p = P[a], &q = P[b], &r = P[c]; const float ux = q.x - p.x, uy = q.y - p.y, uz = q.z - p.z, vx = r.x - p.x, vy = r.y - p.y, vz = r.z - p.z; const float ar = std::hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx); const int x = std::min(T - 1, std::max(0, (int) ((uv[2 * a] + uv[2 * b] + uv[2 * c]) / 3 * T))), y = std::min(T - 1, std::max(0, (int) ((uv[2 * a + 1] + uv[2 * b + 1] + uv[2 * c + 1]) / 3 * T))); hist[mr ? mr[((size_t) y * T + x) * 4 + 1] : 255] += ar; }
++      double all = 0, s = 0; for (double h : hist) all += h; for (int i = 0; i < 256; ++i) { s += hist[i]; if (s >= all / 2) { rep.rough = (float) i; break; } } }
++    rep.matt = ramp(rep.rough, 80, 140);
++    // ---- 1 the camera, at about 150 pixels
++    Cam cam; { Fit f; const float q = 150.f / std::max(W, H); f.pic = shrink(pic, (int) (W * q), (int) (H * q)); f.p.reserve((size_t) F + V); auto add = [&](const P3& p, float u, float v) { float c[3]; stored(u, v, c); f.p.push_back(p); f.cell.push_back((uint8_t) (((int) c[0] / 43) * 36 + ((int) c[1] / 43) * 6 + (int) c[2] / 43)); };
++      for (int i = 0; i < V; ++i) add(P[i], uv[2 * i], uv[2 * i + 1]); for (int t = 0; t < F; ++t) { const int a = faces[3 * t], b = faces[3 * t + 1], c = faces[3 * t + 2]; add({(P[a].x + P[b].x + P[c].x) / 3, (P[a].y + P[b].y + P[c].y) / 3, (P[a].z + P[b].z + P[c].z) / 3}, (uv[2 * a] + uv[2 * b] + uv[2 * c]) / 3, (uv[2 * a + 1] + uv[2 * b + 1] + uv[2 * c + 1]) / 3); }
++      f.bx0 = f.by0 = 1e9; f.bx1 = f.by1 = -1e9; double n = 0, s[3] = {0, 0, 0}, qq = 0; for (int y = 0; y < f.pic.h; ++y) for (int x = 0; x < f.pic.w; ++x) if (const float* a = f.pic.at(x, y); a[3] > .5f) { f.bx0 = std::min(f.bx0, (float) x); f.bx1 = std::max(f.bx1, (float) x); f.by0 = std::min(f.by0, (float) y); f.by1 = std::max(f.by1, (float) y); n++; for (int c = 0; c < 3; ++c) { s[c] += a[c]; qq += a[c] * a[c]; } }
++      if (n < 50) return false; f.total = std::max(8.f, (float) std::sqrt((qq - (s[0] * s[0] + s[1] * s[1] + s[2] * s[2]) / n) / n));
++      std::vector<Cam> tries; for (float a = -24; a <= 24; a += 6) for (float b = -12; b <= 30; b += 6) for (float l : {0.f, .2f, .4f}) { Cam c; c.turn = a; c.tilt = b; c.lens = l; tries.push_back(c); }
++      std::vector<float> cost(tries.size()); each((int) tries.size(), [&](int i) { cost[i] = f.cost(tries[i]); }); cam = tries[std::min_element(cost.begin(), cost.end()) - cost.begin()]; float best = *std::min_element(cost.begin(), cost.end());
++      float step[6] = {4, 4, .12f, .03f, 2, 2}; for (int round = 0; round < 40 && step[0] > .2f; ++round) { std::array<Cam, 12> c; std::array<float, 12> v; for (int i = 0; i < 12; ++i) { c[i] = cam; float* e[6] = {&c[i].turn, &c[i].tilt, &c[i].lens, &c[i].size, &c[i].x, &c[i].y}; *e[i / 2] += (i & 1 ? 1 : -1) * step[i / 2]; c[i].lens = std::min(.6f, std::max(0.f, c[i].lens)); c[i].turn = std::min(40.f, std::max(-40.f, c[i].turn)); c[i].tilt = std::min(45.f, std::max(-30.f, c[i].tilt)); }
++          each(12, [&](int i) { v[i] = f.cost(c[i]); }); const int i = (int) (std::min_element(v.begin(), v.end()) - v.begin()); if (v[i] < best - 1e-5f) { best = v[i]; cam = c[i]; } else for (float& s : step) s *= .5f; }
++      f.cost(cam, &rep.overlap); std::vector<V2> tmp; Cam full = f.placed(cam, tmp); full.size /= q; full.x = (full.x + .5f) / q - .5f; full.y = (full.y + .5f) / q - .5f; cam = full; }
++    rep.turn = cam.turn; rep.tilt = cam.tilt; rep.lens = cam.lens;
++    // ---- the object seen by it, full size
++    std::vector<P3> E(V); std::vector<V2> S(V); for (int i = 0; i < V; ++i) { E[i] = cam.eye(P[i]); S[i] = cam.pixel(E[i]); }
++    std::vector<P3> N(F); for (int f = 0; f < F; ++f) { const P3 &a = E[faces[3 * f]], &b = E[faces[3 * f + 1]], &c = E[faces[3 * f + 2]]; const float ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z, vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z; P3 n{uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx}; const float l = std::max(1e-20f, std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z)); N[f] = {n.x / l, n.y / l, n.z / l}; }
++    // which way the surface looks: smoothed over the corners, so that single small triangles do not flicker
++    std::vector<P3> VN(V, P3{0, 0, 0}); for (int f = 0; f < F; ++f) for (int c = 0; c < 3; ++c) { P3& v = VN[faces[3 * f + c]]; v.x += N[f].x; v.y += N[f].y; v.z += N[f].z; } for (auto& v : VN) { const float l = std::max(1e-6f, std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z)); v = {v.x / l, v.y / l, v.z / l}; }
++    auto faces_us = [&](const P3& n, const P3& e) { const float d = 1.f / std::max(cam.lens, .001f), x = -e.x, y = -e.y, z = d - e.z, l = std::sqrt(x * x + y * y + z * z); return (n.x * x + n.y * y + n.z * z) / l; };
++    std::vector<float> Z((size_t) W * H, -1e9f); Img look(W, H, 5);   // rgb, there, facing
++    for (int f = 0; f < F; ++f) { const int a = faces[3 * f], b = faces[3 * f + 1], c = faces[3 * f + 2]; triangle(S[a], S[b], S[c], W, H, 0.f, [&](int x, int y, float u, float v, float s) { const float z = u * E[a].z + v * E[b].z + s * E[c].z; float& d = Z[(size_t) y * W + x]; if (z <= d) return; d = z; float* o = look.at(x, y); stored(u * uv[2 * a] + v * uv[2 * b] + s * uv[2 * c], u * uv[2 * a + 1] + v * uv[2 * b + 1] + s * uv[2 * c + 1], o); o[3] = 1; const P3 n{u * VN[a].x + v * VN[b].x + s * VN[c].x, u * VN[a].y + v * VN[b].y + s * VN[c].y, u * VN[a].z + v * VN[b].z + s * VN[c].z}, e{u * E[a].x + v * E[b].x + s * E[c].x, u * E[a].y + v * E[b].y + s * E[c].y, z}; o[4] = faces_us(n, e); }); }
++    Img moved = pic, field(W, H, 2);   // the picture as it lies on the object, and how far it was moved
++    auto move = [&] { each(H, [&](int y) { for (int x = 0; x < W; ++x) { const float* m = field.at(x, y); pic.read(x + m[0], y + m[1], moved.at(x, y)); } }); };
++    // ---- 3 the colour table: stored colour and place -> what to add
++    struct Row { float c[3], x, y, d[3], n; }; std::vector<Row> rows;
++    auto learn = [&] {
++        auto even = [&](const Img& a, int x, int y) { const float* o = a.at(x, y); for (auto [dx, dy] : {std::pair{3, 0}, {-3, 0}, {0, 3}, {0, -3}}) { const float* q = a.at(x + dx, y + dy); for (int c = 0; c < 3; ++c) if (std::fabs(q[c] - o[c]) > 24) return false; if (q[3] < .9f) return false; } return true; };
++        std::unordered_map<uint32_t, std::vector<std::array<float, 8>>> cells; for (int y = 4; y < H - 4; y += 2) for (int x = 4; x < W - 4; x += 2) { const float *a = look.at(x, y), *b = moved.at(x, y); if (a[3] < .5f || a[4] < .3f || b[3] < .95f || !even(look, x, y) || !even(moved, x, y)) continue; const uint32_t key = ((uint32_t) (a[0] / 8) << 20) | ((uint32_t) (a[1] / 8) << 14) | ((uint32_t) (a[2] / 8) << 8) | ((uint32_t) (y * 8 / H) << 4) | (uint32_t) (x * 8 / W); cells[key].push_back({a[0], a[1], a[2], b[0], b[1], b[2], (float) x, (float) y}); }
++        std::vector<uint32_t> keys; for (auto& c : cells) if (c.second.size() >= 24) keys.push_back(c.first); std::sort(keys.begin(), keys.end()); rows.clear();
++        for (uint32_t key : keys) { auto& c = cells[key]; const size_t n = c.size(); Row r{}; std::array<float, 3> med; std::vector<float> t(n); for (auto& s : c) { for (int i = 0; i < 3; ++i) r.c[i] += s[i] / n; r.x += s[6] / n; r.y += s[7] / n; }
++            for (int i = 0; i < 3; ++i) { for (size_t j = 0; j < n; ++j) t[j] = c[j][3 + i]; std::nth_element(t.begin(), t.begin() + n / 2, t.end()); med[i] = t[n / 2]; }
++            for (size_t j = 0; j < n; ++j) t[j] = std::max({std::fabs(c[j][3] - med[0]), std::fabs(c[j][4] - med[1]), std::fabs(c[j][5] - med[2])}); std::nth_element(t.begin(), t.begin() + n / 2, t.end()); const float sure = std::exp(-(t[n / 2] / 18) * (t[n / 2] / 18)); for (int i = 0; i < 3; ++i) r.d[i] = (med[i] - r.c[i]) * sure; r.n = std::sqrt((float) n); rows.push_back(r); }
++    };
++    auto add = [&](const float* c, float x, float y, float* o) { const float side = (float) std::max(W, H); float w = 0, d[3] = {0, 0, 0}, near = 1e9; for (const Row& r : rows) { const float q = ((c[0] - r.c[0]) * (c[0] - r.c[0]) + (c[1] - r.c[1]) * (c[1] - r.c[1]) + (c[2] - r.c[2]) * (c[2] - r.c[2])) / 200.f; near = std::min(near, q); if (q > 40) continue; const float g = ((x - r.x) * (x - r.x) + (y - r.y) * (y - r.y)) / (side * side * .02f), e = std::exp(-q) * (std::exp(-g) + .02f) * r.n; w += e; for (int i = 0; i < 3; ++i) d[i] += e * r.d[i]; } const float f = w > 0 ? std::exp(-near / 4) / w : 0; for (int i = 0; i < 3; ++i) o[i] = d[i] * f; };
++    auto recolour = [&](const Img& a) { Img o = a; each(H, [&](int y) { float last[3] = {-1, -1, -1}, d[3] = {0, 0, 0}; int lx = -99; for (int x = 0; x < W; ++x) { float* p = o.at(x, y); if (p[3] < .5f) continue; if (x - lx > 8 || std::fabs(p[0] - last[0]) + std::fabs(p[1] - last[1]) + std::fabs(p[2] - last[2]) > 6) { for (int c = 0; c < 3; ++c) last[c] = p[c]; lx = x; add(p, (float) x, (float) y, d); } for (int c = 0; c < 3; ++c) p[c] = std::min(255.f, std::max(0.f, p[c] + d[c])); } }); return o; };
++    // ---- 2 move the picture: each cell of a grid looks for the place that fits best, rough first, then finer
++    Img seen; for (int pass = 0; pass < 3; ++pass) {
++        learn(); seen = recolour(look); const int div = pass == 0 ? 8 : 4, reach = pass == 0 ? 5 : pass == 1 ? 5 : 3, cell = pass == 2 ? 8 : 10; const Img a = shrink(seen, W / div, H / div), b = shrink(moved, W / div, H / div); const int gw = a.w / cell + 2, gh = a.h / cell + 2; Img g(gw, gh, 3);
++        each(gw * gh, [&](int i) { const int cx = (i % gw) * cell, cy = (i / gw) * cell; float best = 1e9, worst = 0, bx = 0, by = 0, there = 0; for (int dy = -reach; dy <= reach; ++dy) for (int dx = -reach; dx <= reach; ++dx) { float s = 0, n = 0, m = 0; for (int y = std::max(0, cy - cell); y <= std::min(a.h - 1, cy + cell); ++y) for (int x = std::max(0, cx - cell); x <= std::min(a.w - 1, cx + cell); ++x) { const float* p = a.at(x, y); const float* q = b.at(std::min(a.w - 1, std::max(0, x + dx)), std::min(a.h - 1, std::max(0, y + dy))); const bool u = p[3] > .5f, v = q[3] > .5f; n++; m += u; if (u != v) s += 90; else if (u) s += std::min(90.f, (std::fabs(p[0] - q[0]) + std::fabs(p[1] - q[1]) + std::fabs(p[2] - q[2])) / 3); }
++                s = s / std::max(1.f, n) + .25f * std::hypot((float) dx, (float) dy); worst = std::max(worst, s); if (s < best) { best = s; bx = (float) dx; by = (float) dy; } there = m / std::max(1.f, n); } const float w = there * (worst - best) + 1e-4f; g.d[3 * i] = bx * div * w; g.d[3 * i + 1] = by * div * w; g.d[3 * i + 2] = w; });
++        const Img s = blur(g, 1); Img old = field; each(H, [&](int y) { for (int x = 0; x < W; ++x) { float v[3]; s.read((float) x / (cell * div), (float) y / (cell * div), v); const float mx = v[0] / v[2], my = v[1] / v[2]; float o[2]; old.read(x + mx, y + my, o); field.at(x, y)[0] = o[0] + mx; field.at(x, y)[1] = o[1] + my; } }); move();
++    }
++    learn(); seen = recolour(look);
++    // a colour the front shows and the picture has nowhere (green where there is gold) is plainly wrong: it takes what the picture shows in its places
++    { std::vector<uint8_t> has(32 * 32 * 32, 0); std::vector<int> many(32 * 32 * 32, 0); int all = 0; for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) if (const float* b = pic.at(x, y); b[3] > .95f) { many[((int) b[0] / 8) * 1024 + ((int) b[1] / 8) * 32 + (int) b[2] / 8]++; all++; }
++      for (int i = 0; i < 32768; ++i) if (many[i] > all / 50000) { const int r = i >> 10, g = (i >> 5) & 31, b = i & 31; for (int u = -7; u <= 7; ++u) for (int v = -7; v <= 7; ++v) for (int w = -7; w <= 7; ++w) if (u * u + v * v + w * w <= 52 && r + u >= 0 && r + u < 32 && g + v >= 0 && g + v < 32 && b + w >= 0 && b + w < 32) has[(r + u) * 1024 + (g + v) * 32 + b + w] = 1; }
++      std::unordered_map<int, std::vector<std::array<float, 8>>> odd; for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) { const float *a = look.at(x, y), *c = seen.at(x, y), *b = moved.at(x, y); if (a[3] < .5f || b[3] < .95f || has[((int) c[0] / 8) * 1024 + ((int) c[1] / 8) * 32 + (int) c[2] / 8]) continue; odd[((int) a[0] / 24) * 256 + ((int) a[1] / 24) * 16 + (int) a[2] / 24].push_back({a[0], a[1], a[2], b[0], b[1], b[2], (float) x, (float) y}); }
++      std::vector<int> keys; for (auto& o : odd) if (o.second.size() >= 20) keys.push_back(o.first); std::sort(keys.begin(), keys.end());
++      for (int key : keys) { auto& c = odd[key]; const size_t n = c.size(); Row r{}; std::vector<float> t(n); for (auto& q : c) { for (int i = 0; i < 3; ++i) r.c[i] += q[i] / n; r.x += q[6] / n; r.y += q[7] / n; } for (int i = 0; i < 3; ++i) { for (size_t j = 0; j < n; ++j) t[j] = c[j][3 + i]; std::nth_element(t.begin(), t.begin() + n / 2, t.end()); r.d[i] = t[n / 2] - r.c[i]; } r.n = 4 * std::sqrt((float) n); rows.push_back(r); rep.foreign++; }
++      if (rep.foreign) seen = recolour(look); }
++    rep.colours = (int) rows.size();
++    { double b = 0, a = 0, m = 0, n = 0; for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) { const bool u = look.at(x, y)[3] > .5f, v = moved.at(x, y)[3] > .5f; b += u && v; a += u || v; if (u) { n++; m += std::hypot(field.at(x, y)[0], field.at(x, y)[1]); } } rep.overlap_moved = (float) (b / std::max(1., a)); rep.moved = (float) (m / std::max(1., n) / 10); }   // percent of the longer side
++    // where the picture may be laid on: well inside both outlines, and where the object looks like the picture there
++    Img trust(W, H, 1), diff(W, H, 2); each(H, [&](int y) { for (int x = 0; x < W; ++x) { const float *a = seen.at(x, y), *b = moved.at(x, y); const bool u = a[3] > .5f, v = b[3] > .97f; trust.at(x, y)[0] = u && v; if (u) { diff.at(x, y)[1] = 1; diff.at(x, y)[0] = v ? (std::fabs(a[0] - b[0]) + std::fabs(a[1] - b[1]) + std::fabs(a[2] - b[2])) / 3 : 90; } } });
++    // Where one part lies in front of another (hair before a face), the picture's edge can miss the object's: a spot that looks like the other part, not like its own, is not laid on.
++    Img leak(W, H, 1); each(H, [&](int y) { for (int x = 0; x < W; ++x) { const float *a = seen.at(x, y), *b = moved.at(x, y); if (a[3] < .5f || b[3] < .5f) continue; const float z = Z[(size_t) y * W + x]; float own = 1e9, other = 1e9;
++        for (int j = -28; j <= 28; j += 4) for (int i = -28; i <= 28; i += 4) { const int X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const float* q = seen.at(X, Y); if (q[3] < .5f) continue; const float dz = std::fabs(Z[(size_t) Y * W + X] - z), c = std::fabs(q[0] - b[0]) + std::fabs(q[1] - b[1]) + std::fabs(q[2] - b[2]); if (dz < .025f + .0012f * std::hypot((float) i, (float) j)) own = std::min(own, c); else if (dz > .05f) other = std::min(other, c); }
++        leak.at(x, y)[0] = other + 12 < own; } });
++    leak = blur(leak, 3); each(H, [&](int y) { for (int x = 0; x < W; ++x) if (leak.at(x, y)[0] > .25f) trust.at(x, y)[0] = 0; });
++    { const Img in = blur(trust, 4), d = blur(diff, 22); each(H, [&](int y) { for (int x = 0; x < W; ++x) trust.at(x, y)[0] = in.at(x, y)[0] > .999f ? 1 - ramp(d.at(x, y)[0] / std::max(.05f, d.at(x, y)[1]), 38, 62) : 0; }); trust = blur(trust, 4); }
++    const float whole = colours_only ? 0.f : ramp(rep.overlap_moved, .80f, .90f);   // an object that does not lie under its picture keeps its own colours in front
++    // ---- 4 the texture
++    const int B = T * finer; Img old(T, T, 4); for (size_t i = 0; i < base.size(); ++i) old.d[i] = base[i]; std::vector<uint8_t> out((size_t) B * B * 4, 255), is((size_t) B * B, 0); std::atomic<int64_t> laid{0}, front{0};
++    each((F + 1023) / 1024, [&](int part) { int64_t l = 0, fr = 0; for (int f = part * 1024; f < std::min(F, (part + 1) * 1024); ++f) { const int a = faces[3 * f], b = faces[3 * f + 1], c = faces[3 * f + 2]; auto t = [&](int i) { return V2{uv[2 * i] * B - .5f, uv[2 * i + 1] * B - .5f}; };
++        float last[3] = {-1, -1, -1}, d[3] = {0, 0, 0}; triangle(t(a), t(b), t(c), B, B, .75f, [&](int x, int y, float u, float v, float s) { const size_t i = (size_t) y * B + x; const bool inside = u >= 0 && v >= 0 && s >= 0; if (is[i] == 2 || (is[i] == 1 && !inside)) return; float o[4]; old.read((x + .5f) / finer - .5f, (y + .5f) / finer - .5f, o);
++            const P3 e{u * E[a].x + v * E[b].x + s * E[c].x, u * E[a].y + v * E[b].y + s * E[c].y, u * E[a].z + v * E[b].z + s * E[c].z}; const V2 q = cam.pixel(e);
++            if (std::fabs(o[0] - last[0]) + std::fabs(o[1] - last[1]) + std::fabs(o[2] - last[2]) > 4) { for (int k = 0; k < 3; ++k) last[k] = o[k]; add(o, q.x, q.y, d); } for (int k = 0; k < 3; ++k) o[k] += d[k] * rep.matt;
++            const P3 n{u * VN[a].x + v * VN[b].x + s * VN[c].x, u * VN[a].y + v * VN[b].y + s * VN[c].y, u * VN[a].z + v * VN[b].z + s * VN[c].z}; float w = ramp(faces_us(n, e), .2f, .5f) * rep.matt * whole; if (w > 0) { const int X = (int) std::lround(q.x), Y = (int) std::lround(q.y); float z = -1e9; if (X >= 1 && Y >= 1 && X < W - 1 && Y < H - 1) { z = 1e9; for (int j = -1; j <= 1; ++j) for (int g = -1; g <= 1; ++g) z = std::min(z, std::max(Z[(size_t) (Y + j) * W + X + g], -2.f)); } fr++; const float hid = z < -1e8 ? 1.f : ramp(z - e.z, .008f, .02f); w *= 1 - hid; float r; trust.read(q.x, q.y, &r); w *= r; if (w > 0) { float p[4]; moved.read(q.x, q.y, p); for (int k = 0; k < 3; ++k) o[k] += (p[k] - o[k]) * w; if (w > .5f) l++; } }
++            for (int k = 0; k < 3; ++k) out[4 * i + k] = (uint8_t) std::lround(std::min(255.f, std::max(0.f, o[k]))); out[4 * i + 3] = (uint8_t) std::lround(o[3]); is[i] = inside ? 2 : 1; }); } laid += l; front += fr; });
++    rep.painted = front ? (float) laid / front : 0;
++    // the atlas' empty parts take the colour beside them, so that nothing foreign shines through at a seam
++    for (int r = 0; r < 8; ++r) { std::vector<uint8_t> was = is; each(B, [&](int y) { for (int x = 0; x < B; ++x) { const size_t i = (size_t) y * B + x; if (was[i]) continue; int n = 0, s[4] = {0, 0, 0, 0}; for (auto [dx, dy] : {std::pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) { const int X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= B || Y >= B) continue; const size_t j = (size_t) Y * B + X; if (!was[j]) continue; n++; for (int k = 0; k < 4; ++k) s[k] += out[4 * j + k]; } if (n) { for (int k = 0; k < 4; ++k) out[4 * i + k] = (uint8_t) (s[k] / n); is[i] = 1; } } }); }
++    base.swap(out); return true;
++}
++
++}  // namespace trellis
 diff --git a/include/parallel_chunks.h b/include/parallel_chunks.h
 new file mode 100644
 index 0000000..636781b
@@ -95,12 +328,72 @@ index 0000000..0426ddc
 +        }
 +    }
 +}
+diff --git a/include/repaint.h b/include/repaint.h
+new file mode 100644
+index 0000000..8793511
+--- /dev/null
++++ b/include/repaint.h
+@@ -0,0 +1,54 @@
++// repaint.h: pictures of an object from known cameras, and repainted pictures laid back on it with the same cameras. Ours, no weights.
++// Frame and units as in paint_front.h. A view: turn = where the viewer stands, + = to the right of the picture; tilt = from above; y0 y1 = the part of the height in the frame.
++#pragma once
++#include "paint_front.h"
++#include <map>
++#include <string>
++
++namespace trellis { namespace paint {
++
++struct Obj { int V, F; std::vector<float> v, u; std::vector<int32_t> t; std::vector<P3> P, N; };
++// centred, radius 1, with normals joined over the texture's seams
++inline void prepare(Obj& o) {
++    float lo[3] = {9, 9, 9}, hi[3] = {-9, -9, -9}; for (int i = 0; i < o.V; ++i) for (int c = 0; c < 3; ++c) { lo[c] = std::min(lo[c], o.v[3 * i + c]); hi[c] = std::max(hi[c], o.v[3 * i + c]); } const float R = .5f * std::sqrt((hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]) + (hi[2] - lo[2]) * (hi[2] - lo[2]));
++    o.P.resize(o.V); for (int i = 0; i < o.V; ++i) o.P[i] = {(o.v[3 * i] - .5f * (lo[0] + hi[0])) / R, (o.v[3 * i + 1] - .5f * (lo[1] + hi[1])) / R, (o.v[3 * i + 2] - .5f * (lo[2] + hi[2])) / R};
++    std::map<std::array<float, 3>, int> at; std::vector<int> one(o.V); for (int i = 0; i < o.V; ++i) one[i] = at.emplace(std::array<float, 3>{o.v[3 * i], o.v[3 * i + 1], o.v[3 * i + 2]}, i).first->second;
++    std::vector<P3> n(o.V, P3{0, 0, 0}); for (int f = 0; f < o.F; ++f) { const P3 &a = o.P[o.t[3 * f]], &b = o.P[o.t[3 * f + 1]], &c = o.P[o.t[3 * f + 2]]; const float ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z, vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z; for (int k = 0; k < 3; ++k) { P3& m = n[one[o.t[3 * f + k]]]; m.x += uy * vz - uz * vy; m.y += uz * vx - ux * vz; m.z += ux * vy - uy * vx; } }
++    o.N.resize(o.V); for (int i = 0; i < o.V; ++i) { const P3& m = n[one[i]]; const float l = std::max(1e-20f, std::sqrt(m.x * m.x + m.y * m.y + m.z * m.z)); o.N[i] = {m.x / l, m.y / l, m.z / l}; } }
++struct View { Cam c; std::vector<P3> E, N; std::vector<V2> S; std::vector<float> z; int n; void set(const Obj& o, int side, int shown) { n = side; Cam k = c; const float q = (float) side / shown; k.size *= q; k.x = (k.x + .5f) * q - .5f; k.y = (k.y + .5f) * q - .5f; E.resize(o.V); N.resize(o.V); S.resize(o.V); for (int i = 0; i < o.V; ++i) { E[i] = c.eye(o.P[i]); N[i] = c.eye(o.N[i]); S[i] = k.pixel(E[i]); }
++    z.assign((size_t) n * n, -1e9f); for (int f = 0; f < o.F; ++f) { const int a = o.t[3 * f], b = o.t[3 * f + 1], d = o.t[3 * f + 2]; triangle(S[a], S[b], S[d], n, n, 0, [&](int x, int y, float u, float v, float s) { float& e = z[(size_t) y * n + x]; e = std::max(e, u * E[a].z + v * E[b].z + s * E[d].z); }); } }
++    float facing(const P3& e, const P3& m) const { const float d = 1.f / std::max(c.lens, .001f), x = -e.x, y = -e.y, w = d - e.z, l = std::sqrt(x * x + y * y + w * w), k = std::max(1e-6f, std::sqrt(m.x * m.x + m.y * m.y + m.z * m.z)); return (m.x * x + m.y * y + m.z * w) / (l * k); } };
++inline P3 mix(const P3& a, const P3& b, const P3& c, float u, float v, float s) { return {u * a.x + v * b.x + s * c.x, u * a.y + v * b.y + s * c.y, u * a.z + v * b.z + s * c.z}; }
++
++// tex: T x T RGBA, 0 to 255. Out: side x side RGBA on plain ground (226), drawn twice as large and made smaller; cam: where it was seen from.
++inline Img render_view(const Obj& o, const Img& tex, float turn, float tilt, float y0, float y1, int S, Cam& cam) {
++    const int T = tex.w, Q = 2; View w; w.c.turn = -turn; w.c.tilt = tilt; w.c.lens = .15f;
++        float t = 1e9, b = -1e9; std::vector<V2> f(o.V); for (int i = 0; i < o.V; ++i) { f[i] = w.c.flat(w.c.eye(o.P[i])); t = std::min(t, f[i].y); b = std::max(b, f[i].y); } const float A = t + (b - t) * y0, B = t + (b - t) * y1; float l = 1e9, r = -1e9; for (auto& p : f) if (p.y >= A && p.y <= B) { l = std::min(l, p.x); r = std::max(r, p.x); }
++        w.c.size = .90f * S / std::max(B - A, r - l); w.c.x = .5f * S - .5f * (l + r) * w.c.size; w.c.y = .5f * S - .5f * (A + B) * w.c.size;
++    const int R = S * Q; w.set(o, R, S); Img im(R, R, 4); for (size_t i = 0; i < (size_t) R * R; ++i) { im.d[4 * i] = im.d[4 * i + 1] = im.d[4 * i + 2] = 226; }
++    for (int k = 0; k < o.F; ++k) { const int p = o.t[3 * k], q = o.t[3 * k + 1], s = o.t[3 * k + 2]; triangle(w.S[p], w.S[q], w.S[s], R, R, 0, [&](int x, int y, float g, float h, float m) { const float d = g * w.E[p].z + h * w.E[q].z + m * w.E[s].z; if (d < w.z[(size_t) y * R + x]) return; float c[4]; tex.read((g * o.u[2 * p] + h * o.u[2 * q] + m * o.u[2 * s]) * T - .5f, (g * o.u[2 * p + 1] + h * o.u[2 * q + 1] + m * o.u[2 * s + 1]) * T - .5f, c); const float e = .74f + .26f * std::max(0.f, w.facing(mix(w.E[p], w.E[q], w.E[s], g, h, m), mix(w.N[p], w.N[q], w.N[s], g, h, m))); float* i = im.at(x, y); for (int j = 0; j < 3; ++j) i[j] = c[j] * e; i[3] = 255; }); }
++    cam = w.c; return shrink(im, S, S); }
++
++// One picture to lay on. fade: from this share of the picture's height on it fades out (9 = never).
++struct Laid { Cam cam; Img pic; float fade = 9, taken = 0; };
++
++// The first picture wins where it sees squarely, later ones only fill. Returns B x B RGBA. What no picture reached changes as the same stored colour near by changed.
++inline std::vector<uint8_t> lay_views(const Obj& o, const Img& tex, int B, std::vector<Laid>& pics) {
++    const int T = tex.w;
++    Img now(B, B, 4); each(B, [&](int y) { for (int x = 0; x < B; ++x) tex.read((x + .5f) * T / B - .5f, (y + .5f) * T / B - .5f, now.at(x, y)); }); std::vector<float> done((size_t) B * B, 0); std::vector<uint8_t> is((size_t) B * B, 0);
++    for (int i = 0; i < (int) pics.size(); ++i) { const Img& pic = pics[i].pic; const int S = pic.w; const float fade = pics[i].fade; View w; w.c = pics[i].cam; w.set(o, S, S);
++        // keep clear of outlines and of steps in depth: a pixel there belongs to two surfaces
++        Img edge(S, S, 1); each(S, [&](int y) { for (int x = 0; x < S; ++x) { const float z = w.z[(size_t) y * S + x]; float m = 0; for (int j = -2; j <= 2; ++j) for (int k = -2; k <= 2; ++k) { const int X = x + k, Y = y + j; if (X < 0 || Y < 0 || X >= S || Y >= S) { m = 1; continue; } m = std::max(m, std::fabs(w.z[(size_t) Y * S + X] - z)); } edge.at(x, y)[0] = z < -1e8 || m > .05f ? 0.f : 1.f; } }); edge = blur(edge, 1); double took = 0, saw = 0; std::vector<float> next = done;
++        for (int k = 0; k < o.F; ++k) { const int p = o.t[3 * k], q = o.t[3 * k + 1], r = o.t[3 * k + 2]; auto t = [&](int j) { return V2{o.u[2 * j] * B - .5f, o.u[2 * j + 1] * B - .5f}; }; triangle(t(p), t(q), t(r), B, B, .75f, [&](int x, int y, float u, float v, float m) { const size_t j = (size_t) y * B + x; const bool in = u >= 0 && v >= 0 && m >= 0; if (is[j] == (i + 7) * 2 + 1 || (is[j] == (i + 7) * 2 && !in)) return; is[j] = (uint8_t) ((i + 7) * 2 + in); const P3 E = mix(w.E[p], w.E[q], w.E[r], u, v, m); const float c = w.facing(E, mix(w.N[p], w.N[q], w.N[r], u, v, m)); float g = ramp(c, .3f, .65f); if (g <= 0) return; const V2 P = w.c.pixel(E); const int X = (int) std::lround(P.x), Y = (int) std::lround(P.y); if (X < 1 || Y < 1 || X >= S - 1 || Y >= S - 1) return; saw++; float z = 1e9; for (int l = -1; l <= 1; ++l) for (int h = -1; h <= 1; ++h) z = std::min(z, w.z[(size_t) (Y + l) * S + X + h]); if (z < -1e8 || z - E.z > .012f) return; float ed; edge.read(P.x, P.y, &ed); g *= ed * (1 - done[j]) * (1 - ramp(P.y / S, fade, fade + .06f)); if (g <= 0) return; float col[3]; pic.read(P.x, P.y, col); { const float lit = .74f + .26f * c; for (float& l : col) l = std::min(255.f, l / lit); } float* d = now.at(x, y); for (int l = 0; l < 3; ++l) d[l] += (col[l] - d[l]) * g; next[j] = std::min(1.f, done[j] + g); if (g > .5f) took++; }); }
++        done.swap(next); pics[i].taken = (float) (took / std::max(1., saw)); }
++    // what no picture reached: its old colour is changed as the same old colour near by was changed
++    { struct Row { float c[3]; P3 p; float d[3], n; }; std::map<std::array<int, 6>, std::vector<std::array<float, 9>>> cell; auto was = [&](int x, int y, float* o) { tex.read((x + .5f) * T / B - .5f, (y + .5f) * T / B - .5f, o); };
++      auto texels = [&](int k, auto&& fn) { const int p = o.t[3 * k], q = o.t[3 * k + 1], r = o.t[3 * k + 2]; auto t = [&](int j) { return V2{o.u[2 * j] * B - .5f, o.u[2 * j + 1] * B - .5f}; }; triangle(t(p), t(q), t(r), B, B, .75f, [&](int x, int y, float u, float v, float m) { fn(x, y, mix(o.P[p], o.P[q], o.P[r], u, v, m)); }); };
++      std::map<std::array<int, 3>, std::array<double, 2>> seen;   // of each old colour: how much there is, how much of it a picture reached
++      for (int k = 0; k < o.F; k += 2) texels(k, [&](int x, int y, const P3& e) { if ((x + y) % 3) return; float c[4]; was(x, y, c); auto& q = seen[{(int) c[0] / 32, (int) c[1] / 32, (int) c[2] / 32}]; q[0]++; if (done[(size_t) y * B + x] < .97f) return; q[1]++; const float* w = now.at(x, y); cell[{(int) c[0] / 16, (int) c[1] / 16, (int) c[2] / 16, (int) std::floor(e.x * 5), (int) std::floor(e.y * 5), (int) std::floor(e.z * 5)}].push_back({c[0], c[1], c[2], w[0], w[1], w[2], e.x, e.y, e.z}); });
++      std::vector<Row> rows; for (auto& it : cell) { auto& c = it.second; const size_t m = c.size(); if (m < 24) continue; Row r{}; std::vector<float> t(m); float med[3]; for (auto& q : c) { for (int i = 0; i < 3; ++i) r.c[i] += q[i] / m; r.p.x += q[6] / m; r.p.y += q[7] / m; r.p.z += q[8] / m; } for (int i = 0; i < 3; ++i) { for (size_t j = 0; j < m; ++j) t[j] = c[j][3 + i]; std::nth_element(t.begin(), t.begin() + m / 2, t.end()); med[i] = t[m / 2]; } for (size_t j = 0; j < m; ++j) t[j] = std::max({std::fabs(c[j][3] - med[0]), std::fabs(c[j][4] - med[1]), std::fabs(c[j][5] - med[2])}); std::nth_element(t.begin(), t.begin() + m / 2, t.end()); const float sure = std::exp(-(t[m / 2] / 25) * (t[m / 2] / 25)); for (int i = 0; i < 3; ++i) r.d[i] = med[i] - r.c[i]; const auto& q = seen[{(int) r.c[0] / 32, (int) r.c[1] / 32, (int) r.c[2] / 32}]; const float known = ramp((float) (q[1] / std::max(1., q[0])), .03f, .15f); for (int i = 0; i < 3; ++i) r.d[i] *= known; r.n = std::sqrt((float) m) * sure; rows.push_back(r); }
++      auto change = [&](const float* c, const P3& e, float* d) { float w = 0, near = 1e9; d[0] = d[1] = d[2] = 0; for (const Row& r : rows) { const float q = ((c[0] - r.c[0]) * (c[0] - r.c[0]) + (c[1] - r.c[1]) * (c[1] - r.c[1]) + (c[2] - r.c[2]) * (c[2] - r.c[2])) / 300.f; if (q > 40) continue; near = std::min(near, q); const float g = ((e.x - r.p.x) * (e.x - r.p.x) + (e.y - r.p.y) * (e.y - r.p.y) + (e.z - r.p.z) * (e.z - r.p.z)) / .03f, k = std::exp(-q) * (std::exp(-g) + .001f) * r.n; w += k; for (int i = 0; i < 3; ++i) d[i] += k * r.d[i]; } for (int i = 0; i < 3; ++i) d[i] = w > 0 ? d[i] / w * std::exp(-near / 6) : 0; };
++      std::vector<uint8_t> set((size_t) B * B, 0); each((o.F + 511) / 512, [&](int part) { for (int k = part * 512; k < std::min(o.F, (part + 1) * 512); ++k) { float last[3] = {-99, 0, 0}, d[3]; texels(k, [&](int x, int y, const P3& e) { const size_t j = (size_t) y * B + x; if (set[j] || done[j] >= .999f) return; set[j] = 1; float c[4]; was(x, y, c); if (std::fabs(c[0] - last[0]) + std::fabs(c[1] - last[1]) + std::fabs(c[2] - last[2]) > 5) { change(c, e, d); for (int i = 0; i < 3; ++i) last[i] = c[i]; } float* w = now.at(x, y); for (int i = 0; i < 3; ++i) w[i] += d[i] * (1 - done[j]); }); } }); }
++    std::vector<uint8_t> out((size_t) B * B * 4); for (size_t i = 0; i < out.size(); ++i) out[i] = (uint8_t) std::lround(std::min(255.f, std::max(0.f, now.d[i]))); return out; }
++
++}}  // namespace trellis::paint
 diff --git a/include/run_report.h b/include/run_report.h
 new file mode 100644
-index 0000000..b5b4f82
+index 0000000..c4032b3
 --- /dev/null
 +++ b/include/run_report.h
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,114 @@
 +// run_report.h: what a program that starts this one reads from stdout, and noise that is the same on every device.
 +// Lines begin with "@3d ". Off unless --progress is given; --ask waits for the line "go" on stdin before a stage loads its file.
 +#pragma once
@@ -114,6 +407,7 @@ index 0000000..b5b4f82
 +#include <cstring>
 +#include <mutex>
 +#include <random>
++#include <stdexcept>
 +#include <string>
 +#include <thread>
 +
@@ -141,6 +435,7 @@ index 0000000..b5b4f82
 +public:
 +    static constexpr int STAGES = 8;
 +    bool on = false, ask = false;
++    bool again = false;   // this stage is a second try of work that is already there: "no" then only ends the try, as an exception
 +
 +    void start() {
 +        if (!on) return;
@@ -159,7 +454,7 @@ index 0000000..b5b4f82
 +        if (!on) return;
 +        end();
 +        k_ = k;
-+        say("@3d stage " + std::to_string(k) + "/" + std::to_string(STAGES) + " " + name + " need=" + std::to_string(need_mb) + " steps=" + std::to_string(steps));
++        say("@3d stage " + std::to_string(k) + "/" + std::to_string(STAGES) + " " + name + " need=" + std::to_string(need_mb) + " steps=" + std::to_string(steps) + (again ? " again=1" : ""));
 +        if (ask) wait_for_go();
 +        t_ = std::chrono::steady_clock::now();
 +    }
@@ -203,7 +498,7 @@ index 0000000..b5b4f82
 +    void say(const std::string& s) { std::lock_guard<std::mutex> l(m_); put(s); }
 +    void wait_for_go() {
 +        char b[64];
-+        while (fgets(b, sizeof b, stdin)) { b[strcspn(b, "\r\n")] = 0; if (!strcmp(b, "go")) return; if (!strcmp(b, "no")) break; }
++        while (fgets(b, sizeof b, stdin)) { b[strcspn(b, "\r\n")] = 0; if (!strcmp(b, "go")) return; if (!strcmp(b, "no")) { if (again) { k_ = 0; throw std::runtime_error("no room for it now"); } break; } }
 +        fflush(stdout); std::_Exit(3);   // the asker is gone or said no
 +    }
 +    std::mutex m_; std::condition_variable cv_; std::thread alive_;
@@ -647,6 +942,142 @@ index d0c2c18..9824e55 100644
  }
  
  bool write_ply(const char* path, const float* verts, int64_t V, const int32_t* faces, int64_t F,
+diff --git a/src/painter.cpp b/src/painter.cpp
+new file mode 100644
+index 0000000..57e994e
+--- /dev/null
++++ b/src/painter.cpp
+@@ -0,0 +1,130 @@
++// painter: a finished object gets the colours of its picture, is shown from known sides, and repainted pictures of it are laid back on. No model, no weights.
++//   painter colour in.glb cutout.png out.glb [--only]      colours matched, the picture's own pixels in front (--only: colours alone)
++//   painter cut    cutout.png out.png [--head X]           on plain ground with air round it; X: only the top X of its height, longer side 1024
++//   painter render in.glb VIEW WORK/name [--head X]        VIEW: front head slant-left slant-right back -> name.png name-outline.png name.cam
++//   painter check  WORK/name [--front]                     name-new.png against name.png -> name-fit.png; --front: a front view, more may change inside
++//   painter lay    in.glb out.glb WORK/name[:FADE] ...     the name-fit.png pictures, the first one wins; FADE: share of the height where it begins to fade out
++// Lines beginning with "@3d " are for the program that started it, as the 3D engine's. Exit: 0 done, 1 error, 2 wrong arguments.
++#include "repaint.h"
++#include <chrono>
++#include <condition_variable>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <memory>
++#include <mutex>
++#include <stdexcept>
++#define CGLTF_IMPLEMENTATION
++#include "cgltf.h"
++#define STB_IMAGE_IMPLEMENTATION
++#define STBI_ONLY_PNG
++#define STBI_ONLY_JPEG
++#include "stb_image.h"
++#define STB_IMAGE_WRITE_IMPLEMENTATION
++#include "stb_image_write.h"
++using namespace trellis; using namespace trellis::paint;
++typedef std::vector<uint8_t> Bytes;
++static const int ATLAS = 2048, SIDE = 1024;
++struct Fail : std::runtime_error { const char* word; Fail(const char* w, const std::string& s) : std::runtime_error(s), word(w) {} };
++
++static Bytes slurp(const std::string& p) { FILE* f = fopen(p.c_str(), "rb"); if (!f) throw Fail("files", "cannot read " + p); Bytes b; uint8_t k[65536]; for (size_t n; (n = fread(k, 1, sizeof k, f)) > 0;) b.insert(b.end(), k, k + n); fclose(f); return b; }
++// Whole or not at all: written beside it, then renamed.
++static void spit(const std::string& p, const Bytes& b) { const std::string t = p + ".part"; FILE* f = fopen(t.c_str(), "wb"); if (!f) throw Fail("files", "cannot write " + p); const bool ok = fwrite(b.data(), 1, b.size(), f) == b.size(); if (fclose(f) || !ok) { remove(t.c_str()); throw Fail("files", "no room for " + p); } remove(p.c_str()); if (rename(t.c_str(), p.c_str())) throw Fail("files", "cannot write " + p); }
++static Img picture(const Bytes& b, int channels, const std::string& name) { int w, h, c; uint8_t* d = stbi_load_from_memory(b.data(), (int) b.size(), &w, &h, &c, channels); if (!d) throw Fail("picture", name + " is not a PNG or JPEG"); Img o(w, h, channels); for (size_t i = 0; i < o.d.size(); ++i) o.d[i] = d[i]; stbi_image_free(d); return o; }
++static Bytes bytes(const Img& a, int channels = 0) { if (!channels) channels = a.c; Bytes b((size_t) a.w * a.h * channels); for (size_t i = 0; i < (size_t) a.w * a.h; ++i) for (int c = 0; c < channels; ++c) b[i * channels + c] = (uint8_t) std::lround(std::min(255.f, std::max(0.f, a.d[i * a.c + c]))); return b; }
++static Bytes png(const Bytes& d, int w, int h, int channels) { Bytes o; if (!stbi_write_png_to_func([](void* c, void* p, int n) { auto* v = (Bytes*) c; v->insert(v->end(), (uint8_t*) p, (uint8_t*) p + n); }, &o, w, h, channels, d.data(), w * channels)) throw Fail("internal", "no PNG"); return o; }
++
++// ---- the .glb: one mesh, one primitive, colours and metal/roughness as PNG or JPEG
++struct Glb { Obj o; Img tex; Bytes mr, mr_file, normals; std::string asset, mr_mime; };
++static Glb open_glb(const std::string& p) {
++    Bytes b = slurp(p); cgltf_options opt{}; cgltf_data* d = nullptr; if (cgltf_parse(&opt, b.data(), b.size(), &d) != cgltf_result_success) throw Fail("files", p + " is not a .glb");
++    std::unique_ptr<cgltf_data, void (*)(cgltf_data*)> own(d, cgltf_free); if (cgltf_load_buffers(&opt, d, nullptr) != cgltf_result_success || cgltf_validate(d) != cgltf_result_success) throw Fail("files", p + " is damaged");
++    if (d->meshes_count != 1 || d->meshes[0].primitives_count != 1) throw Fail("files", p + " is not one mesh"); const cgltf_primitive& m = d->meshes[0].primitives[0]; Glb g;
++    const cgltf_accessor *P = nullptr, *N = nullptr, *U = nullptr; for (size_t i = 0; i < m.attributes_count; ++i) { const auto& a = m.attributes[i]; if (a.type == cgltf_attribute_type_position) P = a.data; if (a.type == cgltf_attribute_type_normal) N = a.data; if (a.type == cgltf_attribute_type_texcoord && a.index == 0) U = a.data; }
++    if (!P || !N || !U || !m.indices || m.type != cgltf_primitive_type_triangles || !m.material || N->count != P->count || U->count != P->count || P->count < 4 || m.indices->count < 12) throw Fail("files", p + " has no textured triangles");
++    g.o.V = (int) P->count; g.o.F = (int) (m.indices->count / 3); g.o.v.resize(P->count * 3); g.o.u.resize(P->count * 2); g.o.t.resize((size_t) g.o.F * 3); std::vector<float> n(P->count * 3);
++    cgltf_accessor_unpack_floats(P, g.o.v.data(), g.o.v.size()); cgltf_accessor_unpack_floats(U, g.o.u.data(), g.o.u.size()); cgltf_accessor_unpack_floats(N, n.data(), n.size()); g.normals.assign((uint8_t*) n.data(), (uint8_t*) (n.data() + n.size()));
++    for (size_t i = 0; i < g.o.t.size(); ++i) { const size_t k = cgltf_accessor_read_index(m.indices, i); if (k >= P->count) throw Fail("files", p + " is damaged"); g.o.t[i] = (int32_t) k; }
++    auto file = [&](const cgltf_texture_view& v, std::string& mime) { const cgltf_image* i = v.texture ? v.texture->image : nullptr; if (!i || !i->buffer_view) throw Fail("files", p + " has no PNG or JPEG colours"); const uint8_t* s = (const uint8_t*) cgltf_buffer_view_data(i->buffer_view); mime = i->mime_type ? i->mime_type : "image/png"; return Bytes(s, s + i->buffer_view->size); };
++    std::string mime; g.tex = picture(file(m.material->pbr_metallic_roughness.base_color_texture, mime), 4, p); if (g.tex.w != g.tex.h || g.tex.w < 8 || g.tex.w > 8192) throw Fail("files", p + " has colours of an odd size");
++    g.mr_file = file(m.material->pbr_metallic_roughness.metallic_roughness_texture, g.mr_mime); { const Img a = picture(g.mr_file, 4, p); const int T = g.tex.w; Img q(T, T, 4); if (a.w == T && a.h == T) q = a; else each(T, [&](int y) { for (int x = 0; x < T; ++x) a.read((x + .5f) * a.w / T - .5f, (y + .5f) * a.h / T - .5f, q.at(x, y)); }); g.mr = bytes(q); }
++    { const std::string j(d->json, d->json_size); const size_t at = j.find("\"asset\""); size_t i = at == std::string::npos ? at : j.find('{', at); g.asset = "{\"version\":\"2.0\"}"; if (i != std::string::npos) { const size_t from = i; int deep = 0; bool text = false; for (; i < j.size(); ++i) { if (text) { if (j[i] == '\\') ++i; else if (j[i] == '"') text = false; } else if (j[i] == '"') text = true; else if (j[i] == '{') deep++; else if (j[i] == '}' && !--deep) { g.asset = j.substr(from, i + 1 - from); break; } } } }
++    prepare(g.o); return g; }
++static void save_glb(const std::string& p, const Glb& g, const Bytes& rgba, int T) {
++    Bytes bin; std::string views; int n = 0; auto put = [&](const void* d, size_t size, const char* more) { while (bin.size() % 4) bin.push_back(0); char t[160]; snprintf(t, sizeof t, "%s{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":%zu%s}", n++ ? "," : "", bin.size(), size, more); views += t; bin.insert(bin.end(), (const uint8_t*) d, (const uint8_t*) d + size); };
++    put(g.o.v.data(), g.o.v.size() * 4, ",\"target\":34962"); put(g.normals.data(), g.normals.size(), ",\"target\":34962"); put(g.o.u.data(), g.o.u.size() * 4, ",\"target\":34962"); put(g.o.t.data(), g.o.t.size() * 4, ",\"target\":34963"); const Bytes c = png(rgba, T, T, 4); put(c.data(), c.size(), ""); put(g.mr_file.data(), g.mr_file.size(), ""); while (bin.size() % 4) bin.push_back(0);
++    float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f}; for (int i = 0; i < g.o.V; ++i) for (int k = 0; k < 3; ++k) { lo[k] = std::min(lo[k], g.o.v[3 * i + k]); hi[k] = std::max(hi[k], g.o.v[3 * i + k]); }
++    char t[2048]; snprintf(t, sizeof t, ",\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2},\"indices\":3,\"material\":0,\"mode\":4}]}],"
++        "\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},\"metallicRoughnessTexture\":{\"index\":1},\"metallicFactor\":1.0,\"roughnessFactor\":1.0},\"alphaMode\":\"OPAQUE\",\"doubleSided\":false}],"
++        "\"textures\":[{\"source\":0,\"sampler\":0},{\"source\":1,\"sampler\":0}],\"images\":[{\"bufferView\":4,\"mimeType\":\"image/png\"},{\"bufferView\":5,\"mimeType\":\"%s\"}],\"samplers\":[{}],"
++        "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":%d,\"type\":\"VEC3\",\"min\":[%.9g,%.9g,%.9g],\"max\":[%.9g,%.9g,%.9g]},{\"bufferView\":1,\"componentType\":5126,\"count\":%d,\"type\":\"VEC3\"},{\"bufferView\":2,\"componentType\":5126,\"count\":%d,\"type\":\"VEC2\"},{\"bufferView\":3,\"componentType\":5125,\"count\":%d,\"type\":\"SCALAR\"}],",
++        g.mr_mime == "image/jpeg" ? "image/jpeg" : "image/png", g.o.V, lo[0], lo[1], lo[2], hi[0], hi[1], hi[2], g.o.V, g.o.V, g.o.F * 3);
++    std::string j = "{\"asset\":" + g.asset + t + "\"bufferViews\":[" + views + "],\"buffers\":[{\"byteLength\":" + std::to_string(bin.size()) + "}]}"; while (j.size() % 4) j += ' ';
++    Bytes o; auto u = [&](uint32_t v) { for (int i = 0; i < 4; ++i) o.push_back((uint8_t) (v >> 8 * i)); }; u(0x46546C67); u(2); u((uint32_t) (28 + j.size() + bin.size())); u((uint32_t) j.size()); u(0x4E4F534A); o.insert(o.end(), j.begin(), j.end()); u((uint32_t) bin.size()); u(0x004E4942); o.insert(o.end(), bin.begin(), bin.end()); spit(p, o); }
++
++// ---- pictures
++// Smaller or larger with a Lanczos window of 3, rows then columns, each rounded to whole numbers.
++static Img scaled(const Img& a, int w, int h) {
++    auto lz = [](double x) { x = std::fabs(x); if (x < 1e-9) return 1.; if (x >= 3) return 0.; const double p = 3.14159265358979323846 * x; return 3 * std::sin(p) * std::sin(p / 3) / (p * p); };
++    auto one = [&](const Img& s, int to, bool across) { const int from = across ? s.w : s.h; if (to == from) return s; const double k = (double) from / to, f = std::max(1., k), reach = 3 * f; Img o(across ? to : s.w, across ? s.h : to, s.c);
++        each(to, [&](int i) { const double m = (i + .5) * k; const int a0 = std::max(0, (int) (m - reach + .5)), a1 = std::min(from, (int) (m + reach + .5)); std::vector<double> w; double all = 0; for (int j = a0; j < a1; ++j) { w.push_back(lz((j + .5 - m) / f)); all += w.back(); }
++            for (int q = 0; q < (across ? s.h : s.w); ++q) for (int c = 0; c < s.c; ++c) { double v = 0; for (int j = a0; j < a1; ++j) v += w[j - a0] * (across ? s.at(j, q) : s.at(q, j))[c]; (across ? o.at(i, q) : o.at(q, i))[c] = (float) std::floor(std::min(255., std::max(0., v / all)) + .5); } }); return o; };
++    return one(one(a, w, true), h, false); }
++// Mean over 2r+1 pixels each way, the border pixel repeated outside.
++static Img mean(const Img& a, int r) { Img t(a.w, a.h, a.c), o(a.w, a.h, a.c); const double n = 2 * r + 1;
++    each(a.h, [&](int y) { for (int c = 0; c < a.c; ++c) { double s = 0; for (int i = -r; i <= r; ++i) s += a.at(std::min(a.w - 1, std::max(0, i)), y)[c]; for (int x = 0; x < a.w; ++x) { t.at(x, y)[c] = (float) (s / n); s += a.at(std::min(a.w - 1, x + r + 1), y)[c] - a.at(std::max(0, x - r), y)[c]; } } });
++    each(a.w, [&](int x) { for (int c = 0; c < a.c; ++c) { double s = 0; for (int i = -r; i <= r; ++i) s += t.at(x, std::min(a.h - 1, std::max(0, i)))[c]; for (int y = 0; y < a.h; ++y) { o.at(x, y)[c] = (float) (s / n); s += t.at(x, std::min(a.h - 1, y + r + 1))[c] - t.at(x, std::max(0, y - r))[c]; } } }); return o; }
++static bool solve(double A[5][5], double b[5], double x[5]) { for (int i = 0; i < 5; ++i) { int p = i; for (int j = i + 1; j < 5; ++j) if (std::fabs(A[j][i]) > std::fabs(A[p][i])) p = j; if (std::fabs(A[p][i]) < 1e-12) return false; std::swap(A[i], A[p]); std::swap(b[i], b[p]); for (int j = i + 1; j < 5; ++j) { const double f = A[j][i] / A[i][i]; for (int k = i; k < 5; ++k) A[j][k] -= f * A[i][k]; b[j] -= f * b[i]; } } for (int i = 4; i >= 0; --i) { x[i] = b[i]; for (int k = i + 1; k < 5; ++k) x[i] -= A[i][k] * x[k]; x[i] /= A[i][i]; } return true; }
++
++static void box_of(const Img& a, int c, float over, int q[4]) { q[0] = a.w; q[1] = a.h; q[2] = q[3] = 0; for (int y = 0; y < a.h; ++y) for (int x = 0; x < a.w; ++x) if (a.at(x, y)[c] > over) { q[0] = std::min(q[0], x); q[1] = std::min(q[1], y); q[2] = std::max(q[2], x + 1); q[3] = std::max(q[3], y + 1); } if (q[2] <= q[0]) throw Fail("picture", "nothing is left in the picture"); }
++
++static void cut(const std::string& in, const std::string& out, float head) {
++    Img a = picture(slurp(in), 4, in); int q[4]; box_of(a, 3, 40, q); const int high = q[3] - q[1]; int down = q[3];
++    if (head > 0) { down = q[1] + std::max(1, (int) std::nearbyint(head * high)); q[0] = a.w; q[2] = 0; for (int y = 0; y < down; ++y) for (int x = 0; x < a.w; ++x) if (a.at(x, y)[3] > 40) { q[0] = std::min(q[0], x); q[2] = std::max(q[2], x + 1); } if (q[2] <= q[0]) throw Fail("picture", "nothing is left in the picture"); }
++    const int air = (int) std::nearbyint(.04 * (down - q[1])), x0 = std::max(0, q[0] - air), y0 = std::max(0, q[1] - air), x1 = std::min(a.w, q[2] + air), y1 = head > 0 ? down : std::min(a.h, q[3] + air);
++    Img o(x1 - x0, y1 - y0, 3); for (int y = 0; y < o.h; ++y) for (int x = 0; x < o.w; ++x) { const float* p = a.at(x + x0, y + y0); const float k = p[3] / 255; for (int c = 0; c < 3; ++c) o.at(x, y)[c] = std::floor(p[c] * k + 226 * (1 - k) + .5f); }
++    double k = 1; if (head > 0) { k = (double) SIDE / std::max(o.w, o.h); o = scaled(o, std::max(1, (int) std::nearbyint(o.w * k)), std::max(1, (int) std::nearbyint(o.h * k))); }
++    spit(out, png(bytes(o), o.w, o.h, 3)); printf("@3d figure top=%d bottom=%d height=%d\n", (int) std::lround((q[1] - y0) * k), (int) std::lround((q[3] - y0) * k), o.h); }
++
++static const char* VIEWS = "front head slant-left slant-right back";
++static void render(const std::string& in, const std::string& view, const std::string& stem, float head) {
++    float turn = 0, tilt = 6, down = 1; if (view == "head") { tilt = 4; down = head; if (head <= 0) throw Fail("internal", "head needs --head"); } else if (view == "slant-left") turn = -40; else if (view == "slant-right") turn = 40; else if (view == "back") turn = 180; else if (view != "front") throw Fail("internal", "no such view, there are: " + std::string(VIEWS));
++    const Glb g = open_glb(in); Cam c; const Img p = render_view(g.o, g.tex, turn, tilt, 0, down, SIDE, c); Bytes m((size_t) SIDE * SIDE); for (size_t i = 0; i < m.size(); ++i) m[i] = (uint8_t) std::lround(p.d[4 * i + 3]); int q[4]; box_of(p, 3, 0, q);
++    spit(stem + ".png", png(bytes(p, 3), SIDE, SIDE, 3)); spit(stem + "-outline.png", png(m, SIDE, SIDE, 1)); char t[200]; const int n = snprintf(t, sizeof t, "%.6f %.6f %.6f %.6f %.6f %.6f %d %d\n", c.turn, c.tilt, c.lens, c.size, c.x, c.y, SIDE, view == "head"); spit(stem + ".cam", Bytes(t, t + n)); printf("@3d figure top=%d bottom=%d height=%d\n", q[1], q[3], SIDE); }
++
++static Cam camera(const std::string& stem, bool* head = nullptr) { Bytes b = slurp(stem + ".cam"); b.push_back(0); Cam c; int side = 0, h = 0; if (sscanf((char*) b.data(), "%f %f %f %f %f %f %d %d", &c.turn, &c.tilt, &c.lens, &c.size, &c.x, &c.y, &side, &h) < 7 || side != SIDE) throw Fail("files", stem + ".cam is damaged"); if (head) *head = h; return c; }
++
++// Does the new picture show the same view? Then its broad colours are brought back to the render's.
++static void check(const std::string& stem, bool front) {
++    const int S = SIDE; const size_t Z = (size_t) S * S; bool head; camera(stem, &head); const Img o = picture(slurp(stem + ".png"), 3, stem + ".png"), line = picture(slurp(stem + "-outline.png"), 1, stem + "-outline.png"); Img n = picture(slurp(stem + "-new.png"), 3, stem + "-new.png"); if (o.w != S || o.h != S || line.w != S || line.h != S) throw Fail("files", stem + ".png is not ours"); n = scaled(n, S, S);
++    Img m(S, S, 1); double all = 0; for (size_t i = 0; i < Z; ++i) all += m.d[i] = line.d[i] > 127; if (all < 100) throw Fail("files", stem + "-outline.png is empty");
++    // the new picture's ground is not quite even: a soft curve through what lies far from the object
++    Img g(S, S, 3); { const Img far = mean(m, 14); double A[5][5] = {}, B[3][5] = {}, x[5]; size_t k = 0; auto basis = [&](int X, int Y, double* v) { v[0] = 1; v[1] = X / 1024.; v[2] = Y / 1024.; v[3] = v[1] * v[1]; v[4] = v[2] * v[2]; };
++      for (int y = 0; y < S; ++y) for (int X = 0; X < S; ++X) if (far.at(X, y)[0] < .001f && k++ % 37 == 0) { double v[5]; basis(X, y, v); for (int i = 0; i < 5; ++i) { for (int j = 0; j < 5; ++j) A[i][j] += v[i] * v[j]; for (int c = 0; c < 3; ++c) B[c][i] += v[i] * n.at(X, y)[c]; } }
++      for (int c = 0; c < 3; ++c) { double a[5][5]; memcpy(a, A, sizeof a); if (!solve(a, B[c], x)) { x[0] = 226; x[1] = x[2] = x[3] = x[4] = 0; } each(S, [&](int y) { for (int X = 0; X < S; ++X) { double v[5], s = 0; basis(X, y, v); for (int i = 0; i < 5; ++i) s += v[i] * x[i]; g.at(X, y)[c] = (float) s; } }); } }
++    auto far = [](const float* a, const float* b) { return std::max({std::fabs(a[0] - b[0]), std::fabs(a[1] - b[1]), std::fabs(a[2] - b[2])}); }; const float grey[3] = {226, 226, 226};
++    const Img near = mean(m, 5); Img d(S, S, 3), hole(S, S, 1); double out = 0, gone = 0, inside = 0, bad = 0; for (int y = 0; y < S; ++y) for (int x = 0; x < S; ++x) { const float *N = n.at(x, y), *O = o.at(x, y), e = far(N, g.at(x, y)), w = near.at(x, y)[0], dark = far(O, grey); const bool in = m.at(x, y)[0] > 0; if (!head || y < 700) { out += e > 30 && w < .001f; gone += e < 12 && w > .999f && dark > 70; } hole.at(x, y)[0] = e < 22 && dark > 165 && in; for (int c = 0; c < 3; ++c) d.at(x, y)[c] = in ? O[c] - N[c] : 0; }
++    const Img low = mean(d, 8); for (size_t i = 0; i < Z; ++i) if (near.d[i] > .999f) { inside++; bad += std::max({std::fabs(low.d[3 * i]), std::fabs(low.d[3 * i + 1]), std::fabs(low.d[3 * i + 2])}) > 55; } out /= all; gone /= all; bad /= std::max(1., inside);
++    // plain ground seen through a nearly black part (gaps between curls): the render stays there
++    hole = mean(hole, 2); auto stays = [&](size_t i) { return hole.d[i] > .02f && m.d[i] > 0; };
++    Bytes fit(3 * Z); if (bad >= .12) { for (size_t i = 0; i < Z; ++i) for (int c = 0; c < 3; ++c) fit[3 * i + c] = (uint8_t) (stays(i) ? o.d[3 * i + c] : n.d[3 * i + c]); }   // the render was wrong, not the new picture: its broad colours are no measure
++    else { Img q(S, S, 4); for (size_t i = 0; i < Z; ++i) { const float k = m.d[i] > 0 && std::max({std::fabs(d.d[3 * i]), std::fabs(d.d[3 * i + 1]), std::fabs(d.d[3 * i + 2])}) < 45; for (int c = 0; c < 3; ++c) q.d[4 * i + c] = d.d[3 * i + c] * k; q.d[4 * i + 3] = k; } q = mean(q, 45);
++        for (size_t i = 0; i < Z; ++i) for (int c = 0; c < 3; ++c) { const float w = q.d[4 * i + 3]; fit[3 * i + c] = (uint8_t) std::min(255.f, std::max(0.f, stays(i) ? o.d[3 * i + c] : n.d[3 * i + c] + q.d[4 * i + c] / std::max(w, .02f) * std::min(w * 4, 1.f))); } }
++    spit(stem + "-fit.png", png(fit, S, S, 3)); printf("@3d check outside=%.3f gone=%.3f inside=%.3f ok=%d\n", out, gone, bad, out < .03 && gone < .05 && bad < (front ? .5 : .12)); }
++
++static void colour(const std::string& in, const std::string& cutout, const std::string& out, bool only) {
++    Glb g = open_glb(in); const Img p = picture(slurp(cutout), 4, cutout); const int T = g.tex.w, finer = std::max(1, ATLAS / T); Bytes base = bytes(g.tex); PaintReport r;
++    if (!paint_front(g.o.v.data(), g.o.V, g.o.u.data(), g.o.t.data(), g.o.F, base, g.mr.data(), T, finer, bytes(p).data(), p.w, p.h, r, only)) throw Fail("picture", "the object cannot be found in the picture");
++    printf("turn %.1f tilt %.1f lens %.2f, outlines overlap %.3f, after moving %.3f, rough %.0f, %d colours (%d not in the picture), front painted %.0f %%\n", r.turn, r.tilt, r.lens, r.overlap, r.overlap_moved, r.rough, r.colours, r.foreign, r.painted * 100); save_glb(out, g, base, T * finer); }
++static void lay(const std::string& in, const std::string& out, const std::vector<std::string>& names) {
++    const Glb g = open_glb(in); std::vector<Laid> l; for (std::string s : names) { Laid v; const size_t k = s.rfind(':'); if (k != std::string::npos && k > 2) { v.fade = (float) atof(s.c_str() + k + 1); s.resize(k); } v.cam = camera(s); v.pic = picture(slurp(s + "-fit.png"), 3, s + "-fit.png"); if (v.pic.w != SIDE || v.pic.h != SIDE) throw Fail("files", s + "-fit.png is not ours"); l.push_back(std::move(v)); }
++    const Bytes b = lay_views(g.o, g.tex, ATLAS, l); for (size_t i = 0; i < l.size(); ++i) printf("%s: %.0f %% of what it sees squarely was taken\n", names[i].c_str(), 100 * l[i].taken); save_glb(out, g, b, ATLAS); }
++
++int main(int n, char** v) {
++    setvbuf(stdout, nullptr, _IOLBF, 4096); std::vector<std::string> a; float head = 0; bool only = false, front = false; for (int i = 2; i < n; ++i) { const std::string s = v[i]; if (s == "--head" && i + 1 < n) { head = (float) atof(v[++i]); if (!(head > 0 && head <= 1)) { fprintf(stderr, "--head is a share, above 0 and up to 1\n"); return 2; } } else if (s == "--only") only = true; else if (s == "--front") front = true; else if (s.rfind("--", 0) == 0) { fprintf(stderr, "unknown: %s\n", s.c_str()); return 2; } else a.push_back(s); }
++    const std::string w = n > 1 ? v[1] : ""; if (!((w == "colour" && a.size() == 3) || (w == "cut" && a.size() == 2) || (w == "render" && a.size() == 3) || (w == "check" && a.size() == 1) || (w == "lay" && a.size() >= 3))) { fprintf(stderr, "painter colour in.glb cutout.png out.glb [--only]\npainter cut cutout.png out.png [--head X]\npainter render in.glb VIEW WORK/name [--head X]   views: %s\npainter check WORK/name [--front]\npainter lay in.glb out.glb WORK/name[:FADE] ...\n", VIEWS); return 2; }
++    const auto t0 = std::chrono::steady_clock::now(); auto since = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); }; printf("@3d start version=1 stages=1\n");
++    std::mutex m; std::condition_variable cv; bool over = false; std::thread pulse([&] { std::unique_lock<std::mutex> l(m); while (!cv.wait_for(l, std::chrono::seconds(10), [&] { return over; })) printf("@3d alive\n"); }); auto quiet = [&] { { std::lock_guard<std::mutex> l(m); over = true; } cv.notify_all(); pulse.join(); };
++    std::string word, why, made; try { if (w == "colour") { colour(a[0], a[1], a[2], only); made = a[2]; } else if (w == "cut") { cut(a[0], a[1], head); made = a[1]; } else if (w == "render") { render(a[0], a[1], a[2], head); made = a[2] + ".png"; } else if (w == "check") { check(a[0], front); made = a[0] + "-fit.png"; } else { lay(a[0], a[1], {a.begin() + 2, a.end()}); made = a[1]; } }
++    catch (const Fail& e) { word = e.word; why = e.what(); } catch (const std::bad_alloc&) { word = "memory"; why = "not enough free memory"; } catch (const std::exception& e) { word = "internal"; why = e.what(); }
++    quiet(); if (!word.empty()) { printf("@3d error %s %s\n", word.c_str(), why.c_str()); return 1; } printf("@3d done seconds=%.1f file=%s\n", since(), made.c_str()); return 0; }
 diff --git a/src/preprocess.cpp b/src/preprocess.cpp
 index 9a6e289..9d9e51d 100644
 --- a/src/preprocess.cpp
@@ -670,6 +1101,30 @@ index 9a6e289..9d9e51d 100644
      sz = 2*half;
      std::vector<unsigned char> crop((size_t)sz*sz*4, 0);
      for (int y = 0; y < sz; ++y) for (int x = 0; x < sz; ++x) {
+diff --git a/src/test_black_check.cpp b/src/test_black_check.cpp
+new file mode 100644
+index 0000000..880a20a
+--- /dev/null
++++ b/src/test_black_check.cpp
+@@ -0,0 +1,18 @@
++// A box of points against a picture: black where the picture is not, black as the picture is, black only behind. With arguments: points file (.pts: N, then N x 3 int, N x 3 float) and nothing else -> its share.
++#include "black_check.h"
++#include "run_report.h"
++#include <cstdio>
++using namespace trellis;
++int main(int n, char** a) {
++    if (n > 1) { FILE* f = fopen(a[1], "rb"); int N; if (!f || fread(&N, 4, 1, f) != 1) return 2; std::vector<std::array<int, 3>> p(N); std::vector<float> c((size_t) N * 3); const bool ok = fread(p.data(), 12, N, f) == (size_t) N && fread(c.data(), 12, N, f) == (size_t) N; fclose(f); printf("%.3f\n", black_in_front(p, c, 3)); return !ok; }
++    std::vector<std::array<int, 3>> at; for (int x = 0; x < 300; ++x) for (int z = 0; z < 500; ++z) for (int y : {3, 90}) at.push_back({x, y, z});
++    auto paint = [&](auto&& black) { std::vector<float> c(at.size() * 6, .5f); for (size_t i = 0; i < at.size(); ++i) if (black(at[i])) c[6 * i] = c[6 * i + 1] = c[6 * i + 2] = .02f; return black_in_front(at, c, 6); };
++    auto picture = [&](double low) { std::vector<unsigned char> p(200 * 200 * 4, 120); for (int y = 0; y < 200; ++y) for (int x = 0; x < 200; ++x) { unsigned char* q = &p[(y * 200 + x) * 4]; q[3] = x < 40 ? 0 : 255; if (x < 40 || y >= 200 * (1 - low)) q[0] = q[1] = q[2] = 5; } return black_in_picture(p, 200); };
++    const double all = paint([](auto&) { return true; }), legs = paint([](auto& p) { return p[2] < 200; }), behind = paint([](auto& p) { return p[1] > 50; }); int bad = 0;
++    auto want = [&](bool ok, const char* s) { printf("%s %s\n", ok ? "ok  " : "FAIL", s); bad += !ok; };
++    want(all - picture(0) > TOO_BLACK, "a black object of a coloured picture is caught"); want(all - picture(1) <= TOO_BLACK, "a black object of a black picture is left alone"); want(legs - picture(.4) <= TOO_BLACK && legs - picture(.4) > -.05, "black trousers in both are left alone");
++    want(legs - picture(0) > TOO_BLACK, "black legs the picture does not have are caught"); want(behind < .01, "what is black behind does not count"); want(picture(0) < .01, "what is cut away in the picture does not count"); 
++    // The second colouring: "go" goes on, "no" comes back as an exception and the next stage asks as usual.
++    FILE* f = fopen("black_check_answers.tmp", "w"); if (!f) return 2; fputs("go\nno\ngo\n", f); fclose(f); if (!freopen("black_check_answers.tmp", "r", stdin)) return 2;
++    RunReport r; r.on = r.ask = true; r.again = true; int thrown = 0; r.stage(6, "colour", 1, 12); try { r.stage(7, "colour_decode", 1, 0); } catch (const std::exception&) { thrown = 1; } r.again = false; r.stage(8, "mesh", 1, 0); r.stop(); remove("black_check_answers.tmp");
++    want(thrown, "no to a second try comes back, the run goes on"); printf("%s\n", bad ? "FAILED" : "PASS"); return bad != 0; }
 diff --git a/src/trellis_args.cpp b/src/trellis_args.cpp
 index 77dc558..e77f71c 100644
 --- a/src/trellis_args.cpp
@@ -698,18 +1153,19 @@ index 77dc558..e77f71c 100644
                                                    p.webp = (std::strcmp(v,"off")==0 || std::strcmp(v,"0")==0 || std::strcmp(v,"false")==0) ? 0
                                                           : (std::strcmp(v,"on")==0 || std::strcmp(v,"1")==0 || std::strcmp(v,"true")==0) ? 1 : -1; }
 diff --git a/src/trellis_cli.cpp b/src/trellis_cli.cpp
-index bd31aa7..d281a43 100644
+index bd31aa7..e877cdc 100644
 --- a/src/trellis_cli.cpp
 +++ b/src/trellis_cli.cpp
-@@ -17,6 +17,7 @@
+@@ -17,6 +17,8 @@
  #include "direct3d_dit.h"
  #include "gguf.h"   // flow_model_resolution: read a flow's config without loading its weights
  #include "ss_decoder.h"
++#include "black_check.h"
 +#include "run_report.h"
  #include "shape_decoder.h"
  #include "dual_grid.h"
  #include "mesh_glb.h"
-@@ -200,6 +201,7 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+@@ -200,6 +202,7 @@ static int export_textured_mesh(trellis::Mesh& mesh,
  
      printf("[7/7] write %s\n", outglb.c_str());
      bool textured = false;
@@ -717,7 +1173,7 @@ index bd31aa7..d281a43 100644
      if (!pbr6.empty()) {
          const bool boxuv = !cfg.xatlas;
          const int T = cfg.tex >= 0 ? cfg.tex : (cascade ? 2048 : 1024);
-@@ -451,15 +453,18 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+@@ -451,15 +454,18 @@ static int export_textured_mesh(trellis::Mesh& mesh,
          if (bm.ok()) {
              if (pix) pixal3d_to_trellis_frame(bm.verts);
              if (refine_norm) trellis::restore_mesh_transform(bm.verts, *refine_norm);
@@ -739,7 +1195,7 @@ index bd31aa7..d281a43 100644
              if (!bm.nrm.empty()) {
                  std::string ntex = outglb.substr(0, outglb.find_last_of('.')) + "_normal.png";
                  stbi_write_png(ntex.c_str(), bm.T, bm.T, 4, bm.nrm.data(), bm.T*4);
-@@ -468,6 +473,7 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+@@ -468,6 +474,7 @@ static int export_textured_mesh(trellis::Mesh& mesh,
              printf("      textured GLB (atlas %d, +%s%s)\n", bm.T, tex.c_str(), bm.nrm.empty() ? "" : ", +normal map");
          } else printf("      uv_bake failed; falling back to vertex colors\n");
      }
@@ -747,7 +1203,7 @@ index bd31aa7..d281a43 100644
      if (cfg.retopo && !textured) {
          fprintf(stderr,"[trellis] textured POST unavailable for retopo\n");
          return 1;
-@@ -486,6 +492,13 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+@@ -486,6 +493,13 @@ static int export_textured_mesh(trellis::Mesh& mesh,
          trellis::write_glb(outglb.c_str(), mesh.verts.data(), mesh.V(), mesh.faces.data(), mesh.F(),
                             colors.empty() ? nullptr : colors.data(), run_seed,
                             cfg.copyright.empty() ? nullptr : cfg.copyright.c_str());
@@ -761,7 +1217,7 @@ index bd31aa7..d281a43 100644
      std::string ply = outglb.substr(0, outglb.find_last_of('.')) + ".ply";
      trellis::write_ply(ply.c_str(), mesh.verts.data(), mesh.V(), mesh.faces.data(), mesh.F(), colors.empty() ? nullptr : colors.data());
      printf("done in %.1fs -> %s (+ %s)\n", now() - t0, outglb.c_str(), ply.c_str());
-@@ -503,7 +516,7 @@ static int texture_arbitrary_mesh(trellis::Mesh mesh, int geom_res, const trelli
+@@ -503,7 +517,7 @@ static int texture_arbitrary_mesh(trellis::Mesh mesh, int geom_res, const trelli
      const int gpu = cfg.gpu;
      const bool F32 = cfg.f32;
      std::mt19937 rng(run_seed);
@@ -770,7 +1226,7 @@ index bd31aa7..d281a43 100644
      auto noise = [&](size_t n) { vector<float> v(n); for (auto& x : v) x = randn(rng); return v; };
  
      {
-@@ -675,7 +688,7 @@ static int run_direct3d_pipeline(const trellis::TrellisParams& cfg,
+@@ -675,7 +689,7 @@ static int run_direct3d_pipeline(const trellis::TrellisParams& cfg,
      } else {
          printf("[d3d 2/4] generate Stage-1 coarse mesh via TRELLIS.2 res-512\n");
          std::mt19937 rng(run_seed);
@@ -779,7 +1235,7 @@ index bd31aa7..d281a43 100644
          auto noise = [&](size_t n) { vector<float> v(n); for (auto& x : v) x = randn(rng); return v; };
  
          vector<float> chw = trellis::normalize_cutout(rgb_cutout, rgb_sz, 512);
-@@ -955,7 +968,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -955,7 +969,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      // swallows stage progress when piped (e.g. under Lemonade) if the process crashes.
      setvbuf(stdout, nullptr, _IONBF, 0);
      uint32_t run_seed = cfg.seed;
@@ -788,7 +1244,7 @@ index bd31aa7..d281a43 100644
          std::random_device rd;
          run_seed = (uint32_t(rd()) << 16) ^ uint32_t(rd()) ^
                     uint32_t(std::chrono::high_resolution_clock::now().time_since_epoch().count());
-@@ -1054,9 +1067,12 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1054,9 +1068,12 @@ int trellis_run(const trellis::TrellisParams& cfg) {
                     " --fov if the object's perspective is noticeably wider or flatter)\n");
      }
  
@@ -802,7 +1258,7 @@ index bd31aa7..d281a43 100644
  
      // Standalone arbitrary-mesh texturing mode (--texture-mesh).
      if (!cfg.texture_mesh.empty()) {
-@@ -1189,11 +1205,11 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1189,11 +1206,11 @@ int trellis_run(const trellis::TrellisParams& cfg) {
                      cutout = trellis::threshold_cutout(img, cut_sz);
                  }
              }
@@ -816,7 +1272,7 @@ index bd31aa7..d281a43 100644
          }
      }
      bm.free(); bm_loaded = false;
-@@ -1227,6 +1243,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1227,6 +1244,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      printf("[2/6] DINOv3 conditioning%s\n", V > 1 ? (" (" + std::to_string(V) + " views)").c_str() : "");
      // full token stream per view: 5 global + (S/16)^2 patches. The normalized pixel tensors are
      // per view and dropped as soon as that view is encoded.
@@ -824,7 +1280,7 @@ index bd31aa7..d281a43 100644
      { trellis::Model m = trellis::Model::load(M + "/dinov3.gguf", gpu);
        try {
            for (int v = 0; v < V; ++v) {
-@@ -1352,6 +1369,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1352,6 +1370,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      } else {
      printf("[3/6] sparse-structure flow + decode\n");
      {
@@ -832,7 +1288,7 @@ index bd31aa7..d281a43 100644
          trellis::Model m = trellis::Model::load(M + FP + "ss_flow.gguf", gpu);
          trellis::DiTParams p; p.in_ch = 8; p.out_ch = 8; p.d_cond = 1024; p.cast_f32 = F32;
          p.proj_ch = proj_ch_of(m); p.proj_mode = p.proj_ch > 0;
-@@ -1381,6 +1399,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1381,6 +1400,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
          const std::string saved_backend = trellis::g_backend;
          const bool ss_dec_on_cpu = backend_is_htp(requested_backend);
          if (ss_dec_on_cpu) trellis::g_backend = "CPU";
@@ -840,7 +1296,7 @@ index bd31aa7..d281a43 100644
          trellis::Model d = trellis::Model::load(M + "/ss_dec.gguf", ss_dec_on_cpu ? -1 : gpu);
          trellis::g_backend = saved_backend;
          vector<float> logits = trellis::ss_decode(d, zdec); d.free();
-@@ -1388,7 +1407,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1388,7 +1408,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      }
      if (cfg.voxply) { FILE*f=fopen("out/myvox.ply","wb"); fprintf(f,"ply\nformat binary_little_endian 1.0\nelement vertex %zu\nproperty float x\nproperty float y\nproperty float z\nelement face 0\nproperty list uchar int vertex_indices\nend_header\n",coords.size()); for(auto&c:coords){float p[3]={(c[0]+0.5f)/32-0.5f,(c[1]+0.5f)/32-0.5f,(c[2]+0.5f)/32-0.5f}; fwrite(p,4,3,f);} fclose(f); }
      printf("      active voxels @res32 = %d\n", (int)coords.size());
@@ -849,7 +1305,7 @@ index bd31aa7..d281a43 100644
      }   // !refine
  
      bool do_tex = cfg.texture;
-@@ -1505,6 +1524,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1505,6 +1525,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      } else {
          printf("[4/7] shape SLAT flow (512)\n");
          shc = coords;
@@ -857,7 +1313,7 @@ index bd31aa7..d281a43 100644
          slat_norm = shape_flow(M + FP + "shape_flow_512.gguf", coords, cs512,
                                 /*grid_res=*/32, /*S=*/512, /*naf_out=*/512);
      }
-@@ -1527,6 +1547,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1527,6 +1548,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      trellis::Mesh mesh;
      trellis::ShapeOut so;
      {
@@ -865,7 +1321,7 @@ index bd31aa7..d281a43 100644
          trellis::Model m = trellis::Model::load(M + "/shape_dec.gguf", gpu);
          so = trellis::shape_decode(m, slat_dn, shc, RES); m.free();
          printf("      decoded voxels @res%d = %d\n", so.res, (int)so.coords.size());
-@@ -1543,6 +1564,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1543,6 +1565,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
          }
      }
      printf("      mesh V=%d F=%d\n", mesh.V(), mesh.F());
@@ -873,23 +1329,63 @@ index bd31aa7..d281a43 100644
      {   // reference postprocess fills small holes BEFORE the remesh (max_hole_perimeter=3e-2):
          // open cracks make the narrow-band in/out test ambiguous and leak holes into the
          // remeshed surface (ours had ~30x the reference's boundary edges without this).
-@@ -1617,6 +1639,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1617,12 +1640,17 @@ int trellis_run(const trellis::TrellisParams& cfg) {
              const int tnaf = tex_lr ? 256 : 1024;
              vector<float> texlat;
  
+-            trellis::Model m = trellis::Model::load(tflow, gpu);
 +            trellis::g_report.stage(6, "colour", stage_need[6], cfg.steps > 0 ? cfg.steps : 12);
-             trellis::Model m = trellis::Model::load(tflow, gpu);
++            struct Held {   // what this stage has loaded also goes when it ends with an exception
++                trellis::Model m, decoder; trellis::DitRunner* run = nullptr;
++                ~Held() { delete run; m.free(); decoder.free(); }
++            } held;
++            trellis::Model& m = held.m; m = trellis::Model::load(tflow, gpu);
              trellis::DiTParams p; p.in_ch = 64; p.out_ch = 32; p.d_cond = 1024; p.cast_f32 = F32;
              p.proj_ch = proj_ch_of(m); p.proj_mode = p.proj_ch > 0;
-@@ -1644,6 +1667,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+             trellis::ProjCond pc;
+             if (pix) pc = build_proj(tgrid, tS, tnaf, p.proj_ch, &tcoords);
+-            trellis::DitRunner* run = trellis::make_sparse_runner(m, p, tcoords, tlc);
++            trellis::DitRunner*& run = held.run; run = trellis::make_sparse_runner(m, p, tcoords, tlc);
+             trellis::FlowFwd fwd = [&](const vector<float>& st, float ts, const trellis::FlowCond& c) {
+                 vector<float> x64((size_t)64 * tN);
+                 for (int n = 0; n < tN; ++n) {
+@@ -1642,9 +1670,10 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+                              trellis::FlowCond(tcond, pix ? pc.proj.data()     : nullptr),
+                              trellis::FlowCond(tneg,  nullptr), sp);  // [32,tN]
              }
-             delete run; m.free();
+-            delete run; m.free();
++            delete run; run = nullptr; m.free();
              for (int n = 0; n < tN; ++n) for (int c = 0; c < 32; ++c) texlat[(size_t)c + 32*n] = texlat[(size_t)c + 32*n]*TEX_STD[c] + TEX_MEAN[c];
+-            trellis::Model decoder = trellis::Model::load(M + "/tex_dec.gguf", gpu);
 +            trellis::g_report.stage(7, "colour_decode", stage_need[7], 0);
-             trellis::Model decoder = trellis::Model::load(M + "/tex_dec.gguf", gpu);
++            trellis::Model& decoder = held.decoder; decoder = trellis::Model::load(M + "/tex_dec.gguf", gpu);
              vector<float> pbr = trellis::tex_decode(decoder, texlat, tcoords, tsubs); decoder.free();
              vector<float> decoded((size_t)Mv * 6);
-@@ -1685,6 +1709,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+             auto cl = [](float v){ return v < 0 ? 0.f : (v > 1 ? 1.f : v); };
+@@ -1655,6 +1684,22 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+         };
+         const auto texture_rng = rng;
+         pbr6 = decode_texture(mixed);
++        // Nearly black where the picture is not: painted once more with the noise that comes next, and the better of the two is kept.
++        if (const double want = trellis::black_in_picture(vd[0].cutout, vd[0].cut_sz), is = trellis::black_in_front(*pbr_coords, pbr6, 6); is - want > trellis::TOO_BLACK) {
++            printf("      nearly black in front: %.2f of the object, %.2f of the picture; the colours are made again\n", is, want);
++            vector<float> first; first.swap(pbr6);
++            trellis::g_report.again = true;
++            try {
++                pbr6 = decode_texture(mixed);
++                const double again = trellis::black_in_front(*pbr_coords, pbr6, 6);
++                printf("      nearly black in front now: %.2f, %s kept\n", again, again < is ? "the second" : "the first");
++                if (again >= is) pbr6.swap(first);
++            } catch (const std::exception& e) {   // an object that is already painted is not lost to a second try
++                printf("      the second colouring did not finish (%s), the first is kept\n", e.what());
++                pbr6.swap(first);
++            }
++            trellis::g_report.again = false;
++        } else printf("      nearly black in front: %.2f of the object, %.2f of the picture\n", is, want);
+         const int Mv = (int)pbr_coords->size();
+         colors.resize((size_t)Mv * 3);
+         for (int i = 0; i < Mv; ++i)
+@@ -1685,6 +1730,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
          }
      }
  
