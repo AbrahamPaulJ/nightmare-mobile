@@ -54,6 +54,33 @@ class CanvasPictureInfoTest {
         assertEquals("a red fox", vm.detailsOfNode(out).toMap()["Prompt"])
     }
 
+    /** ⚠⚠ A Run that is refused or fails leaves the picture of the Run before on the Output: its seed and time stay that picture's. */
+    @Test
+    fun aRunThatMadeNothingLeavesThePicturesSeedAndTime() {
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        val g = vm.canvas.workflow.graph
+        val sampler = g.nodes.first { it.type in IMAGE_SAMPLER_TYPES }
+        val out = g.nodes.first { it.type == MediaOutputNode.name }.id
+        assertEquals("the control: the flow does not hold the seed", "0", sampler.params["seed"])
+        fun makes(seed: String, ms: Long) {
+            vm.aRunStarts()
+            vm.noteNodeRun(NodeRun(sampler.id, sampler.type, Outcome.RAN, ms, "seed $seed"))
+            val image = Value.Image(vm.ops.images.put(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)), 8, 8)
+            vm.landBatchRun(GraphRun(emptyList(), mapOf(out to image), ms))
+            vm.keepLanded(mapOf(out to image), vm.canvas.workflow)
+        }
+        fun said() = vm.detailsOfNode(out).filter { it.first == "Seed" || it.first.startsWith("Time") }
+        makes("4242", 23_900)
+        val first = said()
+        assertTrue("$first", first.any { it.second == "4242" } && first.any { it.second == com.abrah.nightmare.canvas.formatMs(23_900) })
+        vm.aRunStarts()
+        vm.noteNodeRun(NodeRun(sampler.id, sampler.type, Outcome.FAILED, 18, "seed 555  out of memory"))
+        assertEquals("that Run made nothing", first, said())
+        // ⭐ …and the next picture has its own.
+        makes("777", 11_000)
+        assertTrue("${said()}", said().any { it.second == "777" } && said().any { it.second == com.abrah.nightmare.canvas.formatMs(11_000) })
+    }
+
     /** ⚠ A picture this session did not render has no flow of its own here: the canvas describes it, as before. */
     @Test
     fun aPictureWithNoRunBehindItIsDescribedFromTheCanvas() {

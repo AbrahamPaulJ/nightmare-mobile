@@ -3906,6 +3906,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         openedTook[nodeId?.let { postLooks.of(it) }?.takeIf { l -> l.items.any { it.imageId == imageId } }?.original?.imageId ?: imageId] ?: leftTook(imageId)
 
     /**
+     * ⭐⭐ The lines of the last Run go, and with them the seed and times of the pictures it left on the canvas: those are kept first.
+     * ⚠ A Run that was refused or failed leaves the picture where it is, and its Info had that Run's seed and "18ms" (1.6.501).
+     */
+    internal fun aRunStarts() {
+        for ((node, shown) in canvas.previews) {
+            val image = postLooks.of(node)?.takeIf { l -> l.items.any { it.imageId == shown.first } }?.original?.imageId ?: shown.first
+            if (image in openedTook || image !in ranFlows) continue
+            val took = tookOf(node, image)
+            openedTook[image] = Took(took.times, took.ranOn, seedOf(flowBehind(image, node).graph, node, node, image))
+        }
+        canvasStatus.clear()
+    }
+
+    /**
      * ⭐ What a picture of the Chat took and its seed, from when its Output still showed it ([rememberForChat]). ⚠ Read only once no node shows
      * it: until then the canvas knows better, and after that the canvas's last Run is another picture's.
      */
@@ -14909,7 +14923,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // single entry instead of listing a hundred cards.
         val batchId = "b" + System.currentTimeMillis()
         var waited = false
-        canvasStatus.clear()
+        aRunStarts()
         runError = null
         failure = null
         say(if (timed != null) "batch: ${timed.minutes} min" else "batch: ${combos.size} runs")
@@ -15271,7 +15285,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         canvas = canvas.copy(editing = runStartsOn, cropRequest = null)
         runStartsOn = null
         fitChainedImageToImage()
-        canvasStatus.clear()
+        aRunStarts()
         runError = null
         failure = null
         runAskedFor = null
