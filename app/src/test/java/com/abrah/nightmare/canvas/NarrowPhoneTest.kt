@@ -122,6 +122,26 @@ class NarrowPhoneTest {
         assertEquals(NameFit(5f, 0f, broken = true), fitName(alone = false) { it.broken && it.first <= 5f })
     }
 
+    /** ⭐ A version stays with the word it belongs to (2027-01-02): the bar said "Krea" over "2 Identity Edit". */
+    @Test
+    fun aVersionStaysWithItsName() {
+        assertEquals("Krea 2", nameHead("Krea 2 Identity Edit"))
+        assertEquals("Wan 2.2", nameHead("Wan 2.2 Fun Control"))
+        assertEquals("nothing would be left for the second line", "Krea", nameHead("Krea 2"))
+        assertEquals("FLUX.2", nameHead("FLUX.2 Klein 4B"))
+        assertEquals("a size is no version", "Iris", nameHead("Iris 3B Turbo"))
+        assertEquals("MOSS-Image", nameHead("MOSS-Image Turbo, 8 steps"))
+        assertEquals("AbsoluteReality", nameHead("AbsoluteReality"))
+    }
+
+    /** ⭐ …and so it is drawn, on his phone's widths and the narrowest. */
+    @Test @Config(qualifiers = "w420dp-h400dp-xxhdpi")
+    fun theVersionIsDrawnWithItsName() {
+        rule.setContent { Rows(listOf(320, 384, 411), shown = listOf("Krea 2 Identity Edit", "Krea 2 Turbo")) }
+        for (line in listOf("Krea 2" to 6, "Identity Edit" to 3, "Turbo" to 3)) assertEquals(line.first, line.second, rule.onAllNodesWithText(line.first, useUnmergedTree = true).fetchSemanticsNodes().size)
+        rule.onRoot().captureRoboImage(goldenPath(this, "topbar-version-with-name"))
+    }
+
     /** ⭐ A file's name breaks after its own marks, and inside a piece only where the piece alone is too wide. */
     @Test
     fun aLongNamesLines() {
