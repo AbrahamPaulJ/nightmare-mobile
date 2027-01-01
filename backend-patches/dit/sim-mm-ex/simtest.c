@@ -39,6 +39,10 @@ static void sim_fetch(const void * p, uint32_t width, uint32_t stride, uint32_t 
     if (height && a >= sim_th0 && a <= sim_th1 && a + (size_t) stride * (height - 1) + width > sim_th1) sim_past++;
 }
 #include "hex-utils.h"
+#include <malloc.h>
+static size_t sim_heap;  // dit/334: 0, or the smallest size the heap refuses
+static void * sim_memalign(size_t a, size_t n) { return sim_heap && n >= sim_heap ? NULL : memalign(a, n); }
+#define memalign(a, n) sim_memalign((a), (n))
 #define hex_l2fetch(p, w, s, h) sim_fetch((p), (w), (s), (h))
 #include "matmul-ops.c"
 #include "qknorm-rope-ops.c"
@@ -125,7 +129,7 @@ static void keep_2d(struct htp_tensor * w, struct htp_tensor * x, uint32_t nc, b
 }
 
 // dit/331: which rows and columns go together must not change a byte, in dit/136's op (run() below) and in dit/115's driver
-static int chunks_tried = 0, once_tried = 0;  // dit/334: every choice of several batches again, with the tiles made once
+static int chunks_tried = 0, once_tried = 0, short_tried = 0;  // dit/334: every choice of several batches again, with the tiles made once
 static void same_bytes(const char * what, const uint8_t * a, uint8_t * b, size_t n, int mc, int nc) {
 #ifdef CHUNK_CONTROL
     b[n / 2] ^= 1;  // the check must notice one bit
@@ -159,6 +163,16 @@ static void once_used(uint32_t k, uint32_t n) {  // the op must have stored ther
     once_tried++;
     if (last == 0x5a5a5a5a) { printf("FARF once: nothing was stored\n"); keep_bad++; }
 }
+// a heap that has no room for the tiles (1), or none beside them (2): each batch makes its own, the same bytes. Once a case
+static void once_heap(int f, uint32_t k, uint32_t n) {
+    if (f) { free(ctx.i8_once_base); ctx.i8_once_base = NULL; ctx.i8_once_size = ctx.i8_once_short = 0; }
+    sim_heap = f == 1 ? (size_t) n * k : f == 2 ? HTP_MM_W8A8_ONCE_ROOM : 0;
+}
+static void once_none(void) {
+    if (ctx.i8_once_base || ctx.i8_once_size || !ctx.i8_once_short) { printf("FARF once: a short heap was not noticed\n"); keep_bad++; }
+    short_tried++; sim_heap = 0; ctx.i8_once_short = 0;
+}
+#define ONCE_HEAPS(f) for (int f = short_tried ? 0 : 2; f >= 0; f--)
 static void chunks_2d(struct htp_tensor * w, struct htp_tensor * x, bool fwht) {
     const size_t out = (size_t) w->ne[1] * x->ne[1] * 4; const uint32_t ats = htp_mm_get_weight_aligned_tile_size(w->type);
     uint8_t * first = NULL;
@@ -172,11 +186,12 @@ static void chunks_2d(struct htp_tensor * w, struct htp_tensor * x, bool fwht) {
                                w->type, w->ne[1], w->ne[1], &kp, 1.0f, NULL, 0, 0, NULL, 0, 0) != 0) { printf("FARF chunks_2d: %d x %d failed\n", mc, nc); keep_bad++; }
         if (!first) { first = r; continue; }
         same_bytes("plain", first, r, out, mc, nc);
-        if ((int) x->ne[1] > mc) {
+        if ((int) x->ne[1] > mc) ONCE_HEAPS(f) {
+            once_heap(f, w->ne[0], w->ne[1]);
             kp.n_prefetch |= HTP_MM_W8A8_FLAG_ONCE; memset(r, 0, out); memset(ctx.vtcm_base, 0x5a, ctx.vtcm_size); sim_w = sim_r = 0; once_dirty();
             if (hmx_w8a8_mm_2d_f32(&ctx, (float *) r, NULL, 0, (const float *) (uintptr_t) x->data, (const uint8_t *) (uintptr_t) w->data, x->ne[1], w->ne[0], w->ne[1], x->nb[1] / 4, w->nb[1],
                                    w->type, w->ne[1], w->ne[1], &kp, 1.0f, NULL, 0, 0, NULL, 0, 0) != 0) { printf("FARF once_2d: %d x %d failed\n", mc, nc); keep_bad++; }
-            same_bytes("plain, tiles made once", first, r, out, mc, nc); once_used(w->ne[0], w->ne[1]);
+            same_bytes("plain, tiles made once", first, r, out, mc, nc); if (f) once_none(); else once_used(w->ne[0], w->ne[1]);
         }
         free(r);
     }
@@ -375,9 +390,12 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
             struct htp_mm_ex_i8_layout J; htp_mm_ex_i8_layout_build(&J, K, rtot, N, 64, nc2, ctx.n_threads, ats);
             if (J.total_bytes > vsize) continue;
             kp->m_chunk = 64; kp->n_chunk = nc2; kp->n_prefetch |= HTP_MM_W8A8_FLAG_ONCE;
+            ONCE_HEAPS(f) {
+            once_heap(f, K, N);
             memset((void *) (uintptr_t) dst->data, 0, out); memset(vtcm, 0x5a, vsize); sim_w = sim_r = 0; once_dirty();
             if (op_matmul_ex(&o) != HTP_STATUS_OK) { printf("FARF once: %d columns failed\n", nc2); keep_bad++; }
-            same_bytes("joined, tiles made once", first, (uint8_t *) (uintptr_t) dst->data, out, 64, nc2); once_used(K, N);
+            same_bytes("joined, tiles made once", first, (uint8_t *) (uintptr_t) dst->data, out, 64, nc2); if (f) once_none(); else once_used(K, N);
+            }
         }
         *kp = was; memcpy((void *) (uintptr_t) dst->data, first, out); free(first);
         if (rtot == 0 && !swiglu && !WS) chunks_2d(w, x, I8 == 2);
@@ -560,9 +578,9 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     if (sim_past) { printf("FARF %d prefetches past the rotary angles\n", sim_past); keep_bad++; }
     const float rel = sqrtf(e2 / r2);
     const int bad = keep_bad || rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? (swiglu ? 0.085f : 0.06f) : I8 ? (swiglu || (situ && WS) ? 0.015f : 0.012f) : 0.004f))  /* swiglu: two such products multiplied, and no worse than the separate ops below */ || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2 + (I8 ? 1e-4f * l2 / r2 : 0)) + 1e-4f))  /* INT8: 1 % of the LoRA, whose first product is INT8 too (dit/137) */ || (heads && n_bits != 0 && !((rownorm || b) && dmax < 8e-3f * sqrtf(r2 / (ND * M)))  /* dit/252: a bias added in fp16, a norm after the store: one fp16 step of a value 8 times the rms */ && !(WS && !I8) && !((act == 7 || act == 9) && (act == 9 && f16_out ? steps <= 1 : dmax < (f16_out ? 1e-3f : 4e-6f) * sqrtf(r2 / (ND * M)))))  /* dit/161: last bits alone; 292: no value more than one fp16 step off */  /* dit/160: fp8's scale is in the HMX's output, not a product after it: the same error, other roundings */;
-    printf("simtest %s%s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ, at most %.1e of the rms, %d other chunks, %d with tiles made once %s\n",
+    printf("simtest %s%s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ, at most %.1e of the rms, %d other chunks, %d with tiles made once, %d with a short heap %s\n",
            wtype == HTP_TYPE_Q4_0 ? "q4_0" : wtype == HTP_TYPE_MXFP4 ? "mxfp4" : wtype == HTP_TYPE_F8_E4M3 ? "fp8" : "f16 ", I8 == 2 ? " int8 rotated" : I8 ? " int8" : "", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
-           (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, dmax / sqrtf(r2 / (ND * M)), chunks_tried, once_tried, bad ? "WRONG" : "ok");
+           (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, dmax / sqrtf(r2 / (ND * M)), chunks_tried, once_tried, short_tried, bad ? "WRONG" : "ok");
     return bad;
 }
 
