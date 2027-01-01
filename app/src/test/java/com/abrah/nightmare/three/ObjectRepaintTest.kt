@@ -54,7 +54,7 @@ class ObjectRepaintTest {
     }
 
     @Before fun here() { DeviceProbe.measuredForTest(elite); ObjectBrush.inBuild = true }
-    @After fun gone() { DeviceProbe.measuredForTest(null); ObjectBrush.inBuild = SolidEngine.paints(SolidEngine.PACK) }
+    @After fun gone() { DeviceProbe.measuredForTest(null); ObjectBrush.inBuild = ObjectBrush.asBuilt }
 
     /** ⚠ A flow made where it can comes to a phone or a build that cannot: no switch, and no repainting behind its back. */
     @Test
