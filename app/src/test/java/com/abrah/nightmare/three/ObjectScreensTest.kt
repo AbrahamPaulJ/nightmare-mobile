@@ -99,7 +99,7 @@ class ObjectScreensTest {
         com.abrah.nightmare.DeviceProbe.measuredForTest(com.abrah.nightmare.DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11_500_000_000L))
         ObjectBrush.inBuild = true
         com.abrah.nightmare.Prefs.setPostOpen(rule.activity, true)
-        try { block() } finally { com.abrah.nightmare.Prefs.setPostOpen(rule.activity, false); ObjectBrush.inBuild = SolidEngine.paints(SolidEngine.PACK); com.abrah.nightmare.DeviceProbe.measuredForTest(null) }
+        try { block() } finally { com.abrah.nightmare.Prefs.setPostOpen(rule.activity, false); ObjectBrush.inBuild = ObjectBrush.asBuilt; com.abrah.nightmare.DeviceProbe.measuredForTest(null) }
     }
 
     private fun says(id: Int) = rule.onAllNodes(androidx.compose.ui.test.hasText(text(id)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
