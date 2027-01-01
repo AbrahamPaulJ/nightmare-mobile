@@ -73,7 +73,9 @@ object BatchHeat {
             val steps = stepsOf(n, graph, types)
             val length = if (n.type == com.abrah.nightmare.npu.WanFunNode.name) com.abrah.nightmare.npu.WanFun.windowOf(p).let { it.second - it.first }
                 else (p["seconds"]?.toDoubleOrNull() ?: t.length) * (p[com.abrah.nightmare.npu.WanParts.PARTS]?.toIntOrNull() ?: 1).coerceAtLeast(1)
-            t.seconds * pixels / t.pixels * (if (t.steps > 0 && steps > 0) steps / t.steps else 1.0) * (if (t.length > 0 && length > 0) length / t.length else 1.0)
+            t.seconds * pixels / t.pixels * (if (t.steps > 0 && steps > 0) steps / t.steps else 1.0) *
+                // ⚠ The DiT families' published times are at CFG 1; above it each step draws twice.
+                (if (n.type in IMAGE_SAMPLER_TYPES && ModelCatalog.byId(model)?.isDit == true && cfgTwice(n, graph, types)) 2.0 else 1.0) * (if (t.length > 0 && length > 0) length / t.length else 1.0)
         }
         if (times.isEmpty()) return null
         val redrawn = if (drawnPixels > 0 && slowUpscale(context, graph)) REDRAWN.seconds * drawnPixels / REDRAWN.pixels else 0.0
@@ -86,7 +88,7 @@ object BatchHeat {
         prefs(context).edit().putString(keyOf(context, graph, types), "$ms,${stepsOf(graph, types)}").apply()
     }
 
-    /** What one picture of [graph] is expected to take, or null when none like it was made here. ⚠ Other steps: by their share. */
+    /** What one picture of [graph] is expected to take, or null when none like it was made here. ⚠ Other steps, Denoise and motion length: by their share. */
     internal fun expectedMs(context: Context, graph: Graph, types: Map<String, NodeType>): Double? {
         val (ms, steps) = prefs(context).getString(keyOf(context, graph, types), null)?.split(',')?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.size == 2 } ?: return null
         val now = stepsOf(graph, types)
@@ -110,10 +112,23 @@ object BatchHeat {
     /** ⭐ The steps of one picture, every sampler's together. */
     private fun stepsOf(graph: Graph, types: Map<String, NodeType>): Double = samplers(graph).sumOf { stepsOf(it, graph, types) }
 
-    /** ⭐ …one sampler's: over an armed Steps their middle. */
-    private fun stepsOf(n: Node, graph: Graph, types: Map<String, NodeType>): Double =
-        BatchParams.axesOf(graph).firstOrNull { it.nodeId == n.id && it.param == "steps" }?.values?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.isNotEmpty() }?.average()
-            ?: paramsOf(n, types)["steps"]?.toDoubleOrNull() ?: 0.0
+    /**
+     * ⭐ …one sampler's: the steps it really runs, Denoise's share of them where a picture is wired to start from. ⚠ An edit's too:
+     * below 1 the engine starts from the picture there as well and leaves out the same steps (`PipelineDit.hpp`). ⚠ Motion transfer has no steps: the seconds of its window stand for them.
+     */
+    private fun stepsOf(n: Node, graph: Graph, types: Map<String, NodeType>): Double {
+        if (n.type == com.abrah.nightmare.npu.WanFunNode.name) return com.abrah.nightmare.npu.WanFun.windowOf(paramsOf(n, types)).let { it.second - it.first }
+        val steps = valuesOf(n, "steps", graph, types).ifEmpty { return 0.0 }.average()
+        return if ("image" in n.inputs) steps * (valuesOf(n, "denoise", graph, types).ifEmpty { listOf(1.0) }.average()).coerceIn(0.05, 1.0) else steps
+    }
+
+    /** ⭐ What [param] is set to on [n]: the armed values, or its one. */
+    private fun valuesOf(n: Node, param: String, graph: Graph, types: Map<String, NodeType>): List<Double> =
+        BatchParams.axesOf(graph).firstOrNull { it.nodeId == n.id && it.param == param }?.values?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.isNotEmpty() }
+            ?: listOfNotNull(paramsOf(n, types)[param]?.toDoubleOrNull())
+
+    /** ⭐ CFG above 1 draws each step twice; of an armed CFG one value above it counts for all. */
+    private fun cfgTwice(n: Node, graph: Graph, types: Map<String, NodeType>) = valuesOf(n, "cfg", graph, types).any { it > 1.0 }
 
     /** ⚠ What changes the look and not the time. */
     private val NOT_TIME = setOf("seed", "steps", "scheduler", SdSampler.SUBSEED, com.abrah.nightmare.detail.Detailer.FIX_SEED, MediaOutputNode.AUTOSAVE)
@@ -128,7 +143,7 @@ object BatchHeat {
         val set = types[n.type]?.widgets.orEmpty()
             .filter { it.name !in NOT_TIME && (it.type == "int" || it.type == "bool" || it.options != null) }
             .mapNotNull { w -> p[w.name]?.let { "${w.name}=$it" } }
-        (listOf(n.type, modelOf(n, types), "${p["width"]}x${p["height"]}", "in${n.inputs.size}", "cfg${(p["cfg"]?.toDoubleOrNull() ?: 1.0) > 1.0}") + set).joinToString(";")
+        (listOf(n.type, modelOf(n, types), "${p["width"]}x${p["height"]}", "in${n.inputs.size}", "cfg${cfgTwice(n, graph, types)}") + set).joinToString(";")
     }.sorted().joinToString("|")
 }
 

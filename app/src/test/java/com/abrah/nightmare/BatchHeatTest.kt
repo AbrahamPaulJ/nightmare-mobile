@@ -54,6 +54,31 @@ class BatchHeatTest {
         assertEquals("never under two", 2, from(krea))
     }
 
+    /** ⚠ A short run must not teach a short time for the long one. */
+    @Test
+    fun aLowDenoiseAndAShortMotionTeachOnlyTheirShare() {
+        fun start(f: Family, denoise: String, vararg p: Pair<String, String>) = flow(f, "denoise" to denoise, *p).let { g ->
+            Graph(g.nodes.map { it.copy(inputs = mapOf("image" to Source("photo"))) })
+        }
+        BatchHeat.record(app, start(Family.ZIMAGE, "0.2"), NODE_TYPES, min)
+        assertEquals("five times the steps", 4, from(start(Family.ZIMAGE, "1.0")))
+        assertEquals("the middle of the armed ones", 8, from(start(Family.ZIMAGE, "1.0", BatchParams.keyFor("denoise") to "0.2, 0.8")))
+        BatchHeat.record(app, start(Family.QWEN21, "0.2"), NODE_TYPES, min)
+        assertEquals("an edit leaves steps out below 1 too", 4, from(start(Family.QWEN21, "1.0")))
+        fun motion(end: String) = Graph(listOf(Node("m", "wanfun.sample", mapOf(
+            com.abrah.nightmare.npu.WanFun.START to "0", com.abrah.nightmare.npu.WanFun.END to end))))
+        BatchHeat.record(app, motion("2"), NODE_TYPES, 2 * min)
+        assertEquals("10 seconds are 10 minutes", 2, from(motion("10")))
+        assertEquals(10, from(motion("2")))
+    }
+
+    @Test
+    fun cfgDrawsTwiceBeforeAFirstPictureToo() {
+        fun krea(cfg: String) = from(flow(Family.KREA2, "width" to "1024", "height" to "1024", "steps" to "8", "cfg" to cfg))
+        assertEquals(14, krea("1.0"))
+        assertEquals(7, krea("3.0"))
+    }
+
     @Test
     fun aTickHoldsForItsNumberAndFewer() {
         val g = flow(Family.ZIMAGE, seeds(20))
