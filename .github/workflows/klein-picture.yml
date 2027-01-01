@@ -144,7 +144,7 @@ jobs:
     timeout-minutes: 300
     strategy:
       fail-fast: false
-      matrix: { name: [sign, knight, lake, large] }
+      matrix: { name: [sign] }  # also in the words: knight, lake, large
     steps:
       - uses: actions/download-artifact@v4
         with: { name: klein-words, path: words }
@@ -170,8 +170,11 @@ jobs:
           from PIL import Image
           a, f, w = (np.asarray(Image.open(f'got/{p}.png').convert('RGB')).astype('f8') for p in ('sign', 'engine-f16', 'engine-w8'))
           db = lambda x, y: 10 * np.log10(255 ** 2 / max(((x - y) ** 2).mean(), 1e-9))
-          print(f"=== our picture against the engine's with the same rounding: {db(w, a):.1f} dB, against its 16 bit one: {db(f, a):.1f}; those two: {db(f, w):.1f}; control, one point to the side: {db(w, np.roll(w, 1, 1)):.1f} dB")
-          assert a.shape == (512, 512, 3) and db(w, a) > db(w, np.roll(w, 1, 1))
+          mine, two, other = db(w, a), db(f, w), db(w, a[:, ::-1])
+          print(f"=== our picture against the engine's with the same rounding: {mine:.1f} dB, against its 16 bit one: {db(f, a):.1f}; those two: {two:.1f}; control, ours mirrored: {other:.1f} dB")
+          # Two roundings of one model already give pictures this far apart: ours may be off by twice as much (6 dB), no more. Whether it is clean is for the eye.
+          assert a.shape == (512, 512, 3) and mine > two - 6 and other < two - 6
           P
       - uses: actions/upload-artifact@v4
+        if: always()
         with: { name: "klein-picture-${{ matrix.name }}", path: got, if-no-files-found: error, retention-days: 14 }
