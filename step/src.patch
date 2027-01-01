@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 2686fea..5cd77a0 100644
+index 2686fea..5c8d12e 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -148,6 +148,13 @@ add_executable(trellis-select-uv-overlap-cover tools/mesh_quad_matching/select_u
+@@ -148,6 +148,15 @@ add_executable(trellis-select-uv-overlap-cover tools/mesh_quad_matching/select_u
  target_link_libraries(trellis-select-uv-overlap-cover PRIVATE trellis_core)
  add_executable(trellis-filter-quads tools/mesh_quad_matching/filter_quad_components_core.cpp)
  target_link_libraries(trellis-filter-quads PRIVATE trellis_core)
@@ -13,6 +13,8 @@ index 2686fea..5cd77a0 100644
 +target_link_libraries(painter PRIVATE Threads::Threads)
 +add_executable(trellis-test-black-check src/test_black_check.cpp)
 +target_include_directories(trellis-test-black-check PRIVATE include)
++add_executable(trellis-test-small-form src/test_small_form.cpp)
++target_include_directories(trellis-test-small-form PRIVATE include)
  add_executable(trellis-test-quad-component-cover src/test_quad_component_cover.cpp)
  target_link_libraries(trellis-test-quad-component-cover PRIVATE trellis_core)
  add_executable(trellis-audit-quad-topology tools/mesh_quad_matching/audit_quad_topology.cpp)
@@ -404,10 +406,10 @@ index 0000000..7a77fe2
 +}}  // namespace trellis::paint
 diff --git a/include/run_report.h b/include/run_report.h
 new file mode 100644
-index 0000000..c4032b3
+index 0000000..15bbce0
 --- /dev/null
 +++ b/include/run_report.h
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,115 @@
 +// run_report.h: what a program that starts this one reads from stdout, and noise that is the same on every device.
 +// Lines begin with "@3d ". Off unless --progress is given; --ask waits for the line "go" on stdin before a stage loads its file.
 +#pragma once
@@ -473,6 +475,7 @@ index 0000000..c4032b3
 +        t_ = std::chrono::steady_clock::now();
 +    }
 +    void step(int i, int n) { if (on && k_ && i > 0) say("@3d step " + std::to_string(i) + "/" + std::to_string(n) + " seconds=" + std::to_string(since(t_))); }
++    void note(const std::string& s) { if (on) say("@3d " + s); }
 +    void end() {
 +        if (on && k_) say("@3d end " + std::to_string(k_) + "/" + std::to_string(STAGES) + " seconds=" + std::to_string(since(t_)));
 +        k_ = 0;
@@ -522,6 +525,90 @@ index 0000000..c4032b3
 +inline RunReport g_report;
 +
 +}  // namespace trellis
+diff --git a/include/small_form.h b/include/small_form.h
+new file mode 100644
+index 0000000..7ca311a
+--- /dev/null
++++ b/include/small_form.h
+@@ -0,0 +1,65 @@
++// The first stage sometimes puts the object far too small into its space; the later stages then have too few cells for it, and eyes and trims melt.
++// Such a form is drawn again with the next seed. The longest side counts, not the number of cells: a sword has few cells and still fills its length.
++#pragma once
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstdint>
++#include <exception>
++#include <random>
++#include <vector>
++#include "run_report.h"
++
++namespace trellis {
++
++constexpr float SMALL_FORM = .5f;   // share of the space; provisional, until enough forms are counted
++
++typedef std::vector<std::array<int, 3>> Cells;
++inline float longest_side(const Cells& c, int grid) {
++    if (c.empty()) return 0;
++    int most = 0;
++    for (int k = 0; k < 3; ++k) { int lo = grid, hi = -1; for (auto& p : c) { lo = std::min(lo, p[k]); hi = std::max(hi, p[k]); } most = std::max(most, hi - lo + 1); }
++    return (float) most / grid;
++}
++
++struct Form { Cells cells; uint32_t seed = 0; float side = 0; std::mt19937 rng; SameNormal randn; };
++
++// draw(rng, randn) makes one form. The first large enough one is taken, after `tries` the largest. The random numbers go on where that form left them,
++// so the whole object is the one its seed gives in a run of its own. A later draw that fails, or has no room, ends the search; the first one's failure is the run's.
++template <class Draw> Form draw_form(uint32_t seed, int tries, int grid, Draw&& draw) {
++    Form best;
++    for (int i = 0; i < std::max(1, tries); ++i) {
++        Form f; f.seed = seed + (uint32_t) i; if (i && !f.seed) break;
++        f.rng.seed(f.seed); g_report.again = i > 0;
++        try { f.cells = draw(f.rng, f.randn); } catch (const std::exception& e) { g_report.again = false; if (!i) throw; printf("      the form could not be drawn again: %s\n", e.what()); break; }
++        g_report.again = false; f.side = longest_side(f.cells, grid);
++        printf("      form with seed %u: longest side %.2f of the space, %d cells%s\n", f.seed, f.side, (int) f.cells.size(), f.side < SMALL_FORM ? ", small" : "");
++        if (!i || f.side > best.side) best = std::move(f);
++        if (best.side >= SMALL_FORM) break;
++    }
++    return best;
++}
++
++// Every 2 x 2 x 2 block of cells as one, in ss_coords' order.
++inline Cells halved(const Cells& c) { Cells h; h.reserve(c.size()); for (auto& p : c) h.push_back({p[0] / 2, p[1] / 2, p[2] / 2}); std::sort(h.begin(), h.end()); h.erase(std::unique(h.begin(), h.end()), h.end()); return h; }
++
++// --fill: a form that leaves room is enlarged about its middle until its longest side fills the space, so that the later stages get as many cells as for other
++// objects. What it encloses is filled first and only the skin of the larger one is kept, as thick as the model makes it. At .9 or more nothing is changed.
++inline Cells enlarged(const Cells& c, int n) {
++    const float side = longest_side(c, n); if (c.empty() || side >= .9f) return c;
++    const int m = n + 2; auto at = [m](int x, int y, int z) { return ((size_t) (x + 1) * m + y + 1) * m + z + 1; };
++    std::vector<uint8_t> g((size_t) m * m * m, 0);   // 1 the form, 2 outside
++    int lo[3] = {n, n, n}, hi[3] = {-1, -1, -1}; for (auto& p : c) { g[at(p[0], p[1], p[2])] = 1; for (int k = 0; k < 3; ++k) { lo[k] = std::min(lo[k], p[k]); hi[k] = std::max(hi[k], p[k]); } }
++    const size_t step[3] = {(size_t) m * m, (size_t) m, 1}; std::vector<std::array<int, 3>> todo{{-1, -1, -1}}; g[0] = 2;
++    while (!todo.empty()) { const auto p = todo.back(); todo.pop_back(); const size_t i = at(p[0], p[1], p[2]); for (int k = 0; k < 3; ++k) for (int d : {-1, 1}) { if (p[k] + d < -1 || p[k] + d > n) continue; const size_t j = d < 0 ? i - step[k] : i + step[k]; if (!g[j]) { g[j] = 2; auto q = p; q[k] += d; todo.push_back(q); } } }
++    const float k = 1 / side; std::vector<uint8_t> big((size_t) m * m * m, 0);
++    auto in = [&](int x, int y, int z) { return x < -1 || y < -1 || z < -1 || x > n || y > n || z > n ? 0.f : g[at(x, y, z)] != 2 ? 1.f : 0.f; };
++    for (int x = 0; x < n; ++x) for (int y = 0; y < n; ++y) for (int z = 0; z < n; ++z) {
++        const int o[3] = {x, y, z}; int a[3]; float t[3]; for (int i = 0; i < 3; ++i) { const float v = (o[i] + .5f - n * .5f) / k + (lo[i] + hi[i] + 1) * .5f - .5f; a[i] = (int) std::floor(v); t[i] = v - a[i]; }
++        float v = 0; for (int i = 0; i < 8; ++i) v += in(a[0] + (i & 1), a[1] + (i >> 1 & 1), a[2] + (i >> 2)) * (i & 1 ? t[0] : 1 - t[0]) * (i >> 1 & 1 ? t[1] : 1 - t[1]) * (i >> 2 ? t[2] : 1 - t[2]);
++        big[at(x, y, z)] = v >= .5f; }
++    Cells out; for (int x = 0; x < n; ++x) for (int y = 0; y < n; ++y) for (int z = 0; z < n; ++z) { const size_t i = at(x, y, z); if (big[i] && !(big[i - step[0]] && big[i + step[0]] && big[i - step[1]] && big[i + step[1]] && big[i - 1] && big[i + 1])) out.push_back({x, y, z}); }
++    return out.empty() ? c : out;
++}
++
++}  // namespace trellis
+diff --git a/include/trellis_args.h b/include/trellis_args.h
+index 2d794cc..fecf280 100644
+--- a/include/trellis_args.h
++++ b/include/trellis_args.h
+@@ -44,6 +44,8 @@ struct TrellisParams {
+     int threads = 0;            // CPU backend thread count; 0 = auto (all cores).
+                                 // ggml's own default is GGML_DEFAULT_N_THREADS == 4.
+     uint32_t seed = 0;
++    bool fill = false;   // a form that leaves room is enlarged to fill the space
++    int redraw = 1;   // how many forms at most when they come out small, each with the next seed; 1: the seed is taken as it is
+ 
+     ModelFamily family = ModelFamily::Trellis;   // --model trellis|pixal3d
+     // Pixal3D only. The projection needs the camera the image was "taken" with: upstream
 diff --git a/src/decimate_qem.cpp b/src/decimate_qem.cpp
 index 9e178b6..6a84763 100644
 --- a/src/decimate_qem.cpp
@@ -1142,8 +1229,41 @@ index 0000000..880a20a
 +    FILE* f = fopen("black_check_answers.tmp", "w"); if (!f) return 2; fputs("go\nno\ngo\n", f); fclose(f); if (!freopen("black_check_answers.tmp", "r", stdin)) return 2;
 +    RunReport r; r.on = r.ask = true; r.again = true; int thrown = 0; r.stage(6, "colour", 1, 12); try { r.stage(7, "colour_decode", 1, 0); } catch (const std::exception&) { thrown = 1; } r.again = false; r.stage(8, "mesh", 1, 0); r.stop(); remove("black_check_answers.tmp");
 +    want(thrown, "no to a second try comes back, the run goes on"); printf("%s\n", bad ? "FAILED" : "PASS"); return bad != 0; }
+diff --git a/src/test_small_form.cpp b/src/test_small_form.cpp
+new file mode 100644
+index 0000000..222a0ea
+--- /dev/null
++++ b/src/test_small_form.cpp
+@@ -0,0 +1,27 @@
++// The form is drawn again when it is small, with the next seed, and the largest is kept. No model.
++#include "small_form.h"
++#include <cstdio>
++#include <stdexcept>
++using namespace trellis;
++static Cells box(int x, int y, int z, int off = 0) { Cells c; for (int i = 0; i < x; ++i) for (int j = 0; j < y; ++j) for (int k = 0; k < z; ++k) c.push_back({i + off, j + off, k + off}); return c; }
++int main() {
++    int bad = 0, n = 0; auto want = [&](bool ok, const char* s) { printf("%s %s\n", ok ? "ok  " : "FAIL", s); bad += !ok; };
++    auto run = [&](int tries, std::vector<Cells> forms, int fail = -1, uint32_t seed = 42) { n = 0; return draw_form(seed, tries, 32, [&](std::mt19937& g, SameNormal& r) { r(g); if (n == fail) { ++n; throw std::runtime_error("no room for it now"); } return forms[n++]; }); };
++    want(longest_side(box(4, 9, 5, 20), 32) == 9 / 32.f, "the longest side is measured, wherever the object stands"); want(longest_side({}, 32) == 0, "nothing has no side");
++    Form f = run(3, {box(5, 9, 5), box(10, 20, 10), box(30, 30, 30)}); want(n == 2 && f.seed == 43 && f.cells.size() == 2000, "a small form is drawn again, the first large enough one is taken");
++    std::mt19937 g(43); SameNormal r; r(g); want(f.randn(f.rng) == r(g) && f.randn(f.rng) == r(g), "the numbers go on as in a run of its own with that seed");
++    f = run(3, {box(1, 30, 1)}); want(n == 1 && f.seed == 42, "a thin long thing with few cells is not small");
++    f = run(3, {box(5, 9, 5), box(5, 12, 5), box(5, 8, 5)}); want(n == 3 && f.seed == 43, "after three the largest is taken");
++    f = run(1, {box(5, 9, 5)}); want(n == 1 && f.seed == 42, "without the permission to draw again the seed stays");
++    f = run(3, {box(5, 9, 5), {}}, 1); want(n == 2 && f.seed == 42 && f.cells.size() == 225, "no room for a second one: the first stays"); want(!g_report.again, "the next stage asks as usual");
++    bool thrown = false; try { run(3, {{}}, 0); } catch (const std::exception&) { thrown = true; } want(thrown && n == 1, "a failure of the first one is the run's failure");
++    f = run(3, {box(5, 9, 5)}, -1, 4294967295u); want(n == 1 && f.seed == 4294967295u, "seed 0 is never used, it means any");
++    // enlarging: the shape stays, the cells become more, and what fills the space is not touched
++    auto shell = [](float cx, float cy, float cz, float r) { Cells c; for (int x = 0; x < 64; ++x) for (int y = 0; y < 64; ++y) for (int z = 0; z < 64; ++z) { const float d = std::sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy) + (z - cz) * (z - cz)); if (d <= r && d > r - 1.5f) c.push_back({x, y, z}); } return c; };
++    const Cells ball = shell(20, 30, 10, 8), big = enlarged(ball, 64); int lo[3] = {64, 64, 64}, hi[3] = {-1, -1, -1}; float near = 99, far = 0;
++    for (auto& p : big) { float d = 0; for (int k = 0; k < 3; ++k) { lo[k] = std::min(lo[k], p[k]); hi[k] = std::max(hi[k], p[k]); d += (p[k] - 31.5f) * (p[k] - 31.5f); } near = std::min(near, std::sqrt(d)); far = std::max(far, std::sqrt(d)); }
++    printf("     ball: %d cells, then %d; its skin lies %.1f to %.1f from the middle\n", (int) halved(ball).size(), (int) halved(big).size(), near, far);
++    want(longest_side(big, 64) > .95f && lo[0] == lo[1] && lo[1] == lo[2] && hi[0] == hi[1] && hi[1] == hi[2], "a small ball fills the space and stays round"); want(near > 24, "only its skin is kept"); want(halved(big).size() > 8 * halved(ball).size(), "it has many more cells");
++    const Cells full = shell(31.5f, 31.5f, 31.5f, 31); want(enlarged(full, 64) == full, "what fills the space stays as it is"); want(enlarged({}, 64).empty(), "nothing stays nothing");
++    Cells plate = box(20, 1, 9, 5); want(longest_side(enlarged(plate, 64), 64) > .95f, "a thin plate does not get lost"); want(halved({{3, 2, 1}, {2, 3, 0}, {0, 0, 0}}) == (Cells{{0, 0, 0}, {1, 1, 0}}), "eight cells become one, in order");
++    printf("%s\n", bad ? "FAILED" : "PASS"); return bad != 0; }
 diff --git a/src/trellis_args.cpp b/src/trellis_args.cpp
-index 77dc558..e77f71c 100644
+index 77dc558..0bf3615 100644
 --- a/src/trellis_args.cpp
 +++ b/src/trellis_args.cpp
 @@ -1,3 +1,4 @@
@@ -1160,29 +1280,32 @@ index 77dc558..e77f71c 100644
          "      --webp on|off       encode GLB textures as WebP (default: on when built with\n"
          "                          WebP support; off = PNG)\n"
          "      --normal-map on|off bake a tangent-space normal map from the dense remeshed\n"
-@@ -392,6 +395,8 @@ bool parse_args(int argc, char** argv, TrellisParams& p) {
+@@ -392,6 +395,10 @@ bool parse_args(int argc, char** argv, TrellisParams& p) {
                                                    std::string error;
                                                    if (!parse_atlas_arg(v, p, error)) { fprintf(stderr, "[trellis] %s\n", error.c_str()); return false; } }
          else if (a == "--tex-res")              { const char* v = need(a.c_str()); if (!v) return false; p.tex_res = atoi(v); }
++        else if (a == "--fill")                 { p.fill = true; }
++        else if (a == "--redraw")               { const char* v = need(a.c_str()); if (!v) return false; p.redraw = std::min(3, std::max(1, atoi(v))); }
 +        else if (a == "--progress")             { g_report.on = true; }
 +        else if (a == "--ask")                  { g_report.ask = true; }
          else if (a == "--webp")                 { const char* v = need(a.c_str()); if (!v) return false;
                                                    p.webp = (std::strcmp(v,"off")==0 || std::strcmp(v,"0")==0 || std::strcmp(v,"false")==0) ? 0
                                                           : (std::strcmp(v,"on")==0 || std::strcmp(v,"1")==0 || std::strcmp(v,"true")==0) ? 1 : -1; }
 diff --git a/src/trellis_cli.cpp b/src/trellis_cli.cpp
-index bd31aa7..e877cdc 100644
+index bd31aa7..f9e8c43 100644
 --- a/src/trellis_cli.cpp
 +++ b/src/trellis_cli.cpp
-@@ -17,6 +17,8 @@
+@@ -17,6 +17,9 @@
  #include "direct3d_dit.h"
  #include "gguf.h"   // flow_model_resolution: read a flow's config without loading its weights
  #include "ss_decoder.h"
 +#include "black_check.h"
++#include "small_form.h"
 +#include "run_report.h"
  #include "shape_decoder.h"
  #include "dual_grid.h"
  #include "mesh_glb.h"
-@@ -200,6 +202,7 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+@@ -200,6 +203,7 @@ static int export_textured_mesh(trellis::Mesh& mesh,
  
      printf("[7/7] write %s\n", outglb.c_str());
      bool textured = false;
@@ -1190,7 +1313,7 @@ index bd31aa7..e877cdc 100644
      if (!pbr6.empty()) {
          const bool boxuv = !cfg.xatlas;
          const int T = cfg.tex >= 0 ? cfg.tex : (cascade ? 2048 : 1024);
-@@ -451,15 +454,18 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+@@ -451,15 +455,18 @@ static int export_textured_mesh(trellis::Mesh& mesh,
          if (bm.ok()) {
              if (pix) pixal3d_to_trellis_frame(bm.verts);
              if (refine_norm) trellis::restore_mesh_transform(bm.verts, *refine_norm);
@@ -1212,7 +1335,7 @@ index bd31aa7..e877cdc 100644
              if (!bm.nrm.empty()) {
                  std::string ntex = outglb.substr(0, outglb.find_last_of('.')) + "_normal.png";
                  stbi_write_png(ntex.c_str(), bm.T, bm.T, 4, bm.nrm.data(), bm.T*4);
-@@ -468,6 +474,7 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+@@ -468,6 +475,7 @@ static int export_textured_mesh(trellis::Mesh& mesh,
              printf("      textured GLB (atlas %d, +%s%s)\n", bm.T, tex.c_str(), bm.nrm.empty() ? "" : ", +normal map");
          } else printf("      uv_bake failed; falling back to vertex colors\n");
      }
@@ -1220,7 +1343,7 @@ index bd31aa7..e877cdc 100644
      if (cfg.retopo && !textured) {
          fprintf(stderr,"[trellis] textured POST unavailable for retopo\n");
          return 1;
-@@ -486,6 +493,13 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+@@ -486,6 +494,13 @@ static int export_textured_mesh(trellis::Mesh& mesh,
          trellis::write_glb(outglb.c_str(), mesh.verts.data(), mesh.V(), mesh.faces.data(), mesh.F(),
                             colors.empty() ? nullptr : colors.data(), run_seed,
                             cfg.copyright.empty() ? nullptr : cfg.copyright.c_str());
@@ -1234,7 +1357,7 @@ index bd31aa7..e877cdc 100644
      std::string ply = outglb.substr(0, outglb.find_last_of('.')) + ".ply";
      trellis::write_ply(ply.c_str(), mesh.verts.data(), mesh.V(), mesh.faces.data(), mesh.F(), colors.empty() ? nullptr : colors.data());
      printf("done in %.1fs -> %s (+ %s)\n", now() - t0, outglb.c_str(), ply.c_str());
-@@ -503,7 +517,7 @@ static int texture_arbitrary_mesh(trellis::Mesh mesh, int geom_res, const trelli
+@@ -503,7 +518,7 @@ static int texture_arbitrary_mesh(trellis::Mesh mesh, int geom_res, const trelli
      const int gpu = cfg.gpu;
      const bool F32 = cfg.f32;
      std::mt19937 rng(run_seed);
@@ -1243,7 +1366,7 @@ index bd31aa7..e877cdc 100644
      auto noise = [&](size_t n) { vector<float> v(n); for (auto& x : v) x = randn(rng); return v; };
  
      {
-@@ -675,7 +689,7 @@ static int run_direct3d_pipeline(const trellis::TrellisParams& cfg,
+@@ -675,7 +690,7 @@ static int run_direct3d_pipeline(const trellis::TrellisParams& cfg,
      } else {
          printf("[d3d 2/4] generate Stage-1 coarse mesh via TRELLIS.2 res-512\n");
          std::mt19937 rng(run_seed);
@@ -1252,7 +1375,7 @@ index bd31aa7..e877cdc 100644
          auto noise = [&](size_t n) { vector<float> v(n); for (auto& x : v) x = randn(rng); return v; };
  
          vector<float> chw = trellis::normalize_cutout(rgb_cutout, rgb_sz, 512);
-@@ -955,7 +969,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -955,7 +970,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      // swallows stage progress when piped (e.g. under Lemonade) if the process crashes.
      setvbuf(stdout, nullptr, _IONBF, 0);
      uint32_t run_seed = cfg.seed;
@@ -1261,7 +1384,7 @@ index bd31aa7..e877cdc 100644
          std::random_device rd;
          run_seed = (uint32_t(rd()) << 16) ^ uint32_t(rd()) ^
                     uint32_t(std::chrono::high_resolution_clock::now().time_since_epoch().count());
-@@ -1054,9 +1068,12 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1054,9 +1069,12 @@ int trellis_run(const trellis::TrellisParams& cfg) {
                     " --fov if the object's perspective is noticeably wider or flatter)\n");
      }
  
@@ -1275,7 +1398,7 @@ index bd31aa7..e877cdc 100644
  
      // Standalone arbitrary-mesh texturing mode (--texture-mesh).
      if (!cfg.texture_mesh.empty()) {
-@@ -1189,11 +1206,11 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1189,11 +1207,11 @@ int trellis_run(const trellis::TrellisParams& cfg) {
                      cutout = trellis::threshold_cutout(img, cut_sz);
                  }
              }
@@ -1289,7 +1412,7 @@ index bd31aa7..e877cdc 100644
          }
      }
      bm.free(); bm_loaded = false;
-@@ -1227,6 +1244,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1227,6 +1245,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      printf("[2/6] DINOv3 conditioning%s\n", V > 1 ? (" (" + std::to_string(V) + " views)").c_str() : "");
      // full token stream per view: 5 global + (S/16)^2 patches. The normalized pixel tensors are
      // per view and dropped as soon as that view is encoded.
@@ -1297,15 +1420,18 @@ index bd31aa7..e877cdc 100644
      { trellis::Model m = trellis::Model::load(M + "/dinov3.gguf", gpu);
        try {
            for (int v = 0; v < V; ++v) {
-@@ -1352,6 +1370,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1351,7 +1370,9 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+         if (refine_fine.empty()) { fprintf(stderr, "--refine-mesh: the mesh voxelized to nothing\n"); return 1; }
      } else {
      printf("[3/6] sparse-structure flow + decode\n");
-     {
+-    {
++    trellis::Form form = trellis::draw_form(run_seed, cfg.redraw, 64, [&](std::mt19937& form_rng, trellis::SameNormal& form_randn) {
++        auto noise = [&](size_t n){ vector<float> v(n); for (auto& x : v) x = form_randn(form_rng); return v; };
 +        trellis::g_report.stage(2, "form", stage_need[2], cfg.steps > 0 ? cfg.steps : 12);
          trellis::Model m = trellis::Model::load(M + FP + "ss_flow.gguf", gpu);
          trellis::DiTParams p; p.in_ch = 8; p.out_ch = 8; p.d_cond = 1024; p.cast_f32 = F32;
          p.proj_ch = proj_ch_of(m); p.proj_mode = p.proj_ch > 0;
-@@ -1381,6 +1400,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1381,14 +1402,17 @@ int trellis_run(const trellis::TrellisParams& cfg) {
          const std::string saved_backend = trellis::g_backend;
          const bool ss_dec_on_cpu = backend_is_htp(requested_backend);
          if (ss_dec_on_cpu) trellis::g_backend = "CPU";
@@ -1313,8 +1439,12 @@ index bd31aa7..e877cdc 100644
          trellis::Model d = trellis::Model::load(M + "/ss_dec.gguf", ss_dec_on_cpu ? -1 : gpu);
          trellis::g_backend = saved_backend;
          vector<float> logits = trellis::ss_decode(d, zdec); d.free();
-@@ -1388,7 +1408,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
-     }
+-        coords = trellis::ss_coords(logits, 64, 32);
+-    }
++        return trellis::ss_coords(logits, 64, 64);
++    });
++    coords = trellis::halved(cfg.fill ? trellis::enlarged(form.cells, 64) : form.cells); run_seed = form.seed; rng = form.rng; randn = form.randn;
++    if (trellis::g_report.on && !coords.empty()) trellis::g_report.note("form seed=" + std::to_string(run_seed) + " side=" + std::to_string((int) (form.side * 100 + .5f)) + (form.side < trellis::SMALL_FORM ? " small=1" : ""));
      if (cfg.voxply) { FILE*f=fopen("out/myvox.ply","wb"); fprintf(f,"ply\nformat binary_little_endian 1.0\nelement vertex %zu\nproperty float x\nproperty float y\nproperty float z\nelement face 0\nproperty list uchar int vertex_indices\nend_header\n",coords.size()); for(auto&c:coords){float p[3]={(c[0]+0.5f)/32-0.5f,(c[1]+0.5f)/32-0.5f,(c[2]+0.5f)/32-0.5f}; fwrite(p,4,3,f);} fclose(f); }
      printf("      active voxels @res32 = %d\n", (int)coords.size());
 -    if (coords.empty()) { fprintf(stderr, "no voxels produced\n"); return 1; }
@@ -1322,7 +1452,7 @@ index bd31aa7..e877cdc 100644
      }   // !refine
  
      bool do_tex = cfg.texture;
-@@ -1505,6 +1525,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1505,6 +1529,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      } else {
          printf("[4/7] shape SLAT flow (512)\n");
          shc = coords;
@@ -1330,7 +1460,7 @@ index bd31aa7..e877cdc 100644
          slat_norm = shape_flow(M + FP + "shape_flow_512.gguf", coords, cs512,
                                 /*grid_res=*/32, /*S=*/512, /*naf_out=*/512);
      }
-@@ -1527,6 +1548,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1527,6 +1552,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      trellis::Mesh mesh;
      trellis::ShapeOut so;
      {
@@ -1338,7 +1468,7 @@ index bd31aa7..e877cdc 100644
          trellis::Model m = trellis::Model::load(M + "/shape_dec.gguf", gpu);
          so = trellis::shape_decode(m, slat_dn, shc, RES); m.free();
          printf("      decoded voxels @res%d = %d\n", so.res, (int)so.coords.size());
-@@ -1543,6 +1565,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1543,6 +1569,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
          }
      }
      printf("      mesh V=%d F=%d\n", mesh.V(), mesh.F());
@@ -1346,7 +1476,7 @@ index bd31aa7..e877cdc 100644
      {   // reference postprocess fills small holes BEFORE the remesh (max_hole_perimeter=3e-2):
          // open cracks make the narrow-band in/out test ambiguous and leak holes into the
          // remeshed surface (ours had ~30x the reference's boundary edges without this).
-@@ -1617,12 +1640,17 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1617,12 +1644,17 @@ int trellis_run(const trellis::TrellisParams& cfg) {
              const int tnaf = tex_lr ? 256 : 1024;
              vector<float> texlat;
  
@@ -1366,7 +1496,7 @@ index bd31aa7..e877cdc 100644
              trellis::FlowFwd fwd = [&](const vector<float>& st, float ts, const trellis::FlowCond& c) {
                  vector<float> x64((size_t)64 * tN);
                  for (int n = 0; n < tN; ++n) {
-@@ -1642,9 +1670,10 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1642,9 +1674,10 @@ int trellis_run(const trellis::TrellisParams& cfg) {
                               trellis::FlowCond(tcond, pix ? pc.proj.data()     : nullptr),
                               trellis::FlowCond(tneg,  nullptr), sp);  // [32,tN]
              }
@@ -1379,7 +1509,7 @@ index bd31aa7..e877cdc 100644
              vector<float> pbr = trellis::tex_decode(decoder, texlat, tcoords, tsubs); decoder.free();
              vector<float> decoded((size_t)Mv * 6);
              auto cl = [](float v){ return v < 0 ? 0.f : (v > 1 ? 1.f : v); };
-@@ -1655,6 +1684,22 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1655,6 +1688,22 @@ int trellis_run(const trellis::TrellisParams& cfg) {
          };
          const auto texture_rng = rng;
          pbr6 = decode_texture(mixed);
@@ -1402,7 +1532,7 @@ index bd31aa7..e877cdc 100644
          const int Mv = (int)pbr_coords->size();
          colors.resize((size_t)Mv * 3);
          for (int i = 0; i < Mv; ++i)
-@@ -1685,6 +1730,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1685,6 +1734,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
          }
      }
  
