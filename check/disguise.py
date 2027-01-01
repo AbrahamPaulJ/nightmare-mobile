@@ -25,9 +25,32 @@ edit('cl/cl_device.cc', [
   const std::vector<std::string> unsupported_extensions =
       GetUnsupportedExtensions();'''),
 ], '#include <algorithm>\n#include <cstdio>\n#include <cstdlib>\n')
-# The one function of Arm's own that the 8-bit kernels call, in plain OpenCL: a dot product of four small numbers, added to a sum.
-edit('common/kernels/conv_generic.cc', [
-('''             "cl_arm_integer_dot_product_accumulate_int8 : enable\\n";''', '''             "cl_arm_integer_dot_product_accumulate_int8 : enable\\n"
-             "int __attribute__((overloadable)) arm_dot_acc(char4 a, char4 b, int c) { int4 m = convert_int4(a) * convert_int4(b); "
-             "return c + m.x + m.y + m.z + m.w; }\\n";'''),
-])
+# The software GPU has no fast products of four small numbers, so without this every chip would get the 32-bit kernels. The functions of both extensions in
+# plain OpenCL, each program that calls one is named, and NM_BAD=1 forgets one of the four products: the check must notice that.
+edit('cl/cl_device.cc', [
+('  if (info.SupportsExtension("cl_khr_integer_dot_product")) {\n', '  if (info.SupportsExtension("cl_khr_integer_dot_product") && !getenv("NM_GPU")) {  // this asks the real device\n')])
+edit('cl/cl_program.cc', [
+('      return "-cl-std=CL2.0";', '      return getenv("NM_GPU") ? "-cl-std=CL3.0" : "-cl-std=CL2.0";  // the software GPU has no 2.0'),
+('      return "-cl-uniform-work-group-size";', '      return getenv("NM_GPU") ? "" : "-cl-uniform-work-group-size";  // nor this'),
+("""  const char* source = code.c_str();
+
+  cl_program program = clCreateProgramWithSource(context.context(), 1, &source,
+""", """  std::string whole = code;
+  for (const char* f : {"arm_dot_acc", "dot_4x8packed_ss_int", "dot_4x8packed_uu_uint", "dot_acc_sat_4x8packed_su_int"}) {
+    if (!getenv("NM_GPU") || code.find(f) == std::string::npos) continue;
+    printf("8-bit program: %s\\n", f);
+    const std::string last = getenv("NM_BAD") ? "0" : "m.w";
+    const std::string sum = "m.x + m.y + m.z + " + last;
+    if (whole.size() == code.size()) whole =
+        "int nm_arm(char4 a, char4 b, int c) { int4 m = convert_int4(a) * convert_int4(b); return c + " + sum + "; }\\n"
+        "int nm_ss(uint a, uint b) { int4 m = convert_int4(as_char4(a)) * convert_int4(as_char4(b)); return " + sum + "; }\\n"
+        "uint nm_uu(uint a, uint b) { uint4 m = convert_uint4(as_uchar4(a)) * convert_uint4(as_uchar4(b)); return " + sum + "; }\\n"
+        "int nm_su(uint a, uint b, int c) { int4 m = convert_int4(as_char4(a)) * convert_int4(as_uchar4(b)); return add_sat(c, " + sum + "); }\\n"
+        "#define arm_dot_acc nm_arm\\n#define dot_4x8packed_ss_int nm_ss\\n#define dot_4x8packed_uu_uint nm_uu\\n"
+        "#define dot_acc_sat_4x8packed_su_int nm_su\\n" + code;
+  }
+  const char* source = whole.c_str();
+
+  cl_program program = clCreateProgramWithSource(context.context(), 1, &source,
+"""),
+], '#include <cstdio>\n#include <cstdlib>\n#include <string>\n')

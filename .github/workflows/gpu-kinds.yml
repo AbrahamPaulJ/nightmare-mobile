@@ -34,14 +34,19 @@ jobs:
       - name: The same checks as each kind of GPU
         run: |
           set +e; clinfo | grep -iE 'device name|device version|device extensions' | cut -c1-900
-          F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); A=cl_arm_integer_dot_product_accumulate_int8; : > sum.txt
-          one() { # <label> <name> <extensions> <check>
-            NM_GPU="$2" NM_EXT="$3" timeout 900 "$F" $4 prio=normal > one.txt 2>&1; local r=$?
-            echo "::group::$1 | $4 | exit $r"; grep -v '^output' one.txt | cut -c1-400 | tail -60; echo "::endgroup::"
-            echo "$1 | $4 | exit $r | $(grep -iE 'dB|RIGHT|WRONG' one.txt | head -2 | tr '\n' ' ' | cut -c1-200) | $(grep -oiE 'conv[a-z_0-9]*int8[a-z_0-9]*' one.txt | sort -u | head -3 | tr '\n' ' ')" >> sum.txt; }
-          for k in "itself||" "Mali-G78|Mali-G78 ARM|$A -khr_dot" "Mali-G710|Mali-G710 ARM|$A -khr_dot" "Mali-G715|Mali-G715 ARM|$A -khr_dot" "Mali-G715 newer driver|Mali-G715 ARM|" "Mali-G925|Mali-G925 Immortalis ARM|" "Xclipse 940|Samsung Xclipse 940|" "PowerVR DXT|PowerVR D-Series DXT-48-1536|"; do
-            IFS='|' read -r l n e <<< "$k"; [ -n "$n" ] || n="pocl software device"
-            for c in "check tokens=256 type=int8f32 blocks=2 profile=1 top=12" "check tokens=1024 type=int8f32 blocks=1" "check tokens=4096 type=fp32 blocks=1 job=200"; do one "$l" "$n" "$e" "$c"; done
+          F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); A=cl_arm_integer_dot_product_accumulate_int8; K=cl_khr_integer_dot_product; : > sum.txt; R=0
+          one() { # <label> <name> <extension> <check> <8-bit kernels expected: 1 or 0>
+            NM_GPU="$2" NM_EXT="$3" timeout 900 "$F" $4 prio=normal > one.txt 2>&1; local r=$? n
+            n=$(grep -c '^8-bit program' one.txt); echo "::group::$1 | $4 | exit $r"; grep -v '^output' one.txt | cut -c1-400 | tail -60; echo "::endgroup::"
+            local ok=ok; { [ $r = 0 ] && grep -q 'answer is RIGHT' one.txt && { [ "$5" = 0 ] || [ "$n" -gt 0 ]; }; } || { ok=FAILED; R=1; }
+            echo "$1 | $4 | $ok | 8-bit programs $n $(grep '^8-bit program' one.txt | cut -d: -f2 | sort -u | tr -d '\n') | $(grep -E 'against the CPU' one.txt | grep -oE '[-0-9.]+ dB' | tr '\n' ' ')| $(grep STOPPED one.txt | cut -c1-120)" >> sum.txt; }
+          for k in "itself, khr|pocl software device|$K" "Mali-G78, arm|Mali-G78 ARM|$A" "Mali-G710, arm|Mali-G710 ARM|$A" "Mali-G710, khr|Mali-G710 ARM|$K" "Mali-G715, arm|Mali-G715 ARM|$A" "Mali-G715, khr|Mali-G715 ARM|$K" "Mali-G925, khr|Mali-G925 Immortalis ARM|$K" "Xclipse 940, khr|Samsung Xclipse 940|$K" "PowerVR DXT, khr|PowerVR D-Series DXT-48-1536|$K"; do
+            IFS='|' read -r l n e <<< "$k"
+            for c in "check tokens=256 type=int8f32 blocks=2 profile=1 top=12" "check tokens=1024 type=int8f32 blocks=1" "check tokens=256 type=int8f32 blocks=1 chunk=100 att=1000"; do one "$l" "$n" "$e" "$c" 1; done
+            one "$l" "$n" "$e" "check tokens=1024 type=fp32 blocks=1 job=200" 0
           done
-          echo; column -t -s'|' sum.txt; cp sum.txt "$GITHUB_STEP_SUMMARY"
-          grep -q '^itself | check tokens=256.*exit 0' sum.txt || { echo "the undisguised control failed"; exit 1; }
+          for k in "Mali-G710 ARM|$A" "Mali-G925 Immortalis ARM|$K" "Samsung Xclipse 940|$K"; do  # one of four products forgotten: must be WRONG
+            NM_BAD=1 NM_GPU="${k%|*}" NM_EXT="${k#*|}" timeout 900 "$F" check tokens=256 type=int8f32 blocks=1 prio=normal > one.txt 2>&1
+            grep -q 'answer is WRONG' one.txt && echo "control, a faulty product as ${k%|*} | | caught" >> sum.txt || { echo "control, a faulty product as ${k%|*} | | NOT CAUGHT" >> sum.txt; R=1; }
+          done
+          echo; column -t -s'|' sum.txt; cp sum.txt "$GITHUB_STEP_SUMMARY"; exit $R
