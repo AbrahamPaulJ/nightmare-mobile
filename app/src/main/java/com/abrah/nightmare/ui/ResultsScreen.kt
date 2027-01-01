@@ -1119,6 +1119,7 @@ fun ResultViewer(
                         current.batchLabel.let { if (it.isBlank()) "" else "   $it" },
                     style = NoteTextStyle,
                     color = androidx.compose.ui.graphics.Color.White,
+                    textAlign = if (current.isObject && !com.abrah.nightmare.canvas.viewerSideways()) androidx.compose.ui.text.style.TextAlign.Center else null,
                     // ⚠ Upright beside the corner of Back and the eye, so a long batch label wraps before it.
                     modifier = Modifier.padding(horizontal = if (com.abrah.nightmare.canvas.viewerSideways()) 0.dp else if (current.isObject) 8.dp else com.abrah.nightmare.canvas.VIEWER_CORNER),
                 ) }

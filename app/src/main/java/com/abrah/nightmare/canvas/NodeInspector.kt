@@ -2426,11 +2426,7 @@ internal fun NodeInspectorBody(
         // BOTH pictures: two pictures side by side with different rows reads as
         // a bug (`docs/UI.md` §8.18).
         val sizeAndSeed: @Composable (ImageBitmap) -> Unit = { pic ->
-            if (node.type == "core.output") Row(
-                Modifier.layoutId(PagePart.SEED),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            if (node.type == "core.output") PagePills(Modifier.layoutId(PagePart.SEED)) {
                 if (objectFile != null) com.abrah.nightmare.three.TrianglesPill(objectFile)
                 else SizePill(pic.width, pic.height, room = looks?.sizeRoom ?: 0)
                 if (seed != null) SeedRow(

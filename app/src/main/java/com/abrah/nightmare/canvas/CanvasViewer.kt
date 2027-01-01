@@ -855,10 +855,10 @@ internal val VIEWER_CORNER = 100.dp
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun ViewerPills(above: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
+internal fun ViewerPills(above: androidx.compose.ui.unit.Dp, tag: String = "viewer-pills", content: @Composable () -> Unit) {
     androidx.compose.ui.layout.Layout(content = {
         androidx.compose.foundation.layout.FlowRow(
-            Modifier.testTag("viewer-pills"),
+            Modifier.testTag(tag),
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) { content() }

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.FastIdle
 import com.abrah.nightmare.R
 import com.abrah.nightmare.canvas.Result
@@ -63,8 +64,8 @@ class ObjectViewerTest {
     private fun text(id: Int) = rule.activity.getString(id)
     private fun shoot(name: String) = rule.onRoot().captureRoboImage(goldenPath(this, "object-$name"))
 
-    private fun viewer(at: Int) {
-        val items = List(2) { Result(id = "r$it", savedAt = 0L, seed = "1521459070", model = "TRELLIS.2", prompt = null, width = 768, height = 768, videoPath = glb.path, triangles = 139_212) }
+    private fun viewer(at: Int, count: Int = 2, label: String = "") {
+        val items = List(count) { Result(batchLabel = label, id = "r$it", savedAt = 0L, seed = "1521459070", model = "TRELLIS.2", prompt = null, width = 768, height = 768, videoPath = glb.path, triangles = 139_212) }
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -104,4 +105,34 @@ class ObjectViewerTest {
     @Test
     @Config(qualifiers = "w832dp-h384dp-land-xhdpi")
     fun theViewerSideways() { viewer(1); shoot("viewer-sideways") }
+
+    /** ⚠ Both arrows whole, on the screen and not under Back or the eye, whatever stands between them: nothing else turns the page on an object. */
+    private fun longLabel(name: String) {
+        viewer(9, count = 12, label = "seed 1521459070, Repaint with Klein 4B on")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription(text(R.string.cd_result_forward))).fetchSemanticsNodes().isNotEmpty() }
+        shoot(name)
+        val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val whole = with(rule.density) { 48.dp.toPx() } - 1f
+        val arrows = listOf(R.string.cd_result_back, R.string.cd_result_forward).map { rule.onNodeWithContentDescription(text(it)).fetchSemanticsNode().boundsInRoot }
+        val corner = rule.onNodeWithContentDescription(text(R.string.mb_back)).fetchSemanticsNode().boundsInRoot
+        for (a in arrows) {
+            assertTrue("$a", a.width >= whole && a.height >= whole && a.left >= screen.left && a.right <= screen.right)
+            assertTrue("$a lies on $corner", !a.overlaps(corner))
+        }
+        rule.onNodeWithContentDescription(text(R.string.cd_result_forward)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("11 / 12", substring = true).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+    fun aLongLabelLeavesTheArrows() = longLabel("viewer-narrow")
+
+    @Test
+    @Config(qualifiers = "ru-w320dp-h640dp-xhdpi", fontScale = 2f)
+    fun aLongLabelLeavesTheArrowsInRussian() = longLabel("viewer-narrow-ru")
+
+    @Test
+    @Config(qualifiers = "w640dp-h320dp-land-xhdpi", fontScale = 2f)
+    fun aLongLabelLeavesTheArrowsSideways() = longLabel("viewer-narrow-sideways")
 }

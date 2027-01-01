@@ -18,7 +18,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.FastIdle
 import com.abrah.nightmare.MainView
 import com.abrah.nightmare.NODE_TYPES
@@ -145,6 +147,29 @@ class ObjectScreensTest {
         rule.waitForIdle()
         assertEquals("p", state.viewing)
     }
+
+    /** ⚠ The seed's buttons keep their size beside a long count of triangles: they go under it. */
+    private fun narrow(name: String) {
+        page(made = true)
+        val copy = hasContentDescription(text(R.string.inspector_cd_copy_seed))
+        rule.waitUntil(5_000) { rule.onAllNodes(copy, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(copy).performScrollTo()
+        rule.waitForIdle()
+        shoot(name)
+        val b = rule.onNode(copy).fetchSemanticsNode().boundsInRoot
+        val whole = with(rule.density) { 36.dp.toPx() } - 1f
+        assertTrue("$b", b.width >= whole && b.right <= rule.onRoot().fetchSemanticsNode().boundsInRoot.right)
+        val seed = rule.onNode(androidx.compose.ui.test.hasText("1521459070"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("the seed can be read: $seed", seed.width > with(rule.density) { 100.dp.toPx() })
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+    fun aNarrowPhoneWithLargeLetters() = narrow("page-narrow")
+
+    @Test
+    @Config(qualifiers = "ru-w320dp-h640dp-xhdpi", fontScale = 2f)
+    fun aNarrowPhoneWithLargeLettersInRussian() = narrow("page-narrow-ru")
 
     @Test
     fun twoColumns() { page(made = true, zoom = DefaultZoom.TWO50); shoot("page-two-columns") }

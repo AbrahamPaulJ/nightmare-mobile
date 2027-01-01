@@ -1906,6 +1906,17 @@ internal fun FilesButton(onClick: () -> Unit) {
 }
 
 /**
+ * ⭐ The pills under a picture or a 3D object on its page, the seed's on a second line where both do not fit, as in full screen ([ViewerPills]).
+ * ⚠ In one row the first took its width and left the seed's number and its buttons almost none (320 dp, or a large font).
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun PagePills(modifier: Modifier, pills: @Composable () -> Unit) = androidx.compose.foundation.layout.FlowRow(
+    modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+    itemVerticalAlignment = Alignment.CenterVertically,
+) { pills() }
+
+/**
  * ⭐⭐ **The picture's SIZE, in a container of its own.**
  *
  * Asked for 2026-09-22: *"in fullscreen views show output dimension as well
