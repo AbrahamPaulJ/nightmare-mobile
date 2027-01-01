@@ -529,7 +529,11 @@ class DefaultLayoutTest {
             // ⚠ The (i) at the end of a row reaches 32dp across, not 48: a tap in the middle of a narrow row is the row's (NameWithInfo).
             for (a in all.filter { androidx.compose.ui.semantics.SemanticsActions.OnClick in it.config }) {
                 val info = a.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.any { it.startsWith("About ") } == true
-                assertTrue("$z ${a.config}: ${a.touchBoundsInRoot}", a.touchBoundsInRoot.width >= (if (info) 32 else 48) * px - 1.5f && a.touchBoundsInRoot.height >= 48 * px - 1.5f)
+                // ⚠ In a row of icons each has its own width and the gap, never the next one's taps ([IconAreas]).
+                val b = a.boundsInRoot
+                val beside = all.any { o -> val x = o.boundsInRoot; o !== a && x.top < b.bottom && b.top < x.bottom && maxOf(x.left - b.right, b.left - x.right) in 0f..3 * px }
+                val wide = if (info) 32 * px else if (beside) minOf(48 * px, b.width) else 48 * px
+                assertTrue("$z ${a.config}: ${a.touchBoundsInRoot}", a.touchBoundsInRoot.width >= wide - 1.5f && a.touchBoundsInRoot.height >= 48 * px - 1.5f)
             }
             val least = all.map { a ->
                 val t = touch(a)

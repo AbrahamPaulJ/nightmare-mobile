@@ -50,7 +50,10 @@ class EngineSwitchesTest {
         assertEquals("16-bit", none, BackendProcess.ideogramFusedEnv(four, s25, int8 = false, noFusion = false))
         assertEquals("fusions are off on this phone", none, BackendProcess.ideogramFusedEnv(four, s25, int8 = true, noFusion = true))
         for (c in listOf(g3, caps(81, "SM8850"), caps(73, "SM8550"))) assertEquals("Ideogram 4 on ${c.soc}", none, BackendProcess.ideogramFusedEnv(four, c, int8 = true, noFusion = false))
-        for (o in ModelCatalog.all.filter { it.id != m.id && it.id != four.id }) assertEquals(o.id, none, BackendProcess.ideogramFusedEnv(o, s25, int8 = true, noFusion = false))
+        // 4.6 at 12 steps: the same file on the same blocks, without the LoRA. ⚠ The times above are the 3 steps' own.
+        val twelve = ModelCatalog.byId(MossModes.IDEOGRAM_TWELVE)!!
+        for (c in listOf(s25, g3)) assertEquals("12 steps on ${c.soc}", on, BackendProcess.ideogramFusedEnv(twelve, c, int8 = true, noFusion = false))
+        for (o in ModelCatalog.all.filter { it.id != m.id && it.id != four.id && it.id != twelve.id }) assertEquals(o.id, none, BackendProcess.ideogramFusedEnv(o, s25, int8 = true, noFusion = false))
         assertEquals("no model", none, BackendProcess.ideogramFusedEnv(null, s25, int8 = true, noFusion = false))
     }
 
