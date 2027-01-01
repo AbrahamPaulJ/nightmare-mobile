@@ -1,0 +1,55 @@
+# The engine's own picture at 1024 x 1024 for the words, the seed and the steps of klein-picture's large one: is what it writes ours or the model's?
+# f16: the makers' 16-bit file. fp8-w8: the weights as klein-picture has them. fp8-w8a8: the layers' inputs rounded as well.
+name: klein-large
+on:
+  push:
+    branches: [gpu-kinds]
+    paths: [".github/workflows/klein-large.yml"]
+permissions:
+  contents: read
+  actions: read
+env:
+  TOOLS: "53213449528"
+  OURS: "53206386931"
+  SIGN: 'A wooden shop sign that says "NIGHT CAFE" above a door, rainy street at night, neon reflections on the wet road'
+jobs:
+  engine:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: { kind: [f16, fp8-w8, fp8-w8a8] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: klein-sd-cli, path: "${{ runner.temp }}", run-id: "${{ env.TOOLS }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: klein-picture-large, path: ours, run-id: "${{ env.OURS }}", github-token: "${{ github.token }}" }
+      - name: The engine's picture beside ours
+        env: { KIND: "${{ matrix.kind }}" }
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP"; G="$GITHUB_WORKSPACE"; chmod +x "$T/sd-cli"; H=https://huggingface.co; cd "$T"; mkdir -p out/$KIND
+          case $KIND in fp8*) U=FLUX.2-klein-4b-fp8/resolve/main/flux-2-klein-4b-fp8.safetensors;; *) U=FLUX.2-klein-4B/resolve/main/flux-2-klein-4b.safetensors;; esac
+          curl -sfL --retry 5 -o dit.safetensors "$H/black-forest-labs/$U"
+          python3 -c 'import numpy, PIL' 2>/dev/null || pip install -q --break-system-packages numpy pillow
+          W=f16; case $KIND in *w8*) W=w8;; esac; case $KIND in *w8a8) export NM_W8A8=1;; esac
+          python3 "$G/klein/weights.py" dit.safetensors d.safetensors $W "$G/check/weights_file.h"; rm dit.safetensors
+          curl -sfL --retry 5 -o llm.gguf $H/zhiyuanasad/flux2_klein_adreno/resolve/main/llm.gguf
+          curl -sfL --retry 5 -o tae.safetensors $H/madebyollin/taef2/resolve/main/taef2.safetensors
+          TAE=--taesd; ./sd-cli --help 2>&1 | grep -qE -- "--tae( |,)" && TAE=--tae
+          export NM_FLUX_FUSED=0 NM_TAP="$T/out/$KIND" NM_LATENT_OUT="$T/out/$KIND/final.f32"
+          timeout 4800 stdbuf -oL ./sd-cli --diffusion-model d.safetensors $TAE tae.safetensors --llm llm.gguf -p "$SIGN" --cfg-scale 1 --steps 4 --sampling-method euler --seed 22 -W 1024 -H 1024 \
+            -o out/$KIND/picture.png < /dev/null 2>&1 | stdbuf -oL tr "\r" "\n" | tee run.log | grep --line-buffered -E "TAP|W8A8|ERROR|completed" || { tail -40 run.log; exit 1; }
+          test -f out/$KIND/picture.png
+          python3 - "$G/ours/large.png" out/$KIND <<'P'
+          import glob, sys, numpy as np
+          from PIL import Image
+          a, b = (np.asarray(Image.open(p).convert('RGB')).astype('f8') for p in (sys.argv[1], sys.argv[2] + '/picture.png'))
+          db = lambda x, y: 10 * np.log10(255 ** 2 / max(((x - y) ** 2).mean(), 1e-9))
+          print(f'=== ours against {sys.argv[2]}: {db(a, b):.1f} dB, mirrored {db(a[:, ::-1], b):.1f}')
+          print('=== times', [float(np.fromfile(f, '<f4')[0]) for f in sorted(glob.glob(sys.argv[2] + '/timestep*.f32'), key=len)])
+          P
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "klein-large-${{ matrix.kind }}", path: "${{ runner.temp }}/out", if-no-files-found: error, retention-days: 14 }
