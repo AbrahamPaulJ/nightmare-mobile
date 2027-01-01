@@ -464,8 +464,8 @@ class DitGpuTest {
     @Test
     fun klein9bAndTheKreaEditsAreRefusedOnlyUnderTheirSmallestParts() {
         val s25 = DitMemoryPlan.Device.of(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11_500_000_000L), 3_000_000_000L)
-        fun said(id: String, device: DitMemoryPlan.Device, gpu: Boolean = false) = ModelCatalog.byId(id)!!.let { m ->
-            DitMemoryPlan.leastNeeded(DitMemoryPlan.Request(m, gpu = gpu), device)
+        fun said(id: String, device: DitMemoryPlan.Device, gpu: Boolean = false, small: Boolean = false) = ModelCatalog.byId(id)!!.let { m ->
+            DitMemoryPlan.leastNeeded(DitMemoryPlan.Request(m, gpu = gpu, smallParts = small), device)
                 ?.let { com.abrah.nightmare.music.MusicModel.ramRefusal(m.label, it, device.availBytes, DitMemoryPlan.LEAST_FLOOR) }
         }
         val k9 = "flux2_klein_9b"
@@ -479,10 +479,11 @@ class DitGpuTest {
         for (other in listOf("flux2_klein_4b", "krea2_turbo", "z_image_turbo", "anima_turbo_1_1", "moss_image")) assertNull(other, said(other, s25))
         // ⭐ …and the Krea edits, from what one took at 2.75 GiB (S25, 2027-01-01). ⚠ Not on 16 GB, where no edit was measured.
         for (edit in listOf("krea2_edit", "krea2_identity_edit")) {
-            assertTrue(edit, "needs 3.8 GB of free memory and this phone has 3.0 GB now" in said(edit, s25)!!)
-            assertNull(edit, said(edit, s25.copy(availBytes = 3_780_000_000L)))
-            assertNull(edit, said(edit, s25.copy(ramBytes = 15_500_000_000L)))
-            assertNull(edit, said(edit, s25.copy(arch = 75)))
+            assertTrue(edit, "needs 3.8 GB of free memory and this phone has 3.0 GB now" in said(edit, s25, small = true)!!)
+            assertNull("$edit, a large picture without a photo: not measured", said(edit, s25))
+            assertNull(edit, said(edit, s25.copy(availBytes = 3_780_000_000L), small = true))
+            assertNull(edit, said(edit, s25.copy(ramBytes = 15_500_000_000L), small = true))
+            assertNull(edit, said(edit, s25.copy(arch = 75), small = true))
         }
     }
 

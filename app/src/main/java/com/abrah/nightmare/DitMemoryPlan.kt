@@ -61,7 +61,7 @@ object DitMemoryPlan {
         val control: Boolean = false,
         /** ⭐ Anima's small nets in this launch ([AnimaNets]), 0 for none: [netsFootprint]. A v79 phone with under ~6.5 GB free loads Anima in pieces for them, where plain Anima is always whole. */
         val nets: Int = 0,
-        /** ⭐ This launch may use Klein 9B's smallest parts ([ContextKey.smallParts]): only the key knows the picture's size and whether the run reads one. */
+        /** ⭐ This launch may use Klein 9B's smallest parts, or a Krea edit's ([ContextKey.smallParts]): only the key knows the picture's size and whether the run reads one. */
         val smallParts: Boolean = false,
     )
 
@@ -488,8 +488,9 @@ object DitMemoryPlan {
             // built-in's 6.8 GB, loaded whole from 10.7 GB free on a 16 GB phone, and Android killed the app.
             Family.KREA2 -> kreaFootprint(big, req.ditBytes)
             // ⭐ The Krea edits: the same DiT and their LoRA. ⚠ By the catalogue's sizes: the DiT mostly lies in Krea 2 Turbo's folder.
-            // ⭐ Below the 16 GB class their own parts ([KREA_EDIT]). ⚠ On a 16 GB phone no edit was measured: Krea 2's rule as it was.
-            Family.KREA2_EDIT -> if (!big) KREA_EDIT else kreaFootprint(big, spec.files.filter { it.name.startsWith("dit.") || it.name == spec.ownLora }.sumOf { it.bytes })
+            // ⭐ Below the 16 GB class their own parts ([KREA_EDIT]), for the runs that fit them ([smallParts]). ⚠ Else, and on a 16 GB phone, where no edit was
+            // measured, Krea 2's rule.
+            Family.KREA2_EDIT -> if (!big && req.smallParts) KREA_EDIT else kreaFootprint(big, spec.files.filter { it.name.startsWith("dit.") || it.name == spec.ownLora }.sumOf { it.bytes })
             // ⭐ Krea-sized: Krea's footprint, scaled up by the DiT's size, never down (NitroFusion's Q8 is 7.2 GB).
             // ⚠ Both Ideograms with a rung below 4 GiB, for their encoder ([IDEOGRAM12_4_COST]).
             Family.IDEOGRAM, Family.IDEOGRAM46, Family.ZIMAGE ->
@@ -526,11 +527,11 @@ object DitMemoryPlan {
     }
 
     /**
-     * ⭐⭐ The Krea edits below the 16 GB class: always 2.75 GiB. Measured on the S25 (2027-01-01, INT8, 768x768, 8 steps, one photo), the same Identity edit
+     * ⭐⭐ The Krea edits below the 16 GB class: 2.75 GiB, whatever is free. Measured on the S25 (2027-01-01, INT8, 768x768, 8 steps, one photo), the same Identity edit
      * twice: 4 GiB 137 s and 5.0 GB taken (7.16 GB free to 2.20), 2.75 GiB 138 s and 2.8 taken (6.32 to 3.54), the same picture byte for byte. Most blocks are read
      * again in every step either way (21 and 26 of 28), so more room buys nothing. ⚠ Not lower: with a photo the first block alone needs 2,133 MB, and 2 GiB failed.
-     * ⚠ One rule with and without a photo, since a launch cannot tell them apart. Without one it was run at 4 GiB only (768x768: 3.9 GB taken, 602 MB to compute
-     * in against an edit's 1,349); at 2.75, and at 1024x1024, it is reckoned: fewer tokens there than in an edit at 768x768.
+     * ⚠ Without a photo up to 1024x1024 as well: run at 4 GiB only (768x768: 3.9 GB taken, 602 MB to compute in against an edit's 1,349), at 2.75 RECKONED: fewer
+     * tokens there than in an edit at 768x768. ⚠ Larger ones keep Krea 2's 4 GiB: 2.75 is reckoned to end near 2 MP, and up to 2048x2048 is offered.
      */
     private const val KREA_EDIT_COST = 2_780_000_000L
     private val KREA_EDIT = Footprint(null, listOf("2.75" to KREA_EDIT_COST), KREA12_FLOOR)
@@ -581,13 +582,16 @@ object DitMemoryPlan {
      * ⭐ Whether [req], as the NODE asks it, may go below what Klein 9B's other runs get, no further than was measured: text to image up to 1024x1024
      * ([KLEIN9_SMALL]), and an edit of one picture up to 768x1024, to 2.75 under its 4 GiB ([launch]). ⚠ The engine brings the picture it reads to the
      * canvas's area, so the canvas counts for both. ⚠ It is part of the launch key, so any other run starts the engine again and never runs in parts too
-     * small for it. Not on a 16 GB phone: there text to image and a small edit go on sharing one launch.
+     * small for it. Not on a 16 GB phone: there text to image and a small edit go on sharing one launch. ⭐ The Krea edits too ([KREA_EDIT]): with a photo
+     * up to 768x768, without one up to 1024x1024, and those two share one launch.
      */
     fun smallParts(req: Request, device: Device): Boolean {
         val spec = req.spec ?: return false
-        if (spec.family != Family.FLUX2 || !spec.ownDitParts || req.gpu || device.belowV79 || device.ramBytes !in 1 until Prefs.LOWRAM_BELOW_BYTES) return false
+        if (!(spec.family == Family.FLUX2 && spec.ownDitParts || spec.family == Family.KREA2_EDIT)) return false
+        if (req.gpu || device.belowV79 || device.ramBytes !in 1 until Prefs.LOWRAM_BELOW_BYTES) return false
         if (req.width <= 0 || req.height <= 0) return false
         val pixels = req.width.toLong() * req.height
+        if (spec.family == Family.KREA2_EDIT) return pixels <= if (req.pictures == 0) SMALL_PARTS_PIXELS else KREA_EDIT_PIXELS
         // ⚠ An edit without a key budget (up to 512x512) stays out: its launch could not tell it from text to image.
         return if (req.pictures == 0) pixels <= SMALL_PARTS_PIXELS
         else req.pictures == 1 && pixels <= SMALL_EDIT_PIXELS && kleinEditBudget(spec.family, 1, req.width, req.height, device.ramBytes, device.arch) != null
@@ -595,6 +599,9 @@ object DitMemoryPlan {
 
     private const val SMALL_PARTS_PIXELS = 1024L * 1024
     private const val SMALL_EDIT_PIXELS = 768L * 1024
+
+    /** ⭐ A Krea edit as measured ([KREA_EDIT]), and all that is offered with a photo ([ModelCatalog.gen2EditMaxPixels]). */
+    private const val KREA_EDIT_PIXELS = 768L * 768
 
     /**
      * ⭐ What the NPU launch of Klein 9B, or of a Krea edit ([KREA_EDIT]), takes at the very least, for the sentence that stops one Android would close in the middle
