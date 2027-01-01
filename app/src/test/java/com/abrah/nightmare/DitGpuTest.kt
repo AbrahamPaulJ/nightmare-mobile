@@ -462,7 +462,7 @@ class DitGpuTest {
 
     /** ⭐ The sentence before a start that would end in the middle: Klein 9B on the NPU alone, from its smallest measured cost and 1 GB (S25, 2027-01-01). */
     @Test
-    fun klein9bIsRefusedOnlyUnderItsSmallestParts() {
+    fun klein9bAndTheKreaEditsAreRefusedOnlyUnderTheirSmallestParts() {
         val s25 = DitMemoryPlan.Device.of(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11_500_000_000L), 3_000_000_000L)
         fun said(id: String, device: DitMemoryPlan.Device, gpu: Boolean = false) = ModelCatalog.byId(id)!!.let { m ->
             DitMemoryPlan.leastNeeded(DitMemoryPlan.Request(m, gpu = gpu), device)
@@ -477,6 +477,13 @@ class DitGpuTest {
         assertNull("nothing known below v79", said(k9, s25.copy(arch = 75)))
         assertNull("…nor of an unknown chip", said(k9, s25.copy(known = false)))
         for (other in listOf("flux2_klein_4b", "krea2_turbo", "z_image_turbo", "anima_turbo_1_1", "moss_image")) assertNull(other, said(other, s25))
+        // ⭐ …and the Krea edits, from what one took at 2.75 GiB (S25, 2027-01-01). ⚠ Not on 16 GB, where no edit was measured.
+        for (edit in listOf("krea2_edit", "krea2_identity_edit")) {
+            assertTrue(edit, "needs 3.8 GB of free memory and this phone has 3.0 GB now" in said(edit, s25)!!)
+            assertNull(edit, said(edit, s25.copy(availBytes = 3_780_000_000L)))
+            assertNull(edit, said(edit, s25.copy(ramBytes = 15_500_000_000L)))
+            assertNull(edit, said(edit, s25.copy(arch = 75)))
+        }
     }
 
     /**

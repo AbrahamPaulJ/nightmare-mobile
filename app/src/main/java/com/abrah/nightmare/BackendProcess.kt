@@ -1437,7 +1437,7 @@ object BackendProcess {
                 val ditReq = launchRequest(context, spec, res, gpu = dit && !npu && !diagnosing && DitGpu.runs(spec)).copy(
                     snapRef = snapRef, snapRefStyle = snapRefStyle, snapRefWeighed = snapRefStrength != null, control = control, nets = nets, clip = clip, smallParts = smallParts,
                 )
-                // ⭐ Klein 9B short of its smallest parts ([DitMemoryPlan.leastNeeded]): what this app itself still holds goes first, and the engine just
+                // ⭐ Klein 9B or a Krea edit short of its smallest parts ([DitMemoryPlan.leastNeeded]): what this app itself still holds goes first, and the engine just
                 // stopped gets its seconds, before anything is decided by that reading. ⚠ Not where the diagnostic budget file decides. Asked as the NPU's: so
                 // short of memory the GPU route has no room either.
                 val least = if (!dit || readDitMaxVramOverride(context) != null) null else DitMemoryPlan.leastNeeded(ditReq.copy(gpu = false), atFirst)
