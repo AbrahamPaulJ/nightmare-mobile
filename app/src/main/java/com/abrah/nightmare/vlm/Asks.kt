@@ -48,16 +48,23 @@ internal class Asks {
  * ⭐ When the `:vlm` process ends itself: once no question is waiting or being answered, and none comes for a while ([later], a timer's
  * post; [never] takes it back). ⚠ An answer that ended (a cancelled one too) started the timer with the next question already on the
  * [worker]: that one ran past the 90 s, the [exit] queued up behind it, and the question asked after it died with the process.
+ * ⚠⚠ Android freezes a process nobody is bound to, and a frozen one's timer runs out unheard: it fired the moment the next question woke
+ * the process, just before that question was read, and took it along. So a timer that comes [lateMs] after it was set, by [now], waits once more.
  */
 internal class IdleExit(
     private val later: (Runnable) -> Unit, private val never: (Runnable) -> Unit,
-    private val worker: java.util.concurrent.Executor, private val exit: () -> Unit,
+    private val worker: java.util.concurrent.Executor, private val lateMs: Long, private val now: () -> Long, private val exit: () -> Unit,
 ) {
+    @Volatile private var setAt = 0L
     private val open = AtomicInteger()
     // ⚠ Looked at again on the worker: a question may have come since the timer fired.
-    private val due = Runnable { if (open.get() == 0) worker.execute { if (open.get() == 0) exit() } }
+    private val due = Runnable {
+        if (open.get() == 0) { if (now() - setAt >= lateMs) countDown() else worker.execute { if (open.get() == 0) exit() } }
+    }
+
+    private fun countDown() { never(due); setAt = now(); later(due) }
 
     fun asked() { open.incrementAndGet(); never(due) }
 
-    fun answered() { if (open.decrementAndGet() == 0) { never(due); later(due) } }
+    fun answered() { if (open.decrementAndGet() == 0) countDown() }
 }

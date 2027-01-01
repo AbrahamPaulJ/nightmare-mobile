@@ -43,6 +43,8 @@ class CancelThenRunTest {
     private val matrixOff = CopyOnWriteArrayList<Boolean>()
     /** Null: still loading, no answer comes. */
     @Volatile private var answer: String? = null
+    /** Says that the question's turn has come, as [VlmService] does. */
+    @Volatile private var takes = false
     private val thread = HandlerThread("fake-vlm").apply { start() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val ops = HarnessOps(ctx, object : HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} })
@@ -53,6 +55,7 @@ class CancelThenRunTest {
             override fun handleMessage(msg: Message) {
                 got += msg.what
                 if (msg.what == VlmService.MSG_DESCRIBE) matrixOff += msg.data.getBoolean(VlmService.K_MATRIX_OFF)
+                if (takes && msg.what == VlmService.MSG_DESCRIBE) msg.replyTo.send(Message.obtain(null, VlmService.MSG_TAKEN))
                 val text = answer ?: return
                 if (msg.what == VlmService.MSG_DESCRIBE) {
                     msg.replyTo.send(Message.obtain(null, VlmService.MSG_DONE).apply { data = Bundle().apply { putString(VlmService.K_TEXT, text) } })
@@ -125,6 +128,85 @@ class CancelThenRunTest {
             until("told to stop") { VlmService.MSG_STOP in got }
         } finally {
             VisionDescriber.answerLimitMs = limit
+        }
+    }
+
+    /** The process goes away under the question that is bound to it, as Android says it. */
+    private fun processGoes() {
+        vlmProcess(ctx, null)
+        shadowOf(ctx as android.app.Application).boundServiceConnections.toList()
+            .forEach { it.onServiceDisconnected(ComponentName(ctx, VlmService::class.java)) }
+    }
+
+    /**
+     * ⭐⭐ The process's idle time was up just as a question came: it ended before the question's turn. Asked once more, and nothing is
+     * learned from it: a 9B was passed over from then on ([VisionDescriber.remembersBigFailure]). ⚠ Only once, not after a Stop, and not
+     * when the question was at work in it.
+     */
+    @Test
+    fun aQuestionTheProcessNeverTookIsAskedOnceMore() {
+        val asked = { got.count { it == VlmService.MSG_DESCRIBE } }
+        val file = java.io.File(ctx.cacheDir, "nine.gguf").apply { writeBytes(ByteArray(5)) }
+        val nine = PromptSources.Source(PromptSources.Kind.QWEN35_9B, file, 5)
+        val wait = VlmExit.waitMs
+        val prefs = ctx.getSharedPreferences("vlm", Context.MODE_PRIVATE)
+        var number = 0
+        fun askNine(): () -> Result<String>? {
+            var out: Result<String>? = null
+            got.clear()
+            Thread { out = runCatching { VisionDescriber.chat(ctx, nine, VisionPrompts.Ask("s", "u", maxTokens = 50)) { number = it } } }.start()
+            until("asked") { asked() == 1 }
+            return { out }
+        }
+        VlmExit.waitMs = 0
+        free(11)
+        try {
+            vlmProcess(ctx, 4220)
+            val first = askNine()
+            answer = "ok"
+            processGoes()
+            until("answered by a new process") { first() != null }
+            assertEquals("ok", first()!!.getOrThrow())
+            assertEquals(2, asked())
+            assertEquals("nothing is learned", emptySet<String>(), prefs.all.keys)
+
+            // A Stop first: not asked again.
+            answer = null
+            vlmProcess(ctx, 4221)
+            val stopped = askNine()
+            VisionDescriber.cancel(number)
+            processGoes()
+            until("let go") { stopped() != null }
+            assertTrue("${stopped()}", stopped()!!.exceptionOrNull() is CancellationException)
+            assertEquals(1, asked())
+
+            // At work in it: an end is an end.
+            takes = true
+            vlmProcess(ctx, 4222)
+            val taken = askNine()
+            Thread.sleep(200)
+            processGoes()
+            until("said") { taken() != null }
+            assertTrue("${taken()}", taken()!!.isFailure)
+            assertEquals(1, asked())
+            assertEquals("a real end is remembered", mapOf<String, Any?>("not_loaded:${nine.key}" to true), prefs.all.toMap())
+            prefs.edit().clear().commit()
+
+            // Never taken, twice: said, not asked for ever.
+            takes = false
+            vlmProcess(ctx, 4223)
+            val twice = askNine()
+            processGoes()
+            until("asked again") { asked() == 2 }
+            processGoes()
+            until("said") { twice() != null }
+            assertTrue("${twice()}", twice()!!.isFailure)
+            assertEquals(2, asked())
+            assertEquals("an idle end says nothing about the model", emptySet<String>(), prefs.all.keys)
+        } finally {
+            VlmExit.waitMs = wait
+            prefs.edit().clear().commit()
+            file.delete()
         }
     }
 
