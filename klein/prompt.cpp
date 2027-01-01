@@ -30,6 +30,7 @@ int main(int argc, char** argv) {
     ModelLoader loader;
     if (!cpu || !loader.init_from_file(argv[1], "text_encoders.llm.")) return stop("the text model could not be read");
     loader.convert_tensors_name();
+    if (getenv("WORDS_F32")) loader.set_wtype_override(GGML_TYPE_F32);  // for a test: everything in 32 bit, to judge the faster ways by. About 12 GB
     String2TensorStorage tensors;
     int layers = 0, left = 0;
     for (const auto& t : loader.get_tensor_storage_map()) {

@@ -96,9 +96,11 @@ jobs:
           curl -sfL --retry 5 -o $T/llm.gguf "$LLM" || exit 1; python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
           go() { local p=$1 n=$2; shift 2; echo "=== $n by $p"; $p $T/llm.gguf $n.st "$@" | grep -vE '^\[|^$|MB/s|GB/s'; [ ${PIPESTATUS[0]} = 0 ]; }
           go ./prompt fast 512 22 4 "$SIGN" && python3 anima/prompt_check.py ref/f16 fast.st || R=1
-          go phone/prompt words/sign 512 22 4 "$SIGN" && python3 anima/prompt_check.py ref/f16 words/sign.st || R=1
+          export WORDS_F32=1; go ./prompt judge 512 22 4 "$SIGN" || R=1; unset WORDS_F32
+          python3 anima/prompt_check.py ref/f16 fast.st judge.st || R=1
+          go phone/prompt words/sign 512 22 4 "$SIGN" && python3 anima/prompt_check.py ref/f16 words/sign.st judge.st || R=1
           echo "=== controls: other words, another seed"
-          go ./prompt other 512 23 4 "a red house" && python3 anima/prompt_check.py ref/f16 other.st && { echo "NOT CAUGHT"; R=1; }
+          go ./prompt other 512 22 4 "a red house" && python3 anima/prompt_check.py ref/f16 other.st judge.st && { echo "NOT CAUGHT"; R=1; }
           echo "=== no words, and more than fit"; go ./prompt none 512 1 4 "" || R=1; go ./prompt many 512 1 4 "$(yes 'a red house by the sea, ' | head -150 | tr -d '\n')" || R=1
           go phone/prompt words/knight 512 7 4 "A woman knight in silver armor with a red cape and short black hair, standing in a castle courtyard, upper body, both hands on the hilt of her sword, morning light, photo" || R=1
           go phone/prompt words/lake 512 5 4 "A quiet mountain lake at sunrise, pine trees, mist over the water, a small red boat, photo" || R=1
