@@ -212,7 +212,7 @@ internal val OUTPUT_POST = setOf(
     com.abrah.nightmare.MediaOutputNode.UPSCALE, com.abrah.nightmare.MediaOutputNode.UPSCALER, com.abrah.nightmare.MediaOutputNode.SCALE, com.abrah.nightmare.MediaOutputNode.CREATIVITY,
     com.abrah.nightmare.MediaOutputNode.AUTO_COLOR, com.abrah.nightmare.MediaOutputNode.ADJUST,
     com.abrah.nightmare.MediaOutputNode.BRIGHTNESS, com.abrah.nightmare.MediaOutputNode.CONTRAST, com.abrah.nightmare.MediaOutputNode.SATURATION, com.abrah.nightmare.MediaOutputNode.WARMTH,
-    com.abrah.nightmare.three.ObjectNode.REPAINT,
+    com.abrah.nightmare.three.ObjectNode.DETAILS, com.abrah.nightmare.three.ObjectNode.REPAINT,
 )
 
 /** ⭐ The Output switches drawn as cards ([OutputPostCard]), in the knob order. */
@@ -520,6 +520,7 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
     ) return true
     // ⭐ No IFRNet build below the 8 Gen 3 (review knob-parity-3): the saved value stays for a phone that has one.
     if (name == com.abrah.nightmare.npu.WanVideoNode.SMOOTH && com.abrah.nightmare.npu.FrameInterp.tierFor() == null) return true
+    if (name == com.abrah.nightmare.three.ObjectNode.DETAILS && !com.abrah.nightmare.three.ObjectNode.detailsOffered) return true
     // ⭐ Only where Klein 4B and the painter run. ⚠ Above the image samplers' return below, as Wan's size.
     if (name == com.abrah.nightmare.three.ObjectNode.REPAINT && !com.abrah.nightmare.three.ObjectBrush.offeredOn(com.abrah.nightmare.DeviceProbe.caps())) return true
     if (name == com.abrah.nightmare.SdSampler.LORAS && com.abrah.nightmare.npu.WanVideoNode.lorasUnread(node)) return true

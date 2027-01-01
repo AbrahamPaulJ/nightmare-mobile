@@ -153,7 +153,7 @@ internal class ObjectPainter(private val tool: Tool, private val brush: Brush, p
         private const val COLOUR_MS = 240_000L
 
         /**
-         * ⭐ [solid] with the photo's own colours and, where the two agree, its own pixels in front: every object gets this before it is shown.
+         * ⭐ [solid] with the photo's own colours and, where the two agree, its own pixels in front (the Output's [ObjectNode.DETAILS]).
          * [cutOut]: the PNG the 3D program read. Null: it did not work, and [solid] is as good as it was. ⚠ Throws on a cancel alone.
          */
         suspend fun colour(tool: Tool?, solid: File, cutOut: File, out: File, limitMs: Long = COLOUR_MS, log: (String) -> Unit): File? = try {

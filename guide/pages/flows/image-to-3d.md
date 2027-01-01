@@ -49,5 +49,5 @@ The info button on a result shows its triangles, its seed and the time it took.
 
 - One thing with a clear shape comes out best: a toy, a tool, a piece of furniture, a figurine.
 - A face that looks straight at you comes out best. A small or turned one can smear.
-- The colours follow your picture. Where the 3D model fits it well, the front also takes its details from the picture itself.
+- The colours follow your picture. Where the 3D model fits it well, the front also takes its details from the picture itself. **Add details from image**, under Post-processing on the result, switches this off and on, without making the object again.
 - The side the picture does not show is made up, and small things such as eyes and buttons can be blurred.

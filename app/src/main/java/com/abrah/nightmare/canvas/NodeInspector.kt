@@ -1251,7 +1251,7 @@ internal fun NodeInspectorBody(
      * (Upscale, Fix faces and the rest) acts on pictures only, so it is not drawn (the user's call, Saved #7156).
      */
     videoSource: Boolean = false,
-    /** ⭐ …and that file is a 3D object: Post-processing holds its repainting alone ([com.abrah.nightmare.three.ObjectNode.REPAINT]). */
+    /** ⭐ …and that file is a 3D object: Post-processing holds its own switches alone ([com.abrah.nightmare.three.ObjectNode.SWITCHES]). */
     objectSource: Boolean = false,
     /** ⭐ The STAR: keep it AND flag it. [PictureActions]. */
     onStarImage: (() -> Unit)? = null,
@@ -2648,8 +2648,8 @@ internal fun NodeInspectorBody(
         // of the knob loop would stop agreeing with the first.
         val isOutput = node.type == com.abrah.nightmare.MediaOutputNode.name
         val (moreUnsorted, notMore) = widgets.filterNot {
-            // ⭐ A 3D object has its repainting there and nothing else; every other Output all but that.
-            isOutput && if (it.name == com.abrah.nightmare.three.ObjectNode.REPAINT) !objectSource
+            // ⭐ A 3D object has its own two switches there and nothing else; every other Output all but those.
+            isOutput && if (it.name in com.abrah.nightmare.three.ObjectNode.SWITCHES) !objectSource
                 else videoSource && (it.name in OUTPUT_POST || OUTPUT_POST_SETTINGS.values.any { s -> it.name in s })
         }.partition {
             (node.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES && it.name in MORE_OPTIONS) ||
