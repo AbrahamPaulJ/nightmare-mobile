@@ -309,7 +309,7 @@ data class ContextKey(
     val control: Boolean = false,
     /** ⭐ …or by Anima's small nets ([AnimaNets]: which are in the file it is launched with, 0 for none). Never both at one launch. */
     val nets: Int = 0,
-    /** ⭐ Klein 9B below the 16 GB class, text to image up to 1024x1024 or a small edit ([memoryBudget] tells them apart): the runs that may use smaller parts ([DitMemoryPlan.smallParts]). */
+    /** ⭐ Klein 9B below the 16 GB class, text to image up to 1024x1024 or a small edit ([memoryBudget] tells them apart), and the Krea edits: the runs that may use smaller parts ([DitMemoryPlan.smallParts]). */
     val smallParts: Boolean = false,
 ) {
     /**
