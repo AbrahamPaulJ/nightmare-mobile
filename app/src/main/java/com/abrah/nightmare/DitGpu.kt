@@ -82,6 +82,9 @@ object DitGpu {
     fun offSnapdragon(caps: DeviceProbe.Caps = DeviceProbe.caps(), play: Boolean = playForTest ?: BuildConfig.PLAY): Boolean =
         !play && caps.noNpu && !caps.qualcomm
 
+    /** ⭐ Settings shows its switch only where a model of this phone can take the route. */
+    fun switchShown(caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean = hasOpenCl && !offSnapdragon(caps)
+
     /** ⚠ A test's build in place of this one. */
     @androidx.annotation.VisibleForTesting
     internal var playForTest: Boolean? = null

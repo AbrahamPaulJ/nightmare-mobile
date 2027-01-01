@@ -140,6 +140,27 @@ class AnyPhoneNitroTest {
             DitGpu.playForTest = false
             assertEquals("$soc, OpenCL $openCl, $ram GB", before, all())
             assertFalse(soc, DitGpu.offSnapdragon(caps))
+            assertEquals(soc, openCl, DitGpu.switchShown(caps))
+        }
+        // ⚠ A chip no table knows, and one that names no maker, keep it too.
+        for ((maker, soc) in listOf("QTI" to "SM7750", "QTI" to "SM9999", "" to "")) {
+            onChip(maker, soc)
+            DitGpu.openClForTest = true
+            assertTrue("$maker $soc", DitGpu.switchShown())
+        }
+    }
+
+    /** ⭐ No dead switch: without a Snapdragon no model takes the GPU route, so Settings has nothing to switch. */
+    @Test
+    fun settingsHidesTheSwitchThatDoesNothing() {
+        for ((maker, soc) in others) {
+            onChip(maker, soc)
+            DitGpu.openClForTest = true
+            assertFalse(soc, DitGpu.switchShown())
+            assertTrue(soc, ModelCatalog.builtIn.filter { it.isDit }.none { routeOf(it, DeviceProbe.caps()) == "GPU" })
+            DitGpu.playForTest = true
+            assertTrue(soc, DitGpu.switchShown())
+            DitGpu.playForTest = null
         }
     }
 }

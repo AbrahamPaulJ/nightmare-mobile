@@ -810,7 +810,7 @@ fun SettingsScreen(
                     }
                     // ⭐ The DiT models on the GPU ([com.abrah.nightmare.DitGpu], the user 2026-10-31): only where an
                     // OpenCL driver exists, the one place the route can go.
-                    if (com.abrah.nightmare.DitGpu.hasOpenCl) StudioCard {
+                    if (com.abrah.nightmare.DitGpu.switchShown()) StudioCard {
                         SectionHeading(stringResource(R.string.gpu_title))
                         com.abrah.nightmare.canvas.BoolKnobRow(
                             stringResource(R.string.dit_gpu), stringResource(R.string.dit_gpu_hint),
