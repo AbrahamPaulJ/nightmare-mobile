@@ -5,7 +5,7 @@ description: "Make a 3D model (a GLB file) from one picture on the phone with TR
 
 # Image to 3D
 
-*One picture in, a 3D model you can turn, save and share. Made on the phone, without the internet.*
+*Turn a picture of a figure, a character or a thing into a 3D model you can turn with your finger. Made on the phone, without the internet.*
 
 **Nodes:** Image → Image to 3D → Output.
 
@@ -44,7 +44,7 @@ Measured on a Galaxy S25 Ultra (8 Elite), one run each, with the picture already
 
 The more of its space a thing fills, the longer it takes.
 
-<!-- OPEN --> **[OPEN: these three are runs of the 3D program alone, in an earlier state. A whole run in the app, with the cutting out and the newer colour steps, is still to be measured.]**
+<!-- OPEN --> **[OPEN: placeholders. These three are runs of the 3D program alone, in an earlier state. A whole run in the app, with the cutting out and the newer colour steps, is still to be measured.]**
 
 <!-- OPEN --> **[OPEN: no other chip has been measured.]**
 
@@ -62,8 +62,8 @@ The info button on a result shows its triangles, its seed and the time it took.
 
 <!-- OPEN --> **[OPEN: this section stays only if the repainting is in the release. It has not run in the app on a phone yet.]**
 
-The shape comes out better than its colours: eyes are blurred, and small things such as buttons and trims are missing. With
-this switch on, FLUX.2 Klein 4B paints the finished 3D model from five sides, and the app lays that paint onto it.
+Small things such as eyes, buttons and trims can be blurred or missing on the finished 3D model. With this switch on, FLUX.2 Klein 4B
+paints it from five sides, and the app lays that paint onto it.
 
 - You see the 3D model before the repainting starts. If you cancel, or if a step fails, you keep it.
 - A view that comes out wrong is painted again, up to twice. If it is still wrong, that side keeps its old colours.
@@ -72,6 +72,9 @@ this switch on, FLUX.2 Klein 4B paints the finished 3D model from five sides, an
 
 ## What to expect
 
-- Things come out best: toys, tools, furniture, food, characters with a clear shape.
+- Figurines and characters with a clear shape come out best, and things: toys, tools, furniture, food.
+- The colours are those of your picture. Where the shape fits the picture well, the front of the 3D model carries the picture itself.
+- Seen from the side, the edge of the picture can smear.
 - The side the picture does not show is made up.
-- Faces of people come out soft, and flat drawings may come out flat or lose their eyes.
+
+<!-- OPEN --> **[OPEN: how faces of people and flat drawings come out, by what the runs in the app on a phone show.]**
