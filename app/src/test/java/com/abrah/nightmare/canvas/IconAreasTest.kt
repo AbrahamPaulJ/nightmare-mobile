@@ -36,7 +36,7 @@ class IconAreasTest {
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 Zoomed(zoom) {
-                    Row(Modifier.padding(60.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(Modifier.padding(horizontal = 40.dp, vertical = 60.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         PictureActions(
                             tint = Color.White, deleteTint = Color.Red, isClip = false, onDelete = {}, onKeep = {}, onDownload = {}, onShare = {}, onStar = {},
                             kept = false, favourite = false, starKeptTint = Color.Yellow, starIdleTint = Color.Gray, onSendTo = {}, onUpscale = {}, onInfo = {},
