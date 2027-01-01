@@ -169,6 +169,7 @@ class ObjectBrushTest {
     /** ⭐ The painter comes with the 3D pack, and the switch is shown by that alone. ⚠ A pack without it, or one not on the phone, is no painter. */
     @Test
     fun thePainterIsStartedFromThePackThatHasIt() {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
         fun pack(vararg names: String) = com.abrah.nightmare.music.MusicEngine.Pack(
             "3D engine", "https://example.org/solid-1.zip", 9L, "", names.map { Triple(it, 3L, "") }, "1", "solid-test", ".solid", { "lib3d_$it.so" },
         )
