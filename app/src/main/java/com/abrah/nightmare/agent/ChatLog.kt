@@ -132,6 +132,36 @@ internal object ChatLog {
         else -> model + " · " + provider.label
     }
 
+    /** The tools that send words to a site and bring strangers' text back. */
+    private val SEARCHES = setOf("web_search", "search_loras", "civitai_settings")
+    /** ⚠ The app's own words in their answers. An "error" has the search in it at most, and that is taken from the call. */
+    private val OURS = setOf("engine", "note", "error", "source", "family", "base", "base_model", "id")
+
+    /** ⭐⭐ Pure: what the Chat searched for and what it found, in [history]: no log and no report carries a word of it. */
+    fun searched(history: org.json.JSONArray?): List<String> {
+        val out = mutableListOf<String>()
+        fun texts(v: Any?, name: String = "") {
+            when (v) {
+                is JSONObject -> v.keys().forEach { texts(v.opt(it), it) }
+                is org.json.JSONArray -> for (i in 0 until v.length()) texts(v.opt(i), name)
+                is String -> if (name !in OURS) out += v
+            }
+        }
+        fun read(json: String) = texts(runCatching { JSONObject(json) }.getOrNull())
+        val ids = mutableSetOf<String>()
+        for (i in 0 until (history?.length() ?: 0)) {
+            val m = history?.optJSONObject(i) ?: continue
+            val calls = m.optJSONArray("tool_calls")
+            for (c in 0 until (calls?.length() ?: 0)) {
+                val call = calls?.optJSONObject(c) ?: continue
+                val f = call.optJSONObject("function") ?: continue
+                if (f.optString("name") in SEARCHES) { ids += call.optString("id"); read(f.optString("arguments")) }
+            }
+            if (m.optString("role") == "tool" && m.optString("tool_call_id") in ids) read(m.optString("content"))
+        }
+        return out
+    }
+
     fun text(head: List<String>, steps: List<ChatMeter.Step>, all: Long): String = buildString {
         head.forEach(::appendLine)
         val answers = steps.filterIsInstance<ChatMeter.Answer>()

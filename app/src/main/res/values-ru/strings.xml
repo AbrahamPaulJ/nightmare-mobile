@@ -1429,7 +1429,7 @@
     <string name="flow_busy_rendering">Картинка ещё рисуется. Дождитесь конца или закройте запуск.</string>
     <string name="delete_busy_rendering">Сейчас рисует API или агент: удалите, когда закончит</string>
     <string name="agent_title">Чат</string>
-    <string name="agent_note">Агент работает через ИИ-модель с вашим собственным ключом. Он смотрит, что установлено, выбирает схему, пишет промпт и запускает её здесь. Ваши сообщения и ответы его инструментов отправляются выбранному провайдеру; картинки остаются на телефоне. Когда он ищет LoRA или настройки чекпойнта, слова поиска отправляются на CivitAI или Hugging Face.</string>
+    <string name="agent_note">Агент работает через ИИ-модель с вашим собственным ключом. Он смотрит, что установлено, выбирает схему, пишет промпт и запускает её здесь. Ваши сообщения и ответы его инструментов отправляются выбранному провайдеру; картинки остаются на телефоне. Когда он ищет LoRA или настройки чекпойнта, слова поиска отправляются на CivitAI или Hugging Face. Если включён поиск в интернете, слова поиска отправляются выбранной поисковой службе.</string>
     <string name="agent_note_short">Сообщения идут провайдеру; картинки остаются здесь.</string>
     <string name="agent_provider">Провайдер</string>
     <string name="agent_provider_phone">Qwen3.5 4B (на телефоне)</string>
@@ -1518,6 +1518,18 @@
     <string name="agent_web_search_hint">Разрешить ассистенту искать в интернете актуальные сведения и указывать источники. Выкл.: отвечает по уже известному.</string>
     <string name="agent_search_provider">Поисковый провайдер</string>
     <string name="agent_search_key">API-ключ поиска</string>
+    <string name="agent_web_search_note">Слова поиска идут в %1$s, результаты вашему провайдеру.</string>
+    <string name="agent_search_key_delete">Удалить ключ</string>
+    <string name="agent_search_key_delete_title">Удалить ключ %1$s?</string>
+    <string name="agent_search_key_delete_body">Чат не сможет искать через %1$s, пока вы снова не введёте ключ.</string>
+    <string name="web_no_key">Ключ %1$s не сохранён. Добавьте его в настройке чата (⚙).</string>
+    <string name="web_key_bad">в ключе %1$s есть символ, которого в ключах не бывает (перенос строки или …). Скопируйте весь ключ заново с его страницы</string>
+    <string name="web_key_refused">%1$s: ключ поиска отклонён (HTTP %2$d)</string>
+    <string name="web_limit">%1$s: закончились кредиты или слишком много поисков (HTTP %2$d)</string>
+    <string name="web_http">ответ %1$s: HTTP %2$d</string>
+    <string name="web_unreadable">не удалось прочитать ответ %1$s (%2$s)</string>
+    <string name="web_unreachable">не удалось подключиться к %1$s: %2$s</string>
+    <string name="web_slow">%1$s: за %2$d с ответа не было</string>
     <string name="shell_unsaved">Не сохранено</string>
     <string name="copy">Копировать</string>
     <string name="copied">Скопировано</string>

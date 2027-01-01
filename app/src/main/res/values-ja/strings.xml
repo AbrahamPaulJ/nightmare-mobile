@@ -1416,7 +1416,7 @@
 <string name="flow_busy_rendering">まだ描画中です。終わるまで待つか、実行を閉じてください。</string>
 <string name="delete_busy_rendering">API またはエージェントが描画中です。描画が終わってから削除してください</string>
 <string name="agent_title">チャット</string>
-<string name="agent_note">エージェントは、あなた自身のキーで使う AI モデルです。インストール済みの内容を読み取り、フローを選び、プロンプトを書いて、ここで実行します。あなたのメッセージとツールの応答は、選んだプロバイダーに送信されます。画像は端末の外に出ません。LoRA やチェックポイントの設定を探すときは、検索語が CivitAI または Hugging Face に送信されます。</string>
+<string name="agent_note">エージェントは、あなた自身のキーで使う AI モデルです。インストール済みの内容を読み取り、フローを選び、プロンプトを書いて、ここで実行します。あなたのメッセージとツールの応答は、選んだプロバイダーに送信されます。画像は端末の外に出ません。LoRA やチェックポイントの設定を探すときは、検索語が CivitAI または Hugging Face に送信されます。ウェブ検索がオンのときは、検索語が選んだ検索サービスに送信されます。</string>
 <string name="agent_note_short">メッセージはプロバイダーへ、画像は端末の外に出ません。</string>
 <string name="agent_provider">プロバイダー</string>
     <string name="agent_provider_phone">Qwen3.5 4B（この端末で実行）</string>
@@ -1505,6 +1505,18 @@
 <string name="agent_web_search_hint">アシスタントが最新の情報をウェブ検索し、出典を示せるようにします。オフでは既存の知識だけで答えます。</string>
 <string name="agent_search_provider">検索プロバイダー</string>
 <string name="agent_search_key">検索 API キー</string>
+<string name="agent_web_search_note">検索語は %1$s へ、結果はプロバイダーへ送信されます。</string>
+<string name="agent_search_key_delete">キーを削除</string>
+<string name="agent_search_key_delete_title">%1$s のキーを削除しますか？</string>
+<string name="agent_search_key_delete_body">もう一度キーを入力するまで、チャットは %1$s で検索できません。</string>
+<string name="web_no_key">%1$s のキーが保存されていません。チャットのセットアップ（⚙）で追加してください。</string>
+<string name="web_key_bad">%1$s のキーに、キーでは使われない文字（改行や「…」）が含まれています。そのページからキー全体をもう一度コピーしてください</string>
+<string name="web_key_refused">%1$s が検索キーを拒否しました（HTTP %2$d）</string>
+<string name="web_limit">%1$s：クレジットがないか、検索回数が多すぎます（HTTP %2$d）</string>
+<string name="web_http">%1$s からの応答：HTTP %2$d</string>
+<string name="web_unreadable">%1$s の応答を読み取れませんでした（%2$s）</string>
+<string name="web_unreachable">%1$s に接続できませんでした：%2$s</string>
+<string name="web_slow">%1$s から %2$d 秒以内に応答がありませんでした</string>
 <string name="shell_unsaved">未保存</string>
 <string name="copy">コピー</string>
 <string name="copied">コピーしました</string>

@@ -1,102 +1,141 @@
 package com.abrah.nightmare.agent
 
+import com.abrah.nightmare.R
+import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.json.JSONObject
-import java.io.IOException
-import java.util.Base64
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.net.ServerSocket
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * ⭐ Web search for the chat: engine choice, both HTML parsers and the fallback, on fixtures shaped
- * like the pages measured 2026-12 (Bing `<li class="b_algo">`, 360 `<div data-pcurl=…>`).
- */
+/** ⭐ The Chat's web search: what each service is sent, what is read of its answer, and every way it fails. ⚠ [WebSearch.send] only ever meets a server of the test's own. */
+@RunWith(RobolectricTestRunner::class)
 class WebSearchTest {
 
-    private val bing = """
-        <ol id="b_results">
-        <li class="b_algo" data-id iid=SERP.1><link rel="stylesheet" href="/rp/a.css"/><div class="b_tpcn"><a class="tilk" href="https://www.python.org/">python.org</a></div><div class="b_algoheader"><a href="https://www.python.org/" h="ID=SERP,1.2"><h2>Welcome to <strong>Python</strong>.org</h2></a></div><div class="b_caption"><p class="b_lineclamp3">Experienced programmers in any other language can pick up Python very quickly &amp; easily.</p></div></li>
-        <li class="b_algo" data-id iid=SERP.2><h2><a href="https://docs.python.org/3/library/asyncio.html">asyncio — Asynchronous I/O</a></h2><div class="b_caption"><p>asyncio is a library to write concurrent code.</p></div></li>
-        <li class="b_algo" data-id iid=SERP.3><div class="b_tpcn"><a href="https://www.bing.com/ck/a?!&amp;&amp;p=abc&amp;u=a1${b64("https://example.com/redirected?a=1&b=2")}&amp;ntb=1">site</a></div><h2><a href="https://www.bing.com/ck/a?!&amp;&amp;p=abc&amp;u=a1${b64("https://example.com/redirected?a=1&b=2")}&amp;ntb=1">Redirected hit</a></h2><p>Its link is a Bing redirect.</p></li>
-        </ol>
-    """.trimIndent()
+    private var server: ServerSocket? = null
 
-    private val so = """
-        <div id="results">
-        <div data-pcurl="https://post.smzdm.com/p/apm97r90/" class="g-card res-list" ><a class=alink href="https://m.so.com/jump?u=x"><h3 class="res-title"> 猫咪<em>品种</em>大全  </h3></a><div class="res-con"><div class="summary sumext-line-3"> <b>家猫品种(纯种)</b>。美国短毛猫 &amp; more </div></div></div>
-        <div class="g-card res-list og" data-pcurl="https://ai.so.com/search?search=x"><h3>AI answer</h3><div class="summary">skip me</div></div>
-        <div data-pcurl="https://www.bagong.cn/cat/" class="g-card res-list"><h3>猫咪品种大全 品种介绍、性格与图片</h3><div class="summary">收录52 个猫咪品种</div></div>
-        </div>
-    """.trimIndent()
+    @After fun end() { server?.close() }
 
-    private fun b64(s: String): String = Base64.getUrlEncoder().withoutPadding().encodeToString(s.toByteArray())
-
-    @Test
-    fun chineseQueriesStartWith360AndOthersWithBing() {
-        assertEquals(WebSearch.Engine.SO, WebSearch.engineFor("猫品种有哪些"))
-        assertEquals(WebSearch.Engine.BING, WebSearch.engineFor("python asyncio tutorial"))
-        assertTrue(WebSearch.hasCjk("布偶猫 性格"))
-        assertFalse(WebSearch.hasCjk("cat breeds"))
+    /** Answers every request with [serve], given the request's head; returns the address. */
+    private fun serving(serve: (head: String, out: java.io.OutputStream) -> Unit): String {
+        val s = ServerSocket(0, 16, java.net.InetAddress.getLoopbackAddress()).also { server = it }
+        Thread {
+            while (true) {
+                val c = runCatching { s.accept() }.getOrNull() ?: break
+                Thread {
+                    runCatching {
+                        c.use {
+                            val r = it.getInputStream().bufferedReader()
+                            val head = generateSequence { r.readLine()?.takeIf { l -> l.isNotEmpty() } }.joinToString("\n")
+                            serve(head, it.getOutputStream())
+                        }
+                    }
+                }.apply { isDaemon = true }.start()
+            }
+        }.apply { isDaemon = true }.start()
+        return "http://127.0.0.1:${s.localPort}/search?q=red+fox"
     }
 
-    @Test
-    fun bingResultsKeepTitleLinkAndSnippet() {
-        val hits = WebSearch.parseBing(bing)
-        assertEquals(3, hits.size)
-        assertEquals("Welcome to Python.org", hits[0].title)
-        assertEquals("https://www.python.org/", hits[0].url)
-        assertEquals("Experienced programmers in any other language can pick up Python very quickly & easily.", hits[0].snippet)
-        assertEquals("asyncio — Asynchronous I/O", hits[1].title)
-        assertEquals("https://docs.python.org/3/library/asyncio.html", hits[1].url)
-    }
+    private fun failure(block: () -> Unit): WebSearchError =
+        try { block(); throw AssertionError("no failure") } catch (e: WebSearchError) { e }
 
-    @Test
-    fun aBingRedirectLinkIsUnwrapped() {
-        val hit = WebSearch.parseBing(bing).last()
-        assertEquals("Redirected hit", hit.title)
-        assertEquals("https://example.com/redirected?a=1&b=2", hit.url)
-    }
+    private fun get(url: String) = WebSearch.Call("GET", url, mapOf("X-Subscription-Token" to "k-secret"), service = "Brave Search")
 
+    /** ⚠⚠ The key goes to the service alone: a redirect is an error, and where it points is never asked. */
     @Test
-    fun soResultsUseTheRealAddressAndSkipTheAiCard() {
-        val hits = WebSearch.parseSo(so)
-        assertEquals(2, hits.size)
-        assertEquals("猫咪品种大全", hits[0].title)
-        assertEquals("https://post.smzdm.com/p/apm97r90/", hits[0].url)
-        assertTrue(hits[0].snippet.contains("美国短毛猫 & more"))
-        assertEquals("https://www.bagong.cn/cat/", hits[1].url)
-    }
-
-    @Test
-    fun aChineseQueryFallsBackToBingWhen360HasNoResults() {
-        val asked = mutableListOf<String>()
-        val (engine, hits) = WebSearch.search("猫 品种") { c ->
-            asked += c.url
-            if (c.url.contains("so.com")) "<html>empty</html>" else bing
+    fun aRedirectIsNotFollowed() {
+        val heads = CopyOnWriteArrayList<String>()
+        var there = ""
+        there = serving { head, out ->
+            heads += head.lineSequence().first()
+            out.write("HTTP/1.1 302 Found\r\nLocation: ${there.substringBefore("/search")}/elsewhere\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
         }
-        assertEquals("Bing", engine)
-        assertEquals(3, hits.size)
-        assertEquals(2, asked.size)
+        val e = failure { WebSearch.send(get(there)) }
+        assertEquals("Brave Search answered HTTP 302", e.message)
+        assertEquals(listOf("GET /search?q=red+fox HTTP/1.1"), heads.toList())
     }
 
+    /** ⚠⚠ What the service writes stays out of the sentence, which goes to the model: it may quote the key and the search. */
     @Test
-    fun aLatinQueryFallsBackTo360WhenBingFails() {
-        val (engine, hits) = WebSearch.search("cat breeds") { c ->
-            if (c.url.contains("bing.com")) throw IOException("the search engine answered HTTP 503") else so
+    fun aRefusalCarriesNoWordOfTheService() {
+        for ((code, said) in listOf(401 to R.string.web_key_refused, 402 to R.string.web_limit, 429 to R.string.web_limit, 432 to R.string.web_limit, 500 to R.string.web_http)) {
+            server?.close()
+            val body = "bad key k-secret for 'red fox'"
+            val e = failure { WebSearch.send(get(serving { _, out -> out.write("HTTP/1.1 $code No\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray()) })) }
+            assertTrue("${e.message}", "HTTP $code" in e.message!!)
+            assertEquals(said, e.said!!.text)
+            for (w in listOf("k-secret", "fox", "127.0.0.1")) assertFalse("$w in ${e.message}", w in e.message!!)
         }
-        assertEquals("360 Search", engine)
-        assertEquals(2, hits.size)
     }
 
+    /** ⚠ One limit over all of it: each byte that came started a connection's own limit again. */
     @Test
-    fun bothEnginesFailingSaysSo() {
-        try {
-            WebSearch.search("anything") { throw IOException("no network") }
-            throw AssertionError("expected IOException")
-        } catch (e: IOException) {
-            assertTrue(e.message!!.contains("no network"))
+    fun anAnswerThatDripsEndsAtTheLimit() {
+        val url = serving { _, out ->
+            out.write("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".toByteArray())
+            while (true) { out.write(' '.code); out.flush(); Thread.sleep(50) }
         }
+        val t = System.nanoTime()
+        val e = failure { WebSearch.send(get(url), limitMs = 1_000) }
+        val ms = (System.nanoTime() - t) / 1_000_000
+        assertEquals(R.string.web_slow, e.said!!.text)
+        assertTrue("$ms ms", ms in 900..10_000)
+    }
+
+    /** ⭐ The chat's Stop ends it, and that is no failure to tell. */
+    @Test
+    fun stopEndsASearchThatHangs() {
+        val asked = CountDownLatch(1)
+        val url = serving { _, _ -> asked.countDown(); Thread.sleep(30_000) }
+        val stop = AtomicBoolean()
+        Thread { asked.await(); stop.set(true) }.apply { isDaemon = true }.start()
+        val t = System.nanoTime()
+        val e = failure { WebSearch.send(get(url)) { stop.get() } }
+        assertNull(e.said)
+        assertTrue("well before its ${WebSearch.LIMIT_MS} ms", (System.nanoTime() - t) / 1_000_000 < 10_000)
+        assertNull("stopped before it began", failure { WebSearch.send(get(url)) { true } }.said)
+    }
+
+    /** ⚠ Nobody there: the kind of the failure, never the address, which has the search in it. */
+    @Test
+    fun anUnreachableServiceIsSaidWithoutTheAddress() {
+        val url = serving { _, _ -> }
+        server!!.close()
+        val e = failure { WebSearch.send(get(url)) }
+        assertEquals(R.string.web_unreachable, e.said!!.text)
+        assertTrue(e.message!!, "ConnectException" in e.message!!)
+        for (w in listOf("fox", "127.0.0.1")) assertFalse(e.message!!, w in e.message!!)
+    }
+
+    /** ⭐ An answer that does not read is an error with its reason; one that found nothing is no error. */
+    @Test
+    fun whatDoesNotReadIsNotNoResults() {
+        for (p in WebSearch.WebProvider.entries) {
+            for (body in listOf("<html>red fox</html>", "", "{}", """{"results":"red fox","web":"red fox","organic":"red fox"}""", """{"results":[{"a":1}],"web":{"results":[{"a":1}]},"organic":[{"a":1}]}""")) {
+                val e = failure { WebSearch.search("red fox", p, "k") { body } }
+                assertEquals("$p $body", R.string.web_unreadable, e.said!!.text)
+                assertFalse(e.message!!, "fox" in e.message!!)
+            }
+            val none = """{"results":[],"web":{"results":[]},"organic":[]}"""
+            assertTrue("$p", WebSearch.search("red fox", p, "k") { none }.hits.isEmpty())
+        }
+        assertTrue(WebSearch.search("x", WebSearch.WebProvider.BRAVE, "k") { """{"type":"search","query":{"original":"x"}}""" }.hits.isEmpty())
+        assertTrue(WebSearch.search("x", WebSearch.WebProvider.SERPER, "k") { """{"searchParameters":{"q":"x"}}""" }.hits.isEmpty())
+    }
+
+    /** ⚠ A connection quotes a header it refuses, key and all. */
+    @Test
+    fun aKeyThatCannotBeSentIsNotSent() {
+        val e = failure { WebSearch.search("q", WebSearch.WebProvider.EXA, "exa-ab…yz") { throw AssertionError("sent") } }
+        assertEquals(R.string.web_key_bad, e.said!!.text)
+        assertFalse("exa-ab" in e.message!!)
     }
 
     @Test
@@ -161,15 +200,9 @@ class WebSearchTest {
     }
 
     @Test
-    fun aPaidProviderWithoutAKeySaysSoAndSendsNothing() {
-        var sent = 0
-        try {
-            WebSearch.search("q", WebSearch.WebProvider.TAVILY, "") { sent++; "{}" }
-            throw AssertionError("expected IOException")
-        } catch (e: IOException) {
-            assertTrue(e.message!!.contains("no API key is saved for Tavily"))
-        }
-        assertEquals(0, sent)
+    fun withoutAKeyNothingIsSent() {
+        val e = failure { WebSearch.search("q", WebSearch.WebProvider.TAVILY, " ") { throw AssertionError("sent") } }
+        assertEquals(R.string.web_no_key, e.said!!.text)
     }
 
     @Test
@@ -178,6 +211,10 @@ class WebSearchTest {
         val off = AgentTools.systemPrompt("English", webSearch = false)
         assertFalse(off.contains("web_search"))
         assertFalse(off.contains("search the internet"))
+        assertEquals("the same but for the two sentences", off.lines().size + 1, AgentTools.systemPrompt("English", webSearch = true).lines().size)
+        assertEquals("off unless asked for", off, AgentTools.systemPrompt("English"))
+        fun names(t: org.json.JSONArray) = (0 until t.length()).map { t.getJSONObject(it).getJSONObject("function").getString("name") }
+        assertEquals(names(AgentTools.toolList()) + "web_search", names(AgentTools.toolList(webSearch = true)))
     }
 
     @Test

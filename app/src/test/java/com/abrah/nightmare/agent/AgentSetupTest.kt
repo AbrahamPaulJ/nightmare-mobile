@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,6 +36,8 @@ class AgentSetupTest {
 
     /** What the provider answers: the status line's end and the body. */
     @Volatile private var answers = "200 OK" to """{"choices":[{"message":{"role":"assistant","content":"Fine."}}]}"""
+    /** …and before that, once each. */
+    private val next = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, String>>()
     private val server = ServerSocket(0, 16, java.net.InetAddress.getLoopbackAddress()).also { s ->
         Thread {
             while (true) {
@@ -60,7 +63,7 @@ class AgentSetupTest {
         val body = StringBuilder()
         while (body.length < length) body.append(reader.read().takeIf { it >= 0 }?.toChar() ?: return)
         sent += body.toString()
-        val (status, json) = answers
+        val (status, json) = next.poll() ?: answers
         c.getOutputStream().apply {
             write("HTTP/1.1 $status\r\nContent-Type: application/json\r\nContent-Length: ${json.length}\r\nConnection: close\r\n\r\n$json".toByteArray())
             flush()
@@ -111,6 +114,75 @@ class AgentSetupTest {
         repeat(4_000) { shadowOf(Looper.getMainLooper()).idle(); if (session.busy) Thread.sleep(5) }
         val gone = session.items.filterIsInstance<ChatItem.Error>().last().log!!
         assertTrue(gone, "not reached, ConnectException" in gone && "127.0.0.1" !in gone)
+    }
+
+    private fun calls(tool: String, args: String) = "200 OK" to JSONObject().put("choices", org.json.JSONArray().put(JSONObject().put("message", JSONObject()
+        .put("role", "assistant").put("content", JSONObject.NULL).put("tool_calls", org.json.JSONArray().put(JSONObject().put("id", "c1").put("type", "function")
+            .put("function", JSONObject().put("name", tool).put("arguments", args))))))).toString()
+
+    /** ⚠ Written by hand: a sealed key needs the phone's keystore. What is stored here does not open, so a search finds no key and sends nothing. */
+    private fun aSearchKeyIsStored() = app.getSharedPreferences("nightmare_agent", 0).edit().putString("search_key_TAVILY", "sealed").commit()
+
+    private fun search(on: Boolean) = session.saveConfig(
+        SetupInput(Provider.CUSTOM, "http://127.0.0.1:${server.localPort}/v1", "m", null, "", null, SearchInput(on, WebSearch.WebProvider.TAVILY, null)),
+    )
+
+    /** ⭐ Web search switched on or off: the model is told at the next message, and the conversation goes on. */
+    @Test
+    fun webSearchIsToldOnlyWhileItIsOnAndKeepsTheConversation() {
+        setup()
+        assertFalse("off at first", "web_search" in say("a red fox"))
+        aSearchKeyIsStored()
+        search(true)
+        say("in the snow").let { assertTrue(it, "web_search" in it && "a red fox" in it) }
+        assertTrue("still told", "web_search" in say("and now?"))
+        search(false)
+        say("at night").let { assertTrue(it, "web_search" !in it && "a red fox" in it && "in the snow" in it) }
+    }
+
+    /**
+     * ⭐ A search that failed stands in the chat with its reason and its log.
+     * ⚠⚠ No word of the search in that log, nor in the one of a later failure that quotes it.
+     */
+    @Test
+    fun aFailedSearchHasALogWithoutTheSearch() {
+        setup()
+        aSearchKeyIsStored()
+        search(true)
+        next += calls("web_search", """{"query":"Zorblatt festival tickets"}""")
+        fun toTheEnd(text: String) {
+            session.send(text)
+            repeat(4_000) { shadowOf(Looper.getMainLooper()).idle(); if (session.busy) Thread.sleep(5) }
+            assertFalse(session.busy)
+        }
+        toTheEnd("when is it?")
+        val e = session.items.filterIsInstance<ChatItem.Error>().single()
+        assertEquals(app.getString(com.abrah.nightmare.R.string.web_no_key, "Tavily"), e.text)
+        assertTrue(e.log!!, "No key is saved for Tavily" in e.log!! && "tool web_search" in e.log!!)
+        assertFalse(e.log!!, "Zorblatt" in e.log!!)
+        assertTrue("the model hears of it too", "no key is saved for Tavily" in sent.last())
+
+        next += "500 Oops" to """{"error":{"message":"cannot read Zorblatt festival tickets"}}"""
+        toTheEnd("and now?")
+        val later = session.items.filterIsInstance<ChatItem.Error>().last().log!!
+        assertTrue(later, "cannot read" in later)
+        assertFalse(later, "Zorblatt" in later)
+    }
+
+    /** ⭐ What the three searching tools were asked and what strangers wrote back is private; the app's own words in it are not. */
+    @Test
+    fun whatWasSearchedAndFoundIsPrivate() {
+        fun asked(id: String, tool: String, args: String) = JSONObject().put("role", "assistant").put("tool_calls", org.json.JSONArray()
+            .put(JSONObject().put("id", id).put("function", JSONObject().put("name", tool).put("arguments", args))))
+        fun told(id: String, json: String) = JSONObject().put("role", "tool").put("tool_call_id", id).put("content", json)
+        val words = ChatLog.searched(org.json.JSONArray()
+            .put(asked("1", "web_search", """{"query":"the query"}""")).put(told("1", """{"engine":"Tavily","results":[{"title":"the title","url":"https://a.b","snippet":"the snippet"}]}"""))
+            .put(asked("2", "search_loras", """{"query":"pixel art"}""")).put(told("2", """{"family":"SDXL","hits":[{"source":"civitai","name":"Pixel Thing","versions":[{"trigger":["pxl style"]}]}]}"""))
+            .put(asked("3", "civitai_settings", """{"query":"some model"}""")).put(told("3", """{"example_prompts":["a knight in rain"]}"""))
+            .put(asked("4", "list_models", "{}")).put(told("4", """{"models":[{"id":"absolutereality"}]}"""))
+            .put(asked("5", "web_search", "not json")).put(told("5", "")))
+        assertEquals(setOf("the query", "the title", "https://a.b", "the snippet", "pixel art", "Pixel Thing", "pxl style", "some model", "a knight in rain"), words.toSet())
+        assertTrue(ChatLog.searched(null).isEmpty())
     }
 
     /** The words in the box are the conversation's: Clear chat empties it. */

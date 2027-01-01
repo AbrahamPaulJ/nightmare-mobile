@@ -265,8 +265,6 @@ dependencies {
 
     // Roborazzi: composables to PNG on the JVM, no device, no IDE.
     testImplementation("junit:junit:4.13.2")
-    // ⭐ A real org.json for the plain-JVM tests (the android.jar stub throws "not mocked").
-    testImplementation("org.json:json:20240303")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.57.0")

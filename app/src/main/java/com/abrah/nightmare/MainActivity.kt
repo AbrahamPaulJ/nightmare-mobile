@@ -825,7 +825,7 @@ fun HarnessScreen(
                             onSend = vm::sendChat, onDraft = { a.draft = it }, onStop = a::stop, onNewChat = a::newChat,
                             onMode = { a.mode = it }, onAnswer = a::answer,
                             onSaveConfig = vm::saveChatSetup, onLoadModels = a::loadModels,
-                            onUseProfile = a::useProfile, onDeleteProfile = a::deleteProfile,
+                            onUseProfile = a::useProfile, onDeleteProfile = a::deleteProfile, onRemoveSearchKey = a::removeSearchKey,
                             onAttach = a::attach, onDetach = a::detach,
                             onCancelDownload = vm::cancelModelInstall,
                         ),

@@ -999,4 +999,28 @@ class AgentCanvasTest {
         host.held = linkedMapOf("output" to 11L, "output2" to 11L)
         assertFalse(two.call("get_canvas", JSONObject()).json.has("last_seed_of"))
     }
+
+    /** ⭐ Web search asks with the key of the moment, and a call from an older conversation is refused once it is off. */
+    @Test
+    fun aWebSearchTakesTheKeyOfTheMoment() {
+        var key = "first"
+        var service: WebSearch.WebProvider? = WebSearch.WebProvider.TAVILY
+        val sent = mutableListOf<String>()
+        val t = AgentTools(app, core, VmCanvasHost(vm) { it() }, search = ChatSearch({ service }, { key }) { c, _ ->
+            sent += c.headers["Authorization"].orEmpty()
+            """{"results":[{"title":"A fox","url":"https://example.com","content":"red"}]}"""
+        })
+        fun names(of: AgentTools) = (0 until of.specs.length()).map { of.specs.getJSONObject(it).getJSONObject("function").getString("name") }
+        assertTrue("web_search" in names(t))
+        fun ask() = t.call("web_search", JSONObject().put("query", "foxes"))
+        assertEquals("https://example.com", ask().json.getJSONArray("results").getJSONObject(0).getString("url"))
+        key = "second"
+        assertTrue(ask().ok)
+        assertEquals(listOf("Bearer first", "Bearer second"), sent)
+        service = null
+        assertFalse(ask().ok)
+        assertFalse("and without any", call("web_search", """{"query":"foxes"}""").ok)
+        assertFalse("web_search" in names(tools))
+        assertEquals("nothing more was sent", 2, sent.size)
+    }
 }

@@ -67,6 +67,22 @@ class AgentScreenshotTest {
         ),
     )
 
+    private val searching = AgentUi(
+        emptyList(), false,
+        ready.copy(webSearch = true, searchKeys = setOf(com.abrah.nightmare.agent.WebSearch.WebProvider.TAVILY)),
+        null, emptyMap(), false, null, null,
+    )
+
+    /** ⭐ Web search on, its key saved: who gets what in one line, and the way to remove the key. Tall, so that all of it is there. */
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-xxhdpi")
+    fun setupSearch() = shoot("agent-setup-search", searching, setup = true)
+
+    /** …and in Russian at 320 dp, the longest in the least room. */
+    @Test
+    @Config(qualifiers = "ru-w320dp-h1240dp-xxhdpi")
+    fun setupSearchRu() = shoot("agent-setup-search-ru-320", searching, setup = true)
+
     /** ⭐ The model on this phone: no key, no model box, and what stays here. At 360 dp, where the provider's name must keep to one line. */
     @Test
     @Config(qualifiers = "w360dp-h780dp-xxhdpi")

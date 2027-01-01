@@ -46,6 +46,8 @@ class ToolResult(
     val made: Map<String, Pair<String, String>> = emptyMap(),
     /** ⭐ A run's log as it may be shared ([CanvasHost.sharedLog]). */
     val shared: List<String> = emptyList(),
+    /** ⭐ A failure the person reads as well, with its log: nothing on the phone shows it, and the model may leave it out. */
+    val failed: Said? = null,
 ) {
     val ok get() = !json.has("error")
 }
@@ -216,6 +218,7 @@ class Agent(
                     }
                 }
                 emit(ChatItem.Tool(name, args?.let { tools.summary(name, it) } ?: name, result.ok))
+                result.failed?.let { if (!cancelled()) emit(ChatItem.Error(words(result.json.optString("error"), it))) }
                 if (result.log.isNotEmpty()) emit(ChatItem.Log(result.log))
                 result.pictures.forEach { emit(ChatItem.Picture(it, result.clips[it], result.made[it]?.first, result.made[it]?.second)) }
                 add(

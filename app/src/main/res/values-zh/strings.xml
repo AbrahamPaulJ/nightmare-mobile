@@ -1402,7 +1402,7 @@
     <string name="flow_busy_rendering">仍在生成。请等它完成，或关闭这次运行。</string>
     <string name="delete_busy_rendering">API 或代理正在生成，完成后再删除</string>
     <string name="agent_title">对话</string>
-    <string name="agent_note">代理是使用你自己密钥的 AI 模型。它会查看已安装的内容、选择流程、编写提示词并在这里运行。你的消息和它的工具返回的结果会发送给你选择的服务商；图片都留在手机上。它查找 LoRA 或检查点的设置时，搜索词会发送到 CivitAI 或 Hugging Face。</string>
+    <string name="agent_note">代理是使用你自己密钥的 AI 模型。它会查看已安装的内容、选择流程、编写提示词并在这里运行。你的消息和它的工具返回的结果会发送给你选择的服务商；图片都留在手机上。它查找 LoRA 或检查点的设置时，搜索词会发送到 CivitAI 或 Hugging Face。开启联网搜索时，搜索词会发送到你选择的搜索服务。</string>
     <string name="agent_note_short">消息会发送给服务商；图片留在手机上。</string>
     <string name="agent_provider">服务商</string>
     <string name="agent_provider_phone">Qwen3.5 4B（在这台手机上）</string>
@@ -1491,6 +1491,18 @@
     <string name="agent_web_search_hint">允许助手联网搜索最新信息，并在回答中注明来源。关闭后只凭已有知识回答。</string>
     <string name="agent_search_provider">搜索提供商</string>
     <string name="agent_search_key">搜索 API 密钥</string>
+    <string name="agent_web_search_note">搜索词会发送到 %1$s，结果会发送给你的服务商。</string>
+    <string name="agent_search_key_delete">删除密钥</string>
+    <string name="agent_search_key_delete_title">删除 %1$s 的密钥？</string>
+    <string name="agent_search_key_delete_body">重新输入密钥之前，聊天无法用 %1$s 搜索。</string>
+    <string name="web_no_key">没有保存 %1$s 的密钥。请在聊天设置（⚙）中添加。</string>
+    <string name="web_key_bad">%1$s 的密钥中有密钥不会包含的字符（换行或 …）。请从其页面重新复制完整的密钥</string>
+    <string name="web_key_refused">%1$s 拒绝了搜索密钥（HTTP %2$d）</string>
+    <string name="web_limit">%1$s：额度已用完，或搜索次数过多（HTTP %2$d）</string>
+    <string name="web_http">%1$s 返回 HTTP %2$d</string>
+    <string name="web_unreadable">无法读取 %1$s 的回答（%2$s）</string>
+    <string name="web_unreachable">无法连接到 %1$s：%2$s</string>
+    <string name="web_slow">%1$s 在 %2$d 秒内没有回答</string>
     <string name="shell_unsaved">未保存</string>
     <string name="copy">复制</string>
     <string name="copied">已复制</string>

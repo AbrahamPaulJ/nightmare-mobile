@@ -1438,7 +1438,7 @@
     <string name="flow_busy_rendering">Still rendering. Wait for it to finish, or close the run.</string>
     <string name="delete_busy_rendering">The API or the agent is rendering. Delete it when the render finishes</string>
     <string name="agent_title">Chat</string>
-    <string name="agent_note">The agent is an AI model you bring your own key for. It reads what is installed, picks a flow, writes the prompt and runs it here. Your messages and its tools’ answers are sent to the provider you choose; pictures stay on the phone. When it looks for a LoRA or a checkpoint\'s settings, the search words go to CivitAI or Hugging Face.</string>
+    <string name="agent_note">The agent is an AI model you bring your own key for. It reads what is installed, picks a flow, writes the prompt and runs it here. Your messages and its tools’ answers are sent to the provider you choose; pictures stay on the phone. When it looks for a LoRA or a checkpoint\'s settings, the search words go to CivitAI or Hugging Face. With web search on, its search words go to the search service you pick.</string>
     <string name="agent_note_short">Messages go to your provider; pictures stay here.</string>
     <string name="agent_provider">Provider</string>
     <string name="agent_provider_phone">Qwen3.5 4B (on this phone)</string>
@@ -1527,6 +1527,18 @@
     <string name="agent_web_search_hint">Let the assistant search the internet for current facts and name its sources. Off: it answers from what it already knows.</string>
     <string name="agent_search_provider">Search provider</string>
     <string name="agent_search_key">Search API key</string>
+    <string name="agent_web_search_note">Search words go to %1$s, the results to your provider.</string>
+    <string name="agent_search_key_delete">Delete key</string>
+    <string name="agent_search_key_delete_title">Delete the key of %1$s?</string>
+    <string name="agent_search_key_delete_body">The Chat cannot search with %1$s until you enter a key again.</string>
+    <string name="web_no_key">No key is saved for %1$s. Add one in the Chat setup (⚙).</string>
+    <string name="web_key_bad">the key of %1$s has a character no key has (a line break or …). Copy the whole key again from its page</string>
+    <string name="web_key_refused">%1$s refused the search key (HTTP %2$d)</string>
+    <string name="web_limit">%1$s: no credits left, or too many searches (HTTP %2$d)</string>
+    <string name="web_http">%1$s answered HTTP %2$d</string>
+    <string name="web_unreadable">the answer of %1$s could not be read (%2$s)</string>
+    <string name="web_unreachable">could not reach %1$s: %2$s</string>
+    <string name="web_slow">%1$s did not answer within %2$d s</string>
     <string name="shell_unsaved">Unsaved</string>
     <string name="copy">Copy</string>
     <string name="copied">Copied</string>

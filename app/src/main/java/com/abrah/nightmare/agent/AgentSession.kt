@@ -75,6 +75,8 @@ class AgentSession(
     }
 
     @Volatile private var agent: Agent? = null
+    /** [agent] was told of the web search. */
+    private var searches = false
     /** What was said to the model before the app was closed, until an [Agent] has it. */
     @Volatile private var before: org.json.JSONArray? = kept?.history
     /** The person's newest message, their own words only: a picture's description has numbers too. */
@@ -155,13 +157,18 @@ class AgentSession(
                         t.ifEmpty { null },
                     ).joinToString("\n")
                     val onPhone = config.provider == Provider.PHONE
-                    val a = agent ?: Agent(
+                    val search = config.searchNow != null
+                    // ⭐ Web search switched meanwhile: the model is told anew what it can do, and the conversation goes on.
+                    val a = agent?.takeIf { searches == search } ?: Agent(
                         namedAtWork(meter.of(client().also { llm = it })),
-                        meter.of(AgentTools(ctx, core, host, ::ask, attachments = { attachments.toMap() }, stopped = { stopping }, said = { said.takeIf { onPhone } }, offered = { offered }, webSearch = config.webSearch, searchProvider = config.searchProvider, searchKey = AgentConfig.searchKey(ctx, config.searchProvider))),
-                        AgentTools.systemPrompt(language(), config.instructions, webSearch = config.webSearch),
+                        meter.of(AgentTools(
+                            ctx, core, host, ::ask, attachments = { attachments.toMap() }, stopped = { stopping }, said = { said.takeIf { onPhone } }, offered = { offered },
+                            search = ChatSearch({ config.searchNow }, { AgentConfig.searchKey(ctx, it) }),
+                        )),
+                        AgentTools.systemPrompt(language(), config.instructions, webSearch = search),
                         words = { english, said -> said(english, said).orEmpty() },
-                        before = before,
-                    ).also { agent = it; before = null }
+                        before = agent?.sofar() ?: before,
+                    ).also { agent = it; searches = search; before = null }
                     a.send(sent, emit = { item -> withLog(explained(item), a).takeUnless { it is ChatItem.Assistant && it.text.isBlank() }?.let { scope.launch(Dispatchers.Main) { items += it } } }, cancelled = { stopping })
                 }
             } catch (e: Exception) {
@@ -185,7 +192,7 @@ class AgentSession(
         val history = a?.history
         // ⚠ The tools hand the canvas's prompts to the model, and the person's own instructions go with every request.
         val flows = runCatching { host.privateTexts() }.getOrElse { com.abrah.nightmare.RunFacts.privateTexts() }
-        val words = listOf(said, c.instructions) + flows + (0 until (history?.length() ?: 0)).mapNotNull { i ->
+        val words = listOf(said, c.instructions) + flows + ChatLog.searched(history) + (0 until (history?.length() ?: 0)).mapNotNull { i ->
             history?.optJSONObject(i)?.takeIf { it.optString("role") in setOf("user", "assistant") && !it.isNull("content") }?.optString("content")
         }
         val home = runCatching { java.net.URI(c.baseUrl).host }.getOrNull()
@@ -363,9 +370,12 @@ class AgentSession(
     }
 
     fun saveConfig(input: SetupInput) = changing {
-        AgentConfig.save(ctx, input.provider, input.baseUrl, input.model, input.key, input.instructions, input.webSearch, input.searchProvider, input.searchKey)
+        AgentConfig.save(ctx, input.provider, input.baseUrl, input.model, input.key, input.instructions)
+        input.search?.let { AgentConfig.saveSearch(ctx, it.on, it.provider, it.key) }
         input.profileName?.trim()?.takeIf { it.isNotEmpty() }?.let { AgentConfig.saveProfile(ctx, it) }
     }
+
+    fun removeSearchKey(provider: WebSearch.WebProvider) = changing { AgentConfig.removeSearchKey(ctx, provider) }
 
     fun useProfile(name: String) = changing { AgentConfig.useProfile(ctx, name) }
 
@@ -375,9 +385,9 @@ class AgentSession(
      * is sealed to other bytes.
      */
     private fun changing(write: () -> Unit) {
-        val before = AgentConfig.load(ctx) to AgentConfig.key(ctx)
+        val before = AgentConfig.load(ctx).withoutSearch() to AgentConfig.key(ctx)
         write()
-        reload(sameSetup = before == (AgentConfig.load(ctx) to AgentConfig.key(ctx)))
+        reload(sameSetup = before == (AgentConfig.load(ctx).withoutSearch() to AgentConfig.key(ctx)))
     }
 
     fun deleteProfile(name: String) {

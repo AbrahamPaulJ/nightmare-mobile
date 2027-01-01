@@ -2,9 +2,13 @@ package com.abrah.nightmare.agent
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.agent.WebSearch.WebProvider
+import com.abrah.nightmare.ui.canSaveSearch
 import com.abrah.nightmare.ui.canSaveSetup
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -85,12 +89,50 @@ class AgentKeySavedForTest {
         assertFalse(config.keySavedFor(config.provider, config.baseUrl))
     }
 
+    /** ⭐ Web search is off until it is switched on, and only ever for a provider's model with a key for the service. */
     @Test
-    fun webSearchDefaultsOnAndItsSwitchIsKept() {
-        assertTrue(AgentConfig.load(ctx).webSearch)
-        AgentConfig.save(ctx, Provider.CUSTOM, "http://10.0.0.5:1234/v1", "m", null, "", webSearch = false)
+    fun webSearchIsOffUntilSwitchedOnAndNeverForThePhonesModel() {
         assertFalse(AgentConfig.load(ctx).webSearch)
-        AgentConfig.save(ctx, Provider.CUSTOM, "http://10.0.0.5:1234/v1", "m", null, "", webSearch = true)
-        assertTrue(AgentConfig.load(ctx).webSearch)
+        assertNull(AgentConfig.load(ctx).searchNow)
+        AgentConfig.save(ctx, Provider.CUSTOM, "http://10.0.0.5:1234/v1", "m", null, "")
+        AgentConfig.saveSearch(ctx, true, WebProvider.EXA, null)
+        assertNull("no key for it", AgentConfig.load(ctx).searchNow)
+        prefs.edit().putString("search_key_EXA", "sealed").commit()
+        assertEquals(WebProvider.EXA, AgentConfig.load(ctx).searchNow)
+        AgentConfig.save(ctx, Provider.PHONE, "", "", null, "")
+        assertNull("the model on this phone", AgentConfig.load(ctx).searchNow)
+        AgentConfig.save(ctx, Provider.CUSTOM, "http://10.0.0.5:1234/v1", "m", null, "")
+        assertEquals("and back: as it was", WebProvider.EXA, AgentConfig.load(ctx).searchNow)
+    }
+
+    /** ⭐ Each service has its own key and its own "saved"; one removed takes no other along. */
+    @Test
+    fun aSearchKeyIsItsServicesAlone() {
+        prefs.edit().putString("search_key_EXA", "sealed").putString("search_key_TAVILY", "sealed").commit()
+        AgentConfig.saveSearch(ctx, true, WebProvider.EXA, null)
+        val c = AgentConfig.load(ctx)
+        assertEquals(setOf(WebProvider.EXA, WebProvider.TAVILY), c.searchKeys)
+        assertTrue(canSaveSearch(true, WebProvider.TAVILY, "", c))
+        assertFalse("none for this one", canSaveSearch(true, WebProvider.BRAVE, "", c))
+        assertTrue(canSaveSearch(true, WebProvider.BRAVE, "typed", c))
+        assertTrue("off needs none", canSaveSearch(false, WebProvider.BRAVE, "", c))
+        AgentConfig.removeSearchKey(ctx, WebProvider.TAVILY)
+        assertEquals("another's: this one goes on", WebProvider.EXA, AgentConfig.load(ctx).searchNow)
+        AgentConfig.removeSearchKey(ctx, WebProvider.EXA)
+        assertFalse(AgentConfig.load(ctx).webSearch)
+        assertEquals(emptySet<WebProvider>(), AgentConfig.load(ctx).searchKeys)
+    }
+
+    /** ⭐ A named setup neither holds the web search nor changes it. */
+    @Test
+    fun aNamedSetupLeavesTheWebSearchAlone() {
+        AgentConfig.save(ctx, Provider.CUSTOM, "http://10.0.0.5:1234/v1", "m", null, "")
+        prefs.edit().putString("search_key_EXA", "sealed").commit()
+        AgentConfig.saveSearch(ctx, true, WebProvider.EXA, null)
+        AgentConfig.saveProfile(ctx, "home")
+        assertFalse("search" in prefs.getString("profiles", "")!!)
+        AgentConfig.saveSearch(ctx, false, WebProvider.EXA, null)
+        AgentConfig.useProfile(ctx, "home")
+        assertFalse(AgentConfig.load(ctx).webSearch)
     }
 }

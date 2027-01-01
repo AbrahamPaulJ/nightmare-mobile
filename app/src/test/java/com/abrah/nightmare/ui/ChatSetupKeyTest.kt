@@ -1,5 +1,9 @@
 package com.abrah.nightmare.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -61,5 +65,54 @@ class ChatSetupKeyTest {
         box(R.string.agent_model).performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(Provider.OPENAI to null, asked.last())
+    }
+
+    private fun setupOf(config: AgentConfig) = AgentUi(emptyList(), false, config, null, emptyMap(), false, null, null)
+    private val online = AgentConfig(Provider.OPENROUTER, Provider.OPENROUTER.baseUrl, "some/model", hasKey = true)
+
+    /** ⭐ No web search for the model on this phone: nothing of it is in its setup, and Save leaves it as it is. */
+    @Test
+    fun thePhonesModelHasNoWebSearchInItsSetup() {
+        var saved: com.abrah.nightmare.agent.SetupInput? = null
+        rule.setContent { NightmareTheme(darkTheme = true) { AgentSetup(setupOf(online.copy(provider = Provider.PHONE, baseUrl = "", webSearch = true)), AgentActions()) { saved = it } } }
+        rule.onNodeWithText(app.getString(R.string.agent_web_search)).assertDoesNotExist()
+        rule.onNodeWithText(app.getString(R.string.agent_search_provider)).assertDoesNotExist()
+        rule.onNodeWithText(app.getString(R.string.save)).performScrollTo().performClick()
+        assertEquals(null, saved!!.search)
+    }
+
+    /** ⭐ On without a key there is nothing to save; with one typed there is, and it goes with its service. */
+    @Test
+    fun webSearchIsSavedWithAKeyOnly() {
+        var saved: com.abrah.nightmare.agent.SetupInput? = null
+        rule.setContent { NightmareTheme(darkTheme = true) { AgentSetup(setupOf(online), AgentActions()) { saved = it } } }
+        fun save() = rule.onNodeWithText(app.getString(R.string.save)).performScrollTo()
+        save().assertIsEnabled()
+        rule.onNodeWithText(app.getString(R.string.agent_web_search)).performScrollTo().performClick()
+        save().assertIsNotEnabled()
+        box(R.string.agent_search_key).performScrollTo().performTextInput("tvly-typed")
+        save().assertIsEnabled().performClick()
+        assertEquals(com.abrah.nightmare.agent.SearchInput(true, com.abrah.nightmare.agent.WebSearch.WebProvider.TAVILY, "tvly-typed"), saved!!.search)
+    }
+
+    /** ⭐ A key goes after a question, and what was typed elsewhere in the form stays. */
+    @Test
+    fun aSearchKeyIsRemovedAndTheFormStays() {
+        val tavily = com.abrah.nightmare.agent.WebSearch.WebProvider.TAVILY
+        var config by androidx.compose.runtime.mutableStateOf(online.copy(webSearch = true, searchKeys = setOf(tavily)))
+        val removed = mutableListOf<com.abrah.nightmare.agent.WebSearch.WebProvider>()
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                AgentSetup(setupOf(config), AgentActions(onRemoveSearchKey = { removed += it; config = config.copy(webSearch = false, searchKeys = emptySet()) })) {}
+            }
+        }
+        box(R.string.agent_instructions).performScrollTo().performTextInput("in teal")
+        rule.onNodeWithText(app.getString(R.string.agent_search_key_delete)).performScrollTo().performClick()
+        assertEquals("it asks first", 0, removed.size)
+        rule.onNodeWithText(app.getString(R.string.delete)).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(tavily), removed)
+        rule.onNodeWithText("in teal").assertExists()
+        rule.onNodeWithText(app.getString(R.string.agent_search_key_delete)).assertDoesNotExist()
     }
 }

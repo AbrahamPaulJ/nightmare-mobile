@@ -36,6 +36,9 @@ The first time, the agent shows its setup (the ⚙ brings it back):
   cheap and free models). If a reply would cost more than that, the chat asks for a shorter one
   instead of failing. You can still type any model's name.
 - **Your instructions** (optional): added to the agent's own, such as a style, a language, or what is fine.
+- **Web search** (off by default, only with a provider's model): the Chat looks up current facts on the internet and
+  names its sources. Pick a **Search provider** (Tavily, Exa, Perplexity, Brave Search or Serper) and enter your own key for it.
+  Each keeps its own key, stored like the other one; **Delete key** removes it. It is the same for every saved setup.
 - **Save as a setup named…** (optional): keep this provider, model, key and instructions under a
   name; **Saved setups** at the top of the setup switches between them.
 
@@ -64,6 +67,7 @@ thing changed and it keeps the seed. A message you have not sent yet stays in th
 | find and download LoRAs | searches CivitAI (or Hugging Face) for your model's family, downloads one and uses it with its trigger words |
 | delete a LoRA | asks you first |
 | rework a result | feeds it into image to image |
+| search the web, if you switch it on | asks the search service you chose, answers from what it finds and names the pages |
 | find the settings people use with a checkpoint | reads CivitAI: base model, trigger words, sampler, steps, CFG and example prompts from its most-liked pictures |
 
 Its answers are formatted (headings, lists, code); the tools it used fold into one line per
@@ -104,7 +108,7 @@ for another shape ("make this photo 16:9") and the whole photo stays in the fram
 
 With the model on this phone your messages stay on the phone. Otherwise your messages and the tools' answers (the list of your
 models and flows, render results) go to the provider you chose. That is how it thinks. Pictures never leave the phone: one you attach is described
-in words there. When it searches for a LoRA or a checkpoint's settings, the search words go to CivitAI or Hugging Face. Nothing else leaves the phone, and with neither a key nor the model on this phone the chat sends nothing at all.
+in words there. When it searches for a LoRA or a checkpoint's settings, the search words go to CivitAI or Hugging Face. With **Web search** on, the search words the model writes go to the search service you chose, and what it finds goes to your provider. Nothing else leaves the phone, and with neither a key nor the model on this phone the chat sends nothing at all.
 
 What the agent will write is up to the model, its provider and your instructions. Adult and NSFW
 requests included. Nightmare holds one line itself, whatever the model: no sexual content
