@@ -26,8 +26,9 @@ import com.abrah.nightmare.Value
 internal object ObjectBrush {
     const val MODEL = "flux2_klein_4b"
 
-    /** ⚠ All of this is what the trials ran with: another size, step count or sentence is another result. */
+    /** ⚠ The trials painted at 1024; at 768 one view was made, on the S25 in 36 s. Whether all five hold up at 768 is being looked at. */
     const val SIDE = 768
+    /** ⚠ Steps and sentences are the trials' own: another one is another result. */
     const val STEPS = 4
     /** ⭐ A view that was refused is painted again with the next one, then it keeps its old paint. */
     val SEEDS = listOf(42, 43, 44)

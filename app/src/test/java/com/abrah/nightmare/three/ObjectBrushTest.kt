@@ -32,7 +32,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** ⭐ What the engine is sent for one view of an object: exactly what the trials sent, and nothing of the person's own picture settings. */
+/** ⭐ What the engine is sent for one view of an object: the sentences, steps and order of pictures of the trials, and nothing of the person's own picture settings. */
 @RunWith(RobolectricTestRunner::class)
 class ObjectBrushTest {
     private class Sent(
@@ -71,7 +71,7 @@ class ObjectBrushTest {
         // ⚠ The render first, and the photo only where the view is the photo's own: with it a turned head comes back turned to the front.
         assertEquals(views.map { if (it.turn == 0) listOf(Color.RED, Color.BLUE) else listOf(Color.RED) }, host.sent.map { it.refs })
         for (s in host.sent) {
-            assertEquals(listOf(768, 768, 4, 43), listOf(s.w, s.h, s.steps, s.seed))
+            assertEquals(listOf(ObjectBrush.SIDE, ObjectBrush.SIDE, 4, 43), listOf(s.w, s.h, s.steps, s.seed))
             assertEquals(1.0, s.cfg, 0.0)
             assertEquals(1.0, s.denoise, 0.0)
             assertEquals("", s.negative)
@@ -97,9 +97,9 @@ class ObjectBrushTest {
         for (v in views) ObjectBrush.paint(ctx(), v, plain(Color.RED), plain(Color.BLUE), 42)
         assertEquals(listOf(ObjectBrush.key()), asked)
         val key = asked.single()
-        assertEquals(listOf(ObjectBrush.MODEL, 768, 768), listOf(key.model, key.width, key.height))
+        assertEquals(listOf(ObjectBrush.MODEL, ObjectBrush.SIDE, ObjectBrush.SIDE), listOf(key.model, key.width, key.height))
         val type = SdSampler.typeFor(Family.FLUX2, inpaint = false)
-        val fromText = NODE_TYPES.getValue(type).contextKey(Node("t", type, params = mapOf("model" to ObjectBrush.MODEL, "width" to "768", "height" to "768")))!!
+        val fromText = NODE_TYPES.getValue(type).contextKey(Node("t", type, params = mapOf("model" to ObjectBrush.MODEL, "width" to "${ObjectBrush.SIDE}", "height" to "${ObjectBrush.SIDE}")))!!
         assertNotEquals(fromText.memoryBudget, key.memoryBudget)
     }
 
