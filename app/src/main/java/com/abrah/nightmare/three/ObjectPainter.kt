@@ -1,0 +1,153 @@
+package com.abrah.nightmare.three
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.File
+import kotlinx.coroutines.CancellationException
+
+/**
+ * ⭐ The repainting of a finished 3D object (`docs/TRELLIS2.md` §8): pictures of it are painted clean by an edit model and laid back on it.
+ *
+ * ⚠ The object it is given is a finished result and is never written to: whatever fails in here, that one is still there.
+ * ⚠ Nothing in it knows the phone: the small program ([Tool]), the edit model ([Brush]) and the face finder ([Faces]) are handed in.
+ */
+internal class ObjectPainter(private val tool: Tool, private val brush: Brush, private val faces: Faces, private val log: (String) -> Unit) {
+
+    /** The painter program, one command at a time: its `@3d` lines, or an exception with the reason. */
+    fun interface Tool { suspend fun run(vararg args: String): List<String> }
+
+    interface Brush {
+        /** ⭐ Once, before the first picture. ⚠ It may take the place of another engine in memory. */
+        suspend fun load()
+        suspend fun paint(view: ObjectBrush.View, render: Bitmap, photo: Bitmap, seed: Int): Bitmap
+        /** ⭐ Out of memory again. Called when [load] was, however the round ended. */
+        suspend fun free()
+    }
+
+    /** The surest face in a picture, or null: its lower edge as a part of the picture's height. */
+    fun interface Faces { fun lowerEdge(picture: Bitmap): Float? }
+
+    /** [file] null: the object stays as it was. [failed]: what stopped the round before its end, if anything did. */
+    class Painted(val file: File?, val views: List<String>, val of: Int, val failed: Throwable?)
+
+    /**
+     * ⭐ [solid] painted by [photo] (cut out, see-through round the object). [work] is this round's own folder. [onView]: the n-th of m is begun.
+     * ⚠ Throws on a cancel alone.
+     */
+    suspend fun paint(solid: File, photo: Bitmap, work: File, onView: (Int, Int) -> Unit = { _, _ -> }): Painted {
+        fun at(name: String) = File(work, name)
+        val all = ObjectBrush.GROUPS.flatten()
+        val taken = mutableListOf<String>()
+        var layers = emptyList<String>()
+        var laid: File? = null
+        var loaded = false
+        var failed: Throwable? = null
+        var of = all.size
+        var fade = FADE
+        // ⚠ Painted, refused or not needed. A clean body under a blurred face is worse than neither, so a round that stops before this keeps nothing.
+        var headDone = false
+        try {
+            val cutOut = at("cut.png").also { write(photo, it) }
+            tool.run("cut", cutOut.path, at("photo.png").path).let { said ->
+                val base = at("base.glb")
+                tool.run("colour", solid.path, cutOut.path, base.path)
+                var now = base
+                val plain = read(at("photo.png"))
+                val photoHead = headShare(faces.lowerEdge(plain), figure(said))
+                var frontHead: Float? = null
+                var begun = 0
+                for (group in ObjectBrush.GROUPS) {
+                    // ⭐ A head of its own only for what has a face. One of the two without: both at the same share, or the crops would not fit each other.
+                    val views = group.filter { !it.head || photoHead != null || frontHead != null }
+                    of -= group.size - views.size
+                    val both = photoHead != null && frontHead != null
+                    val renders = views.associateWith { v ->
+                        val frame = if (v.head) arrayOf("--head", share(if (both) frontHead!! else HEAD)) else emptyArray()
+                        tool.run("render", now.path, v.name, at(v.name).path, *frame)
+                    }
+                    for (v in views) {
+                        onView(++begun, of)
+                        if (!loaded) { loaded = true; brush.load() }
+                        val beside = if (v.head) {
+                            tool.run("cut", cutOut.path, at("photo-head.png").path, "--head", share(if (both) photoHead!! else HEAD))
+                            read(at("photo-head.png"))
+                        } else plain
+                        val made = taken(v, at(v.name), beside) ?: continue
+                        taken += v.name
+                        if (v.name == FRONT) frontHead = headShare(faces.lowerEdge(made), figure(renders.getValue(v)))
+                        if (v.head) fade = faces.lowerEdge(made)?.plus(FADE_BELOW)?.coerceAtMost(1f) ?: FADE
+                    }
+                    // ⚠ Every later view is painted from what the front laid on.
+                    check(FRONT in taken) { "the front could not be painted" }
+                    val next = all.map { it.name }.filter { it in taken }.sortedBy { if (it == "head") 0 else 1 }
+                    if (next == layers) { headDone = headDone || group.any { it.head }; continue }
+                    val out = at("now-${next.size}.glb")
+                    // ⚠ Always on the ground all views were made for, never on the one before: a view laid on twice would be painted twice.
+                    tool.run("lay", base.path, out.path, *next.map { at(it).path + if (it == "head") ":" + share(fade) else "" }.toTypedArray())
+                    layers = next; now = out; laid = out
+                    headDone = headDone || group.any { it.head }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            log("the repainting stopped: ${e.message ?: e.javaClass.simpleName}")
+            failed = e
+        } finally {
+            if (loaded) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { brush.free() } }
+        }
+        val good = laid?.takeIf { headDone } ?: return Painted(null, emptyList(), of, failed)
+        val done = at("painted.glb")
+        // ⭐ Klein turns some hues; the last step brings the photo's back. Without it the painting is still good.
+        val end = try { tool.run("colour", good.path, at("cut.png").path, done.path, "--only"); done } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+            log("its colours were not matched at the end: ${e.message}"); good
+        }
+        return Painted(end, layers, of, failed)
+    }
+
+    /** ⭐ The picture that passed, or null: painted again with each of [ObjectBrush.SEEDS], then the view keeps its old paint. */
+    private suspend fun taken(v: ObjectBrush.View, stem: File, photo: Bitmap): Bitmap? {
+        val render = read(File(stem.path + ".png"))
+        for (seed in ObjectBrush.SEEDS) {
+            val made = brush.paint(v, render, photo, seed)
+            write(made, File(stem.path + "-new.png"))
+            val said = tool.run("check", stem.path).firstOrNull { it.startsWith("@3d check ") } ?: error("the painter did not say whether ${v.name} is right")
+            // ⚠ An eye drawn into the hair behind a head passes every other rule.
+            val ghost = faces.lowerEdge(made) != null && faces.lowerEdge(render) == null
+            log("${v.name}, seed $seed: ${said.removePrefix("@3d check ")}${if (ghost) ", a face where none was" else ""}")
+            if (number(said, "ok") == 1f && !ghost) return made
+        }
+        log("${v.name} keeps its old paint")
+        return null
+    }
+
+    companion object {
+        private const val FRONT = "front"
+        /** ⭐ The head's part of the figure's height when a face was found in one of the two pictures only. */
+        internal const val HEAD = .55f
+        private const val FADE = .77f
+        private const val BELOW = .04f
+        private const val FADE_BELOW = .02f
+
+        /** ⚠ Pure: from the top of the figure to a little below the face, as a part of its height; null without a face. [figure]: its top and bottom in the picture. */
+        internal fun headShare(lowerEdge: Float?, figure: Pair<Float, Float>): Float? {
+            val (top, bottom) = figure
+            if (lowerEdge == null || bottom <= top) return null
+            return ((lowerEdge - top) / (bottom - top) + BELOW).takeIf { it > BELOW }?.coerceAtMost(1f)
+        }
+
+        internal fun number(line: String, key: String): Float? = line.split(' ').firstOrNull { it.startsWith("$key=") }?.substringAfter('=')?.toFloatOrNull()
+
+        /** `@3d figure top=0.06 bottom=0.94`: where the object stands in the picture just made. */
+        internal fun figure(said: List<String>): Pair<Float, Float> {
+            val l = said.firstOrNull { it.startsWith("@3d figure ") }.orEmpty()
+            return (number(l, "top") ?: 0f) to (number(l, "bottom") ?: 1f)
+        }
+
+        /** ⚠ A dot whatever the phone's language. */
+        private fun share(v: Float) = String.format(java.util.Locale.ROOT, "%.3f", v)
+
+        private fun write(b: Bitmap, to: File) = to.outputStream().use { check(b.compress(Bitmap.CompressFormat.PNG, 100, it)) { "${to.name} could not be written" } }
+        private fun read(f: File): Bitmap = checkNotNull(BitmapFactory.decodeFile(f.path)) { "${f.name} could not be read" }
+    }
+}
