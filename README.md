@@ -47,9 +47,10 @@ models to download, or your own (experimental). The other models need a Snapdrag
 <p align="center"><em>Image to 3D with TRELLIS.2: one photo becomes a 3D model you can turn and save. Made on a Galaxy S25 Ultra in about 6 minutes.</em></p>
 
 <p align="center">
-  <img src="docs/media/app-krea-edit.png" width="98%" alt="Nightmare Mobile's Advanced view sideways: a prompt and a photo of a woman in a café wired into an Image edit node, and the result, the same woman on a snowy mountain trail in a red rain jacket, still holding her coffee">
+  <img src="docs/media/app-krea-edit.png" width="74%" alt="Nightmare Mobile's Advanced view sideways: a prompt and a photo of a woman in a café wired into an Image edit node, and the result in the output node">
+  <img src="docs/media/app-krea-result.webp" width="23.4%" alt="The result: the same woman on a snowy mountain trail at sunrise in a red rain jacket with a backpack, still holding her coffee">
 </p>
-<p align="center"><em>The Advanced view with Krea 2 Identity Edit: the same person in a new scene, in about 3 minutes on a Galaxy S25 Ultra. The photo was made by AI, it shows no real person.</em></p>
+<p align="center"><em>The Advanced view with Krea 2 Identity Edit, and its result: the same person in a new scene, in about 3 minutes on a Galaxy S25 Ultra. The photo was made by AI, it shows no real person.</em></p>
 
 <p align="center">
   <img src="docs/media/app-inpaint.png" width="48%" alt="Nightmare Mobile's Default view on a phone: the prompt and the photo on the left, the settings of Anima Inpaint on the right, Run at the bottom">
