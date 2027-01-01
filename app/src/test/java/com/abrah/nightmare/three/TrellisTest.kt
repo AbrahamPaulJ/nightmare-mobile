@@ -44,6 +44,10 @@ class TrellisTest {
         val unknown = caps(68, "", measured = false)
         assertFalse(unknown.known)
         assertTrue("an unknown chip is offered it, and told that it is not tried", Trellis.offeredOn(unknown) && Trellis.experimentalOn(unknown))
+        try {
+            com.abrah.nightmare.CpuFeatures.i8mmForTest = false
+            assertFalse("its program would die there", Trellis.offeredOn(unknown))
+        } finally { com.abrah.nightmare.CpuFeatures.i8mmForTest = null }
     }
 
     @Test fun sevenFilesOfTheEightBitSet() {
@@ -96,9 +100,13 @@ class TrellisTest {
 
     /** ⭐ The model without its program makes nothing: the card says "Incomplete", and Repair brings the program. */
     @Test fun theProgramBelongsToTheModel() {
+        val zip = File(ctx.cacheDir, "solid-1.zip")
+        java.util.zip.ZipOutputStream(zip.outputStream()).use { z -> z.putNextEntry(java.util.zip.ZipEntry("lib3d_trellis-cli.so")); z.write("abc".toByteArray()); z.closeEntry() }
         val pack = com.abrah.nightmare.music.MusicEngine.Pack(
-            "3D engine", "https://example.org/solid-1.zip", 9L, "", listOf(Triple(SolidEngine.PROGRAM, 3L, "")), "1", "solid-test", ".solid", { "lib3d_$it.so" },
+            "3D engine", "https://example.org/solid-1.zip", zip.length(), sum(zip.readBytes()),
+            listOf(Triple(SolidEngine.PROGRAM, 3L, "")), "1", "solid-test", ".solid", { "lib3d_$it.so" },
         )
+        assertEquals("nothing is here", Trellis.BYTES + pack.bytes, Trellis.missingBytes(ctx, pack))
         Trellis.dir(ctx).mkdirs()
         Trellis.PARTS.forEach { (name, size, _) -> com.abrah.nightmare.sparseFile(Trellis.FILES.file(ctx, name), size) }
         File(Trellis.dir(ctx), ".sha256-ok").writeText(Trellis.PARTS.joinToString("\n") { it.third })
@@ -106,18 +114,14 @@ class TrellisTest {
             assertTrue("a control: all of the model is here", Trellis.isInstalled(ctx, null))
             assertFalse(Trellis.isInstalled(ctx, pack))
             assertTrue(Trellis.partial(ctx, pack))
-            var fetched = 0
-            Trellis.install(ctx, {}, { false }, pack) {
-                fetched++
-                it.dir(ctx).mkdirs()
-                it.file(ctx, SolidEngine.PROGRAM).writeText("abc")
-                it.stamp(ctx).writeText(it.url)
-            }
-            assertEquals(1, fetched)
+            assertEquals("the program alone is asked for, not 6 GB", pack.bytes, Trellis.missingBytes(ctx, pack))
+            com.abrah.nightmare.music.MusicEngine.installFrom(ctx, pack, zip)
+            Trellis.install(ctx, {}, { false }, pack)
+            assertEquals(0L, Trellis.missingBytes(ctx, pack))
             assertTrue(Trellis.isInstalled(ctx, pack) && !Trellis.partial(ctx, pack))
             Trellis.delete(ctx, pack)
             assertFalse("the program goes with its model", pack.dir(ctx).exists() || Trellis.dir(ctx).exists())
-        } finally { Trellis.delete(ctx, pack) }
+        } finally { Trellis.delete(ctx, pack); zip.delete() }
     }
 
     /** ⚠ DINOv3's licence goes with its file: the text is in the app. */
