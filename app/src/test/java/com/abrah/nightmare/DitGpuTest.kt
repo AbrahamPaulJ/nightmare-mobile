@@ -442,7 +442,7 @@ class DitGpuTest {
         assertEquals("a smaller picture stays with the same launch", plain, key(768, 768))
         DeviceProbe.measuredForTest(s25.copy(ramBytes = 15_500_000_000L))
         assertEquals("16 GB: text to image and a small edit share one launch", key(1024, 1024), key(512, 512, "image"))
-        assertEquals("16 GB, short of memory", "2.75", budget(key(1024, 1024), 5 * gb))
+        assertEquals("16 GB, short of memory: the edit's 4 GiB, the launch cannot tell them apart", "4", budget(key(1024, 1024), 5 * gb))
     }
 
     /** ⭐ A model just stopped gives its memory back over a few seconds: a short reading is taken again before it refuses, and no longer than 5 s. */

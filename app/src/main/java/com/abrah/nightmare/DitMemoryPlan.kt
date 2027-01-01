@@ -141,7 +141,7 @@ object DitMemoryPlan {
         val fp = footprint(req, device)
         // ⚠ Not under a Klein 9B edit's own 4 GiB, unless it is as small as the one measured below that ([smallParts]).
         // ⚠ Any budget in the key, not "4" alone: a learned cap changes an edit's, and it must not pass for text to image then.
-        val klein9Edit = keyBudget != null && (fp === KLEIN9 || fp === KLEIN9_SMALL)
+        val klein9Edit = keyBudget != null && fp in KLEIN9_ALL
         val freeRam = when {
             fp == null || klein9Edit && !req.smallParts -> null
             else -> freeRamBudget(if (klein9Edit) KLEIN9 else fp, device.availBytes)
@@ -499,7 +499,7 @@ object DitMemoryPlan {
             // ⚠⚠ TG-030 (a 16 GB 8 Elite Gen 5, 1.6.389): everything the Klein rules do not cover (an import bigger than our 9B)
             // falls through to the import rule, as every FLUX.2 run did up to 1.6.364. Without it a 9.98 GB Klein 9B Q8_0
             // import edited whole from 10.3 GB free and Android killed it loading the DiT (every version since 1.6.365).
-            Family.FLUX2 -> (if (req.gpuWhole) null else kleinFootprint(req, spec)) ?: importFootprint(spec, req.ditBytes)
+            Family.FLUX2 -> (if (req.gpuWhole) null else kleinFootprint(req, spec, big)) ?: importFootprint(spec, req.ditBytes)
             else -> importFootprint(spec, req.ditBytes)
         }
     }
@@ -529,9 +529,9 @@ object DitMemoryPlan {
      * its encoder released (`te=disk`, [ModelSpec.lowram]): 7.90 GB free to 2.08. The 4.58 before it (2026-12-09) was too low. Below that plus [FLOOR] it streams at 2.75 GiB with `all=disk`.
      * Klein 9B has its own, [KLEIN9]. Null for an unknown size and for a DiT bigger than the built-in 9B's: an import, by its size ([importFootprint]).
      */
-    private fun kleinFootprint(req: Request, spec: ModelSpec): Footprint? {
+    private fun kleinFootprint(req: Request, spec: ModelSpec, big: Boolean): Footprint? {
         val dit = req.ditBytes.takeIf { it > 0 } ?: catalogueDitBytes(spec)
-        if (dit in KLEIN4_DIT_MAX..builtInDitBytes(Family.FLUX2)) return if (req.smallParts) KLEIN9_SMALL else KLEIN9
+        if (dit in KLEIN4_DIT_MAX..builtInDitBytes(Family.FLUX2)) return if (big) KLEIN9_16 else if (req.smallParts) KLEIN9_SMALL else KLEIN9
         if (dit !in 1 until KLEIN4_DIT_MAX || req.width <= 0 || req.height <= 0) return null
         val mp = req.width.toLong() * req.height / 1_000_000.0
         return Footprint((KLEIN4_BASE + KLEIN4_PER_MP * mp).toLong(), listOf("2.75" to 0L))
@@ -550,11 +550,19 @@ object DitMemoryPlan {
      */
     private val KLEIN9 = Footprint(7_300_000_000L, listOf("4" to 4_120_000_000L, "2.75" to 3_570_000_000L))
 
+    /**
+     * ⭐ On a 16 GB phone 4 GiB is the one step: an edit there has no budget in its key ([kleinEditBudget]), so its launch looks like text to image's, and an edit
+     * of any size keeps the 4 GiB it has on a 12 GB phone. ⚠ Nothing of this was run on a 16 GB phone.
+     */
+    private val KLEIN9_16 = KLEIN9.copy(rungs = KLEIN9.rungs.take(1))
+
     /** What a run takes in the smallest parts there are, 1.5 GiB: [KLEIN9]. */
     private const val KLEIN9_LEAST = 2_090_000_000L
 
     /** ⭐ …and for text to image up to 1024x1024 two smaller steps. ⚠ 2.75 is not among them: it took 1 GB more than 2 and was no faster ([KLEIN9]). */
     private val KLEIN9_SMALL = KLEIN9.copy(rungs = listOf(KLEIN9.rungs.first(), "2" to 2_610_000_000L, "1.5" to KLEIN9_LEAST))
+
+    private val KLEIN9_ALL: List<Footprint?> = listOf(KLEIN9, KLEIN9_16, KLEIN9_SMALL)
 
     /**
      * ⭐ Whether [req], as the NODE asks it, may go below what Klein 9B's other runs get, no further than was measured: text to image up to 1024x1024
@@ -581,7 +589,7 @@ object DitMemoryPlan {
      * a larger picture or an edit takes more, but what it takes short of memory is not measured, so it is not refused for that.
      */
     fun leastNeeded(req: Request, device: Device): Long? =
-        KLEIN9_LEAST.takeIf { device.known && !device.belowV79 && !req.gpu && footprint(req, device).let { it === KLEIN9 || it === KLEIN9_SMALL } }
+        KLEIN9_LEAST.takeIf { device.known && !device.belowV79 && !req.gpu && footprint(req, device) in KLEIN9_ALL }
 
     /** ⚠ A choice, not a measurement, and YuE2's too ([com.abrah.nightmare.music.MusicModel.YUE_FLOOR]): Android closed the app at 0.53 GB free, 0.86 went well. */
     const val LEAST_FLOOR = 1_000_000_000L
