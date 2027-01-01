@@ -20,7 +20,8 @@ To see what takes the most space, tap **In use first** beside **Installed** and 
 **All** has two more. **Recommended**, after Installed, is the best model of each kind for your
 phone's chip that you do not have yet: best quality, quick edits, anime, the smallest, SDXL and
 video, where the chip runs them. Tap **Why is this recommended?** on a card for what it is best at
-and its download size. **Music** lists the music models, which are in the **Family** list too.
+and its download size. **Music** and **3D** list the music and 3D models you do not
+have yet, which are in the **Family** list too. Once downloaded they are under **Installed** with the rest.
 
 ## Reading a card
 

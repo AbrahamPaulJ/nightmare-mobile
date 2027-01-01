@@ -167,6 +167,8 @@ internal class ModelHit(
     val family: String? = null,
     /** ⭐ Its card cannot run here and nothing of it is: it goes under "Not for this phone" ([hitSections]). */
     val unsupported: Boolean = false,
+    /** ⭐ Its download is running: in All it is under Downloading, as a checkpoint is. */
+    val coming: Boolean = false,
     val show: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 )
 

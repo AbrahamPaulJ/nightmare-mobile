@@ -766,7 +766,7 @@ fun ModelsScreen(
         // ⭐ Music is a MODEL with its own tab and a Use, as LivePortrait is (the user, 2026-12-02: "a Music tab for
         // models with the standard card with Use btn, not in tools").
         val musicCards: () -> List<ModelHit> = { buildList {
-                    if (music != null) add(ModelHit(music.label, MUSIC_WORDS, music.installed, onDisk = music.onDisk, family = MusicFamily.ACE_STEP.name, unsupported = music.unsupported()) {
+                    if (music != null) add(ModelHit(music.label, MUSIC_WORDS, music.installed, onDisk = music.onDisk, family = MusicFamily.ACE_STEP.name, unsupported = music.unsupported(), coming = music.progress != null) {
                         item {
                             MusicModelCard(
                                 music, stringResource(R.string.music_about), busy, onCancel,
@@ -777,7 +777,7 @@ fun ModelsScreen(
                             )
                         }
                     })
-                    if (musicXl != null) add(ModelHit(musicXl.label, MUSIC_WORDS, musicXl.installed, onDisk = musicXl.onDisk, family = MusicFamily.ACE_STEP.name, unsupported = musicXl.unsupported()) {
+                    if (musicXl != null) add(ModelHit(musicXl.label, MUSIC_WORDS, musicXl.installed, onDisk = musicXl.onDisk, family = MusicFamily.ACE_STEP.name, unsupported = musicXl.unsupported(), coming = musicXl.progress != null) {
                         item {
                             MusicModelCard(
                                 musicXl, stringResource(R.string.music_xl_about), busy, onCancel,
@@ -787,7 +787,7 @@ fun ModelsScreen(
                             )
                         }
                     })
-                    if (musicYue != null) add(ModelHit(musicYue.label, MUSIC_WORDS, musicYue.installed, onDisk = musicYue.onDisk, family = MusicFamily.YUE.name, unsupported = musicYue.unsupported()) {
+                    if (musicYue != null) add(ModelHit(musicYue.label, MUSIC_WORDS, musicYue.installed, onDisk = musicYue.onDisk, family = MusicFamily.YUE.name, unsupported = musicYue.unsupported(), coming = musicYue.progress != null) {
                         item {
                             MusicModelCard(
                                 musicYue, stringResource(R.string.music_yue_about), busy, onCancel,
@@ -799,7 +799,7 @@ fun ModelsScreen(
                         }
                     })
                     // ⭐ ACE-Music V1 Flash: its own card, offered only where its NPU route runs (as XL's card).
-                    if (musicFlash != null) add(ModelHit(musicFlash.label, MUSIC_WORDS, musicFlash.installed, onDisk = musicFlash.onDisk, family = MusicFamily.ACE_MUSIC.name, unsupported = musicFlash.unsupported()) {
+                    if (musicFlash != null) add(ModelHit(musicFlash.label, MUSIC_WORDS, musicFlash.installed, onDisk = musicFlash.onDisk, family = MusicFamily.ACE_MUSIC.name, unsupported = musicFlash.unsupported(), coming = musicFlash.progress != null) {
                         item {
                             MusicModelCard(
                                 musicFlash, stringResource(R.string.music_flash_about), busy, onCancel,
@@ -810,7 +810,7 @@ fun ModelsScreen(
                             )
                         }
                     })
-                    if (musicCover != null) add(ModelHit(musicCover.label, MUSIC_WORDS, musicCover.installed, onDisk = musicCover.onDisk, family = MusicFamily.YUE.name, unsupported = musicCover.unsupported()) {
+                    if (musicCover != null) add(ModelHit(musicCover.label, MUSIC_WORDS, musicCover.installed, onDisk = musicCover.onDisk, family = MusicFamily.YUE.name, unsupported = musicCover.unsupported(), coming = musicCover.progress != null) {
                         item {
                             MusicModelCard(
                                 musicCover, stringResource(R.string.music_cover_about), busy, onCancel,
@@ -845,7 +845,7 @@ fun ModelsScreen(
         } }
         val objectCards: () -> List<ModelHit> = {
             listOfNotNull(objects?.row?.let { row ->
-                ModelHit(row.label, "3d model object mesh glb trellis image to 3d", row.installed, onDisk = row.onDisk, family = TRELLIS, unsupported = row.unsupported()) {
+                ModelHit(row.label, "3d model object mesh glb trellis image to 3d", row.installed, onDisk = row.onDisk, family = TRELLIS, unsupported = row.unsupported(), coming = row.progress != null) {
                     item {
                         MusicModelCard(
                             row, stringResource(R.string.trellis_about), busy, onCancel,
@@ -1143,18 +1143,24 @@ fun ModelsScreen(
                     val dlWans = wansOut.filter { it.progress != null }
                     val availRows = sec.available - dlRows.toSet() - recRows
                     val availWans = wansOut - dlWans.toSet() - recRows
-                    val nIn = sec.installed.size + wansIn.size + (if (neoIn != null) 1 else 0)
                     val nOut = availRows.size + availWans.size + (if (neoOut != null) 1 else 0)
-                    // ⭐ Music in All (the user, 2026-12-22): its cards as its own tab draws them, installed or not. ⚠ One this phone cannot
-                    // run is under "Not for this phone" with the others (the user, 2027-01-01), by the hits' own [ModelHit.unsupported].
-                    val (songsNo, songs) = (if (allVideo && picked == null) musicCards() else emptyList()).partition { it.unsupported }
-                    // ⭐ …and the 3D model the same way, under its own heading.
-                    val (objectsNo, objectsOk) = (if (allVideo && picked == null) objectCards() else emptyList()).partition { it.unsupported }
-                    val nNo = sec.unsupported.size + wansNo.size + songsNo.size + objectsNo.size
-                    if (dlRows.isNotEmpty() || dlWans.isNotEmpty()) {
+                    // ⭐ Music and the 3D model in All (the user, 2026-12-22), drawn as their own tabs draw them. What is on the phone is under
+                    // Installed with everything else (the user, 2027-01-01: "Trellis doesnt show up in Installed"), what is coming under
+                    // Downloading, what cannot run here under "Not for this phone"; the rest keeps its own heading.
+                    val songs = hitSections(if (allVideo && picked == null) musicCards() else emptyList())
+                    val objectsAll = hitSections(if (allVideo && picked == null) objectCards() else emptyList())
+                    val hitsIn = songs.installed + objectsAll.installed
+                    val (dlSongs, songsOut) = songs.available.partition { it.coming }
+                    val (dlObjects, objectsOut) = objectsAll.available.partition { it.coming }
+                    val dlHits = dlSongs + dlObjects
+                    val hitsNo = songs.unsupported + objectsAll.unsupported
+                    val nIn = sec.installed.size + wansIn.size + (if (neoIn != null) 1 else 0) + hitsIn.size
+                    val nNo = sec.unsupported.size + wansNo.size + hitsNo.size
+                    if (dlRows.isNotEmpty() || dlWans.isNotEmpty() || dlHits.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.mb_section_downloading)) }
                         items(dlRows, key = { "d_" + it.spec.id }) { card(it, null) }
                         videoCards(null, dlWans)
+                        dlHits.forEach { it.show(this) }
                     }
                     val toolsIn = if (!allVideo || picked != null) emptyList() else installedTools(toolCards()) + faceCards().filter { it.installed } +
                         upscalers.filter { it.installed }.map { u ->
@@ -1164,11 +1170,12 @@ fun ModelsScreen(
                     val sorter: (@Composable () -> Unit)? = if (nIn < 2 && toolsIn.size < 2) null else sortInstalled
                     if (nIn > 0) {
                         item { SectionHeader(stringResource(R.string.mb_section_installed, nIn), trailing = sorter) }
-                        // ⚠ The checkpoints and the video models are one list by size, each still drawn as its own card.
+                        // ⚠ The checkpoints, the video models, the songs' and the 3D one are one list by size, each still drawn as its own card.
                         val cards = buildList<Pair<Long, androidx.compose.foundation.lazy.LazyListScope.() -> Unit>> {
                             for (row in sec.installed) add((row.shownBytes() ?: 0L) to { item(key = "i_" + row.spec.id) { card(row, null) } })
                             if (neoIn != null) add(neoIn.installedBytes to { videoCards(neoIn, emptyList()) })
                             for (wan in wansIn) add(wan.onDisk to { videoCards(null, listOf(wan)) })
+                            for (h in hitsIn) add(h.shownBytes() to h.show)
                         }
                         for ((_, show) in installedSort.of(cards) { it.first }) show(this)
                     }
@@ -1198,21 +1205,20 @@ fun ModelsScreen(
                         items(availRows, key = { "a_" + it.spec.id }) { card(it, null) }
                         videoCards(neoOut, availWans)
                     }
-                    if (songs.isNotEmpty()) {
+                    if (songsOut.isNotEmpty()) {
                         item { SectionHeader(kindLabel(ModelKind.MUSIC)) }
-                        songs.forEach { it.show(this) }
+                        songsOut.forEach { it.show(this) }
                     }
-                    if (objectsOk.isNotEmpty()) {
+                    if (objectsOut.isNotEmpty()) {
                         item { SectionHeader(kindLabel(ModelKind.OBJECTS)) }
-                        objectsOk.forEach { it.show(this) }
+                        objectsOut.forEach { it.show(this) }
                     }
                     notHere(nNo) {
                         items(sec.unsupported, key = { "u_" + it.spec.id }) { card(it, null) }
                         videoCards(null, wansNo)
-                        songsNo.forEach { it.show(this) }
-                        objectsNo.forEach { it.show(this) }
+                        hitsNo.forEach { it.show(this) }
                     }
-                    drawn += nIn + nOut + nNo + dlRows.size + dlWans.size + rec.size + songs.size + objectsOk.size
+                    drawn += nIn + nOut + nNo + dlRows.size + dlWans.size + rec.size + dlHits.size + songsOut.size + objectsOut.size
                     }
                     if (drawn == 0) noMatch()
                     item { androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 16.dp)) }

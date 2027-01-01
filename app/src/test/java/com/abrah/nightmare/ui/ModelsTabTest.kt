@@ -66,7 +66,7 @@ open class ModelsTabTest {
     )
 
     /** Every tool there is; [here]: a pose detector and a ControlNet are on the phone. */
-    private fun models(kind: ModelKind? = null, here: Boolean = false, rows: List<ModelRow> = emptyList(), wans: List<ModelRow> = emptyList(), extras: Boolean = false) {
+    private fun models(kind: ModelKind? = null, here: Boolean = false, rows: List<ModelRow> = emptyList(), wans: List<ModelRow> = emptyList(), extras: Boolean = false, music: ToolRow? = null, trellis: ToolRow? = null) {
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 Surface(color = MaterialTheme.colorScheme.background) {
@@ -75,6 +75,7 @@ open class ModelsTabTest {
                         onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
                         modifier = Modifier.padding(horizontal = 12.dp),
                         initialKind = kind,
+                        music = music, objects = trellis?.let { ObjectModel(it, {}, {}, {}) },
                         livePortrait = if (extras) tool("LivePortrait", 500, true) else null,
                         upscalers = com.abrah.nightmare.UpscalerCatalog.ALL.take(if (extras) 2 else 0).mapIndexed { i, s ->
                             UpscalerRow(s, s.builds.first(), installed = i == 0, onDisk = if (i == 0) 67L shl 20 else 0L)
@@ -282,6 +283,36 @@ open class ModelsTabTest {
         rule.onNodeWithText("Installed tools (2) · 366 MB").performClick()
         rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Pose Detector (MoveNet)"))
         assertEquals(true, top("Canny ControlNet") < top("Pose Detector (MoveNet)"))
+    }
+
+    private fun top3(a: String, b: String, c: String) = listOf(a, b, c).sortedBy { top(it) }
+
+    /** ⭐ The user, 2027-01-01: "Trellis doesnt show up in Installed". What is on the phone is under Installed, a song's model too, and no heading stays over nothing. */
+    @Test @AlsoNarrow
+    fun theSongAnd3dModelsAreUnderInstalled() {
+        val row = video(ModelCatalog.all.first { it.builds.isNotEmpty() }, here = true).copy(selected = true, onDisk = 1L shl 30)
+        models(rows = listOf(row), here = true, music = tool("ACE-Step 1.5", 4000, true), trellis = tool("TRELLIS.2", 9000, true))
+        rule.onNodeWithText("Installed (3)").assertExists()
+        // ⚠ The chip alone; the control below has the heading too.
+        rule.onAllNodesWithText("Music").assertCountEquals(1)
+        rule.onAllNodesWithText("3D").assertCountEquals(1)
+        val name = row.spec.label
+        assertEquals(listOf(name, "ACE-Step 1.5", "TRELLIS.2"), top3("TRELLIS.2", "ACE-Step 1.5", name))
+        rule.onNodeWithText("In use first").performClick()
+        rule.onNodeWithText("Largest first").performClick()
+        assertEquals(listOf("TRELLIS.2", "ACE-Step 1.5", name), top3(name, "ACE-Step 1.5", "TRELLIS.2"))
+        capture("models-tab-installed-songs-3d")
+    }
+
+    /** ⚠ The control: not here, each keeps its own heading, and one that is coming is under Downloading. */
+    @Test
+    fun aSongModelThatIsComingIsUnderDownloading() {
+        models(music = tool("ACE-Step 1.5", 4000), trellis = tool("TRELLIS.2", 9000).copy(progress = com.abrah.nightmare.ModelInstaller.Progress("x", 1, 2)))
+        rule.onAllNodesWithText("Installed (", substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText("Music").assertCountEquals(2)
+        rule.onAllNodesWithText("3D").assertCountEquals(1)
+        assertTrue(top("Downloading") < top("TRELLIS.2"))
+        assertTrue(top("TRELLIS.2") < top("ACE-Step 1.5"))
     }
 
     /** ⚠ With one model and one tool there is nothing to sort; with no model the choice is on the tools' own header. */
