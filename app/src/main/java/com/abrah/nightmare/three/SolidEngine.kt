@@ -206,9 +206,12 @@ object SolidEngine {
                     is SolidLine.Stage -> {
                         stage = said
                         onProgress(Ops.Progress(0, said.steps, 0L, phase = said.words))
-                        room(said, freeRam, roomWaitMs)
+                        // ⭐ A second colouring is a stage it can do without: no room is a "no", and it goes on with the first. Any other ends the run here.
+                        val no = noRoom(said, freeRam, roomWaitMs)
+                        if (no != null && !said.again) throw IllegalStateException(no)
+                        if (no != null) log("[no second colouring: $no]")
                         // ⚠ It may have ended in the meantime: its last lines say why, not this pipe.
-                        runCatching { p.outputStream.run { write("go\n".toByteArray()); flush() } }
+                        runCatching { p.outputStream.run { write((if (no == null) "go\n" else "no\n").toByteArray()); flush() } }
                         movedAt = System.nanoTime(); heardAt = movedAt
                     }
                     is SolidLine.Step -> stage?.let { onProgress(Ops.Progress(said.step, said.of, 0L, phase = it.words)) }
@@ -230,12 +233,12 @@ object SolidEngine {
         return Made(made.triangles, ((System.nanoTime() - began) / 1_000_000_000).toInt())
     }
 
-    /** ⭐ Waits a little for [stage]'s memory, then says no in one line ([MusicModel.ramRefusal]). */
-    private suspend fun room(stage: SolidLine.Stage, freeRam: () -> Long, waitMs: Long) {
+    /** ⭐ Waits a little for [stage]'s memory: null when it is there, else why not, in one line ([MusicModel.ramRefusal]). */
+    private suspend fun noRoom(stage: SolidLine.Stage, freeRam: () -> Long, waitMs: Long): String? {
         val until = System.nanoTime() + waitMs * 1_000_000
         while (true) {
-            val no = MusicModel.ramRefusal(Trellis.LABEL, stage.needMb.toLong() shl 20, freeRam(), FLOOR) ?: return
-            if (System.nanoTime() >= until) throw IllegalStateException(no)
+            val no = MusicModel.ramRefusal(Trellis.LABEL, stage.needMb.toLong() shl 20, freeRam(), FLOOR) ?: return null
+            if (System.nanoTime() >= until) return no
             kotlinx.coroutines.delay(minOf(500L, waitMs.coerceAtLeast(1)))
         }
     }

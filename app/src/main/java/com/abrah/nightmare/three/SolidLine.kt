@@ -4,8 +4,11 @@ package com.abrah.nightmare.three
 internal sealed interface SolidLine {
     data class Start(val version: Int) : SolidLine
 
-    /** ⭐ Stage [n] of [of] is about to load: it takes [needMb], and has [steps], 0 for none. */
-    data class Stage(val n: Int, val of: Int, val name: String, val needMb: Int, val steps: Int) : SolidLine {
+    /**
+     * ⭐ Stage [n] of [of] is about to load: it takes [needMb], and has [steps], 0 for none. [again]: the object is painted already and came out nearly
+     * black, so this stage is run once more; the program can do without it.
+     */
+    data class Stage(val n: Int, val of: Int, val name: String, val needMb: Int, val steps: Int, val again: Boolean = false) : SolidLine {
         /** ⭐ For the run line, in the person's words ([com.abrah.nightmare.phaseText] has the other languages). A stage and its decoder are one. */
         val words: String get() = when (name.removeSuffix("_decode")) {
             "look" -> "reading the picture"
@@ -33,7 +36,7 @@ internal sealed interface SolidLine {
             return when (w[1]) {
                 "start" -> num("version")?.let { Start(it.toInt()) }
                 "stage" -> part(w.getOrNull(2))?.let { (n, of) ->
-                    Stage(n, of, w.getOrNull(3) ?: return null, (num("need") ?: return null).toInt(), (num("steps") ?: return null).toInt())
+                    Stage(n, of, w.getOrNull(3) ?: return null, (num("need") ?: return null).toInt(), (num("steps") ?: return null).toInt(), again = num("again") == 1L)
                 }
                 "step" -> part(w.getOrNull(2))?.let { (i, of) -> Step(i, of) }
                 // ⚠ A stage that ended moved on, and has nothing to show: the next one speaks for itself.
