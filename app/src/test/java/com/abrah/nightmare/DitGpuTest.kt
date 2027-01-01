@@ -444,6 +444,23 @@ class DitGpuTest {
         assertEquals("16 GB, short of memory: the edit's 4 GiB, the launch cannot tell them apart", "4", budget(key(1024, 1024), 5 * gb))
     }
 
+    /** ⭐ The Krea edit NODE says which of its runs fit the smaller parts ([DitMemoryPlan.smallParts]): an edit and a picture from a prompt up to 1024x1024, one launch. */
+    @Test
+    fun aKreaEditNodeAsksForTheSmallerPartsUpTo1024() {
+        val s25 = DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11_500_000_000L)
+        fun small(id: String, w: Int, h: Int, vararg wires: String) = SdSampler.KREA2_EDIT.contextKey(
+            Node("a", SdSampler.KREA2_EDIT.name, mapOf("model" to id, "width" to "$w", "height" to "$h"), wires.associateWith { Source("p", "image") }),
+        ).smallParts
+        for (id in listOf("krea2_edit", "krea2_identity_edit")) {
+            DeviceProbe.measuredForTest(s25)
+            assertTrue(id, small(id, 768, 768, "image"))
+            assertTrue(id, small(id, 1024, 1024))
+            assertFalse("$id, large without a photo", small(id, 1536, 1536))
+            DeviceProbe.measuredForTest(s25.copy(ramBytes = 15_500_000_000L))
+            assertFalse("$id on 16 GB", small(id, 768, 768, "image"))
+        }
+    }
+
     /** ⭐ A model just stopped gives its memory back over a few seconds: a short reading is taken again before it refuses, and no longer than 5 s. */
     @Test
     fun aShortReadingIsTakenAgainBeforeItRefuses() {
