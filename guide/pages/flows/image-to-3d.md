@@ -60,7 +60,7 @@ The info button on a result shows its triangles, its seed and the time it took.
 
 ## Repaint with Klein 4B
 
-<!-- OPEN --> **[OPEN: this section stays only if the repainting is in the release. It has not run in the app on a phone yet.]**
+<!-- OPEN --> **[OPEN: this section stays only if the repainting is in the release. It has not run in the app on a phone yet. People from a photo do not come out well yet: say nothing good about them here.]**
 
 Small things such as eyes, buttons and trims can be blurred or missing on the finished 3D model. Turn on **Repaint with Klein 4B** under **Post-processing** on the output, and FLUX.2 Klein 4B
 paints it from five sides, and the app lays that paint onto it.
