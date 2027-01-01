@@ -657,9 +657,9 @@ fun CanvasScreen(
     }
     // ⚠ Only where a node page belongs: the Nodes view draws it inline, Graph as a sheet.
     if (mainView == com.abrah.nightmare.MainView.GRAPH || mainView == com.abrah.nightmare.MainView.NODES) androidx.compose.runtime.CompositionLocalProvider(LocalRunShare provides runStatus.share()) { NodeInspector(
-        // ⭐⭐ A Default view run: the output page shows the run's FRAME, log inside ([RunFrame]).
+        // ⭐⭐ A run: the output page shows its FRAME, log inside ([RunFrame]), in Advanced as in the Default view (Abraham, 2027-01-01).
         // The pages stay — the run opens on the output, and a swipe still leaves it (2026-10-10).
-        runFrame = runLog.takeIf { mainView == com.abrah.nightmare.MainView.NODES && it.running },
+        runFrame = runLog.takeIf { it.running },
         runFrameAspect = runAspect(state.workflow.graph, types),
         state = state,
         types = types,

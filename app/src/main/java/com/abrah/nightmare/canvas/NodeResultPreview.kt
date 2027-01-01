@@ -125,7 +125,7 @@ internal fun NodeResultPreview(
             )
         }
     } }
-    // ⭐⭐ While a Default view run goes, the output page shows the run where its picture will
+    // ⭐⭐ While a run goes, the output page shows the run where its picture will
     // be — the frame at the render's shape, log inside, no popup ([RunFrame], 2026-10-10).
     // ⭐ With a frame of the picture forming, the frame shows IT under a slim progress line ([OutputSlot.FORMING]).
     // ⭐ Enlarging: the icons and the arrows keep their places, dimmed (the save icon alone works, [PictureActions]), so pressing Upscale moves nothing (the user, 2026-12-22).
