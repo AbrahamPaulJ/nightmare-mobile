@@ -97,11 +97,13 @@ class DitMemoryPlanCasesTest {
         Case("Saved #7722 / 1.6.276", 75, gb12, 5 * gb, "fibo2_edit_turbo", 960, 1280, pictures = 1,
             expect = "budget=2.75 tile=16 refcap", why = "2.25 failed at segment 3/47; the untiled encode was the cause"),
         // ── v79+: RAM and free RAM ──
-        Case("GitHub #161 S25 Ultra", 79, gb12, 5 * gb, "flux2_klein_4b", 960, 1344, pictures = 1, expect = "budget=4 disk tile=16"),
-        Case("1.6.226 S25", 79, gb12, 6 * gb, "flux2_klein_4b", 576, 1024, pictures = 1, expect = "budget=4 disk",
-            why = "reaped unbudgeted at 6.3 GB free"),
-        Case("1.6.226 S25, 512² edit", 79, gb12, 6 * gb, "flux2_klein_4b", 512, 512, pictures = 1, expect = "whole nodisk",
-            why = "renders unbudgeted in 20 s"),
+        // ⚠ These three said 4, 4 and whole: the table handed the launch the pictures, which the app never does ([DitMemoryPlan.plan]). In the app an
+        // edit has followed Klein 4B's free-memory rule since that came (GitHub #170), and 2.75 GiB rendered it (1.6.226, 138 s against 127 at 4).
+        Case("GitHub #161 S25 Ultra", 79, gb12, 5 * gb, "flux2_klein_4b", 960, 1344, pictures = 1, expect = "budget=2.75 disk tile=16"),
+        Case("1.6.226 S25", 79, gb12, 6 * gb, "flux2_klein_4b", 576, 1024, pictures = 1, expect = "budget=2.75 disk",
+            why = "unbudgeted it was reaped 7 s into the edit from 6.3 GB free"),
+        Case("1.6.226 S25, with room", 79, gb12, 8 * gb, "flux2_klein_4b", 576, 1024, pictures = 1, expect = "budget=4 disk"),
+        Case("1.6.226 S25, 512² edit", 79, gb12, 6 * gb, "flux2_klein_4b", 512, 512, pictures = 1, expect = "budget=2.75 disk"),
         Case("Saved #7754 16 GB Krea", 79, gb16, 7_900_000_000L, "krea2_turbo", 1024, 1024, expect = "budget=5"),
         Case("Saved #7440 16 GB Fibo", 79, gb16, 7_000_000_000L, "fibo2_edit_turbo", 1024, 1024, expect = "budget=4"),
         Case("Saved #7193 12 GB realme", 79, gb12, 4_600_000_000L, "z_image_turbo", 1024, 1024, expect = "budget=4 disk"),

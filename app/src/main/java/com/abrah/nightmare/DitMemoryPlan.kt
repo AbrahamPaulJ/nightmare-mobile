@@ -490,11 +490,11 @@ object DitMemoryPlan {
                     if (spec.family == Family.ZIMAGE) it else it.copy(rungs = it.rungs.filter { r -> r.first != "4" } + listOf("4" to (if (big) IDEOGRAM_4_COST else IDEOGRAM12_4_COST), "2.75" to 0L))
                 }
             // ⭐ Klein 4B (GitHub #170): measured whole, it took a 12 GB Fold from 5.4 GB free to 534 MB at 1024² and lmkd
-            // closed the app; text to image only here (an edit's budget comes first, [kleinEditBudget]).
-            // ⚠⚠ TG-030 (a 16 GB 8 Elite Gen 5, 1.6.389): everything the Klein 4B rule does not cover (an edit, a 9B-sized DiT)
+            // closed the app. An edit follows it too, under its own 4 GiB at most ([kleinEditBudget]; Klein 9B's keeps that, [launch]).
+            // ⚠⚠ TG-030 (a 16 GB 8 Elite Gen 5, 1.6.389): everything the Klein rules do not cover (an import bigger than our 9B)
             // falls through to the import rule, as every FLUX.2 run did up to 1.6.364. Without it a 9.98 GB Klein 9B Q8_0
             // import edited whole from 10.3 GB free and Android killed it loading the DiT (every version since 1.6.365).
-            Family.FLUX2 -> (if (req.gpuWhole || req.pictures > 0) null else kleinFootprint(req, spec)) ?: importFootprint(spec, req.ditBytes)
+            Family.FLUX2 -> (if (req.gpuWhole) null else kleinFootprint(req, spec)) ?: importFootprint(spec, req.ditBytes)
             else -> importFootprint(spec, req.ditBytes)
         }
     }
