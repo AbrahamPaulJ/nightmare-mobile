@@ -10,7 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** ⭐ [LoraRowRule]: the engine's rule for a LoRA is left out on an 8 Gen 2 until its NPU stops in a run with one, then it holds for good. */
+/** ⭐ [LoraRowRule]: the engine's rule for a LoRA is left out on an 8 Gen 2 until its NPU stops in a run with one, then the rule is back. */
 @RunWith(RobolectricTestRunner::class)
 class LoraRowRuleTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -25,14 +25,15 @@ class LoraRowRuleTest {
         " 70386.9ms [ ERROR ] [dit] util.cpp:634  - ggml-hex: HTP0 dspqueue error 0x00000027: the NPU process stopped",
     )
 
-    private fun learned(vararg lines: String, dropped: Boolean = true, tail: List<String> = stop, doubt: Boolean = false): Boolean {
+    private fun learned(vararg lines: String, dropped: Boolean = true, tail: List<String> = stop): Boolean {
         lines.forEach(LoraRowRule::line)
-        return LoraRowRule.learn(context, dropped, tail, doubt)
+        return LoraRowRule.learn(context, dropped, tail)
     }
 
     @Before
     fun clean() {
         context.getSharedPreferences("lora_row_rule", Context.MODE_PRIVATE).edit().clear().commit()
+        LoraRowRule.restarted()
     }
 
     @Test
@@ -58,17 +59,16 @@ class LoraRowRuleTest {
         assertTrue("the kept lines need not hold the LoRA's own", learned(request, lora))
     }
 
-    /** ⚠ After a Cancel or a crash one stop is no proof, the second is: each stop is a crash itself, so without that it would never be learned. */
+    /** ⭐ One chance stop slows the phone until the app starts again, the second one for as long as the engine is the same. */
     @Test
-    fun aDoubtfulStopTeachesOnlyTheSecondTime() {
-        assertFalse(learned(request, lora, doubt = true))
-        assertTrue(learned(request, lora, doubt = true))
-    }
-
-    @Test
-    fun itIsLearnedOnceAndForGood() {
+    fun oneStopHoldsUntilTheAppStartsAgainTheSecondForGood() {
         assertTrue(learned(request, lora))
+        assertTrue("Run again gets the picture", LoraRowRule.holds(context))
+        assertFalse("nothing new while it holds", learned(request, lora))
+        LoraRowRule.restarted()
+        assertFalse("tried again", LoraRowRule.holds(context))
+        assertTrue(learned(request, lora))
+        LoraRowRule.restarted()
         assertTrue(LoraRowRule.holds(context))
-        assertFalse("not twice", learned(request, lora))
     }
 }

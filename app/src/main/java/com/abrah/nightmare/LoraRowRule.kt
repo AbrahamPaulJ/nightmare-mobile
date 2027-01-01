@@ -3,7 +3,8 @@ package com.abrah.nightmare
 import android.content.Context
 
 /**
- * ⭐⭐ The engine's old rule for a LoRA below v75, left out until this phone's NPU stops in a run with one; from then on it holds here for good.
+ * ⭐⭐ The engine's old rule for a LoRA below v75, left out on an 8 Gen 2 (Abraham, 2027-01-01) until this phone's NPU stops in a run with one.
+ * One stop puts the rule back until the app starts again, so "Run again" gives the picture; the second one, for as long as the engine is the same.
  *
  * The rule (`dit/107`, GitHub #176: Klein 9B with any LoRA stopped the NPU of an S23 Ultra) keeps a product whose input rows are over 65,535 bytes off the
  * matrix unit while a LoRA is live, and such a one then lands on the processor: 16,384 numbers a row in Klein 9B and Krea 2. The copy of those rows that
@@ -14,7 +15,7 @@ import android.content.Context
 object LoraRowRule {
     const val KEY = "GGML_HEXAGON_WIDE_ROW_RULE"
     private const val PREFS = "lora_row_rule"
-    private const val HOLDS = "holds"
+    private const val STOPS = "stops"
 
     /**
      * ⚠ Pure: the chips it may be left out on, those the S25 was held to: v73 with the 16-bit matrix unit and 8 MB of fast memory (8 Gen 2, 7+ Gen 3). Not the
@@ -26,7 +27,19 @@ object LoraRowRule {
     /** ⚠ Pure: what a DiT launch gets. */
     fun env(caps: DeviceProbe.Caps, holds: Boolean): Map<String, String> = if (!holds && mayDrop(caps)) mapOf(KEY to "0") else emptyMap()
 
-    fun holds(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(HOLDS, false)
+    /** ⭐ Stopped once since the app started. ⚠ Not kept: one chance stop must not slow a phone for good, and the rule costs a factor of four to eleven. */
+    @Volatile
+    private var stoppedNow = false
+
+    fun holds(context: Context): Boolean = stoppedNow || stops(context) >= 2
+
+    /** ⚠ Counted for the engine they happened with: a new one is tried again. */
+    private fun stops(context: Context): Int = prefs(context).getInt(STOPS + DitEngine.npuPin, 0)
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** ⚠ For tests: the app starts again. */
+    internal fun restarted() { stoppedNow = false }
 
     /**
      * ⭐ The newest request has a LoRA: noted as the engine's lines come in ([BackendProcess]). ⚠ Not looked up afterwards: the app keeps 400 lines and one
@@ -49,14 +62,11 @@ object LoraRowRule {
 
     private val WORDS = listOf("the NPU process stopped", "dspqueue_read failed", "dspqueue_write failed", "the NPU has not answered for")
 
-    /** ⭐ A stop in the first launch after a Cancel or a crash teaches nothing by itself (the map failures' rule, GitHub #154); the next one does, or it would never be learned. */
-    private var doubted = false
-
-    /** ⭐ True when this run taught it, then the caller stops the engine. [dropped]: that launch ran without the rule; [doubt]: it followed a Cancel or a crash. False stops a loop. */
-    fun learn(context: Context, dropped: Boolean, launch: List<String>, doubt: Boolean = false): Boolean {
+    /** ⭐ True when this run taught it, then the caller stops the engine. [dropped]: that launch ran without the rule. False stops a loop. */
+    fun learn(context: Context, dropped: Boolean, launch: List<String>): Boolean {
         if (!dropped || !loraInRequest || holds(context) || !stopped(launch)) return false
-        if (doubt && !doubted) { doubted = true; return false }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(HOLDS, true).apply()
+        stoppedNow = true
+        prefs(context).edit().putInt(STOPS + DitEngine.npuPin, stops(context) + 1).apply()
         return true
     }
 }
