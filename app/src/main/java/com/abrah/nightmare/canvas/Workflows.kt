@@ -122,10 +122,19 @@ private fun ctxKeyParams(
  * ⚠ [com.abrah.nightmare.PromptNode]'s widgets default the same way, for a
  * node dragged from the palette.
  */
-private fun promptParams(): Map<String, String> = mapOf(
-    "prompt" to SelectedModel.spec.starterPrompt,
-    "negative" to SelectedModel.spec.starterNegative,
+private fun promptParams(spec: com.abrah.nightmare.ModelSpec = SelectedModel.spec): Map<String, String> = mapOf(
+    "prompt" to spec.starterPrompt,
+    "negative" to spec.starterNegative,
 )
+
+/** ⭐ The family Text to image opens on: the selected one, and Krea 2 itself for an editor made of it ([com.abrah.nightmare.SdSampler.editsOnly]). */
+private fun textFamily(): com.abrah.nightmare.Family =
+    SelectedModel.spec.family.let { if (com.abrah.nightmare.SdSampler.editsOnly(it)) com.abrah.nightmare.Family.KREA2 else it }
+
+/** ⭐ …and the model whose starting prompt it has. */
+private fun textSpec(): com.abrah.nightmare.ModelSpec =
+    if (textFamily() == SelectedModel.spec.family) SelectedModel.spec
+    else ModelCatalog.byId(ctxKeyParams(want = textFamily()).getValue("model")) ?: SelectedModel.spec
 
 /**
  * The workflow the app opens with.
@@ -143,10 +152,10 @@ fun defaultWorkflow(): Workflow = Workflow(
         listOf(
             // ⭐ THE prompt, and it carries TEXT (docs/ARCHITECTURE.md §5.7).
             // First in the chain because it is the first thing anyone changes.
-            Node("prompt", "core.prompt", params = promptParams()),
+            Node("prompt", "core.prompt", params = promptParams(textSpec())),
             Node(
-                "generate", samplerType(),
-                params = ctxKeyParams() + mapOf(
+                "generate", samplerType(family = textFamily()),
+                params = ctxKeyParams(want = textFamily()) + mapOf(
                     // ⚠⚠ **No `steps` here, deliberately** -- the node's own
                     // default (20) applies, which is DreamUI's default too.
                     //
@@ -558,6 +567,8 @@ val RECIPES: List<Recipe> = listOf(
         "txt2img", "Text to image",
         "A prompt in, a picture out. The one to start with.",
         ::defaultWorkflow,
+        // ⚠ Not for a model made to change a picture alone: the two Krea 2 edits.
+        families = com.abrah.nightmare.Family.entries.filter { !com.abrah.nightmare.SdSampler.editsOnly(it) }.toSet(),
         section = PICTURES,
         anyChip = true,
         labelRes = R.string.flow_txt2img_name,

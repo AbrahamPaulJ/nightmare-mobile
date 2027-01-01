@@ -1558,7 +1558,7 @@ internal fun NodeInspectorBody(
                     installedModels.filter { c ->
                         com.abrah.nightmare.ModelCatalog.byId(c.id)?.let { com.abrah.nightmare.SdSampler.takes(inpaint, it, com.abrah.nightmare.DeviceProbe.caps()) }
                             ?: (!inpaint || com.abrah.nightmare.SdSampler.canInpaint(c.family))
-                    }
+                    }.filter { c -> com.abrah.nightmare.SdSampler.listed(c.family, node.inputs["image"] != null, c.id == node.params["model"]) }
                 },
                 currentId = node.params["model"].orEmpty(),
                 onPick = { onSetModel(nodeId, it) },
