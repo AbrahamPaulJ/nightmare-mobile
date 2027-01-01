@@ -1511,10 +1511,12 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         if (spec?.isDit != true) return say("dit_bench needs a DiT model; $id is not one", bad = true)
         val mode = parts.getOrNull(0)?.trim().orEmpty()
         val steps = parts.getOrNull(1)?.trim()?.toIntOrNull()
-        if (mode !in setOf("t2i", "edit") || steps == null) return say("dit_bench: arg is t2i|edit,<steps>[,<model id>[,<cfg>]]", bad = true)
+        if (mode !in setOf("t2i", "edit") || steps == null) return say("dit_bench: arg is t2i|edit,<steps>[,<model id>[,<cfg>[,<WxH>]]]", bad = true)
         // ⭐ An optional fourth part is the CFG (1 when absent): a base model, e.g. Anima 2.9B, wants 3.5 to 5.
         val cfg = parts.getOrNull(3)?.trim()?.toDoubleOrNull() ?: 1.0
-        val res = if (spec.id == SelectedModel.id) SelectedModel.res else spec.native
+        // ⭐ …and a fifth the size: a model that is only named is rendered at it, the selection is left alone.
+        val res = parts.getOrNull(4)?.let { Res.fromLabel(it.trim()) ?: return say("dit_bench: no size in \"$it\"", bad = true) }
+            ?: if (spec.id == SelectedModel.id) SelectedModel.res else spec.native
         val dir = java.io.File(ctx.getExternalFilesDir(null), "dit_bench").apply { mkdirs() }
         // ⭐ Diagnostic: `dit_bench/prompt.txt` is a tester's own render: its seed, its negative, then its prompt, a line each.
         val custom = java.io.File(dir, "prompt.txt").takeIf { it.isFile }?.readLines()?.takeIf { it.size >= 3 }
