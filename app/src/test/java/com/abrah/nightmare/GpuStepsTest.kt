@@ -139,7 +139,7 @@ class GpuStepsTest {
 
     @Test fun `a model whose weights are gone is not whole`() {
         assertEquals(GpuSteps.ROWS, GpuSteps.lacks(tmp.root))
-        java.io.RandomAccessFile(File(tmp.root, GpuSteps.ROWS), "rw").use { it.setLength(GpuSteps.ROWS_BYTES) }
+        sparseFile(File(tmp.root, GpuSteps.ROWS), GpuSteps.ROWS_BYTES)
         assertNull(GpuSteps.lacks(tmp.root))
     }
 

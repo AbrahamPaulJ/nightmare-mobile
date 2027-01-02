@@ -23,6 +23,9 @@ import org.robolectric.shadows.ShadowPowerManager
 @RunWith(RobolectricTestRunner::class)
 class ApiRunWakeLockTest {
 
+    /** ⚠ A run another class left under way holds a lock of ITS phone: this one would renew that and make none here. */
+    @org.junit.Before fun fresh() { com.abrah.nightmare.RunWakeLock.resetForTest() }
+
     @Test(timeout = 30_000)
     fun theLaunchBeforeAnApiRenderHoldsTheWakeLock() {
         val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()

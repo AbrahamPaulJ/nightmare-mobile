@@ -201,13 +201,13 @@ class H3PartsTest {
     @Test
     fun everyPinnedEngineNamesItsInterface() {
         val urls = Regex("https://[^\"]+/dit-engine-[^\"]+\\.zip").findAll(File("src/main/java/com/abrah/nightmare/DitEngine.kt").readText()).map { it.value }.toList()
-        assertEquals("$urls", 3, urls.size)
+        assertEquals("$urls", 4, urls.size)
         // ⚠ Not one number for all: `dit/301` is in the NPU engine alone, and the backend asks for its own interface, then for the oldest.
         val header = File("../backend/src/DitEngine.h").readText()
         fun said(name: String) = Regex("#define $name (\\d+)").find(header)!!.groupValues[1].toInt()
         val newest = said("DIT_ENGINE_ABI_VERSION")
         val spoken = said("DIT_ENGINE_ABI_OLDEST")..newest
         urls.forEach { assertTrue("$it: the backend speaks $spoken", DitEngine.interfaceOf(it) in spoken) }
-        assertEquals("the NPU engine is the backend's own", listOf(newest), urls.filter { "-gpu" !in it }.map { DitEngine.interfaceOf(it) })
+        assertEquals("the NPU engine and its build for older cores are the backend's own", listOf(newest, newest), urls.filter { "-gpu" !in it }.map { DitEngine.interfaceOf(it) })
     }
 }

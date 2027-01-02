@@ -48,8 +48,10 @@ class AdvancedRunFrameTest {
         }
         fun lines() = rule.onAllNodesWithText("reading the prompt", substring = true)
         lines().assertCountEquals(0)
+        // ⚠ Twelve seconds in: at its first millisecond the clock said 0 or 1 ms, as the tests before it left the time.
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(20))
         rule.runOnIdle {
-            log = RunLogState(lines = listOf(RunLine("generate", "reading the prompt")), now = "Text to image", step = 9 to 22, startedAtMs = android.os.SystemClock.elapsedRealtime().coerceAtLeast(1))
+            log = RunLogState(lines = listOf(RunLine("generate", "reading the prompt")), now = "Text to image", step = 9 to 22, startedAtMs = android.os.SystemClock.elapsedRealtime() - 12_040)
         }
         rule.waitForIdle()
         lines().assertCountEquals(1)
