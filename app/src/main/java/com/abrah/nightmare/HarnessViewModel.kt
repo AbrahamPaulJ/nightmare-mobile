@@ -16000,7 +16000,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     internal fun <T> runAnswering(label: String, made: kotlinx.coroutines.CompletableDeferred<T>, block: suspend () -> Unit): String? {
         val refused = run(label, block = block)
         // ⚠ Does nothing to an answer already given.
-        if (refused == null) runJob?.invokeOnCompletion { made.completeExceptionally(PostLooks.Cancelled()) }
+        // ⚠ No job: the run has ended already, before [run] came back.
+        if (refused == null) { runJob?.invokeOnCompletion { made.completeExceptionally(PostLooks.Cancelled()) } ?: made.completeExceptionally(PostLooks.Cancelled()) }
         return refused
     }
 
@@ -16523,6 +16524,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     private var runJob: kotlinx.coroutines.Job? = null
 
+    /** Where a run takes the engine and the wake lock. A test gives one that ends at once, as a fast IO thread does now and then. */
+    internal var startsOn: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO
+
     /** True while a run is in flight and can be stopped. */
     val canCancel: Boolean get() = busy
 
@@ -16659,6 +16663,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private var slowUpscaleAtCancel = false
 
     @androidx.annotation.VisibleForTesting
+    @androidx.annotation.MainThread
     internal fun run(
         label: String,
         /** ⭐ The catalogue models this run loads, when the caller knows them ([runsBesideDownload]). */
@@ -16723,14 +16728,22 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         var cancelled = false
         // ⭐ What THIS run ended on, for [alertFailure]: [runError] may be an older run's.
         var threw: String? = null
-        runJob = viewModelScope.launch {
+        // ⚠ UNDISPATCHED: its first line has run when `launch` returns, also from inside another coroutine on this thread, where a plain one is only
+        // queued. So [runJob] is null only once the run has ended, and its `finally` always comes, in a scope just cancelled too.
+        viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            // ⚠ Its own first line, not what `launch` gives back: the first hop can end before this thread looks ([startsOn]), and then the block runs
+            // before `launch` has returned. A Cancel from there found no job, and a run that ended there stayed as the running one.
+            val own = coroutineContext[kotlinx.coroutines.Job]!!
+            runJob = own
+            // ⭐ Closing the app ends these two whole, not only the node under way ([BackendIdle.exited]).
+            if (label == "canvas" || label == "batch") BackendIdle.ownRun(own)
             // ⭐ Review concurrency-1: the whole run uses the backend and keeps the CPU awake, not only a graph's
             // [HarnessOps.runWorkflow]. UltraFix, auto mask and the canvas's own launch before its graph called the
             // backend unmarked, so a minute out of sight (or the notification's Free memory) stopped it under them.
             // ⚠ Set inside the NonCancellable hop: a cancel can land as it returns, and the finally must still end it.
             var marked = false
             try {
-                withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                withContext(startsOn + kotlinx.coroutines.NonCancellable) {
                     BackendIdle.begin(hold = label != "health")
                     RunWakeLock.begin(getApplication())
                     marked = true
@@ -16861,8 +16874,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
-        // ⭐ Closing the app ends these two whole, not only the node under way ([BackendIdle.exited]).
-        if (label == "canvas" || label == "batch") runJob?.let { BackendIdle.ownRun(it) }
         return null
     }
 

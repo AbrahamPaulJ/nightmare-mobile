@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -76,6 +77,28 @@ class RunAnsweringTest {
         val made = CompletableDeferred<Int>()
         assertNull(vm.runAnswering("ultrafix", made) { made.complete(7) })
         until { !vm.busy && made.isCompleted }
+        assertEquals(7, made.getCompleted())
+    }
+
+    @Test
+    fun aRunThatEndsBeforeItIsLookedAtStillAnswers() {
+        vm.startsOn = kotlinx.coroutines.Dispatchers.Unconfined
+        val made = CompletableDeferred<Int>()
+        assertNull(vm.runAnswering("ultrafix", made) { })
+        assertFalse("the control: it has ended", vm.busy)
+        assertTrue("whoever waits is told", made.isCompleted)
+        assertTrue(made.getCompletionExceptionOrNull() is PostLooks.Cancelled)
+    }
+
+    /** ⚠ As an enlargement asks when its look-up ended at once: the wait was told "stopped" while the run went on. */
+    @Test
+    fun aRunStartedFromACoroutineKeepsItsAnswer() {
+        val made = CompletableDeferred<Int>()
+        var refused: String? = "not asked"
+        vm.viewModelScope.launch { refused = vm.runAnswering("ultrafix", made) { made.complete(7) } }
+        until { made.isCompleted && !vm.busy }
+        assertNull(refused)
+        assertNull("the answer, not a stop", made.getCompletionExceptionOrNull())
         assertEquals(7, made.getCompleted())
     }
 

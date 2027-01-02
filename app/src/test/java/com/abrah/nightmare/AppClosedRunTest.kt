@@ -98,6 +98,26 @@ class AppClosedRunTest {
         assertEquals(1, songs.get())
     }
 
+    /** ⚠ Closed while the run is still taking the engine: it ends before its first line, and nothing stays taken. */
+    @Test
+    fun aRunClosedBeforeItsFirstLineEndsWhole() {
+        val hop = java.util.concurrent.LinkedBlockingQueue<Runnable>()
+        vm.startsOn = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { hop += block }
+        }
+        var ran = false
+        assertNull(vm.run("canvas") { ran = true })
+        val job = vm.runJobNow()!!
+        BackendIdle.exited("removed from recents")
+        until("the run was told") { job.isCancelled }
+        assertEquals("the control: it waits in its first hop", 1, hop.size)
+        hop.take().run()
+        until("the run is over") { !vm.busy }
+        assertFalse("its own work never began", ran)
+        assertNull("the engine is free", RunLock.heldBy)
+        assertEquals(app.getString(R.string.run_cancelled), vm.runError)
+    }
+
     private fun started() {
         waiting = false
         assertNull(vm.run("canvas") { waiting = true; awaitCancellation() })

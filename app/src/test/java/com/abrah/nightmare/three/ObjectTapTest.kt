@@ -4,6 +4,8 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.RunWakeLock
+import com.abrah.nightmare.BackendIdle
 import com.abrah.nightmare.DeviceProbe
 import com.abrah.nightmare.Graph
 import com.abrah.nightmare.HarnessViewModel
@@ -94,6 +96,31 @@ class ObjectTapTest {
         details(true)
         assertEquals(listOf(mapOf("object" to mapOf("seed" to "7"))), asked)
         assertEquals(ObjectNode.Steps(details = false, repaint = false), steps())
+    }
+
+    /** ⚠ With a real run: the second switch stops the first step and asks for both, and they stay on while that one works. */
+    @Test
+    fun aSwitchTurnedDuringAStepIsAskedForAndStaysOn() {
+        val plain = value("solid_10.glb")
+        made(plain, plain)
+        vm.repaintRuns = { pins -> vm.run("canvas") { asked += pins; kotlinx.coroutines.awaitCancellation() } }
+        fun until(what: String, done: () -> Boolean) { repeat(400) { shadowOf(Looper.getMainLooper()).idle(); if (done()) return; Thread.sleep(5) }; throw AssertionError("never: $what") }
+        try {
+            details(true)
+            until("the first step works") { asked.size == 1 }
+            switch(true)
+            until("the second step works") { asked.size == 2 }
+            settle()
+            assertTrue("it goes on", vm.busy)
+            assertEquals("both are still asked for", ObjectNode.Steps(details = true, repaint = true), steps())
+            vm.cancelRun()
+            until("stopped") { !vm.busy }
+            settle()
+            assertEquals("the switches say what is shown", ObjectNode.Steps(details = false, repaint = false), steps())
+        } finally {
+            if (vm.busy) { vm.cancelRun(); until("the end") { !vm.busy } }
+            BackendIdle.resetForTest(); RunWakeLock.resetForTest()
+        }
     }
 
     /** ⭐ Both switches: each pair of them is an object of its own, and a repainting stopped leaves the details on. */

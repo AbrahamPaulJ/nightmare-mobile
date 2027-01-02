@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -134,6 +135,72 @@ class CancelledRunBarTest {
     @Test
     fun aCancelBeforeTheRepeatEndsIt() {
         assertFalse(repeatsAfterAGpuFailure(cancel = true))
+        assertEquals(app.getString(R.string.run_cancelled), vm.runError)
+    }
+
+    /**
+     * ⚠ The run's first hop ends before the main thread looks, so its block runs while the run is still being started: a
+     * Cancel there found no job. It was red now and then on a busy machine, here and in [UpscaleResultCancelTest].
+     */
+    @Test
+    fun aCancelBeforeTheRepeatEndsItAlsoWhenTheRunStartsAtOnce() {
+        vm.startsOn = kotlinx.coroutines.Dispatchers.Unconfined
+        assertFalse(repeatsAfterAGpuFailure(cancel = true))
+        assertEquals(app.getString(R.string.run_cancelled), vm.runError)
+    }
+
+    @Test
+    fun aCancelStopsARunThatStartsAtOnce() {
+        vm.startsOn = kotlinx.coroutines.Dispatchers.Unconfined
+        var inside = false
+        var wentOn = false
+        assertNull(vm.run("canvas") { inside = true; vm.cancelRun(); kotlinx.coroutines.yield(); wentOn = true })
+        assertTrue("the control: the block ran before run returned", inside)
+        until { !vm.busy }
+        assertFalse("stopped at the Cancel", wentOn)
+        assertEquals(app.getString(R.string.run_cancelled), vm.runError)
+    }
+
+    @Test
+    fun aRunThatEndsAtOnceLeavesNoJobBehind() {
+        vm.startsOn = kotlinx.coroutines.Dispatchers.Unconfined
+        assertNull(vm.run("canvas") { })
+        assertFalse("the control: it has ended", vm.busy)
+        assertNull("no run is left", vm.runJobNow())
+    }
+
+    /** ⚠ A Cancel as early as one can come: the run ends whole, and the next one starts. */
+    @Test
+    fun aCancelRightAfterTheStartLeavesNothingTaken() {
+        assertNull(vm.run("canvas") { awaitCancellation() })
+        vm.cancelRun()
+        until { !vm.busy }
+        assertFalse("ended", vm.busy)
+        assertNull("no run is left", vm.runJobNow())
+        assertNull("the engine is free", RunLock.heldBy)
+        assertEquals(app.getString(R.string.run_cancelled), vm.runError)
+        var ran = false
+        assertNull("the next one starts", vm.run("canvas") { ran = true })
+        until { ran && !vm.busy }
+        assertTrue("and runs", ran)
+    }
+
+    /** ⚠ Started from a coroutine that runs on this thread already, `launch` alone only queues the run: [HarnessViewModel.run] came back with no job. */
+    @Test
+    fun aRunStartedFromACoroutineHasItsJobAtOnce() {
+        var job: kotlinx.coroutines.Job? = null
+        var busy = false
+        vm.viewModelScope.launch {
+            assertNull(vm.run("canvas") { awaitCancellation() })
+            busy = vm.busy
+            job = vm.runJobNow()
+        }
+        until { busy }
+        assertTrue("the control: it runs", busy)
+        assertTrue("and can be waited for", job != null)
+        vm.cancelRun()
+        until { !vm.busy }
+        assertTrue(job!!.isCancelled)
         assertEquals(app.getString(R.string.run_cancelled), vm.runError)
     }
 
