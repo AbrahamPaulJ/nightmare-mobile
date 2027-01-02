@@ -1,0 +1,37 @@
+# What the app needs to know of each Anima: the sum of the makers' file, of its 8-bit file, and one real step as it should come out.
+name: gpu-data
+on:
+  push:
+    branches: [gpu-kinds]
+    paths: ["check/step_data.py", ".github/workflows/gpu-data.yml"]
+permissions:
+  contents: read
+  actions: read
+env:
+  ANIMA: https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/diffusion_models
+  TOOLS: "53247655952"
+  ENGINE: "52933268734"
+jobs:
+  step:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { version: ["1.1", "1.2b"] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: steps-tools, path: tools, run-id: "${{ env.TOOLS }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: engine, path: ref, run-id: "${{ env.ENGINE }}", github-token: "${{ github.token }}" }
+      - name: One step
+        env: { V: "${{ matrix.version }}" }
+        run: |
+          set -euo pipefail; T="$RUNNER_TEMP"; chmod +x tools/*; N=${V//./_}
+          sudo apt-get update -q > /dev/null; sudo apt-get install -yq pocl-opencl-icd ocl-icd-opencl-dev > /dev/null
+          python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
+          curl -sfL --retry 5 -o $T/in.st "$ANIMA/anima-turbo-v$V.safetensors"; echo "source $V: $(stat -c %s $T/in.st) $(sha256sum < $T/in.st)"
+          tools/neutral $T/in.st $T/n.st; rm $T/in.st; echo "rows $V: $(stat -c %s $T/n.st) $(sha256sum < $T/n.st)"
+          python3 check/step_data.py inputs ref/512-1/text.f32 out; python3 check/step_data.py answer tools/gpu_steps $T/n.st out $N; (cd out; sha256sum *; gzip -k9c * | wc -c)
+      - uses: actions/upload-artifact@v4
+        with: { name: "step-${{ matrix.version }}", path: out, retention-days: 30 }
