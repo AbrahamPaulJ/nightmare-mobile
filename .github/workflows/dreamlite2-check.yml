@@ -79,7 +79,7 @@ jobs:
           bad=0
           for type in ${{ matrix.types }}; do
             echo "##### $type"
-            EXTRA="--type $type" bash backend-patches/dit/tests/dreamlite2/run.sh /tmp/original /tmp/w /tmp/cli "/tmp/ours/$type" ${{ matrix.cases }} || bad=1
+            EXTRA="--type $type --vae-conv-direct" bash backend-patches/dit/tests/dreamlite2/run.sh /tmp/original /tmp/w /tmp/cli "/tmp/ours/$type" ${{ matrix.cases }} || bad=1
           done
           exit $bad
       - if: always()

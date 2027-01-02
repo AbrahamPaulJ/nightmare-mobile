@@ -73,15 +73,14 @@ index cba9258..a41ee9f 100644
      return false;
 diff --git a/src/model/diffusion/dreamlite2.hpp b/src/model/diffusion/dreamlite2.hpp
 new file mode 100644
-index 0000000..52584fc
+index 0000000..e0d5777
 --- /dev/null
 +++ b/src/model/diffusion/dreamlite2.hpp
-@@ -0,0 +1,361 @@
+@@ -0,0 +1,424 @@
 +#ifndef __SD_MODEL_DIFFUSION_DREAMLITE2_HPP__
 +#define __SD_MODEL_DIFFUSION_DREAMLITE2_HPP__
 +
 +#include <stdexcept>
-+#include "model/common/rope.hpp"
 +#include "model/diffusion/model.hpp"
 +#include "model/vae/vae.hpp"
 +#include "model/vae/tae.hpp"
@@ -149,27 +148,73 @@ index 0000000..52584fc
 +        return std::dynamic_pointer_cast<Block>(blocks.at(name))->forward(ctx, args...);
 +    }
 +
++    // The wings keep a picture as [1, H, W, C], channels first in memory: a 1x1 convolution is then a matrix product and nothing is turned around it.
++    static ggml_tensor* channels_first(ggml_context* c, ggml_tensor* x) {  // [1, C, H, W] to [1, H, W, C]
++        return ggml_cont(c, ggml_permute(c, x, 1, 2, 0, 3));
++    }
++
++    static ggml_tensor* channels_last(ggml_context* c, ggml_tensor* x) {
++        return ggml_cont(c, ggml_permute(c, x, 2, 0, 1, 3));
++    }
++
++    // A convolution whose steps do not overlap (1x1, or 2x2 by 2 on a patchified picture), or a depthwise one.
++    struct WingConv : public GGMLBlock {
++        int64_t in, out;
++        int size;
++        bool depthwise;
++        std::string prefix;
++
++        WingConv(int64_t in, int64_t out, int size = 1, bool depthwise = false)
++            : in(in), out(out), size(size), depthwise(depthwise) {}
++
++        void init_params(ggml_context* ctx, const String2TensorStorage& = {}, const std::string prefix = "") override {
++            this->prefix     = prefix;
++            params["weight"] = ggml_new_tensor_4d(ctx, GGML_TYPE_F16, size, size, depthwise ? 1 : in, out);
++            params["bias"]   = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, out);
++        }
++
++        ggml_tensor* param(GGMLRunnerContext* ctx, const std::string& name) {
++            auto w = params[name];
++            return ctx->weight_adapter ? ctx->weight_adapter->patch_weight(ctx->ggml_ctx, ctx->backend, w, prefix + name) : w;
++        }
++
++        ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x) {
++            auto c = ctx->ggml_ctx;
++            auto w = param(ctx, "weight");
++            if (!depthwise) {
++                x = ggml_mul_mat(c, ggml_reshape_2d(c, w, in * size * size, out), x);
++            } else {
++                auto k = ggml_cont(c, ggml_permute(c, ggml_cast(c, w, GGML_TYPE_F32), 2, 3, 1, 0));
++                auto y = ggml_conv_2d_dw_direct(c, ggml_permute(c, k, 3, 2, 0, 1), ggml_permute(c, x, 2, 0, 1, 3), 1, 1, size / 2, size / 2, 1, 1);
++                if (ctx->backend == nullptr || ggml_backend_supports_op(ctx->backend, y)) {
++                    x = ggml_permute(c, y, 1, 2, 0, 3);
++                } else {
++                    x = channels_first(c, ggml_conv_2d_dw(c, w, channels_last(c, x), 1, 1, size / 2, size / 2, 1, 1));
++                }
++            }
++            return ggml_add(c, x, param(ctx, "bias"));
++        }
++    };
++
 +    struct WingBlock : public GGMLBlock {
 +        WingBlock(const DreamLite2Config& c) {
-+            blocks["dwconv"] = std::make_shared<Conv2d_grouped>(c.wing, c.wing, static_cast<int>(c.wing), std::pair<int, int>{7, 7}, std::pair<int, int>{1, 1}, std::pair<int, int>{3, 3});
++            blocks["dwconv"] = std::make_shared<WingConv>(c.wing, c.wing, 7, true);
 +            blocks["norm"]   = std::make_shared<LayerNorm>(c.wing, 1e-6f);
 +            blocks["pw1"]    = std::make_shared<Linear>(c.wing, c.wing_mlp);
 +            blocks["pw2"]    = std::make_shared<Linear>(c.wing_mlp, c.wing);
 +            blocks["film.1"] = std::make_shared<Linear>(c.hidden, 2 * c.wing);
 +        }
 +
-+        // x: [1, C, H, W], film: the activated time embedding
++        // film: the activated time embedding
 +        ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* film) {
 +            auto c    = ctx->ggml_ctx;
-+            auto h    = run<Conv2d_grouped>(blocks, "dwconv", ctx, x);
-+            h         = ggml_cont(c, ggml_ext_torch_permute(c, h, 2, 0, 1, 3));  // channels first in memory
++            auto h    = run<WingConv>(blocks, "dwconv", ctx, x);
 +            h         = run<LayerNorm>(blocks, "norm", ctx, h);
 +            h         = run<Linear>(blocks, "pw1", ctx, h);
 +            h         = ggml_gelu_erf(c, h);
 +            h         = run<Linear>(blocks, "pw2", ctx, h);
 +            auto mods = ggml_ext_chunk(c, run<Linear>(blocks, "film.1", ctx, film), 2, 0);
 +            h         = ggml_add(c, ggml_add(c, h, ggml_mul(c, h, mods[0])), mods[1]);
-+            h         = ggml_cont(c, ggml_ext_torch_permute(c, h, 1, 2, 0, 3));
 +            return ggml_add(c, x, h);
 +        }
 +    };
@@ -203,32 +248,47 @@ index 0000000..52584fc
 +            return run<Linear>(blocks, "to_out.0", ctx, x);
 +        }
 +
++        // x: [heads, n, head_dim], pe: [2, n, head_dim / 2], the cosines and the sines
++        static ggml_tensor* rotate(ggml_context* c, ggml_tensor* x, ggml_tensor* pe) {
++            auto half = [&](int i) { return ggml_view_3d(c, x, x->ne[0] / 2, x->ne[1], x->ne[2], x->nb[1], x->nb[2], i * x->nb[1] / 2); };
++            auto wave = [&](int i) { return ggml_view_2d(c, pe, pe->ne[0], pe->ne[1], pe->nb[1], i * pe->nb[2]); };
++            auto a    = half(0), b = half(1), cosine = wave(0), sine = wave(1);
++            return ggml_concat(c, ggml_sub(c, ggml_mul(c, a, cosine), ggml_mul(c, b, sine)), ggml_add(c, ggml_mul(c, b, cosine), ggml_mul(c, a, sine)), 0);
++        }
++
++        static ggml_tensor* by_head(ggml_context* c, ggml_tensor* x) {  // [n, heads, head_dim] to [heads, n, head_dim], and back
++            return ggml_cont(c, ggml_permute(c, x, 0, 2, 1, 3));
++        }
++
 +        // The position goes into the numerator only, as in SANA-Video.
 +        ggml_tensor* linear(GGMLRunnerContext* ctx, ggml_tensor* q, ggml_tensor* k, ggml_tensor* v, ggml_tensor* pe) {
 +            auto c        = ctx->ggml_ctx;
 +            auto n        = q->ne[2];
-+            auto positive = [&](ggml_tensor* h) { return ggml_add(c, ggml_elu(c, h), ggml_ext_ones(c, 1, 1, 1, 1)); };
-+            auto rows     = [&](ggml_tensor* h) { return ggml_cont(c, ggml_permute(c, h, 1, 2, 0, 3)); };  // [head_dim, heads, n] to [n, head_dim, heads]
++            auto positive = [&](ggml_tensor* h) { return ggml_add(c, ggml_elu(c, by_head(c, h)), ggml_ext_ones(c, 1, 1, 1, 1)); };
++            auto turned   = [&](ggml_tensor* h) { return ggml_cont(c, ggml_transpose(c, h)); };
 +            q             = positive(q);
 +            k             = positive(k);
-+            auto q_rope   = Rope::apply_rope(c, q, pe, false);                                       // [heads, n, head_dim]
-+            auto k_rope   = ggml_cont(c, ggml_transpose(c, Rope::apply_rope(c, k, pe, false)));      // [heads, head_dim, n]
-+            auto kv       = ggml_mul_mat(c, k_rope, rows(v));                                        // [heads, head_dim, head_dim]
-+            auto num      = ggml_mul_mat(c, kv, q_rope);                                             // [heads, n, head_dim]
-+            auto k_sum    = ggml_reshape_3d(c, ggml_sum_rows(c, rows(k)), head_dim, 1, heads);
-+            auto den      = ggml_mul_mat(c, k_sum, ggml_cont(c, ggml_permute(c, q, 0, 2, 1, 3)));    // [heads, n, 1]
++            auto kv       = ggml_mul_mat(c, turned(rotate(c, k, pe)), ggml_cont(c, ggml_permute(c, v, 1, 2, 0, 3)));  // [heads, head_dim, head_dim]
++            auto num      = ggml_mul_mat(c, kv, rotate(c, q, pe));                                                  // [heads, n, head_dim]
++            auto k_sum    = ggml_reshape_3d(c, ggml_sum_rows(c, turned(k)), head_dim, 1, heads);
++            auto den      = ggml_mul_mat(c, k_sum, q);                                                              // [heads, n, 1]
 +            ggml_mul_mat_set_prec(kv, GGML_PREC_F32);
 +            ggml_mul_mat_set_prec(num, GGML_PREC_F32);
 +            ggml_mul_mat_set_prec(den, GGML_PREC_F32);
 +            auto out = ggml_div(c, num, ggml_clamp(c, den, 1e-6f, INFINITY));
-+            return ggml_reshape_3d(c, ggml_cont(c, ggml_permute(c, out, 0, 2, 1, 3)), head_dim * heads, n, 1);
++            return ggml_reshape_3d(c, by_head(c, out), head_dim * heads, n, 1);
 +        }
 +
 +        ggml_tensor* self(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* pe, bool full) {
 +            auto q = run<RMSNorm>(blocks, "norm_q", ctx, project(ctx, "to_q", x));
 +            auto k = run<RMSNorm>(blocks, "norm_k", ctx, project(ctx, "to_k", x));
 +            auto v = project(ctx, "to_v", x);
-+            x      = full ? Rope::attention(ctx, q, k, v, pe, nullptr, 1.f, false) : linear(ctx, q, k, v, pe);
++            if (full) {
++                auto c = ctx->ggml_ctx;
++                x      = ggml_ext_attention_ext(c, ctx->backend, rotate(c, by_head(c, q), pe), rotate(c, by_head(c, k), pe), v, heads, nullptr, true, ctx->flash_attn_enabled);
++            } else {
++                x = linear(ctx, q, k, v, pe);
++            }
 +            return run<Linear>(blocks, "to_out.0", ctx, x);
 +        }
 +    };
@@ -270,7 +330,7 @@ index 0000000..52584fc
 +        DreamLite2Config config;
 +
 +        static std::shared_ptr<GGMLBlock> point(int64_t in, int64_t out) {
-+            return std::make_shared<Conv2d>(in, out, std::pair<int, int>{1, 1});
++            return std::make_shared<WingConv>(in, out);
 +        }
 +
 +        DreamLite2Model(const DreamLite2Config& c)
@@ -288,7 +348,7 @@ index 0000000..52584fc
 +            for (int level = 0; level < 2; ++level) {
 +                const std::string l = std::to_string(level);
 +                blocks["dl2_downsample" + l + ".0"] = std::make_shared<GroupNorm>(32, c.wing);
-+                blocks["dl2_downsample" + l + ".1"] = std::make_shared<Conv2d>(c.wing, level == 0 ? c.wing : c.hidden, std::pair<int, int>{2, 2}, std::pair<int, int>{2, 2});
++                blocks["dl2_downsample" + l + ".1"] = std::make_shared<WingConv>(c.wing, level == 0 ? c.wing : c.hidden, 2);
 +                blocks["dl2_upsample" + l + ".0"]   = point(level == 0 ? c.wing : c.hidden, 4 * c.wing);
 +                for (int64_t i = 0; i < c.wing_blocks; ++i) {
 +                    const std::string n                     = "_L" + l + "." + std::to_string(i);
@@ -309,7 +369,7 @@ index 0000000..52584fc
 +        // A packed latent, [1, 128, H/16, W/16], to the transformer's tokens; the wing's own pictures are kept for the way up when asked.
 +        ggml_tensor* down(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* film, std::vector<ggml_tensor*>* skips) {
 +            auto c = ctx->ggml_ctx;
-+            x      = run<Conv2d>(blocks, "dl2_patch_embed", ctx, unpatchify(c, x, 2));
++            x      = run<WingConv>(blocks, "dl2_patch_embed", ctx, channels_first(c, unpatchify(c, x, 2)));
 +            for (int level = 0; level < 2; ++level) {
 +                const std::string l = std::to_string(level);
 +                for (int64_t i = 0; i < config.wing_blocks; ++i) {
@@ -318,11 +378,10 @@ index 0000000..52584fc
 +                        skips->push_back(x);
 +                    }
 +                }
-+                x = run<GroupNorm>(blocks, "dl2_downsample" + l + ".0", ctx, x, false);
-+                x = run<Conv2d>(blocks, "dl2_downsample" + l + ".1", ctx, x);
++                x = run<GroupNorm>(blocks, "dl2_downsample" + l + ".0", ctx, channels_last(c, x), false);
++                x = run<WingConv>(blocks, "dl2_downsample" + l + ".1", ctx, channels_first(c, patchify(c, x, 2)));
 +            }
-+            x = ggml_reshape_3d(c, x, x->ne[0] * x->ne[1], x->ne[2], 1);
-+            return ggml_cont(c, ggml_transpose(c, x));
++            return ggml_reshape_3d(c, x, x->ne[0], x->ne[1] * x->ne[2], 1);
 +        }
 +
 +        ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* t, ggml_tensor* text, const std::vector<ggml_tensor*>& refs, ggml_tensor* pe) {
@@ -351,31 +410,29 @@ index 0000000..52584fc
 +            chain("full_attention_blocks_before", config.depth_full);
 +            chain("transformer_blocks", config.depth);
 +            chain("full_attention_blocks_after", config.depth_full);
-+            x = ggml_cont(c, ggml_transpose(c, ggml_view_2d(c, x, config.hidden, w * h, x->nb[1], 0)));
-+            x = ggml_reshape_4d(c, x, w, h, config.hidden, 1);
++            x = ggml_view_3d(c, x, config.hidden, w, h, x->nb[1], x->nb[1] * w, 0);
 +            for (int level = 1; level >= 0; --level) {
 +                const std::string l = std::to_string(level);
-+                x                   = unpatchify(c, run<Conv2d>(blocks, "dl2_upsample" + l + ".0", ctx, x), 2);  // a pixel shuffle
++                x                   = channels_first(c, unpatchify(c, channels_last(c, run<WingConv>(blocks, "dl2_upsample" + l + ".0", ctx, x)), 2));  // a pixel shuffle
 +                for (int64_t i = 0; i < config.wing_blocks; ++i) {
 +                    const std::string n = "_L" + l + "." + std::to_string(i);
-+                    x                   = run<Conv2d>(blocks, "dl2_skip_fuse" + n, ctx, ggml_concat(c, x, skips.back(), 2));
++                    x                   = run<WingConv>(blocks, "dl2_skip_fuse" + n, ctx, ggml_concat(c, x, skips.back(), 0));
 +                    skips.pop_back();
 +                    x = run<WingBlock>(blocks, "dl2_up_blocks" + n, ctx, x, film);
 +                }
 +            }
-+            return patchify(c, run<Conv2d>(blocks, "dl2_unpatch", ctx, x), 2);
++            return patchify(c, channels_last(c, run<WingConv>(blocks, "dl2_unpatch", ctx, x)), 2);
 +        }
 +    };
 +
 +    // Three axes over half a head, 4 + 6 + 6: which picture, row, column.
-+    inline void rope(std::vector<float>& pe, int64_t picture, int64_t height, int64_t width) {
++    inline void angles(std::vector<float>& out, int64_t picture, int64_t height, int64_t width) {
 +        for (int64_t y = 0; y < height; ++y) {
 +            for (int64_t x = 0; x < width; ++x) {
 +                const std::pair<int64_t, int> axes[] = {{picture, 4}, {y, 6}, {x, 6}};
 +                for (const auto& [position, dims] : axes) {
 +                    for (int i = 0; i < dims; ++i) {
-+                        const float angle = static_cast<float>(position) / std::pow(10000.f, static_cast<float>(i) / dims);
-+                        pe.insert(pe.end(), {std::cos(angle), -std::sin(angle), std::sin(angle), std::cos(angle)});
++                        out.push_back(static_cast<float>(position) / std::pow(10000.f, static_cast<float>(i) / dims));
 +                    }
 +                }
 +            }
@@ -416,17 +473,23 @@ index 0000000..52584fc
 +                auto t  = make_input(*inputs.timesteps);
 +                auto y  = make_input(*inputs.context);
 +                pe_data.clear();
-+                rope(pe_data, 0, x->ne[1] / 2, x->ne[0] / 2);
++                angles(pe_data, 0, x->ne[1] / 2, x->ne[0] / 2);
 +                std::vector<ggml_tensor*> refs;
 +                if (inputs.ref_latents != nullptr && inputs.ref_image_params.pass_to_dit) {
 +                    for (const auto& ref : *inputs.ref_latents) {
 +                        auto r = make_input(ref);
 +                        GGML_ASSERT(r->ne[0] % 2 == 0 && r->ne[1] % 2 == 0 && r->ne[2] == x->ne[2]);
 +                        refs.push_back(r);
-+                        rope(pe_data, REF_T_STEP * static_cast<int64_t>(refs.size()), r->ne[1] / 2, r->ne[0] / 2);
++                        angles(pe_data, REF_T_STEP * static_cast<int64_t>(refs.size()), r->ne[1] / 2, r->ne[0] / 2);
 +                    }
 +                }
-+                auto pe = ggml_new_tensor_4d(compute_ctx, GGML_TYPE_F32, 2, 2, config.head_dim / 2, pe_data.size() / (2 * config.head_dim));
++                const size_t n = pe_data.size();
++                pe_data.resize(2 * n);
++                for (size_t i = 0; i < n; ++i) {
++                    pe_data[n + i] = std::sin(pe_data[i]);
++                    pe_data[i]     = std::cos(pe_data[i]);
++                }
++                auto pe = ggml_new_tensor_3d(compute_ctx, GGML_TYPE_F32, config.head_dim / 2, 2 * n / config.head_dim, 2);
 +                set_backend_tensor_data(pe, pe_data.data());
 +                auto ctx = get_context();
 +                ggml_build_forward_expand(gf, model.forward(&ctx, x, t, y, refs, pe));
