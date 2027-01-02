@@ -62,6 +62,7 @@ class LoraAnima29Test {
         assertEquals("diffusion_model.blocks.18.cross_attn.k_proj.lora_A.weight", m("diffusion_model.blocks.12.cross_attn.k_proj.lora_A.weight"))
         assertEquals("lora_unet_blocks_18_cross_attn_k_proj.lora_down.weight", m("lora_unet_blocks_12_cross_attn_k_proj.lora_down.weight"))
         assertEquals("lycoris_blocks_18_mlp_layer1.lokr_w1", m("lycoris_blocks_12_mlp_layer1.lokr_w1"))
+        assertEquals("transformer.transformer_blocks.18.attn2.to_k.lora_A.weight", m("transformer.transformer_blocks.12.attn2.to_k.lora_A.weight"))
         assertEquals("net.blocks.39.mlp.layer2.alpha", m("net.blocks.27.mlp.layer2.alpha"))
         assertEquals("blocks.1.adaln_modulation_mlp.1.lora_B.weight", m("blocks.1.adaln_modulation_mlp.1.lora_B.weight"))
         for (k in listOf(

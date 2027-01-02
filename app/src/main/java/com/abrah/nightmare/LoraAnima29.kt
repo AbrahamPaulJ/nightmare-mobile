@@ -26,8 +26,11 @@ object LoraAnima29 {
     /** ⭐ What the copies may hold together; one more goes in and the oldest go out. */
     private const val KEEP_BYTES = 1L shl 30
 
-    /** ⚠ Not `single_blocks`, and not the text adapter's own `llm_adapter.blocks.N`, which is the same in both models. */
-    private val BLOCK = Regex("(?<![A-Za-z])blocks([._])(\\d+)(?=[._])")
+    /**
+     * ⚠ Not `single_blocks`, and not the text adapter's own `llm_adapter.blocks.N`, which is the same in both models. `transformer_blocks` are
+     * the same blocks under diffusers' name. ⚠ The underscore itself may stand before it: `lora_unet_blocks_12_`.
+     */
+    private val BLOCK = Regex("(?<![A-Za-z])(?<!single_)blocks([._])(\\d+)(?=[._])")
 
     /** ⭐ Pure: [key]'s name in the 2.9B, in each of the forms LoRAs come in (`blocks.12.`, `lora_unet_blocks_12_`, `lycoris_blocks_12_`). */
     internal fun moved(key: String): String {
@@ -48,7 +51,9 @@ object LoraAnima29 {
         // ⚠ By size and time: a LoRA replaced under its name, or rewritten in place ([LoraKohya]), gets a new copy.
         val out = File(File(root, "${lora.length()}-${lora.lastModified()}"), lora.name)
         if (out.isFile) { out.parentFile?.setLastModified(System.currentTimeMillis()); return out }
-        val (headerLen, header) = LoraClean.readHeader(lora) ?: return lora
+        val (headerLen, header) = LoraClean.readHeader(lora) ?: return lora.also {
+            android.util.Log.w("LoraAnima29", "${lora.name}: its header cannot be read, so it goes to Anima 2.9B with the 2B's block numbers")
+        }
         val keys = header.keys().asSequence().filter { it != "__metadata__" }.toList()
         if (keys.none { moved(it) != it }) return lora
 
