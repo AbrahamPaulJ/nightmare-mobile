@@ -1464,9 +1464,11 @@ class SdSampler(
     private fun askedSize(node: Node): String = effectiveParams(node).let { "${it["width"]}x${it["height"]}" }
 
     /** ⭐ An older Snapdragon's processor takes this picture from here on, and [why] is said. */
-    private suspend fun toProcessor(ctx: NodeCtx, node: Node, why: Int) {
+    private suspend fun toProcessor(ctx: NodeCtx, node: Node, why: Int, named: Boolean = true) {
         ctx.note(ctx.text(why, "the CPU draws this picture"))
         if (ctx.switchKey?.invoke(contextKey(node).copy(gpuSteps = false)) != true) throw IllegalStateException(ctx.text(why, "the CPU draws this picture"))
+        // ⚠ The run log and Info name what drew it, not what was to ([sayModel] stands before; [named] false where it comes after).
+        if (named) RunFacts.movedTo(BackendProcess.launched)?.let { ctx.log(it) }
     }
 
     /** ⭐ A MOSS render that reads a picture, on a phone whose MOSS takes HexAnima's text to image route ([ContextKey.ownEngine]). */
@@ -1592,6 +1594,7 @@ class SdSampler(
         !ditAllOnCpu(spec, caps, offHexAnima(node, spec)) -> null
         // ⭐ The GPU's own program has it, this time ([GpuSteps.begin]).
         GpuSteps.besideNow && spec.id in GpuSteps.IDS -> null
+        GpuSteps.shut(spec, caps) -> GpuSteps.whyNot()
         // ⭐ …or could have had it: why not, in place of words that say the GPU does not take this model.
         GpuSteps.beside(spec, caps) && contextKey(node).gpuSteps && GpuSteps.reason != null -> GpuSteps.reason
         GpuSteps.beside(spec, caps) && GpuSteps.made(spec) && GpuSteps.skips(askedSize(node)) -> R.string.gpu_cpu_size
@@ -1819,7 +1822,7 @@ class SdSampler(
         }
         val p = withPromptLoras(ctx, node, effectiveParams(node), pos.tags)
         // ⚠ A LoRA that stands in the prompt is not in the node, so the launch key could not know: the processor takes this one.
-        if (GpuSteps.besideNow && LoraSpec.parse(p[LORAS]).isNotEmpty()) toProcessor(ctx, node, R.string.gpu_cpu_lora)
+        if (GpuSteps.besideNow && LoraSpec.parse(p[LORAS]).isNotEmpty()) toProcessor(ctx, node, R.string.gpu_cpu_lora, named = false)
         // ⚠ Here and not in [run]: a speed-up LoRA may stand in the prompt as a tag.
         fewMossSteps(p)?.let { own ->
             // ⭐ On the 8 Gen 1 route N steps are the first N of the LoRA author's own codes, each trained as an end: not a warning (GitHub #222).

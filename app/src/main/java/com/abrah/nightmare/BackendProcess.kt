@@ -1081,7 +1081,7 @@ object BackendProcess {
 
     /** ⚠ The DiT file's size in [spec]'s folder (`dit.safetensors` / `dit.gguf`), or 0. */
     internal fun ditBytesOf(context: Context, spec: ModelSpec?): Long = runCatching {
-        val dits = spec?.dir(context)?.listFiles().orEmpty().filter { it.isFile && it.name.startsWith("dit.") }
+        val dits = spec?.dir(context)?.listFiles().orEmpty().filter { it.isFile && (it.name == ModelSpec.DIT_WEIGHTS || it.name == CustomModels.DIT_GGUF) }
         // ⚠ An older Snapdragon has the GPU's stub beside the processor's file: its length is of numbers that are not there.
         (if (dits.size > 1) dits.filterNot { GpuSteps.isStub(it) } else dits).maxOfOrNull { it.length() } ?: 0L
     }.getOrDefault(0L)
@@ -1185,7 +1185,7 @@ object BackendProcess {
 
     @Volatile
     var launched: Launched? = null
-        private set
+        internal set
 
     /** ⚠ Pure: the mode a DiT launch really started in: INT8 only when its environment asks for it (Diagnose's control does not). */
     internal fun launchedMode(where: String, env: Map<String, String>): String =

@@ -125,15 +125,22 @@ object GpuSteps {
     fun draws(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
         beside(spec, caps) && app?.let { c -> spec!!.dir(c).let { made(it) || !File(it, CustomModels.DIT_GGUF).isFile } } != false
 
+    /** ⭐ Closed on this phone, after wrong numbers or failures in a row: [whyNot] says which. */
+    fun shut(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean = older(caps) && spec.id in IDS && verdict.refuses
+
+    /** ⭐ Its test was right here: [prepare] runs none. */
+    val tested: Boolean get() = verdict.right
+
     fun made(spec: ModelSpec): Boolean = app?.let { made(spec.dir(it)) } == true
     /** ⭐ The stub and its weights, both. */
     fun made(model: File): Boolean = isStub(File(model, ModelSpec.DIT_WEIGHTS)) && lacks(model) == null
 
-    /** ⚠ When something went wrong before a start, 0 = never: its test takes a minute, so it is asked again after [AGAIN_MS], not before every picture. */
-    @Volatile private var failedAt = 0L
-    private const val AGAIN_MS = 10 * 60_000L
-    internal var clock: () -> Long = { android.os.SystemClock.elapsedRealtime() }
-    private val waits: Boolean get() = failedAt != 0L && clock() - failedAt < AGAIN_MS
+    /**
+     * ⚠ Something went wrong before a start: the processor draws until the app starts again, or a download's own check is right ([passed]). Not by the
+     * clock: its test and its step take minutes, and a processor's picture longer than any wait, so they ran before every picture.
+     */
+    @Volatile private var startWrong = false
+    fun passed() { startWrong = false }
 
     /** ⭐ Why the newest picture that could have gone to the GPU went to the processor, in a person's words, or null. */
     @Volatile var reason: Int? = null
@@ -159,7 +166,19 @@ object GpuSteps {
     }
 
     /** ⭐ The engine did not start this way: the next start is the processor's. */
-    fun startFailed() { failedAt = clock(); reason = R.string.gpu_cpu_failed }
+    fun startFailed() { startWrong = true; reason = R.string.gpu_cpu_failed }
+
+    /**
+     * ⭐ A start on the program that did not come up: once more, which goes to the processor ([begin]), or null where there is no other way.
+     * ⚠ [stop] first: an engine that is alive and silent answers "already running" for ever. ⚠ Once: [again] is the start this one made.
+     */
+    suspend fun startAgain(again: Boolean, stop: suspend () -> Unit, start: suspend () -> Boolean): Boolean? {
+        if (again || !besideNow) return null
+        startFailed()
+        stop()
+        return start()
+    }
+
     /** ⭐ The newest start went to the processor for the free memory alone: [stale] asks again. */
     @Volatile private var short = false
 
@@ -172,8 +191,7 @@ object GpuSteps {
         free: () -> Long = ErrorReport::availableRamBytes, link: (File, File) -> Unit = SharedFiles::symlink,
     ): File? {
         short = false
-        if (!draws(spec) || !made(model) || waits) return null
-        failedAt = 0L
+        if (!draws(spec) || !made(model) || startWrong) return null
         reason = null
         // ⚠ A face or depth model that is still warm is no reason for the processor.
         if (free() in 1 until MIN_FREE_RAM) PictureModels.releaseAll()
@@ -187,7 +205,7 @@ object GpuSteps {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "the processor draws it: ${e.message}")
-            failedAt = clock()
+            startWrong = true
             reason = if (verdict.refuses) whyNot() else R.string.gpu_cpu_test
             null
         }
@@ -197,7 +215,7 @@ object GpuSteps {
     internal fun stale(asked: Boolean, onProgram: Boolean, again: Boolean, free: Long): Boolean =
         asked && free > 0L && if (onProgram) free < MIN_FREE_RAM else again && free >= MIN_FREE_RAM
     fun stale(asked: Boolean, onProgram: Boolean): Boolean =
-        !(onProgram && here()) && stale(asked, onProgram, short || failedAt != 0L && !waits, ErrorReport.availableRamBytes())
+        !(onProgram && here()) && stale(asked, onProgram, short, ErrorReport.availableRamBytes())
 
     /** ⭐ What the files for it take on the phone beside the processor's: the weights, the stub, and what the program makes of them. */
     internal const val BESIDE_BYTES = ROWS_BYTES + 98_304L + 269_327_360L + 1_945_539_426L
@@ -224,7 +242,7 @@ object GpuSteps {
     /** ⚠ A test's, in place of the two programs, which run on a phone alone. */
     internal class Stand(val convert: Converter, val prepare: () -> Unit = {}, val check: () -> Unit = {})
     @Volatile internal var stand: Stand? = null
-    internal fun freshForTest() { failedAt = 0L; short = false; reason = null; fellAt.clear(); boths.clear() }
+    internal fun freshForTest() { startWrong = false; short = false; reason = null; fellAt.clear(); boths.clear() }
 
     /** ⚠ Files this GPU cannot use go; an older Snapdragon's model itself stays, for the processor. */
     internal fun reject(context: Context, spec: ModelSpec, model: File) { if (older()) dropPart(context, spec, model) else ModelInstaller.remove(context, spec) }
@@ -305,7 +323,6 @@ object GpuSteps {
         Log.i(TAG, "the GPU's test: $line")
         if (v.right || v.refuses) keep(context, v) else verdict = v
         if (!v.right) throw IOException(context.getString(whyNot(v)))
-        failedAt = 0L
     }
 
     private fun keep(context: Context, v: Verdict) {

@@ -163,7 +163,9 @@ object ModelInstaller {
         // ⚠ Out of the list, not only passed over: the processor's file then brings the download, and the bar counts it there.
         fun dropGpuPart() { gpuPart?.let { fetchList = fetchList - it }; sharers.clear(); gpuPart = null }
         if (gpuPart != null) try {
-            GpuSteps.prepare(context, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled)
+            val test = { GpuSteps.prepare(context, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled) }
+            // ⚠ A Run goes on beside this download, and its test fails for the memory a picture on the processor holds.
+            if (update && !GpuSteps.tested) whenIdle(spec, { onProgress(Progress("waiting for the render to end", 0, 0)) }, isCancelled, test) else test()
         } catch (e: IOException) {
             if (e is Cancelled || update) throw e
             Log.w(TAG, "${spec.id} without the GPU's file: ${e.message}")
@@ -263,7 +265,7 @@ object ModelInstaller {
             // ⭐ One real step before the first picture ([GpuSteps.check]). ⚠ Only now: what it makes needs the room the download had.
             if (GpuSteps.wants(spec)) alone(GpuSteps.MIN_FREE_RAM) { GpuSteps.check(context, spec, modelDir, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled) }
             if (gpuPart != null) try {
-                alone(GpuSteps.MIN_FREE_RAM) { GpuSteps.check(context, spec, modelDir, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled) }
+                if (alone(GpuSteps.MIN_FREE_RAM) { GpuSteps.check(context, spec, modelDir, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled) }) GpuSteps.passed()
             } catch (e: IOException) {
                 if (e is Cancelled || update) throw e
                 Log.w(TAG, "${spec.id}: the processor draws it: ${e.message}")
