@@ -305,6 +305,14 @@ object RunFacts {
     @Synchronized
     fun takeDecodesDiffered(): Boolean = twiceDiffered.also { twiceDiffered = false }
 
+    /** ⭐ [draw], then [say] when two decodes of what IT drew differed. ⚠ What an earlier render left unsaid (one that failed, an enlargement) is not its own. */
+    inline fun <T> sayingDecodes(say: () -> Unit, draw: () -> T): T {
+        takeDecodesDiffered()
+        val drawn = draw()
+        if (takeDecodesDiffered()) say()
+        return drawn
+    }
+
     /** ⭐ The engine's flat-frame verdict in a decode check line (`decode check: <model> <W>x<H>: FLAT, <n> frame(s) of one colour, …`). */
     internal const val FLAT_MARK = ": FLAT,"
 

@@ -119,6 +119,29 @@ class RunFactsTest {
         assertTrue(RunFacts.snapshot().decodeTwice.isEmpty())
     }
 
+    /** ⭐ A difference is said of what was drawn when it came: a picture, its redrawn face, a second node, or nothing when that render failed. */
+    @Test
+    fun aDifferenceIsSaidOfItsOwnPicture() {
+        RunFacts.begin(flow())
+        val said = mutableListOf<String>()
+        fun differ() = RunFacts.backendLine("decode twice: qwen_image_2_1 1024x1024: the decodes DIFFER in 4 blocks, 1 places; the first is kept")
+        fun equal() = RunFacts.backendLine("decode twice: qwen_image_2_1 1024x1024: both decodes are equal, 8.0 s for the second")
+        fun draw(name: String, line: () -> Unit) = RunFacts.sayingDecodes({ said += name }) { line(); name }
+        assertEquals("the picture comes back", "first node", draw("first node") { equal() })
+        draw("its face") { equal(); differ(); equal() }
+        draw("second node") { equal() }
+        assertEquals(listOf("its face"), said)
+        draw("second node again") { differ() }
+        draw("its face, clean") { equal() }
+        assertEquals(listOf("its face", "second node again"), said)
+        runCatching { draw("failed") { differ(); error("the render failed") } }
+        draw("the next one") { equal() }
+        differ()  // an enlargement between the two, which asks nobody
+        draw("its face, last") { equal() }
+        assertEquals(listOf("its face", "second node again"), said)
+        RunFacts.begin(flow())
+    }
+
     /** ⭐ The full log's times of a finished picture; the backend's two lines count whenever they land. */
     @Test
     fun aPicturesWayToTheCanvasIsTimedOnce() {

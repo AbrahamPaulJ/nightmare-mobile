@@ -1561,25 +1561,21 @@ class SdSampler(
             ctx.log(ctx.text(R.string.run_detail_reused, "the picture is the one from the last run: only the fix runs"))
             return detailSaid(ctx, node, inputs, kept)
         }
-        // ⚠ What an earlier render of this run left unsaid is not this picture's.
-        RunFacts.takeDecodesDiffered()
-        val v = render(ctx, node, inputs)
+        val v = RunFacts.sayingDecodes({
+            if (family.dit) ctx.log(ctx.text(R.string.run_decodes_differed, "two decodes of this picture differed, so a third one decided. Please share this run's log with us"))
+        }) { render(ctx, node, inputs) }
         // ⭐ GitHub #202: the engine's second decode was in the backend's log only, so a render a few seconds longer said nothing.
         if (family.dit && RunFacts.decodedTwice()) ctx.log(ctx.text(R.string.run_decoded_twice, "the picture came out as static, so it was decoded once more"))
-        if (family.dit && RunFacts.takeDecodesDiffered()) ctx.log(ctx.text(R.string.run_decodes_differed, "two decodes of this picture differed, so a third one decided. Please share this run's log with us"))
         if (v !is Value.Image) return v
         val big = enlarge(ctx, node, v)
         if (baseKey != null) remember(baseKey, big, ctx.uncacheable)
         return detailSaid(ctx, node, inputs, big)
     }
 
-    /** ⭐ [detail], and what its own renders' decodes said ([RunFacts.takeDecodesDiffered]): of a redrawn part, not of the picture. */
-    private suspend fun detailSaid(ctx: NodeCtx, node: Node, inputs: Map<String, Value>, img: Value.Image): Value.Image {
-        RunFacts.takeDecodesDiffered()
-        val out = detail(ctx, node, inputs, img)
-        if (family.dit && RunFacts.takeDecodesDiffered()) ctx.log(ctx.text(R.string.run_decodes_differed_part, "two decodes of a redrawn face or hand differed, so a third one decided. Please share this run's log with us"))
-        return out
-    }
+    /** ⭐ [detail], and what its own renders' decodes said ([RunFacts.sayingDecodes]): of a redrawn part, not of the picture. */
+    private suspend fun detailSaid(ctx: NodeCtx, node: Node, inputs: Map<String, Value>, img: Value.Image): Value.Image = RunFacts.sayingDecodes({
+        if (family.dit) ctx.log(ctx.text(R.string.run_decodes_differed_part, "two decodes of a redrawn face or hand differed, so a third one decided. Please share this run's log with us"))
+    }) { detail(ctx, node, inputs, img) }
 
     /** ⚠ Pure: which words a render on the CPU is told ([ditAllOnCpu]), or null when it is not on it. */
     internal fun cpuWords(node: Node, spec: ModelSpec, caps: DeviceProbe.Caps): Int? = when {
