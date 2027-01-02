@@ -597,6 +597,47 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     return bad;
 }
 
+// dit/344: dit/115's driver with its input width cut in slices, beside the same product uncut: the same integers, summed in another order, so the values are
+// held to 1e-5 of the rms. Every choice of rows and columns that fits; a bias for all rows, one a row, or none; rows of x and dst with room between them
+static int slices_2d(int wtype, int K, int N, int M, int slices, int bias, bool fwht) {
+    const int mx = wtype == HTP_TYPE_MXFP4 || wtype == HTP_TYPE_Q4_0, f8 = wtype == HTP_TYPE_F8_E4M3, nb = f8 ? 32 : wtype == HTP_TYPE_MXFP4 ? 17 : mx ? 18 : 34, tb = nb * 32;
+    const int SX = K + 32, SD = N + 32;
+    struct htp_tensor * w = tens(wtype, K, N, nb, K / 32 * nb, (size_t) K * N / 32 * nb);
+    uint8_t * const W8 = (uint8_t *) (uintptr_t) w->data;
+    for (int t = 0; t < N / 32 * (K / 32); t++) {
+        uint8_t * tile = W8 + (size_t) t * tb; const int codes = mx ? 512 : 1024;
+        for (int i = 0; i < codes; i++) { seed = seed * 1664525u + 1013904223u; uint8_t q = (uint8_t) (seed >> 16); if (f8) q = (q & 0x80) | (0x20 + (q & 0x3f)); tile[i] = !mx && q == 128 ? 0 : q; }
+        for (int r = 0; r < 32 && !f8; r++) if (wtype == HTP_TYPE_MXFP4) tile[512 + r] = 117 + r % 4; else ((uint16_t *) (tile + codes))[r] = f2h((mx ? 0.01f : 0.0006f) * (1 + r % 5));
+    }
+    float * x = memalign(128, (size_t) SX * M * 4), * b = memalign(128, (size_t) SD * M * 4), * d[2] = { memalign(128, (size_t) SD * M * 4), memalign(128, (size_t) SD * M * 4) };
+    for (int i = 0; i < SX * M; i++) x[i] = frnd() * (1 + i % 3) * (1 + i / (K / 2) % 2);
+    for (int i = 0; i < SD * M; i++) b[i] = frnd() * 3.0f;
+    const uint32_t ats = htp_mm_get_weight_aligned_tile_size(wtype); int bad = 0, tried = 0; double rms = 0, top = 0; bool first = true; unsigned differ = 0;
+    for (int cut = 1; cut <= slices; cut += slices - 1) for (int mc = 64; mc < M + 64; mc += 64) for (int nc = 32; nc <= N; nc += 32) for (int pipe = 0; pipe < 2; pipe++) {
+        if (cut == 1 && !first) continue;
+        struct htp_mm_w8a8_layout L; htp_mm_w8a8_layout_build(&L, K / cut, mc, nc, N, ats, pipe, ctx.n_threads);
+        if (L.total > ctx.vtcm_size) continue;
+        struct htp_mm_kernel_params kp; memset(&kp, 0, sizeof(kp));
+        kp.m_chunk = mc; kp.n_chunk = nc; kp.pipeline = pipe; kp.n_threads = ctx.n_threads; kp.n_prefetch = (fwht ? HTP_MM_W8A8_FLAG_FWHT : 0) | (cut > 1 ? cut << HTP_MM_W8A8_SLICE_SHIFT : 0);
+        float * g = d[cut > 1];
+        for (int i = 0; i < SD * M; i++) g[i] = 77.0f;
+        memset(ctx.vtcm_base, 0x5a, ctx.vtcm_size); sim_w = sim_r = 0;
+#ifdef CONTROL
+        if (cut > 1 && !tried) W8[(size_t) (K / 32 / cut) * tb + 5] ^= 0x44;  // the check must notice one pair of weights of the second slice
+#endif
+        const int rc = hmx_w8a8_mm_2d_f32(&ctx, g, bias ? b : NULL, bias == 2 ? SD : 0, x, W8, M, K, N, SX, w->nb[1], wtype, SD, N, &kp, 0.5f, NULL, 0, 0, NULL, 0, 0);
+        if (rc != 0 || sim_w != sim_r) { printf("FARF slices: rc %d, %u DMAs pushed, %u popped\n", rc, sim_w, sim_r); bad = 1; }
+        for (int m = 0; m < M; m++) for (int c = N; c < SD; c++) if (g[m * SD + c] != 77.0f) { printf("FARF slices: written past row %d\n", m); bad = 1; c = SD; m = M; }
+        if (cut == 1) { first = false; for (int m = 0; m < M; m++) for (int c = 0; c < N; c++) rms += (double) g[m * SD + c] * g[m * SD + c] / (M * N); rms = sqrt(rms); continue; }
+        tried++;
+        for (int m = 0; m < M; m++) for (int c = 0; c < N; c++) { const double e = fabs((double) d[0][m * SD + c] - g[m * SD + c]) / rms; differ += e != 0; if (!(e <= top)) top = e; }
+    }
+    bad |= first || tried < 2 || !(rms > 1e-3) || !(top <= 1e-5);
+    printf("simtest %s plain int8%s K %d N %d M %d in %d slices, bias %d: %d choices, rms %.4f, %u values differ, at most %.1e of the rms: %s\n", f8 ? "fp8" : wtype == HTP_TYPE_MXFP4 ? "mxfp4" : mx ? "q4_0" : "q8_0",
+           fwht ? " rotated" : "", K, N, M, slices, bias, tried, rms, differ, top, bad ? "WRONG" : "ok");
+    return bad;
+}
+
 #ifndef CASE
 #error "-DCASE=1..N: one case a process, so run.sh runs them side by side"
 #endif
@@ -733,6 +774,11 @@ int main(void) {
     if (CASE == 93) { KEEP = 1; I8 = 2; bad += run(v, vs, HTP_TYPE_Q8_0, 256, 480, 70, 64, 192, 0, r1, s1, true, false, 0, false); }
     // not rotated: these random weights are the rotation's worst case, and with GELU the separate ops are off by 0.064 too, over the bound
     if (CASE == 94) { KEEP = 1; I8 = 1; bad += run(v, vs, HTP_TYPE_Q8_0, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 1, false); }
+    // dit/344
+    if (CASE == 95) bad += slices_2d(HTP_TYPE_MXFP4, 4096, 64, 150, 2, 0, false);
+    if (CASE == 96) bad += slices_2d(HTP_TYPE_Q8_0, 4096, 64, 70, 2, 1, true);
+    if (CASE == 97) bad += slices_2d(HTP_TYPE_Q4_0, 8192, 64, 70, 4, 2, false);
+    if (CASE == 98) bad += slices_2d(HTP_TYPE_F8_E4M3, 4096, 64, 70, 2, 2, true);
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }

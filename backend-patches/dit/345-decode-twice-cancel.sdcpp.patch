@@ -1,0 +1,36 @@
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index 807ffc6..62eb8b6 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -3116,10 +3116,18 @@ sd::Tensor<float> StableDiffusionGGML::decode_first_stage(const sd::Tensor<float
+         const int64_t H = decoded.shape()[1], W = decoded.shape()[0], planes = decoded.numel() / (W * H);
+         const char* family = model_version_to_str[version];
+         const int64_t t0   = ggml_time_ms();
+-        auto more          = [&]() { return first_stage_model->decode(n_threads, latents, vae_tiling_params, false, circular_x, circular_y); };
++        // nightmare (dit/345): each further decode first asks whether the picture is still wanted. A progress call without a count moves no bar; a client that
++        // hung up answers it with a cancel. Then the first decode is handed back, and the picture is thrown away further up.
++        auto cancelled = [&]() { return get_cancel_flag() == SD_CANCEL_ALL; };
++        auto more      = [&]() {
++            pretty_progress(0, 0, 0.f);
++            return cancelled() ? sd::Tensor<float>() : first_stage_model->decode(n_threads, latents, vae_tiling_params, false, circular_x, circular_y);
++        };
+         const auto second  = more();
+         NmDecodeVote vote(W, H, planes);
+-        if (second.empty() || second.shape() != decoded.shape()) {
++        if (cancelled()) {
++            LOG_INFO("decode twice: %s %dx%d: cancelled, not compared", family, (int)W, (int)H);
++        } else if (second.empty() || second.shape() != decoded.shape()) {
+             LOG_WARN("decode twice: %s %dx%d: the second decode failed, the first is kept", family, (int)W, (int)H);
+         } else if (vote.compare(decoded.data(), second.data()) == 0) {
+             LOG_INFO("decode twice: %s %dx%d: both decodes are equal, %.1f s for the second", family, (int)W, (int)H, (ggml_time_ms() - t0) / 1000.f);
+@@ -3135,7 +3143,9 @@ sd::Tensor<float> StableDiffusionGGML::decode_first_stage(const sd::Tensor<float
+                          (int)places.size());
+             } else {
+                 const auto third = more();
+-                if (third.empty() || third.shape() != decoded.shape()) {
++                if (cancelled()) {
++                    LOG_INFO("decode twice: %s %dx%d: cancelled before the third decode", family, (int)W, (int)H);
++                } else if (third.empty() || third.shape() != decoded.shape()) {
+                     LOG_WARN("decode twice: %s %dx%d: the decodes DIFFER in %d blocks, %d places; the third failed, the first is kept", family, (int)W, (int)H,
+                              (int)apart, (int)places.size());
+                 } else {

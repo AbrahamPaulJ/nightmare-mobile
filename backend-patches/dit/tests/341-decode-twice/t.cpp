@@ -19,6 +19,12 @@ struct Picture {
     float* data() { return v.data(); }
     const float* data() const { return v.data(); }
 };
+namespace sd { template <typename> using Tensor = Picture; }
+// dit/345: the client hangs up at the ask before decode number hangs_up (1 = the second of all)
+enum { SD_CANCEL_ALL = 1 };
+static int asks = 0, hangs_up = 0, cancel_flag = 0;
+static int get_cancel_flag() { return cancel_flag; }
+static void pretty_progress(int step, int steps, float) { if (step == 0 && steps == 0 && ++asks == hangs_up) cancel_flag = SD_CANCEL_ALL; }
 struct Decoder {
     std::vector<Picture> script;
     size_t calls = 0;
@@ -47,6 +53,7 @@ static size_t engine(Picture& decoded, std::vector<Picture> more, const char* se
     auto first_stage_model    = std::make_shared<Decoder>();
     first_stage_model->script = std::move(more);
     lines.clear();
+    asks = cancel_flag = 0;
 #include "block.inc"
     return first_stage_model->calls;
 }
@@ -126,6 +133,13 @@ int main() {
     is(engine(p, {clean(64, 64)}, "2") == 1 && eq(p, a) && has("the second decode failed"), "a second decode of another size is none");
     p = a;
     is(engine(p, {good, good}, "2", true) == 0 && eq(p, a), "a clip is not decoded twice");
+    hangs_up = 1;
+    p = a;
+    is(engine(p, {good, good}, "2") == 0 && eq(p, a) && has("cancelled, not compared") && !has("failed") && !has("DIFFER"), "a hang-up before the second decode: none is made");
+    hangs_up = 2;
+    p = a;
+    is(engine(p, {good, good}, "2") == 1 && eq(p, a) && has("cancelled before the third") && !has("failed") && !has("DIFFER"), "a hang-up before the third decode: it is not made");
+    hangs_up = 0;
     p = with(good, {{473, 169, 10, 10}}, FLAT);
     engine(p, {good, good}, "2");
     is(has("place 1: x 473 to 482, y 169 to 178"), "the place is named to the pixel");

@@ -22,13 +22,13 @@ export -f one build
 # fp8 weights have an HMX kernel from v79 up
 # dit/176: v81 (8 Elite Gen 5) has its own INT8 HMX branches: V, plain, SITU and q/k of a scaled fp8 MOSS-Image file. No LoRA and no
 # fp16 case there: SDK 6.6's v81 simulator gives 0 for any fp16 HMX product, one tile of 1.0 x 0.5 included (v79's is right).
-V81="43 53 61 64 70 72 75"  # (dit/252: 70, 72, 75)
+V81="43 53 61 64 70 72 75 95"  # (dit/252: 70, 72, 75)
 X=$((2 * N - $(grep -c "CASE == .*F8_E4M3" "$D/simtest.c") + 3 * F + 2 * Q + $(wc -w <<< "$V81")))
 { for c in $(seq 1 "$N"); do echo "simtest v79 $c"; grep -q "CASE == $c).*F8_E4M3" "$D/simtest.c" || echo "simtest v75 $c"; done; for c in $(seq 1 "$F"); do echo "simfa v79 $c"; echo "simfa v75 $c"; echo "simfa v73 $c"; done  # dit/185: below v79 too
   for c in $(seq 1 "$Q"); do echo "simq v79 $c"; echo "simq v75 $c"; done
   for c in $V81; do echo "simtest v81 $c"; done; echo "simtest v81 61 control"
-  echo "simtest v79 90 control"; echo "simtest v79 2 control"; echo "simtest v79 6 control"; echo "simtest v79 33 control"; echo "simtest v79 35 control"; echo "simtest v79 39 control"; echo "simtest v79 41 control"; echo "simtest v79 44 control"; echo "simtest v79 47 control"; echo "simtest v79 53 control"; echo "simtest v79 56 control"; echo "simtest v79 61 control"; echo "simtest v79 70 control"; echo "simtest v79 73 control"; echo "simtest v79 77 control"; echo "simtest v79 82 control"; echo "simtest v79 86 control"; echo "simtest v79 87 control"; echo "simfa v79 1 control"; echo "simfa v75 1 control"; echo "simfa v79 5 control"; echo "simq v79 1 control"; } > "$O/list"
-[ "$(grep -vc control "$O/list")" = $X ] && [ "$(grep -c control "$O/list")" = 23 ] || { echo "the list is not $X cases and 23 controls"; exit 1; }
+  echo "simtest v79 90 control"; echo "simtest v79 2 control"; echo "simtest v79 6 control"; echo "simtest v79 33 control"; echo "simtest v79 35 control"; echo "simtest v79 39 control"; echo "simtest v79 41 control"; echo "simtest v79 44 control"; echo "simtest v79 47 control"; echo "simtest v79 53 control"; echo "simtest v79 56 control"; echo "simtest v79 61 control"; echo "simtest v79 70 control"; echo "simtest v79 73 control"; echo "simtest v79 77 control"; echo "simtest v79 82 control"; echo "simtest v79 86 control"; echo "simtest v79 87 control"; echo "simtest v79 95 control"; echo "simfa v79 1 control"; echo "simfa v75 1 control"; echo "simfa v79 5 control"; echo "simq v79 1 control"; } > "$O/list"
+[ "$(grep -vc control "$O/list")" = $X ] && [ "$(grep -c control "$O/list")" = 24 ] || { echo "the list is not $X cases and 24 controls"; exit 1; }
 # PART=<i>/<n>: every n-th line of the list from the i-th (CI runs the parts side by side); the whole list is counted first
 PART=${PART:-1/1}; I=${PART%/*} M=${PART#*/}
 awk -v i="$I" -v m="$M" "NR % m == i % m" "$O/list" > "$O/part"; X=$(grep -vc control "$O/part" || true) K=$(grep -c control "$O/part" || true)
