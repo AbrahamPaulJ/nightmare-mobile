@@ -3,6 +3,7 @@
 P=com.abrah.gpucheck; O=$RUNNER_TEMP/shots; D=/data/data/$P/files; mkdir -p "$O"; R=0
 python3 gpuapp/test/server.py "$RUNNER_TEMP/serve" "$O/server.txt" & S=$!
 adb root; sleep 3; adb wait-for-device; adb install -r "$RUNNER_TEMP/stub-signed.apk" || exit 1
+adb shell settings put global hide_error_dialogs 1   # the emulator's own home screen may hang, and its dialog then lies over the app
 shot() { adb exec-out screencap -p > "$O/$1.png"; }
 at() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -oiE "text=\"$1\"[^>]*bounds=\"[^\"]*\"" | head -1; }
 tap() { B=$(at "$1" | grep -oE '[0-9]+' | tail -4 | tr '\n' ' '); set -- $B; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); }
