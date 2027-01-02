@@ -78,7 +78,7 @@ int main(void) {
     ctx.vtcm_base = vtcm; ctx.n_threads = 3;
     int bad = one(96, 16, 9, 7, 1 << 21, 0);
     bad += one(128, 13, 8, 7, 1 << 21, 0);   // strips of unequal width
-    bad += one(256, 14, 8, 7, 3 * 27000, 0); // VTCM for one vector a thread
+    bad += one(256, 14, 8, 7, 3 * 34000, 0); // VTCM for one vector a thread
     bad += one(64, 15, 2, 5, 1 << 21, 0);    // lower than the kernel, and a thread without work
     bad += one(32, 3, 12, 7, 1 << 21, 0);    // narrower than the kernel
     bad += one(384, 32, 12, 7, 1 << 21, 1);
