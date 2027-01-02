@@ -101,8 +101,9 @@ class ManyReferencesTest {
     /** ⚠ Up to three references go as they are; of more, none over 2048. */
     @Test
     fun manyReferencesAreSentSmaller() {
-        assertEquals(listOf(SdSampler.REF_ORIGINAL, "1024", null), listOf(SdSampler.REF_ORIGINAL, "1024", null).map { SdSampler.referenceEdge(it, 3) })
-        assertEquals(listOf("2048", "1024", "2048", "2048"), listOf(SdSampler.REF_ORIGINAL, "1024", "4096", null).map { SdSampler.referenceEdge(it, 4) })
+        assertEquals(listOf(SdSampler.REF_ORIGINAL, "1024", null), listOf(SdSampler.REF_ORIGINAL, "1024", null).map { SdSampler.referenceEdge(Family.QWEN21, it, 3) })
+        assertEquals(listOf("2048", "1024", "2048", "2048"), listOf(SdSampler.REF_ORIGINAL, "1024", "4096", null).map { SdSampler.referenceEdge(Family.QWEN21, it, 4) })
+        assertEquals("H3 Image reads its own edge, and 1024 for a word of another model", SdSampler.REF_ORIGINAL, SdSampler.referenceEdge(Family.H3IMAGE, SdSampler.REF_ORIGINAL, 4))
         fun longest(pictures: Int): List<Int> {
             edit(pictures, photo = 2400)
             return host.refs.map { b ->

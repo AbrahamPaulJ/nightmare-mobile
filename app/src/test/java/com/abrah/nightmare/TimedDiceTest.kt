@@ -32,11 +32,15 @@ class TimedDiceTest {
             maskPng: ByteArray?, referencePngs: List<ByteArray>, loras: List<Pair<String, Double>>, onProgress: (Ops.Progress) -> Unit, scheduler: String?, control: DepthControl?,
         ): Ops.Result<Ops.Decoded> {
             asked += prompt to seed
+            held += vm.ops.images.size
             org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(14))
             val r = engine.generate(prompt, negative, steps, cfg, seed, width, height, imagePng, denoise, maskPng, referencePngs, loras, onProgress, scheduler, control)
             return (r as Ops.Result.Ok).let { Ops.Result.Ok(it.value.copy(png = ditSolidPng(width, height, 0xFF000000.toInt() or ("$prompt $seed".hashCode() and 0xFFFFFF)))) }
         }
     }
+
+    /** How many pictures the store held as each was asked for. */
+    private val held = mutableListOf<Int>()
 
     private lateinit var hf: PromptListServer
 
@@ -113,6 +117,16 @@ class TimedDiceTest {
         assertEquals(5, made.size)
         val shown = app.getSharedPreferences("prompt_packs", 0).getString("anima", "")!!.split(',').filter { it.isNotEmpty() }
         assertEquals("$made\n$shown", made.size, shown.size)
+    }
+
+    /** ⚠ The store is brought under its budget between two pictures too, not once before a batch of hours. */
+    @Test
+    fun aLongBatchDoesNotFillTheStore() {
+        HarnessViewModel::class.java.getDeclaredField("imageStoreBudget\$delegate").apply { isAccessible = true }.set(vm, lazyOf(0L))
+        held.clear()
+        run(TimedRun.specOf(1, dice = true))
+        assertEquals(5, held.size)
+        assertEquals("no more at the last than at the second: $held", held[1], held.last())
     }
 
     /** ⭐ The run bar says that the prompt in the box is not used, and only while that is so. */

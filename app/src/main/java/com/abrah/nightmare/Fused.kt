@@ -799,9 +799,10 @@ class SdSampler(
         /**
          * ⚠ The longest edge [count] references are sent at: as set, and with more than three no more than [MANY_REF_EDGE]. They go in one request
          * held in the app's own memory, which seven photos of 12 MP as they are would fill, and every engine shrinks them further.
+         * ⚠ Not for MiniMax H3 Image: its setting is the SHORT edge, bounded already, and a word it does not know is its default ([boundReference]).
          */
-        internal fun referenceEdge(setting: String?, count: Int): String? =
-            if (count <= 3) setting else minOf(setting?.toIntOrNull()?.takeIf { it > 0 } ?: MANY_REF_EDGE, MANY_REF_EDGE).toString()
+        internal fun referenceEdge(family: Family, setting: String?, count: Int): String? =
+            if (count <= 3 || H3ImageEdit.isFor(family)) setting else minOf(setting?.toIntOrNull()?.takeIf { it > 0 } ?: MANY_REF_EDGE, MANY_REF_EDGE).toString()
 
         internal const val MANY_REF_EDGE = 2048
 
@@ -2973,7 +2974,7 @@ class SdSampler(
             val region = referenceRegion(bmp, p, "reference")
             // ⭐ …then bounded, if the node asks for it. Default [REF_ORIGINAL]
             // sends the region exactly as it is.
-            ImageStore.encodePng(boundReference(region, referenceEdge(p[REF_MAX], 1 + extraRefs.size)))
+            ImageStore.encodePng(boundReference(region, referenceEdge(family, p[REF_MAX], 1 + extraRefs.size)))
         }
         // ⭐⭐⭐ Says what actually goes over the wire, in PIXELS.
         //
@@ -3017,7 +3018,7 @@ class SdSampler(
                 ?: throw IllegalStateException("node \"${node.id}\": reference image ${r.id} is no longer in the store")
             // ⭐ Anima's second character has a crop of its own ([SnapRef.CROP2]); images 3 and 4 of an edit have none.
             val part = if (inputs2 && i == 0 && SnapRef.CROP2.any { it in p }) referenceRegion(bmp, p, SnapRef.SECOND) else bmp
-            ImageStore.encodePng(boundReference(part, referenceEdge(p[REF_MAX], extraRefs.size + if (reference != null) 1 else 0)))
+            ImageStore.encodePng(boundReference(part, referenceEdge(family, p[REF_MAX], extraRefs.size + if (reference != null) 1 else 0)))
         }
         if (inputs2) extraPngs.firstOrNull()?.let { RunFacts.engineLine("[ref] second character ${dims(it)}") }
         val references = listOfNotNull(png.takeIf { photoAsRef }, referencePng) + extraPngs

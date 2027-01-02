@@ -98,6 +98,8 @@ object RunFacts {
         lowestMb = null
         decode = null
         over = null
+        // ⚠ Android may throw one prepared error object twice.
+        lost = null
         flat = null
         engineFlat = null
         times.clear()

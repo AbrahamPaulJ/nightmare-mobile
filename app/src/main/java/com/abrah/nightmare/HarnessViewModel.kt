@@ -703,7 +703,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // framed preview ever drawn stayed reachable from here: hundreds of MB
         // of dead bitmaps for the GC to walk, which is lag (found 2026-09-24).
         // ⚠⚠ Live = still in the store OR still referenced by the canvas. The
-        // store keeps 12 and has no disk behind it, so a picture the canvas
+        // store keeps few and has no disk behind it, so a picture the canvas
         // still shows may exist ONLY here; dropping it would blank its node.
         // ⚠ Also once the store is full: it is evicting then, and below 24 entries this map
         // pinned the pixels of pictures the store had already let go.
@@ -722,7 +722,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val c = d.canvas
             c.previews.values.forEach { add(it.first) }
             c.beforePreviews.values.forEach { add(it.first) }
-            // ⚠ The ControlNet hints too: they live only in the 12-entry store, and a pruned
+            // ⚠ The ControlNet hints too: they live only in the small store, and a pruned
             // one left its Swap node blank with a signature that said it was done.
             c.controlHints.values.forEach { add(it.first) }
             addAll(c.rendered.values)
@@ -15038,6 +15038,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⚠ Before the way out too: from here to its end it is a run again.
                 if (!runLog.running) runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime())
                 if (cancelBatch || timeOver()) break
+                // ⚠ Between two pictures as before the first: a long batch would fill the store to its last place, 4096 on a side each.
+                trimImageStore()
             }
             // ⚠ Rolled only for a picture that is made: one rolled before the time was up counted as shown.
             val overrides = diced?.let { (box, dice) -> dice.pack?.let { pack ->
