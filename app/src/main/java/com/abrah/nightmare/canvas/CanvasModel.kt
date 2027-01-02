@@ -733,7 +733,10 @@ fun layout(
         val perFieldLines = (type?.prose.orEmpty())
             .maxOfOrNull { linesFor(n.params[it].orEmpty()) }
             ?: workflow.proseLinesOf(n.id)
-        val preview = shown?.let { (id, aspect) ->
+        // ⭐ An output with nothing to show yet has an empty frame in the shape of what comes, so its card can be dragged to size before the first Run and
+        // does not jump at it (Abraham, 2027-01-02). ⚠ Here and nowhere else: what is drawn and what is tapped both come from here.
+        val toCome = if (shown == null && shownBefore == null) emptyShape(workflow.graph, n, types, previews) else null
+        val preview = (shown ?: toCome?.let { "" to it })?.let { (id, aspect) ->
             NodeBox.Preview(id, (previewWidth / aspect.coerceAtLeast(0.05f)))
         }
         val beforePreview = shownBefore?.let { (id, aspect) ->
@@ -852,6 +855,7 @@ fun layout(
         fun tall(lines: (String) -> Int) =
             if (prose == null) height
             else height - prose.height + prose.fields.sumOf { 1 + lines(it.second) } * Sizes.PROSE_LINE_HEIGHT + prose.fields.size * Sizes.PROSE_BOX_PAD * 2
+        val grown = if (n.type == "core.output") preview?.let { it.height + Sizes.BODY_PADDING } ?: 0f else 0f
         NodeBox(
             id = n.id,
             type = type,
@@ -868,8 +872,9 @@ fun layout(
             refSecond = pair?.last(),
             prose = prose,
             text = text,
-            plainHeight = if (text == 1f) height else tall { linesFor(it, 1f) },
-            emptyHeight = tall { Sizes.PROSE_MIN_LINES },
+            // ⚠ An output is counted without its frame or picture: a card that one covers slides, and stays there when the frame becomes the picture.
+            plainHeight = (if (text == 1f) height else tall { linesFor(it, 1f) }) - grown,
+            emptyHeight = tall { Sizes.PROSE_MIN_LINES } - grown,
         )
     }, held)
 

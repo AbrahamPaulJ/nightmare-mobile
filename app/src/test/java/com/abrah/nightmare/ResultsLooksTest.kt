@@ -614,9 +614,9 @@ class ResultsLooksTest {
     private fun images(vm: HarnessViewModel): ImageStore =
         (HarnessViewModel::class.java.getDeclaredField("ops").apply { isAccessible = true }.get(vm) as HarnessOps).images
 
-    /** ⚠ What a dozen mask strokes do: every framed preview is a picture in the 12-entry store. */
+    /** ⚠ What a dozen mask strokes do: every framed preview is a picture in the store, which holds a fixed number. */
     private fun pushOut(vm: HarnessViewModel) {
-        for (i in 0 until 12) images(vm).put(pic(4, 0xFF000000.toInt() + i))
+        for (i in 0 until images(vm).limit) images(vm).put(pic(4, 0xFF000000.toInt() + i))
         assertFalse("the control: the store let go of it", "base" in images(vm))
     }
 

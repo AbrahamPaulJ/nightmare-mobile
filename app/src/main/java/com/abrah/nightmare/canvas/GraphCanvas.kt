@@ -796,7 +796,8 @@ internal const val FAR_MARGIN = 0.05f
  * and smaller only where that does not fit, on up to three lines, no word broken and none cut, with [FAR_MARGIN] free on each side. Null where it cannot be read, and on a card that shows a picture, which says itself what it is.
  */
 internal fun farTitle(box: NodeBox, scale: Float, measurer: TextMeasurer, types: Map<String, NodeType>, context: android.content.Context): TextLayoutResult? {
-    if (box.preview != null || box.beforePreview != null || box.refPreview != null) return null
+    // ⚠ An empty frame says nothing: that card keeps its name.
+    if (!box.preview?.imageId.isNullOrEmpty() || box.beforePreview != null || box.refPreview != null) return null
     val name = localizedNodeName(box.node, types, context).primary
     val edge = 8f * scale
     val w = (box.width * scale * (1 - 2 * FAR_MARGIN)).toInt()

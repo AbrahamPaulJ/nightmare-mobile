@@ -10,7 +10,8 @@ private const val SLIDE_GAP = 16f
 data class HeldCard(val at: Pt, val over: Set<String>)
 
 /**
- * ⭐⭐ "Slide covered cards down" (the user, 2026-12-31): a larger text makes a prompt card taller, and the cards under it are DRAWN lower,
+ * ⭐⭐ "Slide covered cards down" (the user, 2026-12-31): a larger text makes a prompt card taller, as the empty frame or the picture makes an
+ * output, and the cards under it are DRAWN lower,
  * just enough to be clear. Pure, and only for [layout]: the drawing, the wires, the taps and the opening view all read these places, and the
  * flow and its file never hold them, so with smaller text a card is back where it was put. ⚠ But for a drag ([takenUp]).
  *

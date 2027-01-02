@@ -104,6 +104,19 @@ internal fun resultSize(graph: Graph, node: Node, types: Map<String, NodeType>):
     return w to h
 }
 
+/**
+ * ⭐ The shape of the empty frame on [node]'s card, an output that shows nothing yet: [resultSize]'s, as in the Default view. ⚠ A repaint that is
+ * pasted back gives the whole photo: that one's shape, and no frame before it is chosen.
+ */
+internal fun emptyShape(graph: Graph, node: Node, types: Map<String, NodeType>, previews: Map<String, Pair<String, Float>>): Float? {
+    if (node.type != "core.output") return null
+    val from = node.inputs["media"]?.node?.let { graph.byId[it] }
+    if (from != null && from.type in com.abrah.nightmare.INPAINT_TYPES && from.params[com.abrah.nightmare.PasteNode.STITCH].equals("true", ignoreCase = true)) {
+        return from.inputs["image"]?.node?.let { previews[it]?.second }
+    }
+    return resultSize(graph, node, types)?.let { (w, h) -> w.toFloat() / h }
+}
+
 /** ⭐ [NodePage]'s column. ⚠ Inline, as Column is: [NodeInspectorBody] must stay the method it was (`tools/verify_dex.sh`). */
 @Composable
 internal inline fun NodePage(modifier: Modifier, gap: Dp, content: @Composable () -> Unit) =
