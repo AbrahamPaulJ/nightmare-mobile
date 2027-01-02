@@ -81,7 +81,7 @@ int main() {
         T out = c.run<T>(limit, [&](float* worst) { return i < script.size() ? decode(W, H, 6 / 255.f, script[i++], worst) : (++i, T()); });
         return std::make_pair(out, i);
     };
-    const Fault bad1{4, 3, 2, 0.f, true}, bad2{1, 5, 1, 0.f, true}, mild{2, 0, 2, 0.62f, false}, nan{3, 1, 3, std::numeric_limits<float>::quiet_NaN(), false};
+    const Fault bad1{4, 3, 2, 0.f, true}, bad2{1, 5, 1, 3.f, false}, mild{2, 0, 2, 0.f, true}, nan{3, 1, 3, std::numeric_limits<float>::quiet_NaN(), false};
     { NmTileCheck c; auto o = play({none}, c); is(o.second == 1 && eq(o.first, clean) && c.again == 0 && c.pieces == 1, "a clean piece is decoded once"); }
     { NmTileCheck c; auto o = play({bad1, none}, c); is(o.second == 2 && eq(o.first, clean) && c.mended == 1 && c.worst < limit && c.before > limit, "a faulty piece is replaced"); }
     { NmTileCheck c; auto o = play({nan, none}, c); is(o.second == 2 && eq(o.first, clean) && c.mended == 1, "values that are no numbers are a fault"); }
