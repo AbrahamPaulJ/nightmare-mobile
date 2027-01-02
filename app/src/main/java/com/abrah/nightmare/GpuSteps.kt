@@ -69,10 +69,20 @@ object GpuSteps {
     private const val STORE = "gpu-ready.bin"
     /** ⚠ Ready-made programs for the GPU: in the app's own folder, never in Download, where another app could put its own in their place. */
     private fun kernels(context: Context, id: String) = File(File(context.filesDir, "gpu-kernels"), "$id.bin")
-    internal const val STORE_BYTES = 1_945_539_426L
 
-    /** What a picture at 512x512 needs free when it starts, also with the engine up: the program loads the model for each one (an 8 GB phone, 2027-01-02: 2.65 GB was enough, 1.3 GB stayed). */
-    internal const val MIN_FREE_RAM = 2_650_000_000L
+    /**
+     * What a picture at 512x512 needs free when it starts, also with the engine up: the program loads the model for each one. What it takes, and [FLOOR_MB].
+     * Measured in the app on ONE phone, an 8 GB one of 2021 (2027-01-02), engine included: 1.28 GB for the first picture, which also makes [STORE], 1.17 and
+     * 1.19 GB for the next two. ⚠ Nobody has measured a larger size or another chip. They may need more, and then the program stops itself
+     * and says so; a limit that is too high would refuse pictures that come. ⚠ Android's own number is the right one: closing ten apps gave 0.2 GB.
+     */
+    internal const val MIN_FREE_RAM = 2_250_000_000L
+
+    /** Where the program stops itself. Android begins to close apps at about 750. ⚠ The program takes no lower one than 900. */
+    private const val FLOOR_MB = 900
+
+    /** ⭐ A quarter of the model on the GPU at a time: 0.2 GB less than halves, in the same time, with the same numbers. 7 gain nothing more, 14 need more again. */
+    private const val PARTS = 4
 
     /** ⚠ A test's answer, and `nightmare-gpu-steps.txt` on a phone of ours: a Snapdragon takes the route too. */
     @Volatile
@@ -123,8 +133,11 @@ object GpuSteps {
         forced = BackendProcess.readDiagnosticFile(context, "nightmare-gpu-steps.txt")?.trim() == "1"
     }
 
-    /** ⚠ Pure: the program's one line. */
-    internal fun read(line: String): Verdict = when (line.trim()) {
+    /**
+     * ⚠ Pure: the program's one line, and its [log]. Wrong in one way and out of memory in the other reads "wrong answers" too, and that would close
+     * the models for good where the other way may be right: a failure, asked again.
+     */
+    internal fun read(line: String, log: String = ""): Verdict = if (line.startsWith("wrong") && NO_MEMORY.containsMatchIn(log)) Verdict.FAILED else when (line.trim()) {
         "right way=1" -> Verdict.FAST
         "right way=2" -> Verdict.PLAIN
         "wrong answers" -> Verdict.WRONG
@@ -133,6 +146,8 @@ object GpuSteps {
         "failed the driver could not be used" -> Verdict.DRIVER
         else -> Verdict.FAILED
     }
+
+    private val NO_MEMORY = Regex("""way [12]: exit 3\b""")
 
     private fun program(context: Context, name: String) = listOf(HexAnima.LINKER, PACK.file(context, name).absolutePath)
     private fun work(context: Context) = File(context.cacheDir, "gpu-steps").apply { mkdirs() }
@@ -152,7 +167,7 @@ object GpuSteps {
         // ⚠ No end, or no start: a failure like any other, in the person's language. The log says which ([run]).
         val line = try { run(program(context, STEPS) + listOf("test", "type=int8"), work(context), log, TEST_SECONDS, isCancelled).lines.lastOrNull().orEmpty() }
             catch (e: ModelInstaller.Cancelled) { throw e } catch (e: IOException) { Log.w(TAG, "the GPU's test: ${e.message}"); "" }
-        val v = read(line)
+        val v = read(line, runCatching { log.readText() }.getOrDefault(""))
         Log.i(TAG, "the GPU's test: $line")
         if (v.right || v.refuses) keep(context, v) else verdict = v
         if (!v.right) throw IOException(context.getString(whyNot(v)))
@@ -472,7 +487,7 @@ object GpuSteps {
     private const val STEP_SECONDS = 840
 
     private fun args(context: Context, id: String, model: File): List<String> = listOfNotNull(
-        "model=${File(model, ROWS).absolutePath}", "type=int8", "lift=1", "sum32=1", "sum=0.0625", "parts=2", "floor=1024", "seconds=$STEP_SECONDS",
+        "model=${File(model, ROWS).absolutePath}", "type=int8", "lift=1", "sum32=1", "sum=0.0625", "parts=$PARTS", "floor=$FLOOR_MB", "seconds=$STEP_SECONDS",
         "store=${File(model, STORE).absolutePath}", "kernels=${kernels(context, id).apply { parentFile?.mkdirs() }.absolutePath}",
         "i8conv=0".takeIf { verdict == Verdict.PLAIN },
     )
