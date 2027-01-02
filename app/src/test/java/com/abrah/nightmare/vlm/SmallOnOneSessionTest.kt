@@ -48,7 +48,10 @@ class SmallOnOneSessionTest {
         vlmProcess(app, null)
         vd.appContext = null
         vd.devicesOverride = null
-        VlmExit.waitMs = 300L
+        VlmExit.waitMs = 50L
+        // ⚠ Without it the phone has no free memory, and every step waits its 2 s for some.
+        shadowOf(app.getSystemService(android.app.ActivityManager::class.java))
+            .setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { availMem = 10L shl 30; totalMem = 11L shl 30 })
         marks.edit().clear().commit()
         chip(75, "SM8650")
     }
@@ -84,7 +87,8 @@ class SmallOnOneSessionTest {
             ).also { tries += it }.let(write)
         }
         shadowOf(app).setComponentNameAndServiceForBindService(android.content.ComponentName(app, VlmService::class.java), s.onBind(null))
-        vlmProcess(app, 4301)
+        // ⚠ Not listed before it is asked: one left from another test is ended first, 5 s.
+        vlmProcess(app, null)
     }
 
     private fun <T> off(block: () -> T): Result<T> {
