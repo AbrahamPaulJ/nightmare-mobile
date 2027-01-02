@@ -1,7 +1,9 @@
 """LoRAs beside the rows against the same LoRAs merged into the model's full numbers before they are rounded.
 lora_test.py merge MODEL.safetensors OUT.safetensors LORA=STRENGTH...
 lora_test.py respell LORA.safetensors OUT.safetensors          the other spelling of the names, and an alpha that halves it
-lora_test.py steps GPU_STEPS ROWS MERGED_ONE_ROWS MERGED_TWO_ROWS TEXT.f32 FOLDER LORA_ONE RESPELLED LORA_TWO MERGED_BOTH_ROWS MODEL MERGED_ONE
+lora_test.py ways GPU_STEPS TEXT.f32 FOLDER ROWS LORA RESPELLED MODEL MERGED_ONE MERGED_ONE_ROWS      names, strengths, kept parts, and 32 bit
+lora_test.py far GPU_STEPS TEXT.f32 FOLDER ROWS MODEL MERGED_ROWS|- NAME [LORA=STRENGTH...]            how far 8 bit is from the truth, for one set of LoRAs
+lora_test.py sum FILE...                                                                             all sets together, against the limit
 The truth is the merged model in 32 bit, never rounded. In 32 bit both ways must agree; in 8 bit the rows beside a LoRA must be as near to it as the rows are to their own model."""
 import json, os, struct, subprocess, sys, time
 import numpy as np
@@ -65,7 +67,13 @@ if sys.argv[1] == 'respell':
         for end, v in (('.lora_down.weight', d), ('.lora_up.weight', u), ('.alpha', np.array(a / 2))): k = 'F64' if end == '.alpha' else 'F32'; v = v.astype('<f8' if k == 'F64' else '<f4'); items.append((new + end, k, list(v.shape), v.tobytes))
     write(sys.argv[3], items); sys.exit(0)
 
-new, rows, one, two, text, tmp, lora, other, second, three, full32, one32 = sys.argv[2:14]
+if sys.argv[1] == 'sum':
+    far = {}
+    for p in sys.argv[2:]: far.update(json.load(open(p)))
+    assert set(far) == {'none', 'one', 'two', 'both'} and all(len(v) == 2 and all(len(x) == 6 for x in v) for v in far.values()), f'a set is missing: {sorted(far)}'
+    gap = np.mean([np.mean(far[n][0]) - np.mean(far[n][1]) for n in ('one', 'two', 'both')]); ok = gap > -2
+    print('ok    ' if ok else 'FAILED', f'in 8 bit, against that truth: beside the rows is {gap:+.1f} dB from merged and then rounded, over all'); sys.exit(0 if ok else 1)
+what, new, text, tmp, rows = sys.argv[1:6]
 words = np.fromfile(text, '<f4'); d = f'{tmp}/call'; os.makedirs(d, exist_ok=True); failed = []
 def check(ok, what):
     print('ok    ' if ok else 'FAILED', what, flush=True)
@@ -85,32 +93,30 @@ class Program:
         return np.fromfile(f'{d}/out.f32', '<f4')
     def end(self): self.p.stdin.close(); self.p.wait(60)
 def db(want, got): return 10 * np.log10((want.astype('f8') ** 2).sum() / max(((want.astype('f8') - got) ** 2).sum(), 1e-30))
-a = Program(rows, 'rows')
-none = a.step(); full = a.step(f'1 {lora}\n'); again = a.step(f'2 {other}\n'); zero = a.step(f'0 {lora}\n'); back = a.step()
-check(back.tobytes() == none.tobytes(), 'without one again: the bytes of before'); check(zero.tobytes() == none.tobytes(), 'at strength 0: the same bytes')
-check(db(full, again) > 60, f'the other spelling, its alpha halved and twice the strength: {db(full, again):.1f} dB')
-said = a.step(f'1 {rows}\n', wanted=False); a.p.wait(60); check(said.startswith('error lora'), f'a file that is no LoRA: "{said}"')
-# Kept parts: a LoRA with the same layers and ranks takes the part of the one before, and its own numbers must be in it.
-def kept(name, model, l, used):
-    p = Program(model, name, more=[f'ready={tmp}/part']); got = p.step(l); p.end(); log = open(p.log).read()
-    check(log.count('kept part') == used and log.count('ready part: written') == 2 - used, f'{name}: {used} of 2 parts from their files'); return got
-p = Program(rows, 'half'); half = p.step(f'0.5 {lora}\n'); p.end()
-check(kept('kept-one', rows, f'1 {lora}\n', 0).tobytes() == full.tobytes(), 'the parts are made: the same bytes')
-check(kept('kept-half', rows, f'0.5 {lora}\n', 2).tobytes() == half.tobytes() != full.tobytes(), 'the same LoRA at half strength from those parts: its own bytes')
-check(kept('kept-none', rows, '', 0).tobytes() == none.tobytes(), 'none: other parts, and the bytes without one')
-p = Program(one, 'other-model'); want = p.step(); p.end()
-check(kept('kept-model', one, '', 0).tobytes() == want.tobytes() != none.tobytes(), 'another model under the same names takes none of them')
-b = Program(full32, 'full', 'fp32'); m = Program(one32, 'one-32', 'fp32'); exact, wrong = db(m.step(), b.step(f'1 {lora}\n')), db(m.step(), b.step()); m.end()
-check(exact > 60 and wrong < 30, f'in 32 bit: beside the layers and merged into them agree to {exact:.1f} dB; control, without it: {wrong:.1f}')
+if what == 'ways':
+    lora, other, full32, one32, one = sys.argv[6:11]
+    a = Program(rows, 'rows')
+    none = a.step(); full = a.step(f'1 {lora}\n'); again = a.step(f'2 {other}\n'); zero = a.step(f'0 {lora}\n'); back = a.step()
+    check(back.tobytes() == none.tobytes(), 'without one again: the bytes of before'); check(zero.tobytes() == none.tobytes(), 'at strength 0: the same bytes')
+    check(db(full, again) > 60, f'the other spelling, its alpha halved and twice the strength: {db(full, again):.1f} dB')
+    said = a.step(f'1 {rows}\n', wanted=False); a.p.wait(60); check(said.startswith('error lora'), f'a file that is no LoRA: "{said}"')
+    # Kept parts: a LoRA with the same layers and ranks takes the part of the one before, and its own numbers must be in it.
+    def kept(name, model, l, used):
+        p = Program(model, name, more=[f'ready={tmp}/part']); got = p.step(l); p.end(); log = open(p.log).read()
+        check(log.count('kept part') == used and log.count('ready part: written') == 2 - used, f'{name}: {used} of 2 parts from their files'); return got
+    p = Program(rows, 'half'); half = p.step(f'0.5 {lora}\n'); p.end()
+    check(kept('kept-one', rows, f'1 {lora}\n', 0).tobytes() == full.tobytes(), 'the parts are made: the same bytes')
+    check(kept('kept-half', rows, f'0.5 {lora}\n', 2).tobytes() == half.tobytes() != full.tobytes(), 'the same LoRA at half strength from those parts: its own bytes')
+    check(kept('kept-none', rows, '', 0).tobytes() == none.tobytes(), 'none: other parts, and the bytes without one')
+    p = Program(one, 'other-model'); want = p.step(); p.end()
+    check(kept('kept-model', one, '', 0).tobytes() == want.tobytes() != none.tobytes(), 'another model under the same names takes none of them')
+    b = Program(full32, 'full', 'fp32'); m = Program(one32, 'one-32', 'fp32'); exact, wrong = db(m.step(), b.step(f'1 {lora}\n')), db(m.step(), b.step()); m.end()
+    check(exact > 60 and wrong < 30, f'in 32 bit: beside the layers and merged into them agree to {exact:.1f} dB; control, without it: {wrong:.1f}')
+    b.end(); print(f'{len(failed)} failed'); sys.exit(1 if failed else 0)
 # In 8 bit: how far each way is from that truth, over several starts and times, as one input and one LoRA say little.
-sets = {'none': '', 'one': f'1 {lora}\n', 'two': f'0.8 {second}\n', 'both': f'1 {lora}\n0.8 {second}\n'}; points = [(s, t) for s in (1, 2, 3) for t in (.9, .4)]
-def over(p, l): return [p.step(l, s, t) for s, t in points]
-a = Program(rows, 'rows'); far = {}
-for name, l in sets.items():
-    truth, got = over(b, l), over(a, l); m = Program({'none': rows, 'one': one, 'two': two, 'both': three}[name], 'm-' + name) if name != 'none' else None; merged = over(m, '') if m else got
-    if m: m.end()
-    far[name] = [[db(w, g) for w, g in zip(truth, x)] for x in (got, merged)]
-    print(f'{name}: beside the rows {" ".join(f"{v:.1f}" for v in far[name][0])}, mean {np.mean(far[name][0]):.1f}; merged, then rounded {" ".join(f"{v:.1f}" for v in far[name][1])}, mean {np.mean(far[name][1]):.1f} dB', flush=True)
-gap = np.mean([np.mean(far[n][0]) - np.mean(far[n][1]) for n in ('one', 'two', 'both')])
-check(gap > -2, f'in 8 bit, against that truth: beside the rows is {gap:+.1f} dB from merged and then rounded, over all')
-print(f'{len(failed)} failed'); sys.exit(1 if failed else 0)
+full32, merged_rows, name = sys.argv[6:9]; l = ''.join(f'{x.rsplit("=", 1)[1]} {x.rsplit("=", 1)[0]}\n' for x in sys.argv[9:]); points = [(s, t) for s in (1, 2, 3) for t in (.9, .4)]
+def over(model, file, kind, l):
+    p = Program(model, file, kind); v = [p.step(l, s, t) for s, t in points]; p.end(); return v
+truth, got = over(full32, 'full', 'fp32', l), over(rows, 'rows', None, l); merged = over(merged_rows, 'merged', None, '') if merged_rows != '-' else got
+far = [[float(db(w, g)) for w, g in zip(truth, x)] for x in (got, merged)]; json.dump({name: far}, open(f'{tmp}/far-{name}.json', 'w'))
+print(f'{name}: beside the rows {" ".join(f"{v:.1f}" for v in far[0])}, mean {np.mean(far[0]):.1f}; merged, then rounded {" ".join(f"{v:.1f}" for v in far[1])}, mean {np.mean(far[1]):.1f} dB')

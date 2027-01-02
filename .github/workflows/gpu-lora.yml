@@ -14,21 +14,16 @@ env:
   ONE: https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/resolve/main/anima-greg-rutkowski-style.safetensors
   TWO: https://huggingface.co/JujoHotaru/anima_lora/resolve/main/darkness_anima_v10.safetensors
 jobs:
-  lora:
+  build:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: engine, path: ref, run-id: "${{ env.ENGINE }}", github-token: "${{ github.token }}" }
       - uses: actions/cache@v4
         with: { path: ~/.cache/ccache, key: "gpu-check-host-lora-${{ github.sha }}", restore-keys: gpu-check-host- }
-      - name: Build, and the files beside it
+      - name: Build
         run: |
           set -euo pipefail; T="$RUNNER_TEMP"
-          get() { curl -sfL --retry 5 -o "$1" "$2"; }
-          get $T/in.st "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors" & A=$!
-          get $T/one.st "$ONE" & B=$!; get $T/two.st "$TWO" & C=$!
           git init -q mld; cd mld; git fetch -q --depth 1 https://github.com/google-ai-edge/ml-drift "$MLD"; git checkout -q FETCH_HEAD
           sudo apt-get update -q > /dev/null; sudo apt-get install -yq ninja-build ccache clang ocl-icd-opencl-dev pocl-opencl-icd > /dev/null
           cp -r ../check ml_drift/samples/check; echo 'add_subdirectory(samples/check)' >> ml_drift/CMakeLists.txt
@@ -39,19 +34,51 @@ jobs:
           cd ml_drift; cmake --preset host-release-cl -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMLD_BUILD_SAMPLES=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -B ../build/host > cmake.log 2>&1 || { tail -30 cmake.log; exit 1; }
           cd ../build/host; ninja gpu_steps > b.log 2>&1 || { grep -E ': error:|undefined' -A4 b.log | head -60; exit 1; }
           mkdir $T/tools; cp "$(find . -type f -name gpu_steps -perm -u+x | head -1)" $T/tools/; g++ -O2 -std=c++17 -o $T/tools/neutral ../../../check/neutral.cc
-          wait $A; wait $B; wait $C; ls -l $T/*.st
-      - name: A model of 40 blocks
+      - uses: actions/upload-artifact@v4
+        with: { name: lora-tools, path: "${{ runner.temp }}/tools", retention-days: 3 }
+  # Each needs the model and nothing of the others.
+  part:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { part: [blocks, ways, none, one, two, both] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: engine, path: ref, run-id: "${{ env.ENGINE }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: lora-tools, path: tools }
+      - name: The model, the LoRAs and what is made of them
         run: |
-          set -euo pipefail; T="$RUNNER_TEMP"; cd $T; B=$GITHUB_WORKSPACE/check/blocks_test.py
-          python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
-          tools/neutral in.st rows.st & R=$!
-          python3 $B make in.st long.st; wait $R; echo "e922fdbf73d91e8058a79d7ed3acf1a0471fadafdf74ed6688663c04ace43923  rows.st" | sha256sum -c  # the file of before, byte for byte
-          tools/neutral long.st long-rows.st; rm long.st
-          ! tools/neutral long-rows.st x.st || exit 1  # rounded already
-          python3 $B run $T/tools/gpu_steps $T/rows.st $T/long-rows.st $GITHUB_WORKSPACE/ref/512-1/text.f32 $T/b; rm -r long-rows.st b
-      - name: Beside the rows, and merged
+          set -euo pipefail; T="$RUNNER_TEMP"; cd $T; mv $GITHUB_WORKSPACE/tools .; chmod +x tools/*; python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
+          sudo apt-get update -q > /dev/null & get() { curl -sfL --retry 5 -o "$1" "$2"; }
+          get in.st "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors" & A=$!; get one.st "$ONE" & B=$!; get two.st "$TWO" & C=$!; wait $A; wait $B; wait $C; wait
+          sudo apt-get install -yq ocl-icd-libopencl1 pocl-opencl-icd > /dev/null
+          tools/neutral in.st rows.st; echo "e922fdbf73d91e8058a79d7ed3acf1a0471fadafdf74ed6688663c04ace43923  rows.st" | sha256sum -c  # the file of before, byte for byte
+      - name: ${{ matrix.part }}
         run: |
-          set -euo pipefail; T="$RUNNER_TEMP"; cd $T; L=$GITHUB_WORKSPACE/check/lora_test.py
-          python3 $L merge in.st m1.st one.st=1; python3 $L merge in.st m2.st two.st=0.8; python3 $L merge in.st m3.st one.st=1 two.st=0.8
-          tools/neutral m1.st r1.st; tools/neutral m2.st r2.st; rm m2.st; tools/neutral m3.st r3.st; rm m3.st; python3 $L respell one.st other.st; df -h $T | tail -1
-          python3 $L steps $T/tools/gpu_steps $T/rows.st $T/r1.st $T/r2.st $GITHUB_WORKSPACE/ref/512-1/text.f32 $T/w $T/one.st $T/other.st $T/two.st $T/r3.st $T/in.st $T/m1.st || { tail -25 w/rows.log; tail -5 w/full.log; exit 1; }
+          set -euo pipefail; T="$RUNNER_TEMP"; cd $T; C=$GITHUB_WORKSPACE/check; X=$GITHUB_WORKSPACE/ref/512-1/text.f32; G=$T/tools/gpu_steps; mkdir w
+          merged() { python3 $C/lora_test.py merge in.st m.st "$@"; tools/neutral m.st r.st; }
+          far() { python3 $C/lora_test.py far $G $X $T/w $T/rows.st $T/in.st "$@" || { tail -25 w/*.log; exit 1; }; }
+          case ${{ matrix.part }} in
+            blocks) python3 $C/blocks_test.py make in.st long.st; tools/neutral long.st long-rows.st; rm long.st
+              ! tools/neutral long-rows.st x.st || exit 1  # rounded already
+              python3 $C/blocks_test.py run $G $T/rows.st $T/long-rows.st $X $T/b ;;
+            ways) merged one.st=1; python3 $C/lora_test.py respell one.st other.st
+              python3 $C/lora_test.py ways $G $X $T/w $T/rows.st $T/one.st $T/other.st $T/in.st $T/m.st $T/r.st || { tail -25 w/rows.log; tail -5 w/full.log; exit 1; } ;;
+            none) far - none ;;
+            one) merged one.st=1; rm m.st; far $T/r.st one $T/one.st=1 ;;
+            two) merged two.st=0.8; rm m.st; far $T/r.st two $T/two.st=0.8 ;;
+            both) merged one.st=1 two.st=0.8; rm m.st; far $T/r.st both $T/one.st=1 $T/two.st=0.8 ;;
+          esac
+      - if: matrix.part != 'blocks' && matrix.part != 'ways'
+        uses: actions/upload-artifact@v4
+        with: { name: "far-${{ matrix.part }}", path: "${{ runner.temp }}/w/far-*.json", retention-days: 3 }
+  all:
+    needs: part
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "far-*", path: far, merge-multiple: true }
+      - run: python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy; python3 check/lora_test.py sum far/*.json
