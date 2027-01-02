@@ -19,14 +19,14 @@ struct Options {
   bool head = true, low = true, i8conv = true, profile = true, check = false;
   bool real = false, tanh = false, watch = false;
   // 16 bit imitated on a GPU that has only 32: these kinds of values are rounded as a half number would be, "all" for every kind, "-kind" to leave one out.
-  // in, time, mod, norm, qkv, att, mlp, gated, sum, last, scale; zero: scales under the smallest normal half become 0, as on a GPU without the tiny ones; zerobig: under 1e-4, worse than any GPU seen, so that the check of them can fail.
+  // in, time, mod, norm, qkv, att, mlp, gated, sum, last, scale; zero: scales under the smallest normal half become 0, as on a GPU without the tiny ones; zerobig: under 1e-4, worse than any GPU seen, so that the check of them can fail; zeromid: under 7e-5, where only that check sees it.
   std::string round;
   bool sum32 = false;  // 16-bit values whose products are added up in 32 bit
   bool lift = false;  // no row scale of the 8-bit weights under the smallest normal half
   bool Half(const std::string& kind) const {
     const std::string all = "," + round + ",";
     if (all.find(",-" + kind + ",") != std::string::npos) return false;
-    return all.find("," + kind + ",") != std::string::npos || (kind != "zero" && kind != "zerobig" && all.find(",all,") != std::string::npos);
+    return all.find("," + kind + ",") != std::string::npos || (kind.rfind("zero", 0) != 0 && all.find(",all,") != std::string::npos);
   }
   // The sum that runs through the blocks is carried at this size: at full size it reaches 257,000, and 16 bit ends at 65,504. The norm before each layer takes it out.
   float sum = 1.0f;
@@ -643,7 +643,7 @@ class Gpu {
       s.shape = OHWI(out, 1, 1, 1);
       s.data = raw.scale;
       for (float& x : s.data) {
-        if ((o_.Half("zero") && std::fabs(x) < 6.103515625e-5f) || (o_.Half("zerobig") && std::fabs(x) < 1e-4f)) x = 0;
+        if ((o_.Half("zero") && std::fabs(x) < 6.103515625e-5f) || (o_.Half("zerobig") && std::fabs(x) < 1e-4f) || (o_.Half("zeromid") && std::fabs(x) < 7e-5f)) x = 0;
         if (o_.Half("scale")) x = std::fabs(x) < 6.103515625e-5f ? std::nearbyint(x * 16777216.0f) / 16777216.0f : static_cast<float>(HalfOf(x));
       }
       h.scale = md::ScaleOrZeroPointToTensorDesc(info_, s, type_);

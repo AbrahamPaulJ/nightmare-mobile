@@ -10,8 +10,9 @@ struct Rope {
   std::vector<float> c, s;  // tokens x 64
 };
 // Anima stretches the height's and the width's circle by 4 (4^(42/40) on the base); the made-up runs do not need it.
-Rope MakeRope(int tokens, double stretch = 1) {
-  const int side = static_cast<int>(std::lround(std::sqrt(static_cast<double>(tokens))));
+// wide: patches in a row, or nothing for a square.
+Rope MakeRope(int tokens, double stretch = 1, int wide = 0) {
+  const int side = wide ? wide : static_cast<int>(std::lround(std::sqrt(static_cast<double>(tokens))));
   const int dims[3] = {44, 42, 42};
   Rope r;
   r.c.resize(static_cast<size_t>(tokens) * 64);
@@ -37,21 +38,22 @@ Inputs MakeInputs(int tokens) {
           Noise("t", kDim, 1.7f), Noise("temb", 3 * kDim, 0.5f)};
 }
 // 16 channels of height x width to one row of 68 a patch: channel by channel, 2 x 2 points each, the 17th channel is zero.
-std::vector<float> Patches(const std::vector<float>& z, int side) {
-  std::vector<float> x(static_cast<size_t>(side) * side * 68, 0.0f);
-  const int w = 2 * side;
+std::vector<float> Patches(const std::vector<float>& z, int side, int high = 0) {
+  if (!high) high = side;
+  std::vector<float> x(static_cast<size_t>(side) * high * 68, 0.0f);
+  const int w = 2 * side, h = 2 * high;
   for (int c = 0; c < 16; ++c)
-    for (int y = 0; y < w; ++y)
-      for (int i = 0; i < w; ++i) x[(static_cast<size_t>(y / 2) * side + i / 2) * 68 + c * 4 + (y % 2) * 2 + i % 2] = z[(static_cast<size_t>(c) * w + y) * w + i];
+    for (int y = 0; y < h; ++y)
+      for (int i = 0; i < w; ++i) x[(static_cast<size_t>(y / 2) * side + i / 2) * 68 + c * 4 + (y % 2) * 2 + i % 2] = z[(static_cast<size_t>(c) * h + y) * w + i];
   return x;
 }
 // And back, where the model gives point by point, 16 channels each.
-std::vector<float> Unpatch(const std::vector<float>& x, int side) {
+std::vector<float> Unpatch(const std::vector<float>& x, int side, int high = 0) {
   std::vector<float> z(x.size());
-  const int w = 2 * side;
+  const int w = 2 * side, h = 2 * (high ? high : side);
   for (int c = 0; c < 16; ++c)
-    for (int y = 0; y < w; ++y)
-      for (int i = 0; i < w; ++i) z[(static_cast<size_t>(c) * w + y) * w + i] = x[(static_cast<size_t>(y / 2) * side + i / 2) * 64 + ((y % 2) * 2 + i % 2) * 16 + c];
+    for (int y = 0; y < h; ++y)
+      for (int i = 0; i < w; ++i) z[(static_cast<size_t>(c) * h + y) * w + i] = x[(static_cast<size_t>(y / 2) * side + i / 2) * 64 + ((y % 2) * 2 + i % 2) * 16 + c];
   return z;
 }
 std::vector<float> TimeWave(float t) {

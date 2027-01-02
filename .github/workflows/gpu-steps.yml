@@ -63,7 +63,7 @@ jobs:
           one "a Mali, khr" "right way=1" 0 NM_GPU="Mali-G715 ARM" NM_EXT=$K $T
           one "an Xclipse" "right way=1" 0 NM_GPU="Samsung Xclipse 940" NM_EXT=$K $T
           one "the chip's own 8-bit product is wrong, the other way right" "right way=2" 0 NM_BAD=1 NM_GPU="Mali-G710 ARM" NM_EXT=$A $T; grep -E '^way|against' log.txt
-          one "small numbers are lost" "wrong small" 10 $T round=zerobig
+          one "small numbers are lost" "wrong small" 10 $T round=zeromid; grep -E "^against|small numbers" log.txt
           one "the answers are wrong" "wrong answers" 10 NM_ROOT=1 $T
           one "no driver to be found" "failed the driver could not be used" 20 OCL_ICD_VENDORS=/nowhere $T
           one "no time" "failed no answer in time" 20 $T seconds=1

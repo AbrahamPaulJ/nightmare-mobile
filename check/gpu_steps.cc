@@ -57,12 +57,12 @@ struct Anima {
   static constexpr const char* kFirst = "set0.self.q";
   Rope rope;
   Inputs in;
-  int side = 0;
-  void Size(int s) { side = s, rope = MakeRope(s * s, std::pow(4.0, 42.0 / 40)); }
+  int wide = 0, high = 0;
+  void Size(int w, int h) { wide = w, high = h, rope = MakeRope(w * h, std::pow(4.0, 42.0 / 40), w); }
   void Text(const Vec& v, float) { in.text = v; }
   void Time(float t, float) { in.t = TimeWave(t); }
-  Vec In(const Vec& z) const { return Patches(z, side); }
-  Vec Out(const Vec& x) const { return Unpatch(x, side); }
+  Vec In(const Vec& z) const { return Patches(z, wide, high); }
+  Vec Out(const Vec& x) const { return Unpatch(x, wide, high); }
   void Load(Model& m, const Vec& x, int from, int to) {
     in.x = x;
     m.Load(in, rope, from, to);
@@ -78,8 +78,8 @@ struct Klein {
   klein::Rope rope;
   Vec words, now;
   std::map<float, Vec> numbers;  // of every time asked for so far: the next picture asks for the same ones
-  int side = 0;
-  void Size(int s) { side = s, rope = klein::MakeRope(s); }
+  int wide = 0, high = 0;
+  void Size(int w, int h) { wide = w, high = h, rope = klein::MakeRope(w, h); }
   void Text(const Vec& v, float sum) { words = klein::Words(v, sum); }
   void Time(float t, float sum) {
     auto it = numbers.find(t);
@@ -90,7 +90,7 @@ struct Klein {
     now = it->second;
   }
   Vec In(const Vec& z) const { return klein::Turn(z, kChannels); }
-  Vec Out(const Vec& x) const { return klein::Turn(x, static_cast<size_t>(side) * side); }
+  Vec Out(const Vec& x) const { return klein::Turn(x, static_cast<size_t>(wide) * high); }
   void Load(Model& m, const Vec& x, int from, int to) { m.Load(x, words, now, rope, from, to); }
   void Next(Model& m, const Vec& x) { m.Next(x, now); }
   void Words(Model& m) { m.Words(words); }
@@ -133,7 +133,7 @@ void Serve(md::cl::Environment* env, Options o, const WeightsFile& file) {
       if (fscanf(s, "%d %d %d", &w, &h, &c) != 3) w = 0;
       fclose(s);
     }
-    if (c != Family::kChannels || w < 4 || w > 1024 || w != h || w % Family::kCell)
+    if (c != Family::kChannels || w < 4 || h < 4 || w > 1024 || h > 1024 || w % Family::kCell || h % Family::kCell)
       Stop("size", std::to_string(w) + " x " + std::to_string(h) + " x " + std::to_string(c) + " is not one this program draws");
     const Vec z = ReadFloats(dir + "/x.f32", static_cast<size_t>(w) * h * c);
     const float t = ReadFloats(dir + "/t.f32", 1)[0];
@@ -142,11 +142,11 @@ void Serve(md::cl::Environment* env, Options o, const WeightsFile& file) {
       for (float n : *v)
         if (!std::isfinite(n)) Stop("input", "numbers that are not finite");
     if (!(t >= 0 && t <= 1)) Stop("input", "the time " + std::to_string(t) + " is not between 0 and 1");
-    const int side = w / Family::kCell;
-    if (side != f.side) {
+    const int wide = w / Family::kCell, high = h / Family::kCell;
+    if (wide != f.wide || high != f.high) {
       kept.clear(), whole.reset(), swap.reset();
-      f.Size(side);
-      o.tokens = side * side;
+      f.Size(wide, high);
+      o.tokens = wide * high;
       if (!o.swap.empty()) swap = std::make_unique<Swap>(env, o.swap, o.parts, o.store ? StoreKey(*env, o, file) : "", file.RowBytes());
     }
     if (now != text) text = std::move(now), f.Text(text, o.sum), ++words;

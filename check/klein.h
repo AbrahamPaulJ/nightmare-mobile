@@ -24,9 +24,9 @@ struct Rope {
   std::vector<float> c, s;  // (words + picture) x 64
 };
 // Four circles of 16 pairs: the picture's places use the second and the third, the words' the last.
-inline Rope MakeRope(int side) {
+inline Rope MakeRope(int side, int high = 0) {  // places in a row, and rows; one number for a square
   Rope r;
-  const int all = kTextTokens + side * side;
+  const int all = kTextTokens + side * (high ? high : side);
   for (int t = 0; t < all; ++t) {
     const int at = t - kTextTokens, pos[4] = {0, at < 0 ? 0 : at / side, at < 0 ? 0 : at % side, at < 0 ? t : 0};
     for (int a = 0; a < 4; ++a)
@@ -39,7 +39,7 @@ inline Rope MakeRope(int side) {
   return r;
 }
 
-// 128 channels of side x side to one row a place, and back.
+// 128 channels of the picture's places to one row a place, and back.
 inline std::vector<float> Turn(const std::vector<float>& x, size_t rows) {
   const size_t cols = x.size() / rows;
   std::vector<float> y(x.size());
