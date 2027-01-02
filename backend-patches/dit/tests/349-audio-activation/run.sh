@@ -1,0 +1,27 @@
+#!/bin/bash
+# dit/349 without any model file. usage: run.sh <sd.cpp tree with the series applied> [latent steps, 40 a second of sound]
+# Must hold: 127 activations as one step each with NM_AUDIO_FUSED=1, none when unset; the separate ops' sound to 1 %; the same bytes with 1, 3 and 4 threads;
+# broken copies (a mirrored filter, one sample off, no beta) are caught. Then the time, by kind of op and as a whole.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd); cd "$1"; N=${2:-123}; trap 'echo "FAIL: line $LINENO, exit $?"' ERR
+cmake -B b349 -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_BUILD_EXAMPLES=OFF -DGGML_OPENMP=OFF > cmake349.txt; cmake --build b349 -j "$(nproc)" > build349.txt || { tail -30 build349.txt; exit 1; }
+libs=$(find b349 -name '*.a' | sort | tr '\n' ' ')
+link() { g++ -std=c++17 -O3 -w -DGGML_MAX_NAME=160 -I"$1" -Isrc -Isrc/core -Iinclude -Iggml/include -Ithirdparty "$here/t.cpp" -o "$2" -Wl,--start-group $libs -Wl,--end-group -lpthread -ldl; }
+H=model/vae/nm_audio_snake.hpp
+broken() { mkdir -p "p349/$1/model/vae"; sed "$2" src/$H > p349/$1/$H; cp src/model/vae/*.hpp p349/$1/model/vae/; sed "$2" src/$H > p349/$1/$H; ! cmp -s p349/$1/$H src/$H || { echo "FAIL: $1 changed nothing"; exit 1; }; link p349/$1 b_$1; }
+link src t349 & p=$!; broken mirrored 's/up\[2 \* (5 - j) + 1\]/up[2 * j + 1]/'; broken shifted 's/px.data() + 1, T, odd_up/px.data() + 2, T, odd_up/'; broken nobeta 's/p \* p \* inv_b/p * p/'; wait $p
+run() { env "${@:2}" > "$1.txt"; }
+run sep -u NM_AUDIO_FUSED ./t349 12 4 sep.bin; run fus NM_AUDIO_FUSED=1 ./t349 12 4 fus.bin; for k in 1 3; do run f$k NM_AUDIO_FUSED=1 ./t349 12 $k f$k.bin; cmp fus.bin f$k.bin; done
+for b in mirrored shifted nobeta; do run $b NM_AUDIO_FUSED=1 ./b_$b 12 4 $b.bin; done
+cat sep.txt fus.txt
+python3 - <<'P'
+import array, sys
+r = lambda n: array.array("f", open(n + ".bin", "rb").read()); s = r("sep")
+e = {n: (sum((x - y)**2 for x, y in zip(r(n), s)) / sum(y*y for y in s))**.5 for n in ("fus", "mirrored", "shifted", "nobeta")}
+c = {n: int(open(n + ".txt").read().split("custom ")[1].split()[0]) for n in ("sep", "fus")}
+print("steps of one piece", c, "relative error", {k: round(v, 6) for k, v in e.items()}, "loudest", max(map(abs, s)))
+ok = c == {"sep": 0, "fus": 127} and e["fus"] < .01 and all(e[b] > .03 for b in ("mirrored", "shifted", "nobeta"))
+print("PASS" if ok else "FAIL"); sys.exit(not ok)
+P
+[ "$N" = 0 ] && exit 0
+echo "=== $(uname -m), $N latent steps, one of two channels, separate"; NM_AUDIO_FUSED=0 ./t349 $N 4 a.bin ops; echo "=== fused"; NM_AUDIO_FUSED=1 ./t349 $N 4 b.bin ops
