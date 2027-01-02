@@ -18,6 +18,7 @@ the README's [What we built](https://github.com/AbrahamPaulJ/nightmare-mobile#wh
 | [ggml](https://github.com/ggml-org/ggml) | ggml authors | MIT | under stable-diffusion.cpp |
 | [LLVM OpenMP runtime](https://github.com/llvm/llvm-project/tree/main/openmp) | The LLVM Project | Apache 2.0 with LLVM Exceptions | the Android NDK's `libomp.so`, unchanged, downloaded with ACE-Music V1 Flash's engine |
 | Qualcomm AI Runtime (QNN) | Qualcomm | Qualcomm's terms | the NPU; not in this repository (headers fetched at build time, the runtime downloaded by the app) |
+| [ML Drift](https://github.com/google-ai-edge/ml-drift) | Google | Apache 2.0 | unchanged, in our own program that computes Anima on the GPU of phones without a Snapdragon |
 | [MNN](https://github.com/alibaba/MNN) | Alibaba | Apache 2.0 | CPU and GPU model paths |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Microsoft | MIT | the picture helpers below |
 | [QuickJS-ng](https://github.com/quickjs-ng/quickjs) | the quickjs-ng authors, from [QuickJS](https://bellard.org/quickjs/) by Fabrice Bellard and Charlie Gordon | MIT | a script engine inside the app, used by developer tests only |

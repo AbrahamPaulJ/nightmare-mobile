@@ -58,7 +58,7 @@ step.
 ## What your phone needs
 
 - **Android 12 or newer**, and for most models a **Snapdragon** processor. On other chips (MediaTek Dimensity, Exynos,
-  Google Tensor) Stable Diffusion 1.5 runs on the CPU or GPU, and NitroFusion 2 on the CPU (experimental): see [My phone has no Snapdragon](howto/which-phones.md#my-phone-has-no-snapdragon).
+  Google Tensor) Anima Turbo can run on the GPU, Stable Diffusion 1.5 on the CPU or GPU, and NitroFusion 2 on the CPU (all experimental): see [My phone has no Snapdragon](howto/which-phones.md#my-phone-has-no-snapdragon).
 - Which models you can use depends on the chip:
 
 | chip | can run |

@@ -195,6 +195,13 @@ DiT engine (libdit_engine.so and its Hexagon skels)
     and Wan 2.2 (backend-patches/dit/109, 110, 112 and 230) work with HexAnima, below (MIT).
     Not included in this repository.
 
+GPU program for phones without a Snapdragon (gpu_steps)
+    This project's own program on ML Drift (Google, Apache 2.0, unchanged,
+    https://github.com/google-ai-edge/ml-drift), with Abseil, FlatBuffers, RE2, FarmHash, FP16 and
+    the OpenCL headers, which ML Drift is built on. It computes the steps of Anima on the phone's GPU.
+    Downloaded by the app on that route only, with the licence texts of all of them
+    (LICENCES.txt in the archive). Not included in this repository.
+
 DiT engine, GPU variant (OpenCL on Adreno)
     The engine above built with ggml's OpenCL backend and its Adreno kernels (Qualcomm,
     happyyzy), plus: Fancy AI's OpenCL patches for older drivers and Mali GPUs
