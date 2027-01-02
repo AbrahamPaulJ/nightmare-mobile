@@ -547,8 +547,8 @@ object DitMemoryPlan {
      * ⭐ …and an edit over 768x768, on a 16 GB phone too: 4 GiB, never 5 or whole, whose costs were measured without a photo. In the launch KEY, as Klein's ([kleinEditBudget]): a large picture from text looks the same to the
      * launch, and keeps Krea 2's rule.
      * S25, 2027-01-02, General at 1024x1024, 8 steps, one photo, outside the app: 237 s, a clean picture; 4.30 GB on the NPU and 0.72 of its own at their highest, 4.81
-     * at most together, and free memory fell by 4.62, 6.49 GB to 1.87. ⚠ One run: [KREA_EDIT_LARGE_COST] is the larger of the two.
-     * ⚠ The Identity edit has not run at that size and is not offered it ([ModelCatalog.KREA_LARGE_EDITS]).
+     * at most together, and free memory fell by 4.62, 6.49 GB to 1.87. The Identity edit the same day:
+     * 238 s, 4.32 and 0.72, 4.71 together, 4.64 less free (6.72 to 2.08). ⚠ One run each: [KREA_EDIT_LARGE_COST] is the largest of these numbers.
      */
     private fun kreaEditBudget(req: Request, device: Device): String? =
         KREA_EDIT_BUDGET.takeIf {

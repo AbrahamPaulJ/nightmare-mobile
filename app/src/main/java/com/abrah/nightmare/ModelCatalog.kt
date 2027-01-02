@@ -272,7 +272,7 @@ object ModelCatalog {
      */
     fun gen2EditMaxPixels(modelId: String, caps: DeviceProbe.Caps = DeviceProbe.caps()): Int? =
         when {
-            // ⭐ General: 1024x1024 from the 8 Elite on (S25, 2027-01-02), at 4 GiB. ⚠ The Identity edit has not run there yet: 768x768.
+            // ⭐ 1024x1024 from the 8 Elite on, at 4 GiB (S25, 2027-01-02, one run of each edit).
             // ⚠ The 8 Gen 3 has 2.75 GiB (2,816 MB) and stays at 768x768: reckoned, the first block asks for about 2,830 MB at 1024x1024.
             // ⚠ On an 8 Gen 2 640x640, the S25 held to it (2027-01-01): at 768x768 the first block asked for 2,349 of 2,048 MB.
             modelId == KREA2_EDIT || modelId == KREA2_IDENTITY ->
@@ -306,7 +306,7 @@ object ModelCatalog {
         ?.takeIf { node.type in INPAINT_TYPES || (listOf("image", "reference") + SdSampler.EXTRA_REFS).any { node.inputs[it] != null } }
 
     /** ⭐ The Krea edits that go over 768x768 where the chip can ([gen2EditMaxPixels]): the ones that have run so. */
-    val KREA_LARGE_EDITS = setOf(KREA2_EDIT)
+    val KREA_LARGE_EDITS = setOf(KREA2_EDIT, KREA2_IDENTITY)
 
     /**
      * ⭐ The most a new SHAPE may make of a node at [around] ([ditFit]), where [most] is the model's own limit: a Krea edit at 768x768 or less stays there, for over it the

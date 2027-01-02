@@ -272,6 +272,8 @@ class DitMemoryPlanCasesTest {
         Case("GitHub #240 Krea 2 Identity Edit, 12 GB with room, an edit", 79, gb12, 10 * gb, "krea2_identity_edit", 768, 768, pictures = 1, expect = "budget=2.75", why = "never whole: more room bought no time"),
         Case("1.6.502 Krea 2 Edit, 12 GB, an edit at 1024x1024", 79, gb12, 6_490_000_000L, "krea2_edit", 1024, 1024, pictures = 1, expect = "budget=4 disk",
             why = "S25, 2027-01-02, outside the app: 237 s, 4.62 GB taken, clean"),
+        Case("1.6.502 Krea 2 Identity Edit, 12 GB, an edit at 1024x1024", 79, gb12, 6_720_000_000L, "krea2_identity_edit", 1024, 1024, pictures = 1, expect = "budget=4 disk",
+            why = "S25, 2027-01-02, outside the app: 238 s, 4.64 GB taken, clean"),
         Case("1.6.502 Krea 2 Edit, 12 GB with room, an edit at 1024x1024", 79, gb12, 10 * gb, "krea2_edit", 1024, 1024, pictures = 1, expect = "budget=4 disk", why = "never whole, as at 768x768"),
         Case("1.6.502 Krea 2 Edit, 16 GB, an edit at 1024x1024", 79, gb16, 12 * gb, "krea2_edit", 1024, 1024, pictures = 1, expect = "budget=4 disk", why = "the larger costs were measured without a photo; not run on 16 GB"),
         Case("GitHub #240 Krea 2 Edit, 12 GB, no photo", 79, gb12, 6_730_000_000L, "krea2_edit", 1024, 1024, expect = "budget=2.75", why = "fewer tokens than an edit at 768x768; reckoned"),
