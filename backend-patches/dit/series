@@ -305,3 +305,4 @@ backend-patches/dit/341-decode-twice.sdcpp.patch
 backend-patches/dit/342-h3-tile-check.sdcpp.patch
 backend-patches/dit/350-gpu-steps-klein.sdcpp.patch
 backend-patches/dit/351-gpu-steps-anima.sdcpp.patch
+backend-patches/dit/360-dreamlite2.sdcpp.patch
