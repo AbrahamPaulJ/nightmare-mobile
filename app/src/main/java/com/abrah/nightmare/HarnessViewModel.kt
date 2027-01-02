@@ -15684,6 +15684,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         partialRun = partialRun + done.values
         canvas = canvas.copy(rendered = canvas.rendered + done)
         showPlain(plain, flow, fixed, stopped)
+        // ⭐ An object whose repainting was stopped: [noteObjects] comes only with a Run that ends, and the next one clears the lines its seeds are in.
+        for (id in values.keys) ran.graph.byId[id]?.takeIf { MediaOutputNode.takesObject(ran.graph, it) }?.let { n -> canvas.videos[n.inputs.getValue("media").node] }?.let { noteRolled(ran.graph, it) }
         if (MediaOutputNode.autosaves(ran.graph)) autosaveOutputs(values + plain, ran, whole = false) { if (it in plain) flow else ran }
         // ⚠ The flow as it RAN: against [flow] the switched-on Upscale would read as a change, and the enlargement just cancelled start again.
         syncPostAfter(own)
@@ -15795,8 +15797,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ A seed typed since wins over a pinned one: that is another object too.
         val typed = g.byId.getValue(source).params["seed"]?.trim().orEmpty()
         if (typed.isNotEmpty() && typed != "0" && typed != seed) return false
+        // ⚠ What came before the object rolled a seed nobody has any more (the app was closed since): this Run would make another object, so the switch waits for the next one.
+        val others = objectLooks.others[plain].orEmpty() - source
+        val before = HashSet<String>().also { seen -> val todo = ArrayDeque(listOf(source)); while (todo.isNotEmpty()) g.byId[todo.removeFirst()]?.inputs?.values?.forEach { if (seen.add(it.node)) todo += it.node } }
+        if (ops.rollsSeeds(Graph(g.nodes.filter { it.id in before }.map { it.copy(params = it.params + others[it.id].orEmpty()) }))) return false
         runStartsOn = canvas.editing
-        if (repaintRuns(mapOf(source to mapOf("seed" to seed))) != null) return false
+        if (repaintRuns(others + (source to mapOf("seed" to seed))) != null) return false
         repainting = out
         repaintFor = want
         repaintAgain = false
@@ -15834,12 +15840,22 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** ⭐ The seeds this Run rolled, for a repainting of the object in [plain]. ⚠ Added to what is known, the newest winning: with the object locked, a branch beside it has drawn another picture since. */
+    private fun noteRolled(g: Graph, plain: String) {
+        val rolled = g.nodes.filter { isSampler(it.type) || it.type == com.abrah.nightmare.three.ObjectNode.name }.associate { n ->
+            val told = canvasStatus[n.id]?.detail
+            n.id to (com.abrah.nightmare.SameRun.seedsOf(g, n, told, rolledVariationIn(told.orEmpty())) - n.params.filterValues { it.isNotBlank() && it.trim() != "0" }.keys)
+        }.filterValues { it.isNotEmpty() }
+        objectLooks.others[plain] = objectLooks.others[plain].orEmpty() + rolled
+    }
+
     /** ⭐ Each object [values] holds, as it was made and after its steps, for the switches to go between. */
     internal fun noteObjects(g: Graph, values: Map<String, Value>) {
         for (n in g.nodes) {
             if (!MediaOutputNode.takesObject(g, n)) continue
             val plain = values[n.inputs.getValue("media").node] as? Value.Object ?: continue
             com.abrah.nightmare.canvas.seedFor(g, n.id, setOf(com.abrah.nightmare.three.ObjectNode.name)) { canvasStatus[it]?.detail }?.let { objectLooks.seeds.putIfAbsent(plain.path, it) }
+            noteRolled(g, plain.path)
             for (v in listOfNotNull(plain, values[n.id] as? Value.Object)) shownPixels(v.posterId)?.let { objectLooks.add(plain.path, v, it) }
         }
     }

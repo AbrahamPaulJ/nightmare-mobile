@@ -10,10 +10,14 @@ import com.abrah.nightmare.HarnessViewModel
 import com.abrah.nightmare.MediaOutputNode
 import com.abrah.nightmare.HarnessViewModel.MissingModel
 import com.abrah.nightmare.NODE_TYPES
+import com.abrah.nightmare.Node
+import com.abrah.nightmare.NodeRun
+import com.abrah.nightmare.Outcome
 import com.abrah.nightmare.Value
 import com.abrah.nightmare.canvas.CanvasState
 import com.abrah.nightmare.canvas.Workflow
 import com.abrah.nightmare.canvas.imageTo3dWorkflow
+import com.abrah.nightmare.sources
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -113,6 +117,68 @@ class ObjectTapTest {
         // The stand-in painted nothing, as a Run that was stopped.
         assertEquals(plain.path, vm.canvas.videos["output"])
         assertFalse("the switch says what is shown", isOn())
+    }
+
+    /** ⭐ An edit before the object, its seed random too: the Run that repaints takes every seed that made what is there, or it edits anew and makes another object. */
+    @Test
+    fun theRepaintingKeepsTheSeedsOfWhatCameBefore() {
+        editThenObject { g, plain -> vm.noteObjects(g, mapOf("object" to plain, "output" to plain)) }
+        assertEquals(listOf(mapOf("edit" to mapOf("seed" to "1234"), "object" to mapOf("seed" to "7"))), asked)
+    }
+
+    /** ⭐ …also when that Run was stopped while it painted: it never came to its end, and the object is there. */
+    @Test
+    fun aStoppedRunsObjectKeepsThemToo() {
+        editThenObject(stopped = true) { _, _ -> }
+        assertEquals(listOf(mapOf("edit" to mapOf("seed" to "1234"), "object" to mapOf("seed" to "7"))), asked)
+    }
+
+    /** ⚠ A seed nobody knows any more: nothing is made on its own, for it would be another object. The switch stays on for the next Run. */
+    @Test
+    fun anEditWhoseSeedIsGoneWaitsForTheNextRun() {
+        editThenObject(told = false) { _, _ -> }
+        assertTrue("$asked", asked.isEmpty()); assertTrue(isOn())
+    }
+
+    /** ⚠ …a fix of faces that rolls too, though the picture's own seed is set. */
+    @Test
+    fun aFixWhoseSeedIsGoneWaitsAsWell() {
+        editThenObject(told = false, edit = mapOf("seed" to "5")) { _, _ -> }
+        assertEquals("control: with no fix there is nothing to wait for", listOf(mapOf("object" to mapOf("seed" to "7"))), asked)
+        asked.clear()
+        editThenObject(told = false, edit = mapOf("seed" to "5", com.abrah.nightmare.detail.Detailer.FIX_FACES to "true")) { _, _ -> }
+        assertTrue("$asked", asked.isEmpty()); assertTrue(isOn())
+    }
+
+    /** ⭐ The object came from the cache and a branch beside it drew again: it is asked for as it stands there now, not as it was first. */
+    @Test
+    fun aBranchBesideTheObjectKeepsItsNewestPicture() {
+        val beside = Node("beside", "flux2.sample", mapOf("seed" to "0"), sources("image" to "image"))
+        editThenObject(more = listOf(beside)) { g, plain ->
+            for (seed in listOf(11, 12)) {
+                vm.noteNodeRun(NodeRun("beside", "flux2.sample", Outcome.RAN, 1_000, "seed $seed  4st"))
+                vm.noteObjects(g, mapOf("object" to plain, "output" to plain))
+            }
+        }
+        assertEquals(listOf(mapOf("edit" to mapOf("seed" to "1234"), "beside" to mapOf("seed" to "12"), "object" to mapOf("seed" to "7"))), asked)
+    }
+
+    private fun editThenObject(stopped: Boolean = false, told: Boolean = true, edit: Map<String, String> = mapOf("seed" to "0"), more: List<Node> = emptyList(), ended: (Graph, Value.Object) -> Unit) {
+        val w = imageTo3dWorkflow()
+        val edit = Node("edit", "flux2.sample", edit, sources("image" to "image"))
+        val g = Graph(w.graph.nodes.flatMap { if (it.id == "object") listOf(edit, it.copy(inputs = sources("image" to "edit"))) else listOf(it) } + more)
+            .withParams("output", mapOf(ObjectNode.DETAILS to "false"))
+        val plain = value("solid_10.glb")
+        vm.openWorkflow(Workflow(Graph(emptyList()), emptyMap()))
+        vm.updateCanvas(CanvasState(w.copy(graph = g)).copy(videos = mapOf("object" to plain.path, "output" to plain.path)))
+        // As a Run's lines say it (HarnessOps.runRolled).
+        if (told) vm.noteNodeRun(NodeRun("edit", "flux2.sample", Outcome.RAN, 1_000, "seed 1234  4st"))
+        vm.noteNodeRun(NodeRun("object", ObjectNode.name, Outcome.RAN, 1_000, "seed 7"))
+        ended(g, plain)
+        vm.keepLanded(mapOf("output" to plain), w.copy(graph = g), stopped = stopped)
+        settle()
+        assertTrue("control: a Run would roll", vm.ops.rollsSeeds(Graph(g.nodes.filter { it.id == "object" })))
+        switch(true)
     }
 
     @Test

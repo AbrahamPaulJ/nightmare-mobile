@@ -16,6 +16,9 @@ internal class ObjectLooks {
     /** ⭐ What each object was made with. ⚠ A random one is in its own Run's line alone, and a repainting stopped writes over that. */
     val seeds = HashMap<String, String>()
 
+    /** ⭐ …and what the other nodes of that Run rolled, by node: an edit before the object is the same one again only on its own seed. */
+    val others = HashMap<String, Map<String, Map<String, String>>>()
+
     /** [v]: the object in [plain], or that one after its steps. */
     fun add(plain: String, v: Value.Object, still: Bitmap) {
         val key = plain to ObjectNode.stepsOf(plain, v.path)
