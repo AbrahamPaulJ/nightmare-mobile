@@ -1,7 +1,6 @@
 nightmare (dit/349): the sound decoder's activation (MiniMax H3's BigVGAN, 127 times a channel stream) as one step on the processor instead of about thirty: rate
 doubled, x + sin(a x)^2 / b, rate halved. ggml's sine and repeats run on one thread. NM_AUDIO_FUSED=1; unset, the separate ops and their bytes. No DSP change.
 diff --git a/src/model/vae/ltx_audio_vae.hpp b/src/model/vae/ltx_audio_vae.hpp
-diff --git a/src/model/vae/ltx_audio_vae.hpp b/src/model/vae/ltx_audio_vae.hpp
 index 97c4341..df438d6 100644
 --- a/src/model/vae/ltx_audio_vae.hpp
 +++ b/src/model/vae/ltx_audio_vae.hpp
