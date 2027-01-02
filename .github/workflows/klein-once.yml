@@ -1,0 +1,58 @@
+# The pictures of klein-picture from weights rounded once, out of the makers' 16-bit file, in place of twice, out of their FP8 one.
+# Over four seeds at 1024 the sign was spelled right 4 times from the first and 2 times from the second (klein-large).
+name: klein-once
+on:
+  push:
+    branches: [gpu-kinds]
+    paths: [".github/workflows/klein-once.yml"]
+permissions:
+  contents: read
+  actions: read
+env:
+  MADE: "53206386931"
+  MLD: 0a90993b6d9eb877bd99530e235a2b91c802dcb5
+  LLM: https://huggingface.co/zhiyuanasad/flux2_klein_adreno/resolve/main/llm.gguf
+  DIT: https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/main/flux-2-klein-4b.safetensors
+  TAE: https://huggingface.co/madebyollin/taef2/resolve/main/taef2.safetensors
+  RUN: "53198743051"
+  SIGN: 'A wooden shop sign that says "NIGHT CAFE" above a door, rainy street at night, neon reflections on the wet road'
+jobs:
+  picture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix: { name: [sign, large] }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: klein-words, path: words, run-id: "${{ env.MADE }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: klein-tools, path: tools, run-id: "${{ env.MADE }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        if: matrix.name == 'sign'
+        with: { name: klein-reference, path: ref, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - name: From the words to the picture
+        env: { P: "${{ matrix.name }}" }
+        run: |
+          set +e -uo pipefail; T="$RUNNER_TEMP"; chmod +x tools/*; mkdir -p got
+          sudo apt-get update -q > /dev/null; sudo apt-get install -yq pocl-opencl-icd ocl-icd-opencl-dev > /dev/null
+          python3 -c 'import numpy, PIL' 2>/dev/null || pip install -q --break-system-packages numpy pillow
+          curl -sfL --retry 5 -o $T/fp8.safetensors "$DIT" && tools/neutral $T/fp8.safetensors $T/n.safetensors && rm $T/fp8.safetensors || exit 1
+          curl -fsSL --retry 5 -o $T/tae.safetensors "$TAE" || exit 1
+          N=1024; [ $P = large ] && N=4096
+          tools/klein_check steps=4 tokens=$N type=int8f32 prio=normal seconds=15000 model=$T/n.safetensors sum=0.0625 parts=5 swap=$T/five.bin words=words/$P.st decoder=$T/tae.safetensors png=got/$P.png 2>&1 | grep -v '^output'; [ ${PIPESTATUS[0]} = 0 ] || exit 1
+          [ $P = sign ] || exit 0
+          for k in f16 w8; do tools/decode $T/tae.safetensors ref/$k/final.f32 got/engine-$k.png || exit 1; done
+          python3 - <<'P'
+          import numpy as np
+          from PIL import Image
+          a, f, w = (np.asarray(Image.open(f'got/{p}.png').convert('RGB')).astype('f8') for p in ('sign', 'engine-f16', 'engine-w8'))
+          db = lambda x, y: 10 * np.log10(255 ** 2 / max(((x - y) ** 2).mean(), 1e-9))
+          mine, two, other = db(w, a), db(f, w), db(w, a[:, ::-1])
+          print(f"=== our picture against the engine's with the same rounding: {mine:.1f} dB, against its 16 bit one: {db(f, a):.1f}; those two: {two:.1f}; control, ours mirrored: {other:.1f} dB")
+          # Two roundings of one model already give pictures this far apart: ours may be off by twice as much (6 dB), no more. Whether it is clean is for the eye.
+          assert a.shape == (512, 512, 3) and mine > two - 6 and other < two - 6
+          P
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "klein-once-${{ matrix.name }}", path: got, if-no-files-found: error, retention-days: 14 }
