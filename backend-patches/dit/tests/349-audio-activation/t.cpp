@@ -45,6 +45,11 @@ int main(int argc, char** argv) {
     put(x, v);
     GGMLRunnerContext ctx;
     ctx.backend = cpu; ctx.ggml_ctx = gc; ctx.flash_attn_enabled = true;
+    auto one = ggml_new_tensor_1d(gc, GGML_TYPE_F32, 1);  // what the engine's runner puts into every graph: its constants are made from it
+    ggml_set_name(one, "ggml_runner_build_in_tensor:one");
+    auto ob = ggml_backend_alloc_buffer(cpu, 64);
+    ggml_backend_tensor_alloc(ob, one, ggml_backend_buffer_get_base(ob));
+    put(one, {1.f});
     auto out = net.forward(&ctx, x);
     auto g   = ggml_new_graph_custom(gc, 65536, false);
     ggml_build_forward_expand(g, out);
