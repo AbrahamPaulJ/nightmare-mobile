@@ -255,6 +255,94 @@ class ChatOwnFlowTest {
         assertEquals("a harbour", prompt(vm.canvas).second)
     }
 
+    /** A Run of [d]'s flow as it goes on: its sampler's line, with the seed and the time. */
+    private fun ran(d: com.abrah.nightmare.canvas.FlowDesk, seed: Int, ms: Long) = vm.on(d) {
+        val n = vm.canvas.workflow.graph.nodes.first { it.type in IMAGE_SAMPLER_TYPES }
+        vm.noteNodeRun(NodeRun(n.id, n.type, Outcome.RAN, ms, "seed $seed"))
+    }
+    private fun output(s: CanvasState) = s.workflow.graph.nodes.first { it.type == MediaOutputNode.name }.id
+    private fun pixels() = android.graphics.Bitmap.createBitmap(32, 16, android.graphics.Bitmap.Config.ARGB_8888)
+    private fun told(rows: List<Pair<String, String>>) = rows.joinToString("\n") { "${it.first}: ${it.second}" }
+    private fun took(ms: Long) = com.abrah.nightmare.canvas.formatMs(ms)
+    /** A picture of the Chat in its file, with the flow that made it beside the chat. Not in Results. */
+    private fun chatsPicture(id: String): com.abrah.nightmare.agent.ChatItem.Picture {
+        val file = File(app.cacheDir, "$id.png").apply { outputStream().use { pixels().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+        com.abrah.nightmare.canvas.WorkflowStore(File(app.filesDir, PickedFiles.CHAT)).save(com.abrah.nightmare.agent.ChatStore.flowName(file.path), vm.chatDesk.canvas.workflow, NODE_TYPES)
+        return com.abrah.nightmare.agent.ChatItem.Picture(file.path, node = output(vm.chatDesk.canvas), image = id)
+    }
+
+    /** ⭐ "Open flow" on a picture that is not in Results: its Info and its seed in Default are its own, not those of Default's last Run. */
+    @Test
+    fun aPictureNotInResultsTakesItsSeedAndTimesAlong() {
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        call("new_flow", """{"flow":"txt2img"}""")
+        ran(vm.chatDesk, 77, 4_321)
+        val p = chatsPicture("img_mine")
+        vm.on(vm.chatDesk) { vm.rememberForChat(p.node!!, "img_mine") }
+        ran(vm.openDesk, 5, 98_765)
+        vm.openChatFlow(p)
+        until { vm.canvas.previews.values.any { it.first == "img_mine" } }
+        val info = told(vm.detailsOfNode(output(vm.canvas)))
+        assertTrue(info, took(4_321) in info && took(98_765) !in info)
+        assertEquals("77", vm.seedShownOn(output(vm.canvas)))
+        assertEquals("the viewer's and the lock's", "77", vm.canvas.openedSeeds["img_mine"])
+    }
+
+    /** ⭐ The app was closed since: what nobody knows any more is left out, in the Chat and after "Open flow", and never another Run's. */
+    @Test
+    fun afterAnotherStartAPictureHasNoOtherRunsSeed() {
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        call("new_flow", """{"flow":"txt2img"}""")
+        val p = chatsPicture("img_old")
+        ran(vm.chatDesk, 6, 87_654)
+        ran(vm.openDesk, 5, 98_765)
+        var used = false
+        vm.chatPictures.use(p) { used = true }
+        until { used }
+        assertNull("the Chat's newer Run", vm.chatPictures.seed(p))
+        told(vm.chatPictures.details(p)).let { assertTrue(it, took(87_654) !in it) }
+        vm.openChatFlow(p)
+        until { vm.canvas.previews.values.any { it.first == "img_old" } }
+        told(vm.detailsOfNode(output(vm.canvas))).let { assertTrue(it, took(98_765) !in it && took(87_654) !in it) }
+        assertNull(vm.seedShownOn(output(vm.canvas)))
+    }
+
+    /** ⚠ …also when Default has drawn the same picture again since, so that its flow and pixels are here. */
+    @Test
+    fun afterAnotherStartAPictureDefaultDrewAgainHasNoOtherRunsSeed() {
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        call("new_flow", """{"flow":"txt2img"}""")
+        val p = chatsPicture("img_again")
+        val out = output(vm.canvas)
+        vm.editCanvas { it.setParam(out, MediaOutputNode.AUTOSAVE, "false") }
+        vm.ops.images.put(pixels(), id = "img_again")
+        val made = mapOf<String, Value>(out to Value.Image("img_again", 32, 16))
+        vm.landBatchRun(GraphRun(emptyList(), made, totalMs = 1))
+        vm.keepLanded(made, vm.canvas.workflow)
+        ran(vm.chatDesk, 6, 87_654)
+        var used = false
+        vm.chatPictures.use(p) { used = true }
+        assertTrue("the control: nothing had to be read", used)
+        assertNull("the Chat's newer Run", vm.chatPictures.seed(p))
+    }
+
+    /** ⭐ …and one that is in Results has what its item says. */
+    @Test
+    fun afterAnotherStartResultsKnowsThePicturesSeed() {
+        call("new_flow", """{"flow":"txt2img"}""")
+        val p = chatsPicture("img_kept")
+        com.abrah.nightmare.canvas.ResultsStore(File(app.filesDir, "results")).keep(pixels(), "img_kept", vm.chatDesk.canvas.workflow, NODE_TYPES, "33", "m", "a lighthouse")
+        try {
+            vm.refreshResults()
+            until { vm.isKept("img_kept") }
+            ran(vm.chatDesk, 6, 87_654)
+            var used = false
+            vm.chatPictures.use(p) { used = true }
+            until { used }
+            assertEquals("33", vm.chatPictures.seed(p))
+        } finally { File(app.filesDir, "results").deleteRecursively() }
+    }
+
     @Test
     fun theTwoAreTwo() {
         assertSame(vm.openDesk.canvas, vm.canvas)

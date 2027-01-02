@@ -3898,7 +3898,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun tookOf(nodeId: String?, imageId: String?): Took = (openedOf(nodeId, imageId) ?: Took(shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { ranWhole(nodeId, imageId) }, null, false, null), nodeRanOn.toMap()))
         .let { t ->
             // ⚠ A look on a picture opened from Results: what was done to that one alone is not all of it.
-            val own = openedTook[imageId] === t || imageId == null
+            val own = openedTook[imageId] === t || chatTook[imageId] === t || imageId == null
             Took(t.times, withPost(if (own) t.ranOn else t.ranOn - PostDone.KEY, imageId), t.seed)
         }
 
@@ -3928,13 +3928,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Took>?) = size > 256
     }
 
+    /** A picture nobody knows the seed and times of any more. */
+    private val nothingKnown = Took(emptyMap(), emptyMap())
+
     private fun leftTook(imageId: String?): Took? =
         chatTook[imageId]?.takeIf { canvas.previews.values.none { it.first == imageId } && canvas.rendered.values.none { it == imageId } }
 
     /** ⭐ [imageId] on Output [nodeId] goes into the Chat, whose icons work on it when the canvas has moved on. Main thread. */
     internal fun rememberForChat(nodeId: String, imageId: String) {
+        chatTook[imageId] = tookWhole(nodeId, imageId)
+    }
+
+    /** ⭐ What the picture [imageId] on [nodeId] took, an enlargement after the Run counted, and its seed. */
+    private fun tookWhole(nodeId: String, imageId: String): Took {
         val took = tookOf(nodeId, imageId)
-        chatTook[imageId] = Took(lookTimes(took.times, nodeId, upscaledLook(nodeId, imageId)), took.ranOn, seedOf(flowBehind(imageId, nodeId).graph, nodeId, nodeId, imageId))
+        return Took(lookTimes(took.times, nodeId, upscaledLook(nodeId, imageId)), took.ranOn, seedOf(flowBehind(imageId, nodeId).graph, nodeId, nodeId, imageId), here = openedOf(nodeId, imageId)?.here ?: true)
     }
 
     /** ⭐ What the Chat's icons do on a picture no Output shows any more ([com.abrah.nightmare.canvas.ChatResult]). */
@@ -3950,10 +3958,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val id = p.image ?: return
         val known = ranFlows[id] != null
         val pixels = ops.images.get(id) != null
+        val item = kept.firstOrNull { it.imageId == id }
+        // ⚠ The app was closed since: what its item says, or nothing. The Chat's last Run, which would be asked otherwise, made another picture.
+        if (chatTook[id].let { it == null || it === nothingKnown }) chatTook[id] = item?.let { Took(it.times, com.abrah.nightmare.canvas.ResultNotes.ranOnOf(it), it.seed) } ?: nothingKnown
         if (known && pixels) return act(id)
         // ⭐ [ranFlows] holds 64: after that the flow is the one Results kept with the picture, filed again for every reader ([flowBehind]).
         // ⭐ …or the one the Chat filed, which is there after the app was closed too.
-        val held = if (known) null else kept.firstOrNull { it.imageId == id }
+        val held = if (known) null else item
         viewModelScope.launch {
             val (flow, bmp) = withContext(Dispatchers.IO) {
                 (if (known) null else held?.let { results.flow(it.id)?.workflow } ?: runCatching { chatStore.load(com.abrah.nightmare.agent.ChatStore.flowName(p.path))?.workflow }.getOrNull()) to if (pixels) null else runCatching { android.graphics.BitmapFactory.decodeFile(p.path) }.getOrNull()
@@ -3982,10 +3993,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * was open there is kept as its draft ([guardedOpen]); the Chat's own is not touched.
      */
     fun openChatFlow(p: com.abrah.nightmare.agent.ChatItem.Picture): Unit = on(chatDesk) {
-        useChatPicture(p) { id -> on(openDesk) { openFlowBehind(id, p.clip) } }
+        useChatPicture(p) { id ->
+            // ⚠ Asked of the Chat's side: over there the last Run is another flow's.
+            val took = tookWhole(p.node.orEmpty(), id)
+            on(openDesk) { openFlowBehind(id, p.clip, took) }
+        }
     }
 
-    private fun openFlowBehind(id: String, clip: String?) {
+    private fun openFlowBehind(id: String, clip: String?, took: Took) {
         if (renderingNow) return toast(text(R.string.flow_busy_rendering))
         val made = ranFlows[id] ?: return
         // ⭐ In Results too: the one way a flow opens from there.
@@ -3998,9 +4013,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 openedResultName = name
                 val out = canvas.workflow.graph.nodes.firstOrNull { it.type == MediaOutputNode.name }
                 val bmp = ops.images.get(id)
+                openedTook[id] = took
                 if (out != null && bmp != null) canvas = canvas.copy(
                     previews = canvas.previews + (out.id to (id to bmp.width.toFloat() / bmp.height.coerceAtLeast(1))),
                     videos = if (clip != null) canvas.videos + (out.id to clip) else canvas.videos,
+                    openedSeeds = took.seed?.let { canvas.openedSeeds + (id to it) } ?: canvas.openedSeeds,
                 )
             }
         }
