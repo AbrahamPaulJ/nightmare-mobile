@@ -1,4 +1,5 @@
 # A LoRA made for Anima 2B on Anima 2.9B (#261): each model without it, the 2B with it, the 2.9B with it as it is and with its blocks moved. To be looked at.
+# The LoRA makes a picture dark and leaves its lights, so the mean brightness says it too. A scene without people.
 # Weights and LoRAs are fetched from their authors' pages for the run only: none of them is kept or uploaded.
 name: lora-anima29
 on:
@@ -13,17 +14,11 @@ env:
   ANIMA: https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files
   BIG: https://huggingface.co/Gazingstars123/Anima-2.9B/resolve/8f07d216910cc5a39d157effab558083050be01d/Anima-2.9B-preview-v1.safetensors
   SPEED: https://huggingface.co/AbrahamPJ/nightmare-anima-turbo-lora/resolve/main/anima29_turbo_remapped.safetensors
-  LORAS: https://huggingface.co/GAi92/anima-base-1-loras/resolve/ce5cbf89e523163ffcf481c49ea86ad8a7bf7bd5/characters
+  LORA: https://huggingface.co/JujoHotaru/anima_lora/resolve/80326d51f6860ca71d9ba2c45028cb6f50123a55/darkness_anima_v10.safetensors
 jobs:
   pictures:
     runs-on: ubuntu-latest
     timeout-minutes: 150
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: Pomni-A1_v1, prompt: "pomni, solo, standing, full body, looking at viewer, indoors, window" }
-          - { name: Hornet-A1_v1, prompt: "hornet (hollow knight), solo, standing, full body, holding needle, forest" }
     steps:
       - uses: actions/checkout@v4
       - name: The weights
@@ -37,11 +32,11 @@ jobs:
           g vae.safetensors "$ANIMA/vae/qwen_image_vae.safetensors" & P="$P $!"
           g big.safetensors "$BIG" & P="$P $!"
           g loras/speed.safetensors "$SPEED" & P="$P $!"
-          g loras/asis.safetensors "$LORAS/${{ matrix.name }}/${{ matrix.name }}.safetensors" & P="$P $!"
+          g loras/asis.safetensors "$LORA" & P="$P $!"
           for p in $P; do wait "$p"; done
           python3 "$GITHUB_WORKSPACE/backend-patches/dit/tests/lora-anima29/move.py" loras/asis.safetensors loras/moved.safetensors; ls -l . loras
       - uses: actions/cache@v4
-        with: { path: ~/.cache/ccache, key: "lora29-${{ github.sha }}-${{ matrix.name }}", restore-keys: "lora29-" }
+        with: { path: ~/.cache/ccache, key: "lora29-${{ github.sha }}", restore-keys: "lora29-" }
       - name: The engine's tree and sd-cli
         run: |
           set -euo pipefail
@@ -66,14 +61,18 @@ jobs:
           go() {  # name, model, LoRA tags
             local t0=$SECONDS
             /tmp/cli --diffusion-model $2.safetensors --llm te.safetensors --vae vae.safetensors --type q8_0 --lora-model-dir loras -W 512 -H 768 --steps 8 --cfg-scale 1 \
-              --sampling-method euler --scheduler simple --rng cpu --diffusion-fa -t 4 -s 20270102 -p "masterpiece, best quality, ${{ matrix.prompt }}$3" -o out/$1.png > $1.log 2>&1 || { tail -25 $1.log; bad=1; }
+              --sampling-method euler --scheduler simple --rng cpu --diffusion-fa -t 4 -s 20270102 -p "masterpiece, best quality, no humans, scenery, lighthouse, cliff, sea, rocks, clouds, lantern$3" -o out/$1.png > $1.log 2>&1 || { tail -40 $1.log | cut -c1-240; bad=1; }
             echo "== $1: $((SECONDS - t0)) s"; grep -aiE 'LoRA tensors|ERROR' $1.log | cut -c1-220 | tail -6; }
           go 1-2B-without small ""
           go 2-2B-with small "<lora:asis:1>"
           go 3-29-without big "<lora:speed:1>"
           go 4-29-as-it-is big "<lora:speed:1><lora:asis:1>"
           go 5-29-moved big "<lora:speed:1><lora:moved:1>"
+          pip install -q pillow numpy
+          python3 -c "
+          import glob, numpy as np; from PIL import Image
+          for f in sorted(glob.glob('out/*.png')): print(f, 'mean brightness %.1f' % np.asarray(Image.open(f).convert('L')).mean())"
           exit $bad
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
-        with: { name: "look-${{ matrix.name }}", path: /tmp/work/out/, retention-days: 3 }
+        with: { name: "look", path: /tmp/work/out/, retention-days: 3 }
