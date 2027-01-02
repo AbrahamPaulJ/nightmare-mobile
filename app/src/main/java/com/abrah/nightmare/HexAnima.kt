@@ -36,15 +36,18 @@ object HexAnima {
      * ⚠⚠ TAG-PINNED, as [DitEngine.URL]: the runners speak `backend-patches/hexanima/002`'s protocol with engine
      * `dit/109`, so a moving pointer could hand an old app a runner it cannot talk to. Built by `hexanima-v69.yml`.
      * ⭐ `-2` is `-1`'s files byte for byte, plus Wan's (`wanrun`, `wanconv`, `dsp/wan`, `dsp/wan73`; CI 51199321663, branch
-     * `v69-wan`). ⚠ It must be published under this tag before an app that names it ships.
+     * `v69-wan`). `-4` is `-2`'s but for `mossconv`, which reads imports and fp16-fix builds (CI 53296938557): packed by hand, as the workflow's own archive lacks
+     * `vaerun` and `vaetile`. ⚠ It must be published under this tag before an app that names it ships.
      */
-    const val URL = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-2/hexanima-v69-2.zip"
+    const val URL = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-4/hexanima-v69-4.zip"
+    /** ⭐ The release before the one whose `mossconv` reads imports: everything else goes on with it ([isInstalled]). */
+    internal const val URL_BEFORE_IMPORTS = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-2/hexanima-v69-2.zip"
     /** ⭐ The release before Wan's: every other file in it is [URL]'s, so Anima and MOSS go on with it ([isInstalled]). */
     internal const val URL_BEFORE_WAN = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/hexanima-v69-1.zip"
     /** ⭐ The same archive on Hugging Face (and so hf-mirror.com), tried first; GitHub is the fallback (GitHub #194, China). */
-    const val HF_URL = "https://huggingface.co/AbrahamPJ/nightmare-dit-engine/resolve/main/hexanima-v69-2.zip"
-    const val BYTES = 2_314_723L
-    const val SHA256 = "ba7f105a049565d782884c3d8794424184cb37164d6dc13ff5980022c6277755"
+    const val HF_URL = "https://huggingface.co/AbrahamPJ/nightmare-dit-engine/resolve/main/hexanima-v69-4.zip"
+    const val BYTES = 2_316_784L
+    const val SHA256 = "92642ccb289d5ced5ec8b362cd860dec27dd698656504c3ecf28d24b0e2cac06"
 
     /** ⭐ HexAnima's chips (their `Compat.java`), the only ones offered the route (design §8 Q9). */
     val SOCS = setOf("SM8450", "SM8475")
@@ -136,11 +139,11 @@ object HexAnima {
         (spec?.family == Family.ANIMA_DIT || wantsMossSpec(spec) || wantsWan(spec)) && (chip(caps) || Prefs.hexAnimaForce) && Prefs.v69Npu
 
     /**
-     * ⭐ MOSS-Image SFT (6 to 8 steps) only, from its Q4_0 or its Q8_0 ([MOSS_Q8_ID]): its pack is made from exactly these downloads with lodestones' DMD in the base slot
-     * (`docs/HEXANIMA-V69.md` §9). The 4-step and Base entries and MOSS imports stay on the GPU or CPU.
+     * ⭐ MOSS-Image SFT (6 to 8 steps), from its Q4_0 or its Q8_0 ([MOSS_Q8_ID]), and an import of it ([ModelSpec.mossOnGen1], TG-109): the pack is made from their
+     * files with lodestones' DMD in the base slot (`docs/HEXANIMA-V69.md` §9). The 4-step and Base entries and every other import stay on the GPU or CPU.
      */
     fun wantsMossSpec(spec: ModelSpec?): Boolean =
-        spec?.family == Family.MOSS && (spec.id == MOSS_ID || spec.id == MOSS_Q8_ID || (Prefs.hexAnimaForce && spec.id == "moss_image_4step"))
+        spec?.family == Family.MOSS && (spec.id == MOSS_ID || spec.id == MOSS_Q8_ID || spec.mossOnGen1 || (Prefs.hexAnimaForce && spec.id == "moss_image_4step"))
     // ⚠ The 4-step entry only under the harness's force_on: it holds the same SFT files, so the S25 can test MOSS on the
     // route without a second 10 GB install; its own LoRA (akhaliq's) is skipped like lodestones' ([mossEnv]).
 
@@ -185,7 +188,8 @@ object HexAnima {
      */
     fun unusedCopies(model: File, on: Boolean = routeOn()): List<File> = when {
         converter != null || mossSlimmed(model) -> emptyList()
-        on -> halfMade(model)
+        // ⭐ An import whose speed-up was switched off, or whose Run on is the CPU, does not use its 12 GB copy.
+        on -> halfMade(model) + listOfNotNull(File(model, MOSS_PACK).takeIf { isMossImport(model) && mossPack(model) != null && (!CustomModels.mossOnGen1(model) || DitRoute.choice(model.name) in setOf(RunOn.GPU, RunOn.CPU)) })
         else -> COPIES.map { File(model, it) }.filter { it.isDirectory }
     }
 
@@ -198,7 +202,7 @@ object HexAnima {
      * ⭐ Whether [spec] runs on an 8 Gen 1 through this route, whatever phone asks: what its chip badge says on a newer one
      * ([com.abrah.nightmare.ui.modelChipLabel]). ⚠ Not [wants], which answers for the phone in the hand, its switch and its harness.
      */
-    fun runsOnGen1(spec: ModelSpec): Boolean = spec.family == Family.ANIMA_DIT || spec.id == MOSS_ID || spec.id == MOSS_Q8_ID || spec.id == WAN_ID
+    fun runsOnGen1(spec: ModelSpec): Boolean = spec.family == Family.ANIMA_DIT || spec.id == MOSS_ID || spec.id == MOSS_Q8_ID || spec.mossOnGen1 || spec.id == WAN_ID
 
     /** The kernels' folder of [spec]'s family under `dsp/` ([skelDir]): every one of them holds the same file name. */
     fun skelFamily(spec: ModelSpec?): String = if (wantsWan(spec)) "wan" else if (wantsMossSpec(spec)) "moss" else "anima"
@@ -347,7 +351,30 @@ object HexAnima {
         p.destroy()
     }
 
-    fun mossPack(model: File): File? = File(model, MOSS_PACK).takeIf { File(it, "mossconv.ok").isFile }
+    fun mossPack(model: File): File? = File(model, MOSS_PACK).takeIf {
+        File(it, "mossconv.ok").isFile && (!isMossImport(model) || runCatching { File(it, IMPORT_MARK).readText() }.getOrNull() == mossMark(model))
+    }
+
+    private fun isMossImport(model: File) = File(model, CustomModels.MOSS_MARK).isFile
+
+    private const val IMPORT_MARK = ".made-from"
+    private val marks = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * ⭐ Which `dit.gguf` an import's pack was made from: another one brought in under the same name makes a new pack. ⚠ Its length says nothing,
+     * every Q8_0 fine-tune of MOSS has the same one, and its date changes when models move: a hash of its length and 16 pieces across it.
+     */
+    internal fun mossMark(model: File): String? {
+        val f = File(model, "dit.gguf").takeIf { it.isFile } ?: return null
+        return marks.getOrPut("${f.path}:${f.length()}:${f.lastModified()}") {
+            val md = java.security.MessageDigest.getInstance("SHA-256").apply { update(f.length().toString().toByteArray()) }
+            val b = ByteArray(64 shl 10)
+            java.io.RandomAccessFile(f, "r").use { r ->
+                for (i in 1..16) { r.seek(maxOf(0L, f.length() * i / 16 - b.size)); val n = r.read(b); if (n > 0) md.update(b, 0, n) }
+            }
+            md.digest().joinToString("") { "%02x".format(it) }
+        }
+    }
 
     /**
      * ⭐ Makes the MOSS pack once (`mossconv`, 2-6 min, ~12.2 GB written, measured 7.6 min on the PC through WSL): the two
@@ -369,6 +396,8 @@ object HexAnima {
         cancelled: () -> Boolean = { false }, onLine: (String) -> Unit = {},
     ): File {
         mossPack(model)?.let { return it }
+        // A copy made from another file, or half made, goes first: its 12 GB are the room the new one needs.
+        File(model, MOSS_PACK).deleteRecursively()
         // ⚠ Round 2: the originals stay (the user's rule), so the pack needs its own room: said before minutes of work.
         val free = runCatching { android.os.StatFs(model.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
         if (free < MOSS_PACK_ROOM) throw NoRoom(
@@ -387,6 +416,7 @@ object HexAnima {
         }
         val out = File(model, MOSS_PACK).apply { deleteRecursively(); mkdirs() }
         try {
+            if (isMossImport(model)) File(out, IMPORT_MARK).writeText(mossMark(model) ?: throw IOException("no dit.gguf in ${model.name}"))
             val lines = convert(listOf(LINKER, bin(context, "mossconv").absolutePath, "convert", mossSource(model, File(context.filesDir, "hexanima-src")).absolutePath, out.absolutePath), cancelled, out, MOSS_PACK_BYTES, onLine)
             if (mossPack(model) == null) throw IOException("mossconv failed: ${lines.takeLast(3).joinToString(" / ")}")
         } catch (e: Throwable) {
@@ -406,7 +436,9 @@ object HexAnima {
         link: (File, File) -> Unit = { to, at -> android.system.Os.symlink(to.absolutePath, at.absolutePath) },
     ): File {
         val spec = ModelCatalog.byId(model.name) ?: return model
-        val at = spec.files.associate { f -> f.name to (File(model, f.name).takeIf { it.isFile } ?: SharedFiles.resolve(model, f.name) ?: spec.lenderOf(model, f)) }
+        // ⚠ An import's entry lists no files: the names are SFT's, and what it lacks lies with its lender, or with that one's own.
+        val at = if (spec.mossOnGen1) ModelCatalog.byId(MOSS_ID)!!.files.associate { it.name to importPart(spec, model, it.name) }
+        else spec.files.associate { f -> f.name to (File(model, f.name).takeIf { it.isFile } ?: SharedFiles.resolve(model, f.name) ?: spec.lenderOf(model, f)) }
         if (at.all { (name, src) -> src == File(model, name) }) return model
         at.entries.firstOrNull { it.value == null }?.let { throw IOException("${it.key} is missing: press Repair on ${spec.label}") }
         links.deleteRecursively()
@@ -415,6 +447,11 @@ object HexAnima {
         for (f in MOSS_EXTRA) link(File(model, f.file), File(links, f.file))
         return links
     }
+
+    private fun importPart(spec: ModelSpec, model: File, name: String): File? =
+        spec.partFile(model, name) ?: spec.donorDirs(model).firstNotNullOfOrNull { d ->
+            SharedFiles.resolve(d, name) ?: ModelCatalog.byId(d.name)?.let { s -> s.files.firstOrNull { it.name == name }?.let { s.lenderOf(d, it) } }
+        }
 
     /** The converted Wan pack, beside the model's own files and removed with them. */
     const val WAN_PACK = "v69wan"
@@ -624,16 +661,16 @@ object HexAnima {
     /**
      * ⭐ Whether a launch has its files: Wan's ([wan]), or Anima's and MOSS's. ⚠ The two ask for different ones: Wan never reads
      * Anima's decoder ([TAEW21], 22.6 MB), and Anima and MOSS run on the release before Wan's, so an update downloads nothing
-     * they need and a phone that is offline goes on rendering.
+     * they need and a phone that is offline goes on rendering. [imports]: an imported MOSS, which only the newest release converts.
      */
-    fun isInstalled(context: Context, wan: Boolean = false): Boolean =
-        runnersHere(context, wan) && (wan || taeFile(context).length() == TAEW21.bytes)
+    fun isInstalled(context: Context, wan: Boolean = false, imports: Boolean = false): Boolean =
+        runnersHere(context, wan, imports) && (wan || taeFile(context).length() == TAEW21.bytes)
 
     private val WAN_RUNNERS = setOf("wanrun", "wanconv")
 
-    private fun runnersHere(context: Context, wan: Boolean): Boolean {
+    private fun runnersHere(context: Context, wan: Boolean, imports: Boolean): Boolean {
         val from = runCatching { stamp(context).readText().trim() }.getOrNull()
-        return (from == URL || !wan && from == URL_BEFORE_WAN) && RUNNERS.all { (!wan && it in WAN_RUNNERS) || bin(context, it).isFile }
+        return (from == URL || !imports && (from == URL_BEFORE_IMPORTS || !wan && from == URL_BEFORE_WAN)) && RUNNERS.all { (!wan && it in WAN_RUNNERS) || bin(context, it).isFile }
     }
 
     fun taeFile(context: Context): File = File(dir(context), TAEW21.file)
@@ -641,13 +678,13 @@ object HexAnima {
     private val installLock = Any()
 
     /** ⚠ Blocking. What [isInstalled] misses: the asset (2.3 MB) and, not for [wan], TAEHV (22.6 MB), each through a `.part`, length- and hash-checked. */
-    fun install(context: Context, wan: Boolean = false, onSay: (String) -> Unit = {}, isCancelled: () -> Boolean = { false }) =
+    fun install(context: Context, wan: Boolean = false, imports: Boolean = false, onSay: (String) -> Unit = {}, isCancelled: () -> Boolean = { false }) =
         synchronized(installLock) {
-            if (isInstalled(context, wan)) return@synchronized
+            if (isInstalled(context, wan, imports)) return@synchronized
             if (BYTES <= 0) throw IOException("$LABEL: this build names no release asset")
             val d = dir(context).apply { mkdirs() }
             onSay("downloading this phone's NPU files, once")
-            if (!runnersHere(context, wan)) {
+            if (!runnersHere(context, wan, imports)) {
                 val zip = File(d, "hexanima.zip.part")
                 download(HF_URL, URL, zip, BYTES, {}, isCancelled)
                 if (zip.length() != BYTES || sha256(zip) != SHA256) {

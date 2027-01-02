@@ -357,6 +357,9 @@
     <string name="run_reading_reference">чтение образца</string>
     <string name="run_cutting_character">вырезание персонажа</string>
     <string name="run_music_one_lora">ACE-Step принимает одну LoRA: используется только %1$s</string>
+    <string name="run_moss_one_lora">MOSS-Image на NPU этого телефона принимает одну LoRA: используется только %1$s</string>
+    <string name="run_moss_lora_inside">%1$s не добавлена: ускорение этой модели уже включено</string>
+    <string name="run_import_off_npu">%1$s: сбой на NPU этого телефона, поэтому «%2$s» для этой модели теперь CPU, где шаг может занять минуты. Остальные модели остаются на NPU</string>
     <string name="run_moss_few_steps">Эта модель MOSS требует не меньше %1$d шагов: при меньшем числе тёмные и ровные области могут получаться блоками. Для 4 шагов выберите модель MOSS-Image SFT на 4 шага.</string>
     <string name="run_moss_few_steps_trained">Эта модель MOSS рассчитана максимум на %1$d шагов. На этом чипе она работает и с меньшим числом: изображение готово быстрее и выглядит немного иначе.</string>
     <string name="run_flux1_few_steps">FLUX.1 рассчитана на 20 шагов и больше: при меньшем числе шерсть, кожа и мелкие детали получаются недоработанными.</string>

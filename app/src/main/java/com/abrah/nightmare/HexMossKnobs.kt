@@ -56,6 +56,19 @@ internal object HexMossKnobs {
         if (param != "steps" || !on(node)) values
         else values.map { v -> if ((v.toDoubleOrNull() ?: 0.0) >= NOT_OFFERED) STEPS.toString() else v }.distinct()
 
+    /** What the runner does with a picture's LoRAs: [used] goes along, [inside] is in its copy already, [left] finds no place. */
+    data class Loras(val used: List<Pair<String, Double>>, val inside: List<String>, val left: List<String>)
+
+    /**
+     * ⭐ GitHub #267: `mossrun` folds ONE LoRA beside the speed-up, and skips a file with the speed-up's own name (`dit/110`, `pick_lora`);
+     * it said so in its log alone. ⚠ Pure, and the same order as there. One at strength 0 does nothing, so it does not take the place.
+     */
+    fun loras(picked: List<Pair<String, Double>>, own: String?): Loras {
+        fun name(l: Pair<String, Double>) = java.io.File(l.first).name
+        val (inside, other) = picked.filter { it.second != 0.0 }.partition { name(it) == ModelCatalog.MOSS_SFT_LORA || name(it) == own }
+        return Loras(other.take(1), inside.map(::name), other.drop(1).map(::name))
+    }
+
     // ---- what a picture's own records say ---------------------------------------------------------------------------
 
     /** ⭐ The process that is running makes [modelId]'s pictures with the runner: what was LAUNCHED, not what was picked. */
@@ -69,8 +82,12 @@ internal object HexMossKnobs {
 
     fun marked(ranOn: Map<String, String>, id: String): Boolean = mark(id) in ranOn
 
-    /** ⚠ Pure: a sampler's or prompt's [params] as its records may name them: what the runner did not read is left out. */
+    /** ⚠ Pure: a sampler's or prompt's [params] as its records may name them: what the runner did not read or add is left out. */
     fun told(params: Map<String, String>, runner: Boolean): Map<String, String> =
-        if (!runner) params else params.filterKeys { it !in UNREAD && it != "negative" }
+        if (!runner) params else params.filterKeys { it !in UNREAD && it != "negative" }.let { p ->
+            val picked = LoraSpec.parse(p[SdSampler.LORAS])
+            val used = loras(picked.map { it.name to it.strength }, null).used.map { it.first }
+            if (picked.size == used.size) p else p + (SdSampler.LORAS to LoraSpec.format(picked.filter { it.name in used }.take(1)))
+        }
             .mapValues { (k, v) -> if (k == "steps" && (v.toIntOrNull() ?: 0) > STEPS) STEPS.toString() else v }
 }

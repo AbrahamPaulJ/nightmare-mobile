@@ -606,7 +606,8 @@ object BackendProcess {
         val key = launchedKey ?: return picked
         val ctx = appContext ?: return picked
         val spec = ModelCatalog.byId(key.model) ?: return picked
-        return MossSpeed.sent(spec, spec.dir(ctx), cfg, lorasFitted(ctx, spec, launchedHexAnima, picked), launchedHexMoss, ownLoraWeight())
+        val taken = if (launchedHexMoss) HexMossKnobs.loras(picked, spec.ownLora).used else picked
+        return MossSpeed.sent(spec, spec.dir(ctx), cfg, lorasFitted(ctx, spec, launchedHexAnima, taken), launchedHexMoss, ownLoraWeight())
     }
 
     /** ⭐ GitHub #261: [picked] as [spec] needs them, an Anima 2B LoRA's blocks moved for a 2.9B ([LoraAnima29]). [hex]: the 8 Gen 1 route runs it. */
@@ -898,8 +899,24 @@ object BackendProcess {
     /** ⭐ ...and it was Wan's, whose failure must not end the route for Anima and MOSS ([Prefs.v69Npu]): it has no other. */
     val launchedHexWan: Boolean get() = launchedHexAnima && launchedDitModel == HexAnima.WAN_ID
 
-    /** ⭐ ...or MOSS's, whose runner reads fewer knobs than our engine ([HexMossKnobs]). */
-    val launchedHexMoss: Boolean get() = launchedHexAnima && HexAnima.wantsMossSpec(launchedDitModel?.let { ModelCatalog.byId(it) })
+    /** ⭐ ...or MOSS's, whose runner reads fewer knobs than our engine ([HexMossKnobs]). ⚠ What was launched: an import's Speed-up may have been switched since. */
+    val launchedHexMoss: Boolean get() = launchedHexAnima && launchedDitModel?.let { ModelCatalog.byId(it) }?.family == Family.MOSS
+
+    /** ⭐ ...and the MOSS was an import (TG-109): one file's failure is not the built-in models'. */
+    val launchedHexImport: ModelSpec? get() = launchedDitModel?.let { ModelCatalog.byId(it) }?.takeIf { launchedHexMoss && it.isCustom }
+
+    /** What [DitRoute.hexAnima] said of the newest launch's model; null where no model was launched. */
+    @Volatile
+    private var launchedHexRoute: Boolean? = null
+
+    /**
+     * ⭐ The engine was started on the other route than the one its model takes now. ⚠ The route is bound at launch and not in the [ContextKey]: an import's
+     * Speed-up switched off left the 8 Gen 1's runner up, and the next picture still had the speed-up in it (TG-109).
+     */
+    internal fun hexRouteStale(model: String?): Boolean = hexRouteStale(launchedHexRoute, ModelCatalog.byId(model.orEmpty())?.let { DitRoute.hexAnima(it) })
+
+    /** ⚠ Pure: nothing known on either side is no reason. */
+    internal fun hexRouteStale(launched: Boolean?, now: Boolean?): Boolean = launched != null && now != null && launched != now
 
     /** ⭐ The newest launch draws with the GPU's own program ([GpuSteps]). */
     @Volatile
@@ -1335,15 +1352,18 @@ object BackendProcess {
      * failing switches it off. No room and a failed DOWNLOAD (airplane mode, a captive Wi-Fi) are not the route's
      * failure: one of them switched "NPU for Anima and MOSS" off for good, with Settings still drawing it on.
      */
-    internal fun routeFailure(context: Context, e: Exception, wan: ModelSpec? = null): Start.Failed = when (e) {
+    internal fun routeFailure(context: Context, e: Exception, alone: ModelSpec? = null): Start.Failed = when (e) {
         is HexAnima.NoRoom -> Start.Failed(e.message ?: "not enough storage")
         // ⚠ Audit A04-1: a Cancel during the conversion is not the route failing.
         is HexAnima.ConversionCancelled, is ModelInstaller.Cancelled -> Start.Failed("cancelled")
         is HexAnima.DownloadFailed -> Start.Failed(ModelInstaller.whyFailed(
             context, e, "the 8 Gen 1 NPU route could not download its files (${e.message}). Check the connection and press Run again",
         ))
-        // ⚠ [wan]: it has no other route on this chip, and Anima and MOSS did nothing wrong: their switch stays on.
-        else -> if (wan != null) Start.Failed("${wan.label} could not start on this phone's NPU (${e.message}). Press Run to try again") else {
+        // ⚠ [alone]: Wan has no other route on this chip, an import may be the only file that fails, and the other models did nothing wrong: the switch stays on.
+        else -> if (alone != null) Start.Failed(
+            if (alone.mossOnGen1) "${alone.label} could not be made ready for this phone's NPU (${e.message}). Press Run to try again, or pick CPU under Run on in the model's menu (slow: a step can take minutes)"
+            else "${alone.label} could not start on this phone's NPU (${e.message}). Press Run to try again"
+        ) else {
             Prefs.setLowRam(context, Prefs.KEY_V69_NPU, false)
             Start.Failed("the 8 Gen 1 NPU route could not start (${e.message}). It is now off: press Run again for the GPU or CPU")
         }
@@ -1450,6 +1470,7 @@ object BackendProcess {
             launchedDitModel = modelId.takeUnless { upscalerOnly }
             launchedHexAnima = false
             launchedGpuSteps = false
+            launchedHexRoute = null
             // ⭐ GitHub #154 on 1.6.369: the launch after a Cancel or a crash carries the doubt ([restartCleanInstead]).
             // ⚠ Kept pending until a render finishes or a clean restart spends it: on the S25 (1.6.370) a launch after a
             // Cancel served a cached picture and was released without rendering, and cleared here it took the doubt along.
@@ -1586,7 +1607,7 @@ object BackendProcess {
                         // ⚠ Asked in every wait below, the downloads' too: a Cancel there was lost, and a copy of minutes followed.
                         val cancelled = { job?.isActive == false }
                         HexAnima.onCopied = onCopied
-                        HexAnima.install(context, wan = hexWan, onSay = { say(it); onPrepare(it) }, isCancelled = cancelled)
+                        HexAnima.install(context, wan = hexWan, imports = spec?.mossOnGen1 == true, onSay = { say(it); onPrepare(it) }, isCancelled = cancelled)
                         if (hexWan) HexAnima.prepareWan(context, model, cancelled = cancelled) { say(it.trim()); onPrepare(it) }
                             .also { HexAnima.ensureWanVae(context, cancelled = cancelled) { l -> say(l); onPrepare(l) } }
                         else if (HexAnima.wantsMossSpec(spec)) HexAnima.prepareMoss(context, model, cancelled = cancelled) { Log.i(TAG, "mossconv: $it") }
@@ -1595,11 +1616,12 @@ object BackendProcess {
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        return@withContext routeFailure(context, e, spec.takeIf { hexWan })
+                        return@withContext routeFailure(context, e, spec?.takeIf { hexWan || it.mossOnGen1 })
                     }
                 } else null
                 launchedHexAnima = hexTiles != null
                 launchedGpuSteps = onProgram
+                launchedHexRoute = spec?.takeIf { dit }?.let { DitRoute.hexAnima(it) }
                 // ⭐ Anima on the GPU of a phone without a Snapdragon ([GpuSteps]), which has no other way.
                 if (onProgram && besides == null) {
                     if (ditDevice.availBytes in 1 until GpuSteps.MIN_FREE_RAM) return@withContext Start.Failed(

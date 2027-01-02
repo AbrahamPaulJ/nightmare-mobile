@@ -6832,6 +6832,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         ?: if (QwenDecode.staleLaunch(BackendProcess.launchedNpuDecode)) "Qwen's decode failed on the NPU. Relaunching with it on the CPU"
         // ⭐ An imported embedding did nothing until the engine happened to start again, and a deleted one went on working.
         else if (BackendProcess.embeddingsStale(ctx, target.model)) "the embeddings changed since the engine started. Relaunching with them"
+        else if (BackendProcess.hexRouteStale(target.model)) "the model runs on another part of the chip now. Relaunching there"
         else if (DitMemoryPlan.kreaLargeStale(target.memoryBudget, BackendProcess.launchedDitBudget, ErrorReport.availableRamBytes())) "there is memory for this size now. Relaunching with it"
         // ⭐ An older Snapdragon's two ways ([GpuSteps.stale]).
         else if (GpuSteps.stale(target.gpuSteps, BackendProcess.launchedGpuSteps)) "the free memory changed since the engine started. Relaunching"

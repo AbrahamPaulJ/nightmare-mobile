@@ -197,6 +197,14 @@ object CustomModels {
 
     fun mossSpeedOn(dir: File): Boolean = mossSpeedAvailable(dir) && !File(dir, MOSS_NO_SPEED_MARK).isFile
 
+    /**
+     * ⭐ TG-109: whether an imported MOSS in [dir] runs on the 8 Gen 1's NPU ([HexAnima.wantsMossSpec]): a file its converter reads, with the
+     * speed-up of SFT (6 to 8 steps) on, for that runner has no other way to draw. ⚠ So never one that is few-step already, one beside the
+     * 4-step or Base model alone, or one with its speed-up off: those go on with the GPU or CPU.
+     */
+    fun mossOnGen1(dir: File): Boolean =
+        mossSpeedOn(dir) && mossSpeedLora(dir) == ModelCatalog.MOSS_SFT_LORA && DitWeights.mossConverts(File(dir, DIT_GGUF))
+
     fun setMossSpeed(dir: File, on: Boolean) {
         val mark = File(dir, MOSS_NO_SPEED_MARK)
         if (on) mark.delete() else mark.writeBytes(ByteArray(0))
@@ -584,6 +592,7 @@ object CustomModels {
         // ⭐ The donor's 8-step LoRA ([mossSpeedOn]), found through [ModelSpec.ownLoraFile].
         ownLora = if (family == Family.MOSS && mossSpeedOn(dir)) mossSpeedLora(dir) else null,
         anima29 = family == Family.ANIMA_DIT && File(dir, ANIMA29_MARK).isFile,
+        mossOnGen1 = family == Family.MOSS && mossOnGen1(dir),
         int8Helps = family !in DitRoute.INT8_FAMILIES || DitWeights.int8Helps(File(dir, weights)),
         fill = family == Family.FLUX1 && File(dir, FLUX_FILL_MARK).isFile,
         id = dir.name,
