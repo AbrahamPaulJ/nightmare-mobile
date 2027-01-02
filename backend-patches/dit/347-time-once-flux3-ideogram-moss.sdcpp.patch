@@ -1,0 +1,62 @@
+diff --git a/src/model/diffusion/flux3.hpp b/src/model/diffusion/flux3.hpp
+index b45a759..b673d97 100644
+--- a/src/model/diffusion/flux3.hpp
++++ b/src/model/diffusion/flux3.hpp
+@@ -244,6 +244,12 @@ namespace Flux3 {
+                 image_vec     = ggml_add(gc, image_vec, ref_vec);
+                 clean_vec     = ggml_add(gc, clean_vec, ref_vec);
+             }
++            // nightmare (dit/347): what is made from the timestep once a step, not in every block that runs by itself. A modulation's three are views of one tensor.
++            sd::ggml_graph_cut::mark_step_value(image_vec, "flux3.prelude", "image_vec");
++            auto once = [](const Flux::ModulationOut& out, const std::string& name) {
++                sd::ggml_graph_cut::mark_step_value(out.shift->view_src, "flux3.prelude", name);
++                return out;
++            };
+             std::vector<std::string> modes{"image"};
+             std::vector<ggml_tensor*> inputs{DiT::patchify(gc, image, 1, 1)};
+             if (reference) {
+@@ -259,8 +265,8 @@ namespace Flux3 {
+             for (size_t m = 0; m < modes.size(); ++m) {
+                 const auto& mode = modes[m];
+                 auto vec         = m == 0 ? image_vec : clean_vec;
+-                auto early       = std::dynamic_pointer_cast<Flux::Modulation>(blocks["early_stream_modulations." + mode])->forward(ctx, vec)[0];
+-                single_mods.push_back(std::dynamic_pointer_cast<Flux::Modulation>(blocks["single_stream_modulations." + mode])->forward(ctx, vec)[0]);
++                auto early       = once(std::dynamic_pointer_cast<Flux::Modulation>(blocks["early_stream_modulations." + mode])->forward(ctx, vec)[0], "early." + mode);
++                single_mods.push_back(once(std::dynamic_pointer_cast<Flux::Modulation>(blocks["single_stream_modulations." + mode])->forward(ctx, vec)[0], "single." + mode));
+                 lengths.push_back(inputs[m]->ne[1]);
+                 auto h                 = scaled_linear(ctx, std::dynamic_pointer_cast<Linear>(blocks[mode == "txt" ? "txt_in" : "emb_in." + mode]),
+                                                        mode == "txt" ? "txt_in" : "emb_in", inputs[m]);
+diff --git a/src/model/diffusion/ideogram4.hpp b/src/model/diffusion/ideogram4.hpp
+index 485ef26..3271b42 100644
+--- a/src/model/diffusion/ideogram4.hpp
++++ b/src/model/diffusion/ideogram4.hpp
+@@ -605,6 +605,7 @@ namespace Ideogram4 {
+ 
+             auto t_cond      = t_embedding->forward(ctx, timestep, config.references);
+             auto adaln_input = ggml_silu(ctx->ggml_ctx, adaln_proj->forward(ctx, t_cond));
++            sd::ggml_graph_cut::mark_step_value(adaln_input, "ideogram4.prelude", "adaln_input");  // nightmare (dit/347): made once a step, not in every layer that runs by itself
+ 
+             auto zero_shift = fused_enabled() ? ggml_ext_zeros(ctx->ggml_ctx, config.emb_dim, 1, 1, 1) : nullptr;  // dit/317
+             for (int i = 0; i < config.num_layers; ++i) {
+diff --git a/src/model/diffusion/moss_image.hpp b/src/model/diffusion/moss_image.hpp
+index 69c9786..0512730 100644
+--- a/src/model/diffusion/moss_image.hpp
++++ b/src/model/diffusion/moss_image.hpp
+@@ -536,6 +536,9 @@ namespace MOSSImage {
+             time      = linear("time_embedding.2", ggml_silu(c, linear("time_embedding.0", time)));
+             auto mod  = linear("shared_block_modulation", time);
+             auto head = linear("video_head_modulation", time);
++            // nightmare (dit/347): made once a step, not in every layer that runs by itself; mod0 is the references'
++            sd::ggml_graph_cut::mark_step_value(mod, "moss_image.prelude", "mod");
++            sd::ggml_graph_cut::mark_step_value(head, "moss_image.prelude", "head");
+             x         = ggml_concat(c, x, text, 1);
+             // nightmare (dit/047): MOSS-Image edit (chinoll/Moss-Image-Edit's contract "ref-prefix-only-t0", ComfyUI
+             // #17296's isolated layout): the references are their own token stream at t = 0, attending only to each
+@@ -549,6 +552,7 @@ namespace MOSSImage {
+                     xr     = xr ? ggml_concat(c, xr, r, 1) : r;
+                 }
+                 mod0 = linear("shared_block_modulation", linear("time_embedding.2", ggml_silu(c, linear("time_embedding.0", time0))));
++                sd::ggml_graph_cut::mark_step_value(mod0, "moss_image.prelude", "mod0");
+             }
+             for (int64_t i = 0; i < config.depth; ++i) {
+                 if (std::find(skip.begin(), skip.end(), i) == skip.end()) {

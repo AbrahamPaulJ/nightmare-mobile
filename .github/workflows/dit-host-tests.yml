@@ -148,6 +148,11 @@ jobs:
         run: |
           if ! grep -q '/340-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
           bash backend-patches/dit/tests/340-time-once/run.sh /tmp/k253
+      - name: 347, the timestep once a step for FLUX.3, Ideogram 4 and MOSS-Image, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/347-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          bash backend-patches/dit/tests/347-time-once-more/run.sh /tmp/k253
       - name: 327, Anima's empty text rows as a few with a weight, no model file
         if: ${{ !cancelled() }}
         run: |
