@@ -223,16 +223,20 @@ object DitGpu {
      * ⭐⭐ Pure: the small decoder [spec] has on this phone and route, or null where its full one runs well ([DitDecoder]'s choice is shown
      * only where this answers): on the GPU route [taeFor], on an INT8-only NPU [int8Tae]. Nothing on an 8 Elite's NPU.
      */
-    fun smallTae(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn? = null): Tae? = when {
+    fun smallTae(
+        spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn? = null,
+        /** ⭐ The GPU's own program draws it ([GpuSteps]): on an older Snapdragon the launch's answer, not the model's. */
+        program: Boolean = GpuSteps.wants(spec, caps) || (pick == null || pick == RunOn.AUTO) && GpuSteps.draws(spec, caps),
+    ): Tae? = when {
         spec == null || !spec.isDit || DitRoute.hexAnima(spec, caps, pick) -> null
-        GpuSteps.wants(spec, caps) -> int8Tae(spec)
+        program -> int8Tae(spec)
         DitRoute.gpu(spec, caps, pick ?: DitRoute.choice(spec.id)) && taeFor(spec) != null -> taeFor(spec)
         else -> int8Tae(spec).takeIf { spec.i8HmxOn(caps) }
     }
 
     /** ⭐ The small decoder a launch would take now, by its file; null = the full one. What a running engine is compared with ([BackendProcess.decoderStale]). */
-    fun smallNow(context: Context, spec: ModelSpec?, caps: DeviceProbe.Caps): String? =
-        smallTae(spec, caps)?.let { smallFile(context, spec!!, it) }
+    fun smallNow(context: Context, spec: ModelSpec?, caps: DeviceProbe.Caps, program: Boolean = GpuSteps.wants(spec, caps) || BackendProcess.launchedGpuSteps): String? =
+        smallTae(spec, caps, program = program)?.let { smallFile(context, spec!!, it) }
 
     /**
      * ⭐ Which one: Anima's Wan-space [HexAnima.TAEW21], Z-Image's [TAEF1] (Telegram #9493: a real 8s Gen 3 spent 295 of a

@@ -34,7 +34,13 @@ data class RemoteFile(
     val sha256: String? = null,
     /** What the conversion leaves on the disk, where that is not [bytes]: [GpuSteps] writes a second file, and the first is mostly holes. */
     val madeBytes: Long = bytes,
+    /** ⭐ The file whose download [convert] reads: another's where two are made of one ([GpuSteps.both]). */
+    val source: String = name,
 )
+
+/** ⭐ What [f] of this list adds to a download: nothing where an earlier one brought its [RemoteFile.source]. */
+internal fun List<RemoteFile>.sharesDownload(f: RemoteFile): Boolean =
+    f.convert != null && takeWhile { it !== f }.any { it.convert != null && it.source == f.source }
 
 /**
  * ⭐ Turns a downloaded source file into the file the backend loads ([RemoteFile.convert]).
@@ -941,7 +947,7 @@ data class ModelSpec(
         // arch says nothing about it. The 888 (v68) was refused Anima Turbo and 2.9B as "needs v69" while the 8 Gen 1
         // ran them on the same CPU route (the user's S21 FE, 2026-11-21). The v69-tier builds, on RAM alone.
         if (isDit && caps.qualcomm && BackendProcess.ditOnCpu(caps)) {
-            builds.firstOrNull { it.minArch <= ModelCatalog.DIT_V69_MIN_ARCH && it.ramOk(caps) }?.let { return it }
+            builds.firstOrNull { it.minArch <= ModelCatalog.DIT_V69_MIN_ARCH && it.ramOk(caps) }?.let { return if (GpuSteps.beside(this, caps)) GpuSteps.both(this, it) else it }
         }
         val mine = builds.filter { it.runsOn(caps) }
         return (mine.firstOrNull { it.fp16WrongOnly } ?: mine.firstOrNull())?.takeIf { !chipBlocked(caps) }
@@ -1204,6 +1210,8 @@ data class ModelSpec(
     /** ⭐ What an install must fetch: [filesHere], or for an [update] the newest files, less what the donor holds whole. */
     fun toFetch(context: Context, update: Boolean = false): List<RemoteFile> =
         ownDir(context).let { d -> (if (update) active else filesHere(d)).filterNot { borrows(d, it) } }
+            // ⚠ A repair of another file does not bring the GPU's: [missing].
+            .let { l -> if (!update && GpuSteps.beside(this) && CustomModels.DIT_GGUF !in missing(context)) l.filter { it.name != DIT_WEIGHTS } else l }
 
     /**
      * ⭐ The RAM this model needs when RAM is the ONLY reason [buildFor] is null
@@ -1268,6 +1276,8 @@ data class ModelSpec(
         // ⭐ The small decoder alone is no reason for Repair: the launch fetches it ([DitGpu.launchTinyDecoder]) and decodes with the full one meanwhile.
         val want = missingIn(d, filesHere(d)).let { if (it == listOf(ModelCatalog.QWEN21_TAE.name)) emptyList() else it }
         val caps = DeviceProbe.caps()
+        // ⭐ An older Snapdragon's model is whole without the GPU's file: its card offers that one ([updateBytes]).
+        if (GpuSteps.beside(this, caps) && CustomModels.DIT_GGUF !in want) return want - DIT_WEIGHTS
         if (want.isEmpty() || !isDit || builds.size < 2 || DitGpu.runs(this) && !keptHere(caps)) return want
         // ⚠ A build made for this chip has no stand-in: the other one lacks the small decoder, and only that is fetched (31 MB).
         if (chipBlocked(caps) || buildFor(caps)?.fp16WrongOnly == true) return want
@@ -1285,8 +1295,9 @@ data class ModelSpec(
      * 0 = nothing to offer. ⚠ A person's own GGUF is no older build ([missingIn] takes it as it is), so it is never offered over.
      */
     fun updateBytes(context: Context): Long {
-        if (!offersUpdate || !installed(context) || fromLocalDream(context)) return 0L
-        val lacks = missingPreferred(context)
+        val gpu = GpuSteps.beside(this)
+        if (!offersUpdate && !gpu || !installed(context) || fromLocalDream(context)) return 0L
+        val lacks = missingPreferred(context) + (if (gpu && !GpuSteps.made(dir(context))) listOf(DIT_WEIGHTS) else emptyList())
         return active.filter { it.name in lacks }.sumOf { it.bytes }
     }
 
@@ -1426,12 +1437,13 @@ data class ModelSpec(
             // promised ~5.6 GB more than it fetched, and the free-space story disagreed with the bar.
             val own = ownDir(context)
             // ⭐ Less what a stopped download holds: it goes on from there, and a window offered all of it again.
-            toFetch(context).sumOf { f ->
+            val list = toFetch(context)
+            list.sumOf { f ->
                 val out = File(own, f.name)
                 // ⚠ A converted file's `.part` is the conversion's: what is downloaded is its source, larger than the file it becomes.
                 if (f.convert == null) ModelInstaller.toFetch(f, out)
-                else if (out.isFile && out.length() == f.bytes) 0L
-                else (f.sourceBytes - ModelInstaller.partialBytes(ModelInstaller.sourceOf(out))).coerceAtLeast(0L)
+                else if (out.isFile && out.length() == f.bytes || list.sharesDownload(f)) 0L
+                else (f.sourceBytes - ModelInstaller.partialBytes(ModelInstaller.sourceOf(File(own, f.source)))).coerceAtLeast(0L)
             }
         } else build?.let { (it.bytes - ModelInstaller.partialBytes(archiveOf(context, it))).coerceAtLeast(0L) } ?: 0L
 
@@ -1444,7 +1456,7 @@ data class ModelSpec(
     fun unfinished(context: Context, build: Build?): Boolean =
         !installed(context) && (ownDir(context).list().orEmpty().any { ModelInstaller.isPartial(it) } ||
             // ⚠ A source that is whole waits for its conversion: not a partial file, and nothing is damaged.
-            active.any { it.convert != null && ModelInstaller.sourceOf(File(ownDir(context), it.name)).isFile } ||
+            active.any { it.convert != null && ModelInstaller.sourceOf(File(ownDir(context), it.source)).isFile } ||
             active.isEmpty() && build != null && ModelInstaller.partialBytes(archiveOf(context, build)) > 0)
 
     /**
@@ -1590,8 +1602,11 @@ data class ModelSpec(
      */
     fun loadedBytes(context: Context): Long {
         if (GpuSteps.wants(this)) return GpuSteps.loadedBytes(this)
-        val own = bytesOnDisk(context)
         val d = dir(context)
+        // ⭐ Where both ways lie in one folder, a launch takes one of them.
+        val two = GpuSteps.beside(this) && GpuSteps.made(d)
+        if (two && BackendProcess.launchedGpuSteps) return GpuSteps.loadedBytes(this)
+        val own = bytesOnDisk(context) - (if (two) GpuSteps.besideOnDisk(d) else 0L)
         // ⚠⚠ …and a part the DONOR lends ([partsFrom], the same [borrows] rule [missingIn] and
         // [toFetch] use): MOSS Base beside SFT reads SFT's 5.38 GB `llm.gguf`, and counting only
         // its own folder told the residency gate ~4.4 GB for a ~10 GB load (Wan Fun's umT5 alike).

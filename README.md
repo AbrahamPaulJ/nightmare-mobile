@@ -174,7 +174,8 @@ pick it, and the app shows which ones your phone can run.
 
 - **888, 7+ Gen 2, 8 Gen 1 and 8+ Gen 1**: FLUX.2 Klein 4B runs on the GPU, and NitroFusion 2 runs there too. The NPU
   runs Anima, MOSS-Image and Wan 2.2 Turbo on the 8 Gen 1 and 8+ Gen 1 through HexAnima's kernels; on the 888 and 7+ Gen 2 Anima runs on the CPU,
-  15 to 20 minutes for a 512x512 picture.
+  15 to 20 minutes for a 512x512 picture. On the 888, Anima Turbo 1.1 and 1.2b can also make pictures from a prompt alone on the GPU
+  (experimental), about 2 min 20 s in 10 steps on a Galaxy S21 FE; with a LoRA or a picture going in, the CPU makes them.
 - **8 Gen 2, 7 Gen 4 and the 8s chips**: SDXL is Illustrious XL and Juggernaut XL Ragnarok, plain or with LoRA (SDXL Swap), in files made
   for these chips, and Mr.J's SDXL builds, in his tab. On any chip, an SDXL model in MNN format that you import runs on the GPU instead, slower. Below the 8 Gen 3, Qwen Image 2.1 is
   the Turbo model, and on the 7 Gen 4 and the 8s chips it makes pictures from text only.

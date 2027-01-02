@@ -400,6 +400,8 @@ internal fun routeOf(
     // ⭐ An MNN model, SD 1.5's or SDXL's: the GPU or the CPU ([com.abrah.nightmare.MnnRoute]).
     com.abrah.nightmare.MnnRoute.takes(spec) -> if (com.abrah.nightmare.DitRoute.gpu(spec, caps, pick)) "GPU" else "CPU"
     com.abrah.nightmare.GpuSteps.wants(spec, caps) -> "GPU"
+    // ⭐ An older Snapdragon with the files for both ways ([com.abrah.nightmare.GpuSteps.draws]).
+    pick == com.abrah.nightmare.RunOn.AUTO && com.abrah.nightmare.GpuSteps.draws(spec, caps) -> "GPU"
     spec.runtime == com.abrah.nightmare.Runtime.CPU -> "CPU"
     !spec.isDit -> if (caps.qualcomm) "NPU" else "CPU"
     // ⭐ A CPU pick ([com.abrah.nightmare.DitRoute.cpu]), then the GPU (Auto's rule or a GPU pick).
@@ -892,7 +894,10 @@ internal fun ModelCardV2(
             }
             // ⭐ MOSS-Image SFT's newer weights, the only picture model with one ([ModelRow.updateBytes]).
             if (row.updateBytes > 0 && row.installed && row.progress == null) UpdateRow(
-                stringResource(R.string.moss_update_note, addonSize(row.updateBytes)), row.queued, enabled = !busy || row.queueable,
+                if (com.abrah.nightmare.GpuSteps.beside(spec)) stringResource(R.string.gpu_part_offer, addonSize(row.updateBytes), addonSize(com.abrah.nightmare.GpuSteps.BESIDE_BYTES))
+                else stringResource(R.string.moss_update_note, addonSize(row.updateBytes)),
+                row.queued, enabled = !busy || row.queueable,
+                label = if (com.abrah.nightmare.GpuSteps.beside(spec)) R.string.download else R.string.update,
             ) { onInstall(row.updateSpec ?: spec) }
             row.progress?.let { p ->
                 if (p.total > 0) {
@@ -1002,6 +1007,9 @@ internal fun cardLine(row: ModelRow, caps: com.abrah.nightmare.DeviceProbe.Caps)
         here && (spec.qwenOnSChip(caps) || spec.ideogram46OnSChip(caps)) -> null
         // ⭐ Anima on the GPU of any phone without a Snapdragon, downloaded or not. ⚠ A phone that names no chip says its hardware's name, as Info does.
         here && com.abrah.nightmare.GpuSteps.wants(spec, caps) -> Refusal(R.string.experimental_on, listOf(chip.ifEmpty { caps.name }))
+        // ⭐ On an older Snapdragon beside the processor's files, so before the download: what both take.
+        here && com.abrah.nightmare.GpuSteps.draws(spec, caps) ->
+            if (row.installed) Refusal(R.string.experimental_on, listOf(chip)) else Refusal(R.string.gpu_part_card, listOf(chip, addonSize(row.build?.bytes ?: 0L)))
         // ⭐ SD 1.5 with no NPU.
         here && caps.noNpu && (spec.backendType == com.abrah.nightmare.ModelCatalog.SD15_CPU || spec.anyPhone && com.abrah.nightmare.DitGpu.offSnapdragon(caps)) && chip.isNotEmpty() -> Refusal(R.string.experimental_on, listOf(chip))
         // ⭐ Krea 2 and Fibo 2.0 alone say it on the 8 Gen 2; MOSS, Qwen Image 2.1 Turbo, Ideogram 4.6 and Wan say nothing of the kind (the owner, 2027-01-01).
@@ -1352,7 +1360,7 @@ internal fun AddonCard(
                     }
                 }
             }
-            if (update != null && installed && progress == null) UpdateRow(update, queued, enabled = !busy || queueable, onUpdate)
+            if (update != null && installed && progress == null) UpdateRow(update, queued, enabled = !busy || queueable, onUpdate = onUpdate)
             progress?.let { p ->
                 if (p.total > 0) {
                     StudioLinearProgress({ p.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
@@ -1372,14 +1380,14 @@ internal fun AddonCard(
 
 /** ⭐ A newer file of an installed model: what it does better, and its button. */
 @Composable
-private fun UpdateRow(text: String, queued: Boolean, enabled: Boolean, onUpdate: () -> Unit) {
+private fun UpdateRow(text: String, queued: Boolean, enabled: Boolean, label: Int = R.string.update, onUpdate: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text, style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(end = 8.dp),
         )
         if (queued) QueuedButton(onUpdate)
-        else StudioOutlinedButton(onClick = onUpdate, enabled = enabled, contentPadding = CardButton) { Text(stringResource(R.string.update)) }
+        else StudioOutlinedButton(onClick = onUpdate, enabled = enabled, contentPadding = CardButton) { Text(stringResource(label)) }
     }
 }
 

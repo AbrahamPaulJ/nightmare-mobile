@@ -2317,4 +2317,8 @@
     <string name="gpu_steps_held">이전 그림이 아직 이 폰의 GPU를 사용하고 있습니다. 잠시 기다리고, 계속되면 폰을 다시 시작하세요.</string>
     <string name="gpu_steps_stopped">이 폰의 GPU가 그림을 만드는 중에 멈췄습니다. 다시 시도하거나 더 작은 크기로 바꾸세요.</string>
     <string name="gpu_steps_closed">이 폰의 GPU에서 그림이 두 번 연속 실패하여 이 모델을 여기서 사용하지 않도록 했습니다.</string>
+    <string name="gpu_steps_wrong_cpu">이 폰의 GPU가 이 모델에서 잘못된 결과를 내므로 여기서는 CPU로 그립니다.</string>
+    <string name="gpu_steps_closed_cpu">이 폰의 GPU에서 그림이 두 번 연속 실패하여 이제 이 모델은 CPU로 그립니다.</string>
+    <string name="gpu_part_offer">이 폰의 GPU로 그릴 수 있습니다(실험적). 프롬프트만 쓸 때 훨씬 빠릅니다. 다운로드 %1$s, 폰 저장 공간 %2$s 추가 사용</string>
+    <string name="gpu_part_card">%1$s에서는 실험적입니다. 폰 저장 공간 %2$s 사용</string>
 </resources>

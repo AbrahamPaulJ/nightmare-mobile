@@ -2323,4 +2323,8 @@
     <string name="gpu_steps_held">上一张图片仍占用此手机的 GPU。请稍等，如果一直如此，请重启手机。</string>
     <string name="gpu_steps_stopped">此手机的 GPU 在生成图片时中断。请重试，或选择较小的尺寸。</string>
     <string name="gpu_steps_closed">此手机的 GPU 连续两次未能生成图片，因此该模型已在此停用。</string>
+    <string name="gpu_steps_wrong_cpu">此手机的 GPU 在该模型上得出错误结果，因此这里由 CPU 生成图片。</string>
+    <string name="gpu_steps_closed_cpu">此手机的 GPU 连续两次未能生成图片，因此该模型今后由 CPU 生成图片。</string>
+    <string name="gpu_part_offer">可以用此手机的 GPU 生成图片（实验性）：只用提示词时快得多。需下载 %1$s，另占手机 %2$s</string>
+    <string name="gpu_part_card">在 %1$s 上为实验性功能。占用手机 %2$s</string>
 </resources>

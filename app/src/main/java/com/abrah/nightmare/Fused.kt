@@ -1451,8 +1451,14 @@ class SdSampler(
                 else if (inpaint && InpaintFix.on(node)) k.copy(nets = AnimaNets.here, npu = true) else k
             }
             .let { k -> if (offHexAnima(node, ModelCatalog.byId(key.model))) k.copy(ownEngine = true) else k }
+            .let { k -> if (onProgram(node, k, pictures)) k.copy(gpuSteps = true) else k }
         return if (editOnNpu(family, pictures, ModelCatalog.byId(key.model), DeviceProbe.caps())) withBudget.copy(npu = true) else withBudget
     }
+
+    /** ⭐ Anima from words alone on an older Snapdragon ([GpuSteps.draws]). ⚠ Whatever else a node asks for, the processor does as before: nothing is locked there. */
+    private fun onProgram(node: Node, key: ContextKey, pictures: Int): Boolean =
+        family == Family.ANIMA_DIT && !inpaint && pictures == 0 && key.snapRef == 0 && !key.control && key.nets == 0 && !detailWanted(node) &&
+            LoraSpec.parse(effectiveParams(node)[LORAS]).isEmpty() && GpuSteps.draws(ModelCatalog.byId(key.model))
 
     /** ⭐ A MOSS render that reads a picture, on a phone whose MOSS takes HexAnima's text to image route ([ContextKey.ownEngine]). */
     internal fun offHexAnima(node: Node, spec: ModelSpec?): Boolean =
@@ -1573,6 +1579,8 @@ class SdSampler(
     /** ⚠ Pure: which words a render on the CPU is told ([ditAllOnCpu]), or null when it is not on it. */
     internal fun cpuWords(node: Node, spec: ModelSpec, caps: DeviceProbe.Caps): Int? = when {
         !ditAllOnCpu(spec, caps, offHexAnima(node, spec)) -> null
+        // ⭐ The GPU's own program has it, this time ([GpuSteps.begin]).
+        GpuSteps.beside(spec, caps) && BackendProcess.launchedGpuSteps -> null
         // ⚠ One step at 512x512 on its card already: the words are of an NPU, a GPU and minutes a step of another model.
         spec.anyPhone && DitGpu.offSnapdragon(caps) -> null
         offHexAnima(node, spec) -> R.string.run_moss_off_npu
@@ -1796,6 +1804,10 @@ class SdSampler(
             ctx.note(ctx.text(R.string.run_lora_tags_negative, "LoRA tags in the negative prompt were left out. Put them in the prompt to use them"))
         }
         val p = withPromptLoras(ctx, node, effectiveParams(node), pos.tags)
+        // ⚠ A LoRA that stands in the prompt is not in the node, so the launch key could not know: the processor takes this one.
+        if (BackendProcess.launchedGpuSteps && LoraSpec.parse(p[LORAS]).isNotEmpty() && ModelCatalog.byId(p["model"].orEmpty()).let { !GpuSteps.wants(it) && GpuSteps.beside(it) }) {
+            if (ctx.switchKey?.invoke(contextKey(node).copy(gpuSteps = false)) != true) throw IllegalStateException("the backend did not start again for the prompt's LoRA")
+        }
         // ⚠ Here and not in [run]: a speed-up LoRA may stand in the prompt as a tag.
         fewMossSteps(p)?.let { own ->
             // ⭐ On the 8 Gen 1 route N steps are the first N of the LoRA author's own codes, each trained as an end: not a warning (GitHub #222).
@@ -2937,7 +2949,7 @@ class SdSampler(
         val w = canvas.width
         val h = canvas.height
         // ⭐ The GPU's program loads the model again for each picture: short of this it stops itself half way ([GpuSteps.MIN_FREE_RAM]).
-        ModelCatalog.byId(p["model"].orEmpty())?.takeIf { BackendProcess.launchedGpuSteps && BackendProcess.isRunning && GpuSteps.wants(it) }?.let { m ->
+        ModelCatalog.byId(p["model"].orEmpty())?.takeIf { BackendProcess.launchedGpuSteps && BackendProcess.isRunning && (GpuSteps.wants(it) || GpuSteps.beside(it)) }?.let { m ->
             val free = ErrorReport.availableRamBytes()
             if (free in 1 until GpuSteps.MIN_FREE_RAM) throw IllegalStateException(
                 ctx.text(R.string.gpu_steps_memory, "%1\$s needs %2\$s GB of free memory on this phone and %3\$s GB is free. Close other apps or restart the phone, then try again",

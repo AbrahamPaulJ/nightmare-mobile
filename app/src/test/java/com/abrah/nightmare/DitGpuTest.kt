@@ -393,13 +393,13 @@ class DitGpuTest {
     fun aLaunchIsRecordedWithEveryFieldOfItsKey() {
         val got = BackendProcess.keyStarted(
             klein.id, Res(1, 2), memoryBudget = "4", npu = true, flowShift = "3.0", plainStart = true, snapRef = 2, snapRefStrength = "0.5", snapRefStyle = true,
-            ownEngine = true, control = true, nets = 3, smallParts = true,
+            ownEngine = true, control = true, nets = 3, smallParts = true, gpuSteps = true,
         )
         val none = ContextKey("", "", 0, 0)
         val left = ContextKey::class.java.declaredFields.filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) && it.name != "clip" && !it.isSynthetic }
             .onEach { it.isAccessible = true }.also { assertTrue("the fields are read", it.size >= 15) }.filter { it.get(got) == it.get(none) }.map { it.name }
         assertTrue("left out: $left", left.isEmpty())
-        assertEquals("…and each in its own place", ContextKey(ModelCatalog.backendTypeOf(klein.id), klein.id, 1, 2, "4", true, "3.0", true, 2, "0.5", true, true, true, 3, true), got)
+        assertEquals("…and each in its own place", ContextKey(ModelCatalog.backendTypeOf(klein.id), klein.id, 1, 2, "4", true, "3.0", true, 2, "0.5", true, true, true, 3, true, true), got)
     }
 
     /**

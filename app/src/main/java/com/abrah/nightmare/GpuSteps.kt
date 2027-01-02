@@ -23,6 +23,9 @@ import java.util.concurrent.TimeUnit
  * ⚠ Before anything large is downloaded the program is tried ([test]): made-up numbers with a known answer. Wrong ones close the model here.
  * ⚠ Text to picture alone: no LoRA, no picture going in, no ControlNet, no Fix faces ([ModelSpec.textOnlyOn]).
  * ⚠ After the download one real step is compared with known numbers ([check]), and two failed pictures in a row close the model here ([failed]).
+ *
+ * ⭐ An older Snapdragon ([older]) has this beside its processor, picture by picture: [draws], [begin]. Nothing is locked there, and whatever goes wrong
+ * here is drawn on the processor, as before.
  */
 object GpuSteps {
 
@@ -99,6 +102,88 @@ object GpuSteps {
     fun wants(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
         here(caps) && spec != null && spec.id in IDS && !spec.coresTooOld && !verdict.refuses
 
+    // ---- an older Snapdragon ----
+
+    /** ⭐ The Snapdragons whose NPU has no way for Anima, so the processor drew it: the 888. ⚠ A chip joins once it has drawn. Not the 8 Gen 1 and 8+ Gen 1: their NPU does ([HexAnima]). */
+    private val OLDER = setOf("SM8350")
+
+    /** ⚠ Not [here]: the engine, Klein and NitroFusion 2 keep the phone's OpenCL engine, which knows the program too. */
+    fun older(caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
+        ready && !play && !forced && caps.qualcomm && caps.soc.uppercase() in OLDER && DitGpu.hasOpenCl && caps.ramBytes.let { it <= 0L || it >= ModelCatalog.SMALL_RAM }
+
+    /** ⭐ Whether [spec] may have both ways here: what it downloads, and what its card offers. ⚠ Not with a pick under "Runs on", which is the person's. */
+    fun beside(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
+        older(caps) && spec != null && spec.id in IDS && !spec.coresTooOld && !verdict.refuses && DitRoute.choice(spec.id) == RunOn.AUTO
+
+    /** ⭐ ...and the files for it are here, or nothing of the model is yet: a picture from words alone goes to the GPU ([ContextKey.gpuSteps]). */
+    fun draws(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
+        beside(spec, caps) && app?.let { c -> spec!!.dir(c).let { made(it) || !File(it, CustomModels.DIT_GGUF).isFile } } != false
+
+    /** ⭐ The stub and its weights, both. */
+    fun made(model: File): Boolean = isStub(File(model, ModelSpec.DIT_WEIGHTS)) && lacks(model) == null
+
+    /** ⚠ Something went wrong since the app started: not tried again before every picture, its test takes a minute. */
+    @Volatile private var gaveUp = false
+    /** ⭐ The newest start went to the processor for the free memory alone: [stale] asks again. */
+    @Volatile private var short = false
+
+    /**
+     * ⭐ Everything a picture needs, before the engine starts: the folder it starts from, or null for the processor. ⚠ The backend takes `dit.gguf` first, so
+     * it is left out of that folder ([SharedFiles.launchDirWithout]).
+     */
+    fun begin(
+        context: Context, spec: ModelSpec, model: File, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean,
+        free: () -> Long = ErrorReport::availableRamBytes, link: (File, File) -> Unit = SharedFiles::symlink,
+    ): File? {
+        short = false
+        if (gaveUp || !draws(spec) || !made(model)) return null
+        short = DitMemoryPlan.settledFree(MIN_FREE_RAM, free(), free, isCancelled) in 1 until MIN_FREE_RAM
+        if (short) return null
+        return try {
+            prepare(context, onProgress, isCancelled)
+            check(context, spec, model, onProgress, isCancelled)
+            SharedFiles.launchDirWithout(context.filesDir, model, setOf(CustomModels.DIT_GGUF), link)
+        } catch (e: ModelInstaller.Cancelled) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "the processor draws it: ${e.message}")
+            gaveUp = true
+            null
+        }
+    }
+
+    /** ⚠ Pure: the engine that is up started for the other way, by the memory that was free then. [asked]: the picture is one for the GPU ([ContextKey.gpuSteps]). */
+    internal fun stale(asked: Boolean, onProgram: Boolean, wasShort: Boolean, free: Long): Boolean =
+        asked && free > 0L && if (onProgram) free < MIN_FREE_RAM else wasShort && free >= MIN_FREE_RAM
+    fun stale(asked: Boolean, onProgram: Boolean): Boolean = stale(asked, onProgram, short, ErrorReport.availableRamBytes())
+
+    /** ⭐ What the files for it take on the phone beside the processor's: the weights, the stub, and what the program makes of them. */
+    internal const val BESIDE_BYTES = ROWS_BYTES + 98_304L + 269_327_360L + 1_945_539_426L
+
+    /** ⭐ ...as they lie in [model] now: the program's own file comes with the first picture. */
+    fun besideOnDisk(model: File): Long = listOf(ModelSpec.DIT_WEIGHTS, ROWS, STORE).sumOf { onDisk(File(model, it)) }
+
+    /** ⭐ The processor's [base] with the GPU's files before it: both are made of one download. */
+    fun both(spec: ModelSpec, base: Build): Build = base.files.ifEmpty { spec.files }.let { own ->
+        val dit = own.first { it.name == CustomModels.DIT_GGUF }
+        boths.getOrPut("${spec.id} ${dit.url} $stubBytes") {         base.copy(bytes = base.bytes + BESIDE_BYTES, files = listOf(stubOf(spec.id, dit).copy(source = dit.name)) + own) }
+    }
+    private val boths = java.util.concurrent.ConcurrentHashMap<String, Build>()
+
+    /** ⭐ The GPU's file in a download of [both], or null. */
+    fun part(spec: ModelSpec, files: List<RemoteFile>): RemoteFile? = if (!beside(spec)) null else files.firstOrNull { it.name == ModelSpec.DIT_WEIGHTS }
+
+    /** ⭐ The GPU's files of [spec] alone: the processor's stay. */
+    private fun dropPart(context: Context, spec: ModelSpec, model: File) {
+        listOf(ModelSpec.DIT_WEIGHTS, ROWS, STORE).forEach { File(model, it).delete() }
+        forget(context, spec.id)
+    }
+
+    /** ⚠ A test's, in place of the two programs, which run on a phone alone. */
+    internal class Stand(val convert: Converter, val prepare: () -> Unit = {}, val check: () -> Unit = {})
+    @Volatile internal var stand: Stand? = null
+    internal fun freshForTest() { gaveUp = false; short = false; boths.clear() }
+
     // ---- the test ----
 
     /** What [test] found. [way] 1: the chip's own 8-bit kernels; 2: without them. ⚠ [DRIVER] and [FAILED] refuse nothing for good: it may have been memory or time, so the next download asks again. */
@@ -158,6 +243,7 @@ object GpuSteps {
      * minutes: a driver builds its programs the first time. Its log goes along with an error report ([logs]).
      */
     fun prepare(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
+        stand?.let { it.prepare(); return }
         MusicEngine.install(context, PACK, onProgress, isCancelled)
         // ⚠ Without it the engine's full decoder works, slower: no reason to stop.
         try { DitGpu.installInt8Tae(context, onProgress, isCancelled) } catch (e: ModelInstaller.Cancelled) { throw e } catch (e: IOException) { Log.w(TAG, "the small decoder: ${e.message}") }
@@ -171,6 +257,7 @@ object GpuSteps {
         Log.i(TAG, "the GPU's test: $line")
         if (v.right || v.refuses) keep(context, v) else verdict = v
         if (!v.right) throw IOException(context.getString(whyNot(v)))
+        gaveUp = false
     }
 
     private fun keep(context: Context, v: Verdict) {
@@ -191,6 +278,7 @@ object GpuSteps {
      * ⚠ It tells a broken chip from a working one, not a slightly spoiled picture from a clean one ([CHECK_DB]).
      */
     fun check(context: Context, spec: ModelSpec, model: File, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
+        stand?.let { it.check(); return }
         val id = spec.id
         val known = MODELS[id] ?: return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -218,7 +306,7 @@ object GpuSteps {
         if (db < CHECK_DB) {
             keep(context, Verdict.WRONG)
             // ⚠ 4 GB that nothing on this phone can use: the model is closed here, so nobody could delete them either.
-            ModelInstaller.remove(context, spec)
+            if (older()) dropPart(context, spec, model) else ModelInstaller.remove(context, spec)
             throw IOException(context.getString(whyNot()))
         }
         prefs.edit().putString("checked.$id", key()).apply()
@@ -310,7 +398,7 @@ object GpuSteps {
 
     /** ⚠ A notice of this way, on the two screens where a download or a start says it: one after the other they have one width. */
     fun says(context: Context, error: String): Boolean = ready && NOTICES.any { context.getString(it) == error }
-    private val NOTICES = listOf(R.string.gpu_steps_wrong, R.string.gpu_steps_failed, R.string.gpu_steps_driver, R.string.gpu_steps_closed)
+    private val NOTICES = listOf(R.string.gpu_steps_wrong, R.string.gpu_steps_failed, R.string.gpu_steps_driver, R.string.gpu_steps_closed, R.string.gpu_steps_wrong_cpu, R.string.gpu_steps_closed_cpu)
 
     internal const val TESTING = "testing the GPU"
     /** Two ways, each with its own 180 s in the program. */
@@ -320,8 +408,8 @@ object GpuSteps {
     fun whyNot(v: Verdict = verdict): Int = when (v) {
         Verdict.DRIVER -> R.string.gpu_steps_driver
         Verdict.FAILED -> R.string.gpu_steps_failed
-        Verdict.STOPPED -> R.string.gpu_steps_closed
-        else -> R.string.gpu_steps_wrong
+        Verdict.STOPPED -> if (older()) R.string.gpu_steps_closed_cpu else R.string.gpu_steps_closed
+        else -> if (older()) R.string.gpu_steps_wrong_cpu else R.string.gpu_steps_wrong
     }
 
     /** ⭐ A phone that would have had it, and whose GPU gave wrong answers: the card says that, not "needs a Snapdragon". */
@@ -355,7 +443,7 @@ object GpuSteps {
         }
         Stub.write(src, dst, rows).also {
             // ⚠ The backend takes this one first (an import's, or another route's): the program would be asked for weights it has not.
-            File(dst.parentFile, CustomModels.DIT_GGUF).delete()
+            if (!older()) File(dst.parentFile, CustomModels.DIT_GGUF).delete()
         }
     }
 
@@ -463,9 +551,11 @@ object GpuSteps {
 
     /** ⭐ The model's files here: the download and the stub made of it in place of the processor's file, everything else its own. */
     private fun files(id: String, own: List<RemoteFile>): List<RemoteFile> = own.map { f ->
-        if (f.name != CustomModels.DIT_GGUF) f
-        else RemoteFile(f.url, ModelSpec.DIT_WEIGHTS, Stub.BYTES, sourceBytes = f.sourceBytes, convert = converter(id), madeBytes = ROWS_BYTES + Stub.HEAD + TEXT_LAYERS)
+        if (f.name != CustomModels.DIT_GGUF) f else stubOf(id, f)
     }
+
+    private fun stubOf(id: String, f: RemoteFile) =
+        RemoteFile(f.url, ModelSpec.DIT_WEIGHTS, stubBytes, sourceBytes = f.sourceBytes, convert = stand?.convert ?: converter(id), madeBytes = ROWS_BYTES + Stub.HEAD + TEXT_LAYERS)
 
     private val builds = java.util.concurrent.ConcurrentHashMap<String, Build>()
 

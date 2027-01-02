@@ -2337,4 +2337,8 @@
 <string name="gpu_steps_held">前の画像がまだこの端末の GPU を使用しています。少し待ち、続く場合は端末を再起動してください。</string>
 <string name="gpu_steps_stopped">この端末の GPU が画像の生成中に停止しました。もう一度試すか、小さいサイズにしてください。</string>
 <string name="gpu_steps_closed">この端末の GPU で画像の生成が 2 回続けて失敗したため、このモデルはこの端末では使えなくなりました。</string>
+<string name="gpu_steps_wrong_cpu">この端末の GPU ではこのモデルの計算結果が正しくないため、この端末では CPU で生成します。</string>
+<string name="gpu_steps_closed_cpu">この端末の GPU で画像の生成が 2 回続けて失敗したため、今後このモデルは CPU で生成します。</string>
+<string name="gpu_part_offer">この端末の GPU でも生成できます（実験的）。プロンプトだけの場合はずっと速くなります。ダウンロード %1$s、端末の容量をさらに %2$s 使います</string>
+<string name="gpu_part_card">%1$s では実験的な対応です。端末の容量を %2$s 使います</string>
 </resources>
