@@ -1,15 +1,15 @@
 ---
 title: "Which Android phones can make AI images offline?"
-description: "Which chips (Snapdragon, and Dimensity, Exynos or Tensor for SD 1.5 and NitroFusion 2) and how much RAM and storage you need to make AI pictures, video and music on the phone itself with the free app Nightmare Mobile."
+description: "Which chips (Snapdragon, and Dimensity, Exynos or Tensor for Anima, SD 1.5 and NitroFusion 2) and how much RAM and storage you need to make AI pictures, video and music on the phone itself with the free app Nightmare Mobile."
 ---
 
 # Which Android phones can make AI images offline?
 
 **For Nightmare Mobile: a phone with a Snapdragon 888 or newer and Android 12 or newer makes Stable Diffusion 1.5 pictures. For SDXL
 you need a Snapdragon 8 Gen 2, 8s Gen 3 or newer, and for the largest models also 12 GB of RAM.** Phones with MediaTek Dimensity, Exynos or
-Google Tensor make Stable Diffusion 1.5 pictures too, more slowly, on the processor (CPU) or graphics chip (GPU), and NitroFusion 2 pictures on the processor. You need a connection to download a model, and none after that.
+Google Tensor make Stable Diffusion 1.5 pictures too, more slowly, on the processor (CPU) or graphics chip (GPU), and NitroFusion 2 pictures on the processor. Anima on their graphics chip is new and experimental. You need a connection to download a model, and none after that.
 
-Checked against app version 1.6.492, December 2026.
+Checked against app version 1.6.502, January 2027.
 
 ## By chip
 
@@ -19,14 +19,16 @@ Each row can do what the rows above it can, unless it says otherwise.
 
 | Snapdragon | pictures | video | music (ACE-Step 1.5) |
 |---|---|---|---|
-| 888 and newer | SD 1.5. FLUX.2 Klein 4B and NitroFusion 2 on the graphics chip | no | processor, slow, not timed yet; not on the 888 and 888+ |
+| 888 and newer | SD 1.5. FLUX.2 Klein 4B and NitroFusion 2 on the graphics chip | no | processor, slow, not timed yet; on the 888 and 888+ experimental |
 | 8 Gen 1, 8+ Gen 1 | also Anima and MOSS-Image on the NPU | Wan 2.2 Turbo, up to 2 seconds | processor, slow, not timed yet |
-| 8 Gen 2 | also SDXL (Illustrious XL and Juggernaut XL Ragnarok), Z-Image Turbo, FLUX.2 Klein 9B, Qwen Image 2.1 Turbo. With 12 GB: Krea 2 with its two edits and Fibo 2.0 Edit (experimental), and Ideogram 4.6 | Wan 2.2 Turbo | NPU |
-| 8s Gen 3, 8s Gen 4 | SDXL (Illustrious XL and Juggernaut XL Ragnarok), Z-Image Turbo, FLUX.2 Klein 4B and 9B, Anima, MOSS-Image, Qwen Image 2.1 Turbo from a prompt. With 12 GB: Ideogram 4.6 | Wan 2.2 Turbo | ACE-Step 1.5 |
-| 8 Gen 3 | also every SDXL model, Qwen Image 2.1, FLUX.3 Klein, editing a photo by instruction. With 12 GB: Krea 2, Fibo 2.0, MiniMax H3 Image, Ideogram 4.6 | Wan 2.2 Turbo. With 12 GB: Wan 2.2 14B, MiniMax H3 with sound | NPU |
+| 8 Gen 2 | also SDXL (Illustrious XL and Juggernaut XL Ragnarok), Z-Image Turbo, FLUX.2 Klein 9B, Qwen Image 2.1 Turbo. With 12 GB: Krea 2 with its two edits and Fibo 2.0 Edit (experimental), and Ideogram 4.6. These also edit a photo by instruction | Wan 2.2 Turbo | NPU |
+| 8s Gen 3, 8s Gen 4 | SDXL (Illustrious XL and Juggernaut XL Ragnarok), Z-Image Turbo, FLUX.2 Klein 4B and 9B, Anima, MOSS-Image, Qwen Image 2.1 Turbo from a prompt. With 12 GB: Ideogram 4.6, which also edits a photo by instruction | Wan 2.2 Turbo | NPU, in its 8-bit mode |
+| 8 Gen 3 | also every SDXL model, Qwen Image 2.1, FLUX.3 Klein, and editing a photo by instruction with 8 GB too. With 12 GB: Krea 2, Fibo 2.0, MiniMax H3 Image, Ideogram 4.6 | Wan 2.2 Turbo. With 12 GB: Wan 2.2 14B, MiniMax H3 with sound | NPU |
 | 8 Elite, 8 Elite Gen 5 | also, with 12 GB: Ideogram 4 and FLUX.1 dev | also Neodragon | NPU |
 
 </div>
+
+**A 3D model from one picture** (TRELLIS.2) needs 12 GB of RAM and an 8 Gen 2, 8s Gen 3, 8s Gen 4, 8 Gen 3, 8 Elite or newer. It is experimental on every chip but the 8 Elite.
 
 The Galaxy S25 Ultra, the phone we measure on, has a Snapdragon 8 Elite. Support for the 8 Elite Gen 6 is built in. The [full table](../features.md#what-your-phone-needs) has every model and every exception.
 
@@ -40,7 +42,7 @@ You do not have to know your chip's name before you install.
 
 ## Memory
 
-- **8 GB of RAM:** the Stable Diffusion 1.5 models.
+- **8 GB of RAM:** the Stable Diffusion 1.5 models, and everything the table names for your chip without "with 12 GB", such as SDXL, Anima and Wan 2.2 Turbo.
 - **12 GB of RAM:** everything the chip supports, some of it slowly.
 - **16 GB of RAM:** most large models stay loaded between two pictures, so the next one starts sooner.
 
@@ -77,9 +79,13 @@ Older chips are slower. The first Run after you choose a model also loads it.
 
 ## My phone has no Snapdragon
 
-On MediaTek Dimensity, Samsung Exynos and Google Tensor, Stable Diffusion 1.5 runs on the processor (CPU) or the graphics chip (GPU), and NitroFusion 2 on the processor. This is
+On MediaTek Dimensity, Samsung Exynos and Google Tensor, Anima Turbo can be tried on the graphics chip (GPU, experimental), Stable Diffusion 1.5 runs on the processor (CPU) or the graphics chip (GPU), and NitroFusion 2 on the processor. This is
 experimental. Tell us how it goes on [GitHub](https://github.com/AbrahamPaulJ/nightmare-mobile/issues).
 
+- **Anima Turbo 1.1 and 1.2b:** [Text to image](../flows/text-to-image.md) on the graphics chip. You need 8 GB of RAM or more and a download of about 5 GB, with about 7.3 GB free while it is made ready. About 5 GB stay on the phone. The app tests the
+  graphics chip before the download and the model after it. If one of them does not pass, it says so. If the results are wrong, the model is removed and stays off. New pictures start at 512x512. So far it has made pictures on the graphics
+  chip of a Galaxy S21 FE with a Snapdragon 888, where one at that size took about 2 min 20 s in 10 steps. On a Google Tensor G3 the app's test calculation came out right. LoRAs, a start picture and a mask do not work there yet. If the app says that too little memory is
+  free, close other apps or restart the phone.
 - **What works with Stable Diffusion 1.5:** [Text to image](../flows/text-to-image.md), [Image to image](../flows/image-to-image.md) and [Inpaint](../flows/inpaint.md), up to 512x512. On a phone with 6 GB of memory or less it starts at 384x384, and you can change the size.
   [Remove background](../flows/remove-background.md) and some [upscalers](../flows/upscale.md) run there too.
 - **Models:** AbsoluteReality, Anything V5, ChilloutMix, CuteYukiMix and QteaMix, about 1.2 GB each. The app offers one at the first start. You can

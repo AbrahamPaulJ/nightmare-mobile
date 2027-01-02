@@ -352,6 +352,7 @@ object ErrorReport {
                 )
                 // ⭐ With the chip in the same line: people paste single lines of a report.
                 f.run.decodeTwice.forEach { appendLine("  decode twice (${f.chip.split(" · ").take(2).joinToString(", ")}): $it") }
+                f.run.tileChecks.forEach { appendLine("  $it") }
                 f.run.pictureTimes.forEach { appendLine("  picture times: $it") }
                 f.run.lowestFreeMb?.let { appendLine("  " + RunFacts.lowestWords(it)) }
                 appendLine()

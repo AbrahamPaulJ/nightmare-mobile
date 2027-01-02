@@ -221,6 +221,9 @@ internal object PromptSources {
 
     private const val WINDOW_WEIGHTS = 3L shl 30
 
+    /** Whether [s] fits the sessions of [devices] with its weights in their ~3.5 GB windows ([VisionDescriber.Route.lowMap]). */
+    fun fitsWindows(s: Source, devices: String): Boolean = splits(s, devices) || s.modelBytes <= WINDOW_WEIGHTS * devices.split(',').size
+
     /** ⭐ After a crash there ([VisionDescriber.Route.less]): 16 of an 8B's 36 layers, 12 of the 9B's 32. ⚠ Counted from a log (GitHub #248), not run on such a phone. */
     private const val LESS_WEIGHTS = 2L shl 30
 

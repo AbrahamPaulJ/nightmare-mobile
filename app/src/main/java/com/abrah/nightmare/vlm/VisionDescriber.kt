@@ -109,8 +109,14 @@ object VisionDescriber : DescribeModel {
      * Where one try runs: the NPU sessions, whether the vision encoder reads the picture on the NPU, and [matrixUnitOff].
      * ⭐ [less]: one session with fewer layers there ([PromptSources.npuLayers]), the smaller context where the question fits it, and the
      * CPU's part out of the NPU's reach ([VlmService.K_HOSTBUF_OFF]).
+     * ⭐ [lowMap]: v81 and newer only, the weights mapped as on the older chips ([VlmService.K_LOW_MAP]).
      */
-    internal data class Route(val devices: String, val visionNpu: Boolean, val matrixOff: Boolean = false, val less: Boolean = false)
+    internal data class Route(
+        val devices: String, val visionNpu: Boolean, val matrixOff: Boolean = false, val less: Boolean = false, val lowMap: Boolean = false,
+    )
+
+    /** ⭐ The engine's words for a buffer the NPU's driver did not take, in its log or in the error itself (GitHub #264). */
+    internal fun mapRefused(error: String, engine: List<String>): Boolean = (engine + error).any { "buffer mapping failed" in it || "fastrpc_mmap failed" in it }
 
     /**
      * ⭐ The route to try after [route] failed with [error], or null to give up. Two ladders:
@@ -127,11 +133,15 @@ object VisionDescriber : DescribeModel {
      *   with [Route.less], then on the CPU alone: slow, but an answer. The same when the load, its context or a graph was refused there ([ON_THE_NPU]).
      * ⭐ GitHub #257 (an S24 Ultra whose second session was refused): the Chat's 4B crashed there the same way, so after a CRASH a small model walks
      *   those two steps too. ⚠ Its picture is then read on the CPU: the projector alone takes the room the step makes.
+     * ⭐ GitHub #264 (an 8 Elite Gen 5, v81): before all of these, when the driver [refused] the engine's 64-bit mapping: the same once more with
+     *   [Route.lowMap]. ⚠ Read in that phone's log and the engine's source, not run on a v81 phone.
      */
     internal fun nextRoute(
         route: Route, error: String?, picture: Boolean, fileOk: Boolean, pinned: Boolean, big: Boolean = false, crashed: Boolean = false, fell: Boolean = false,
+        refused: Boolean = false,
     ): Route? = when {
         error == null -> null
+        refused && !route.lowMap && route.devices != "none" && fileOk && !pinned && (crashed || error != PROCESS_ENDED) -> route.copy(lowMap = true)
         big && route.devices == "HTP0" && fileOk && !pinned && (crashed && error == PROCESS_ENDED || ON_THE_NPU.any { error.startsWith(it) }) ->
             if (!route.less) route.copy(less = true) else Route("none", visionNpu = false)
         !big && route.less && fileOk && !pinned && (crashed && error == PROCESS_ENDED || ON_THE_NPU.any { error.startsWith(it) }) -> Route("none", visionNpu = false)
@@ -166,7 +176,7 @@ object VisionDescriber : DescribeModel {
     private const val KEY_VISION_CPU = "vision_cpu"
     private const val KEY_NOT_LOADED = "not_loaded"
 
-    /** ⭐ [KEY_NOT_LOADED] on a phone with one NPU session, as a [Step]: for a day, then for a month. ⚠ A name of its own: the marks before it were for good. */
+    /** ⭐ [KEY_NOT_LOADED] on a phone with one NPU session or a v81 ([timedMark]), as a [Step]: for a day, then for a month. ⚠ A name of its own: the marks before it were for good. */
     private const val KEY_NOT_LOADED_ONE = "one_no_step"
 
     /** ⭐ How far down a model went after a crash ([nextRoute]), as a [Step]: [STEP_ONE], [STEP_LESS] or [STEP_CPU]. */
@@ -178,6 +188,13 @@ object VisionDescriber : DescribeModel {
 
     /** From the best way to none. */
     private val STEPS = listOf(STEP_ONE, STEP_LESS, STEP_CPU, STEP_NO)
+
+    /**
+     * ⭐ This phone's driver refused the 64-bit mapping ([Route.lowMap]), for every model: what it was learned on. Another engine, chip or system
+     * version (the driver comes with it) has not refused yet.
+     */
+    private const val KEY_LOW_MAP = "low_map"
+    private fun driver(ctx: Context): String = "${where(ctx, newest = false)}@${android.os.Build.VERSION.INCREMENTAL}"
     private val KEYS = listOf(KEY_DEVICES, KEY_VISION_CPU, KEY_NOT_LOADED, KEY_NOT_LOADED_ONE, KEY_STEP)
 
     /**
@@ -191,6 +208,15 @@ object VisionDescriber : DescribeModel {
     }
     internal const val FIRST_MS = 24L * 3_600_000
     internal const val LATER_MS = 30 * FIRST_MS
+
+    /** ⭐ v81 and newer: the engine has two ways to map a model there ([Route.lowMap]). */
+    private fun hasTwoMaps(caps: DeviceProbe.Caps?): Boolean = (caps?.arch ?: 0) > 79
+
+    /**
+     * ⭐ Where "did not load" counts for a day, then a month ([KEY_NOT_LOADED_ONE]), not for good. ⚠ A v81 phone too: up to 1.6.501 a refused mapping was
+     * marked for good there, and the model would never have met [Route.lowMap].
+     */
+    private fun timedMark(): Boolean = oneSession() || hasTwoMaps(runCatching { DeviceProbe.caps() }.getOrNull())
 
     private fun oneSession(): Boolean = runCatching { devicesFor(DeviceProbe.caps()) }.getOrNull() == "HTP0"
 
@@ -227,7 +253,7 @@ object VisionDescriber : DescribeModel {
 
     /** ⭐ A big model that did not load here ([remembersBigFailure]). */
     private fun notLoaded(ctx: Context, s: PromptSources.Source): Boolean =
-        if (oneSession()) stepAt(ctx, PromptSources.prefKey(KEY_NOT_LOADED_ONE, s))?.holds() == true
+        if (timedMark()) stepAt(ctx, PromptSources.prefKey(KEY_NOT_LOADED_ONE, s))?.holds() == true
         else ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(PromptSources.prefKey(KEY_NOT_LOADED, s), false)
 
     /** ⭐ This phone's NPU could not read a picture once and the CPU could ([nextRoute]): the encoder stays on the CPU. */
@@ -249,6 +275,7 @@ object VisionDescriber : DescribeModel {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val edit = prefs.edit()
         prefs.all.keys.filter { k -> KEYS.any { k == it || k.startsWith("$it:") } }.forEach { edit.remove(it) }
+        edit.remove(KEY_LOW_MAP)
         edit.apply()
     }
 
@@ -645,9 +672,13 @@ object VisionDescriber : DescribeModel {
         var step = held?.name
         val devices = devicesOverride ?: when (step) { STEP_CPU -> "none"; STEP_ONE, STEP_LESS -> "HTP0"; else -> null }
             ?: learnedDevices(ctx, source) ?: caps?.let { devicesFor(it) } ?: "none"
+        // ⭐ A step found by a crash keeps the older mapping.
+        val twoMaps = hasTwoMaps(caps)
+        val settings = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val first = Route(
             devices, visionNpu = !visionOnCpu && !learnedVisionCpu(ctx, source) && devices != "none" && (step != STEP_LESS || source.kind.big),
             matrixOff = matrixUnitOff(caps, devices) || matrixOffOverride, less = step == STEP_LESS,
+            lowMap = twoMaps && devices != "none" && PromptSources.fitsWindows(source, devices) && (step != null || settings.getString(KEY_LOW_MAP, null) == driver(ctx)),
         )
         // ⚠ Still loaded from the answer before: its memory is taken already, and asking for it again stopped the checkpoint for nothing,
         // or refused a second Describe during a render for want of memory it did not need.
@@ -655,7 +686,7 @@ object VisionDescriber : DescribeModel {
         var ctxTokens = tokensOn(first)
         val room = PromptSources.needFree(source, projector, ctxTokens, PromptSources.splits(source, devices), ask.keep)
         val need = if (stillLoaded(ctx, loadKey(source, projector, first, ctxTokens))) null else room
-        val log = PromptModelLog.start(ctx, source, projector, ctxTokens, ask.keep, need)
+        val log = PromptModelLog.start(ctx, source, projector, ctxTokens, ask.keep, need).also { it.twoMaps = twoMaps }
         try { need?.let { freeMemoryFor(ctx, it, chat = n < 0) } } catch (e: Busy) { throw log.onto(e) }
         var route = first
         var npuError: String? = null
@@ -667,6 +698,8 @@ object VisionDescriber : DescribeModel {
         /** The sessions a load was refused down to, and whether the encoder alone went to the CPU: these two are kept as they always were. */
         var refusedTo: String? = null
         var readOnCpu = false
+        /** ⚠ Kept only once the older mapping has answered: a crash can have another reason as well. */
+        var mapRefusedNow = false
         val stepKey = PromptSources.prefKey(KEY_STEP, source)
         val noKey = PromptSources.prefKey(KEY_NOT_LOADED_ONE, source)
         /** ⚠ [before] is read once: a step kept a moment ago is not the one that ran out. */
@@ -697,6 +730,7 @@ object VisionDescriber : DescribeModel {
                 // ⭐ The better way, tried again, answered: the crash before was chance.
                 if (step == null && before != null) prefs.remove(stepKey)
                 prefs.remove(noKey)
+                if (mapRefusedNow && route.lowMap) prefs.putString(KEY_LOW_MAP, driver(ctx))
                 prefs.apply()
                 // ⚠ Not written again by each answer on it, or its time would never be up.
                 if (step != null && route != first) keep(step)
@@ -705,7 +739,8 @@ object VisionDescriber : DescribeModel {
                 return answer
             } catch (e: IOException) {
                 val msg = e.message.orEmpty()
-                log.tried(route, picture, System.currentTimeMillis() - since, e, PromptModelLog.engineLines(vlmPid, since))
+                val engine = PromptModelLog.engineLines(vlmPid, since)
+                log.tried(route, picture, System.currentTimeMillis() - since, e, engine)
                 // ⭐⭐ The process ended before this question's turn came (its idle time was up): asked once more, and no word on the route or the
                 // model. ⚠ Loaded anew, so its memory is asked for as for a first question.
                 if (e is VlmEnded && !e.taken && !askedAgain) {
@@ -721,14 +756,16 @@ object VisionDescriber : DescribeModel {
                 val next = nextRoute(
                     route, msg, picture, fileOk, pinned, big, crashed = (e as? VlmEnded)?.let { it.taken && (it.exit?.crashed ?: big) } == true,
                     fell = step != null || before != null,
-                )
+                    refused = twoMaps && PromptSources.fitsWindows(source, route.devices) && mapRefused(msg, engine),
+                // ⚠ Some phones let no app read its log: after a crash every later way has it, seen or not.
+                )?.let { if (twoMaps && e is VlmEnded && it.devices != "none") it.copy(lowMap = true) else it }
                 if (next == null) {
                     // ⭐ An 8B or 9B that did not load on two sessions, or whose process was killed: remembered, so the next
                     // call passes over it ([PromptSources.usable]) instead of trying it again or walking it down to the CPU.
                     // ⚠ One that ended before the question's turn says nothing about the model.
-                    if ((e as? VlmEnded)?.taken != false && remembersBigFailure(msg, big, route == first || route.devices == "none", fileOk, pinned)) {
+                    if ((e as? VlmEnded)?.taken != false && remembersBigFailure(msg, big, route.copy(lowMap = first.lowMap) == first || route.devices == "none", fileOk, pinned)) {
                         val edit = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                        if (oneSession()) edit.putString(noKey, stepAfter(ctx, STEP_NO, stepAt(ctx, noKey), e is VlmEnded).toString())
+                        if (timedMark()) edit.putString(noKey, stepAfter(ctx, STEP_NO, stepAt(ctx, noKey), e is VlmEnded).toString())
                         else edit.putBoolean(PromptSources.prefKey(KEY_NOT_LOADED, source), true)
                         edit.apply()
                         throw log.onto(DidNotLoad(source.kind, msg, e))
@@ -743,14 +780,16 @@ object VisionDescriber : DescribeModel {
                 }
                 // ⭐ After a crash there, kept at once: the CPU is slow, and a Cancel in it sent the next tap through both crashes again.
                 // ⚠ Not after a refused load: that can be a moment's lack of memory.
+                val mapOnly = next == route.copy(lowMap = true)
                 when {
+                    mapOnly -> mapRefusedNow = true
                     next == route.copy(visionNpu = false) -> readOnCpu = true
                     next.less -> step = STEP_LESS
                     big || route.less -> step = STEP_CPU
                     e is VlmEnded -> step = STEP_ONE
                     else -> refusedTo = next.devices
                 }
-                if (e is VlmEnded) { fellNow = true; step?.let(::keep) }
+                if (e is VlmEnded && !mapOnly) { fellNow = true; step?.let(::keep) }
                 if (next.visionNpu != route.visionNpu) npuError = msg
                 // ⚠ The sessions are read once per process ([VlmService]), and a session whose graph failed is not
                 // trusted with the next try: a fresh `:vlm` process either way.
@@ -781,7 +820,7 @@ object VisionDescriber : DescribeModel {
 
     /** What makes [VlmService] load again when it changes: the files, the sessions, where the encoder runs, the context's size. */
     private fun loadKey(s: PromptSources.Source, projector: Boolean, r: Route, ctxTokens: Int): String =
-        listOf(modelOverride ?: s.model.path, if (projector) s.mmproj?.path else null, r.devices, r.visionNpu, imageTokens(r.visionNpu), ctxTokens, r.matrixOff, r.less)
+        listOf(modelOverride ?: s.model.path, if (projector) s.mmproj?.path else null, r.devices, r.visionNpu, imageTokens(r.visionNpu), ctxTokens, r.matrixOff, r.less, r.lowMap)
             .joinToString("|")
 
     private fun stillLoaded(ctx: Context, key: String): Boolean = loaded?.let { (pid, k) -> k == key && pid in processes(ctx) } == true
@@ -861,7 +900,7 @@ object VisionDescriber : DescribeModel {
     ): String {
         val devices = route.devices
         if (failNpuPicture && route.visionNpu && rgbFile != null) throw IOException("$PICTURE_FAILED (1) [harness: failnpu]")
-        val started = (if (route.matrixOff) "$devices, matrix unit off" else devices) + (if (route.less) ", less" else "") + if (com.abrah.nightmare.BuildConfig.ENGINE_TRY && EngineTry.folder != null) ", trial engine" else ""
+        val started = (if (route.matrixOff) "$devices, matrix unit off" else devices) + (if (route.less) ", less" else "") + (if (route.lowMap) ", low map" else "") + if (com.abrah.nightmare.BuildConfig.ENGINE_TRY && EngineTry.folder != null) ", trial engine" else ""
         if (sentDevices != null && sentDevices != started && processes(ctx).isNotEmpty()) endProcess(ctx)
         sentDevices = started
         val req = Bundle().apply {
@@ -869,6 +908,7 @@ object VisionDescriber : DescribeModel {
             putString(VlmService.K_DEVICES, devices)
             putBoolean(VlmService.K_MATRIX_OFF, route.matrixOff)
             putBoolean(VlmService.K_HOSTBUF_OFF, route.less)
+            putBoolean(VlmService.K_LOW_MAP, route.lowMap)
             putString(VlmService.K_MODEL, modelOverride ?: source.model.path)
             // ⭐ Empty: the model loads alone (engine 4), a text-only source or Enhance on an image model's encoder.
             putString(VlmService.K_MMPROJ, if (projector) source.mmproj?.path.orEmpty() else "")

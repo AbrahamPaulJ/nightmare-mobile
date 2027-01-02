@@ -2333,7 +2333,7 @@
     <string name="info_repainted_views">%2$s 方向のうち %1$s 方向</string>
 <string name="gpu_steps_wrong">この端末の GPU ではこのモデルの計算結果が正しくないため、この端末では使えません。</string>
 <string name="gpu_steps_failed">この端末の GPU はテストを完了できませんでした。他のアプリを閉じて、もう一度お試しください。</string>
-<string name="gpu_steps_memory">%1$s にはこの端末で %2$s GB の空きメモリが必要ですが、空きは %3$s GB です。他のアプリを閉じて、もう一度実行してください</string>
+<string name="gpu_steps_memory">%1$s にはこの端末で %2$s GB の空きメモリが必要ですが、空きは %3$s GB です。他のアプリを閉じるか端末を再起動してから、もう一度実行してください</string>
 <string name="gpu_steps_incomplete">この端末の %1$s はファイルが不完全です。もう一度ダウンロードしてください</string>
 <string name="phase_testing_gpu">GPU をテスト中</string>
 <string name="gpu_steps_no_lora">この端末では、このモデルで LoRA はまだ使えません</string>

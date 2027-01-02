@@ -197,6 +197,16 @@ object BackendProcess {
     internal fun h3FusedEnv(measuredFile: Boolean, caps: DeviceProbe.Caps, noFusion: Boolean): Map<String, String> =
         if (measuredFile && likeTheS25(caps, noFusion)) mapOf(H3_FUSED_KEY to "1") else emptyMap()
 
+    /**
+     * ⭐ Pure: engine `dit/342` (GitHub #246): MiniMax H3's decoder compares each piece's tiles where they overlap, and a piece whose tiles differ by more than
+     * [H3_TILE_LIMIT] levels of 255 is decoded once more. Measured (S25, 2027-01-02, next22, one scene at 384x384, 512x512 and 832x480): clean clips 22 to 49,
+     * the block of the report mostly 50 to 90. A piece more took 28 s of 56 at 512x512x39. ⚠ A clean piece comes back with the same bytes: a false alarm costs time alone.
+     */
+    internal fun h3TileCheckEnv(spec: ModelSpec?): Map<String, String> =
+        if (spec?.backendType == ModelCatalog.H3) mapOf("NM_H3_TILE_CHECK" to H3_TILE_LIMIT.toString()) else emptyMap()
+
+    const val H3_TILE_LIMIT = 60
+
     /** ⭐ Engine `dit/293`: H3's fused blocks, off unless "1" ([h3FusedEnv]). */
     const val H3_FUSED_KEY = "NM_H3_FUSED"
 
@@ -1832,6 +1842,7 @@ object BackendProcess {
                             putAll(wanFusedEnv(spec, hc, noFusion))
                             putAll(ideogramFusedEnv(spec, hc, DitRoute.int8(spec, hc), noFusion))
                             putAll(h3FusedEnv(ModelCatalog.h3FusedRan(spec, model), hc, noFusion))
+                            putAll(h3TileCheckEnv(spec))
                             putAll(decodeWholeEnv(spec, hc, noFusion, elsewhere = gpuRoute || get("NM_DIT_BACKEND") != null))
                             putAll(decodeTwiceEnv(spec, Prefs.decodeTwice, gpuRoute, get("NM_DIT_BACKEND"), DitEngine.hasDecodeTwice))
                         }

@@ -68,9 +68,13 @@ internal class PromptModelLog(head: List<String>) {
     private val lines = java.util.Collections.synchronizedList(head.toMutableList())
     private var tries = 0
 
+    /** ⭐ A chip with two ways to map a model (v81 and newer, [VisionDescriber.Route.lowMap]): each try says which it used. */
+    var twoMaps = false
+
     /** One try on [route], [took] ms; [error] null: it answered. */
     fun tried(route: VisionDescriber.Route, picture: Boolean, took: Long, error: Throwable?, engine: List<String>) {
         lines += "try ${++tries}: NPU sessions ${route.devices}" + (if (route.matrixOff) ", matrix unit off" else "") + (if (route.less) ", fewer layers there" else "") +
+            (if (!twoMaps || route.devices == "none") "" else if (route.lowMap) ", model mapped below 4 GB" else ", model mapped above 4 GB") +
             (if (picture) ", picture read on the ${if (route.visionNpu) "NPU" else "CPU"}" else "") +
             String.format(Locale.ROOT, ", %.1f s: ", took / 1000.0) + (error?.let { it.message ?: it.javaClass.simpleName } ?: "answered")
         if (error is VlmEnded) lines += "  the process: " + (error.exit?.words() ?: "Android kept no reason")

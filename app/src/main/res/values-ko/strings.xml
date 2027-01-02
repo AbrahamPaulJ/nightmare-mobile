@@ -2313,7 +2313,7 @@
     <string name="info_repainted_views">%2$s개 방향 중 %1$s개</string>
     <string name="gpu_steps_wrong">이 폰의 GPU가 이 모델에서 잘못된 결과를 내므로 여기서는 실행할 수 없습니다.</string>
     <string name="gpu_steps_failed">이 폰의 GPU가 테스트를 끝내지 못했습니다. 다른 앱을 닫고 다시 시도하세요.</string>
-    <string name="gpu_steps_memory">%1$s에는 이 폰에서 여유 메모리 %2$s GB가 필요하지만 %3$s GB만 남아 있습니다. 다른 앱을 닫고 다시 실행하세요</string>
+    <string name="gpu_steps_memory">%1$s에는 이 폰에서 여유 메모리 %2$s GB가 필요하지만 %3$s GB만 남아 있습니다. 다른 앱을 닫거나 폰을 다시 시작한 뒤 다시 실행하세요</string>
     <string name="gpu_steps_incomplete">이 폰의 %1$s 파일이 완전하지 않습니다. 다시 다운로드하세요</string>
     <string name="phase_testing_gpu">GPU 테스트 중</string>
     <string name="gpu_steps_no_lora">이 폰에서는 이 모델에 LoRA를 아직 사용할 수 없습니다</string>

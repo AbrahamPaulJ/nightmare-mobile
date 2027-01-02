@@ -74,6 +74,25 @@ class RunFactsTest {
         assertTrue(RunFacts.privateTexts().isEmpty())
     }
 
+    /** ⭐ GitHub #246: the engine's own line (`dit/342`, the first as the S25 printed it) in the report's words, one for each part, and gone with the next run. */
+    @Test
+    fun h3sTileCheckIsSaidForEachPart() {
+        fun line(worst: String, again: Int, taken: Int) =
+            "1ms [  INFO ] [dit] minimax_h3_vae.hpp:896  - tile check: 2 pieces, tiles differ by $worst of 255 at most, limit 60.0; $again decoded again, $taken replaced, 33.8 at most after that"
+        RunFacts.begin(flow())
+        listOf(line("33.8", 0, 0), line("74.2", 1, 1), line("74.2", 1, 0), line("88.0", 2, 1), line("inf", 2, 2), "decode check: something else").forEach(RunFacts::backendLine)
+        val said = listOf(
+            "tile check: worst 34 of 255 (limit 60)",
+            "tile check: worst 74 of 255 (limit 60), 1 piece decoded again, taken",
+            "tile check: worst 74 of 255 (limit 60), 1 piece decoded again, no better",
+            "tile check: worst 88 of 255 (limit 60), 2 pieces decoded again, 1 taken, the others no better",
+            "tile check: worst inf of 255 (limit 60), 2 pieces decoded again, taken",
+        )
+        assertEquals(said, RunFacts.snapshot().tileChecks)
+        RunFacts.begin(flow())
+        assertEquals(emptyList<String>(), RunFacts.snapshot().tileChecks)
+    }
+
     /**
      * ⭐ GitHub #219, the engine's flat check (`dit/250`, `notes/gh219-7gen4-black-video-2026-12-24.md` §7): its FLAT line is not a
      * static decode, and with it in the report the app's own words are left out, so one colour is said once. Kept when a later

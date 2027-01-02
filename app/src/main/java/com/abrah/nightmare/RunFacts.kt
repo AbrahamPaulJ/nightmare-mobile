@@ -80,6 +80,8 @@ object RunFacts {
         val overReferences: String? = null,
         /** ⭐ GitHub #260, #202: what the engine said of each picture it decoded twice ([com.abrah.nightmare.Prefs.decodeTwice]), and where they differed. */
         val decodeTwice: List<String> = emptyList(),
+        /** ⭐ GitHub #246: what MiniMax H3's tile check found, a line for each decoded part of the clip ([tileCheckWords]). */
+        val tileChecks: List<String> = emptyList(),
     )
 
     private val parts = mutableListOf<Part>()
@@ -93,6 +95,7 @@ object RunFacts {
     /** ⚠ False until the engine begins a picture of its own ([NEW_PICTURE]) after [begin], and after [takeDecodesDiffered]. */
     private var runBegun = false
     private var pictureBegun = false
+    private val tiles = mutableListOf<String>()
     private var over: Triple<String, String, String>? = null
     private var flat: String? = null
     private var engineFlat: String? = null
@@ -109,6 +112,7 @@ object RunFacts {
         twiceDiffered = false
         runBegun = false
         pictureBegun = false
+        tiles.clear()
         over = null
         // ⚠ Android may throw one prepared error object twice.
         lost = null
@@ -275,6 +279,7 @@ object RunFacts {
             while (twice.size > TWICE_LINES) twice.removeFirst()
             if (DIFFER_MARK in words) twiceDiffered = true
         }
+        tileCheckWords(line)?.let { if (tiles.size < TILE_LINES) tiles += it }
         val at = line.indexOf(DECODE_CHECK)
         if (at < 0) return
         val words = line.substring(at + DECODE_CHECK.length).trim()
@@ -330,6 +335,28 @@ object RunFacts {
         return drawn
     }
 
+    /** A clip has up to 10 parts. */
+    private const val TILE_LINES = 12
+
+    private val TILE_CHECK = Regex("""tile check: \d+ pieces, tiles differ by (\S+) of 255 at most, limit ([\d.]+); (\d+) decoded again, (\d+) replaced""")
+
+    /**
+     * ⚠ Pure: engine `dit/342`'s line in the report's words, or null for any other line. ⚠ "no better" is all it tells of a piece that was not taken: the
+     * second decode had the same bytes, or other ones that fit no better. A piece that was taken did have other bytes.
+     */
+    internal fun tileCheckWords(line: String): String? {
+        val (worst, limit, again, taken) = TILE_CHECK.find(line)?.destructured ?: return null
+        val n = again.toInt()
+        val end = when {
+            n == 0 -> ""
+            taken.toInt() == n -> ", taken"
+            taken == "0" -> ", no better"
+            else -> ", $taken taken, the others no better"
+        }
+        return "tile check: worst ${worst.toDoubleOrNull()?.let { Math.round(it).toString() } ?: worst} of 255 (limit ${limit.substringBefore('.')})" +
+            (if (n == 0) "" else ", $n ${if (n == 1) "piece" else "pieces"} decoded again") + end
+    }
+
     /** ⭐ The engine's flat-frame verdict in a decode check line (`decode check: <model> <W>x<H>: FLAT, <n> frame(s) of one colour, …`). */
     internal const val FLAT_MARK = ": FLAT,"
 
@@ -354,7 +381,7 @@ object RunFacts {
         val engine = engineFlat
         return Snapshot(
             parts.toList(), decode, engineLog.toList(), if (engine != null) engine.takeIf { it != decode } else flat,
-            times.mapNotNull { it.words() }, CrashReport.lowestFreeMb() ?: lowestMb, over?.second, twice.toList(),
+            times.mapNotNull { it.words() }, CrashReport.lowestFreeMb() ?: lowestMb, over?.second, twice.toList(), tiles.toList(),
         )
     }
 

@@ -2365,7 +2365,7 @@
     <string name="info_repainted_views">видов: %1$s из %2$s</string>
     <string name="gpu_steps_wrong">GPU этого телефона даёт неверные результаты для этой модели, поэтому здесь она не работает.</string>
     <string name="gpu_steps_failed">GPU этого телефона не смог завершить проверку. Закройте другие приложения и попробуйте ещё раз.</string>
-    <string name="gpu_steps_memory">%1$s требует %2$s ГБ свободной памяти на этом телефоне, а свободно %3$s ГБ. Закройте другие приложения и запустите ещё раз</string>
+    <string name="gpu_steps_memory">%1$s требует %2$s ГБ свободной памяти на этом телефоне, а свободно %3$s ГБ. Закройте другие приложения или перезагрузите телефон и запустите ещё раз</string>
     <string name="gpu_steps_incomplete">Файлы %1$s на этом телефоне неполные. Скачайте модель ещё раз</string>
     <string name="phase_testing_gpu">проверка GPU</string>
     <string name="gpu_steps_no_lora">LoRA с этой моделью на этом телефоне пока не работают</string>

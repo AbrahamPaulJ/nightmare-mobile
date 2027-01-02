@@ -37,7 +37,7 @@ class SmallOnOneSessionTest {
     private val crash = ApplicationExitInfo.REASON_CRASH_NATIVE
     private val two = VisionDescriber.TWO_SESSIONS
 
-    private class Try(val devices: String, val layers: Int, val ctx: Int, val apart: Boolean, val eyes: Boolean, val said: Int?)
+    private class Try(val devices: String, val layers: Int, val ctx: Int, val apart: Boolean, val eyes: Boolean, val said: Int?, val low: Boolean = false)
     private val tries = CopyOnWriteArrayList<Try>()
 
     @Before @After
@@ -54,6 +54,7 @@ class SmallOnOneSessionTest {
         shadowOf(app.getSystemService(android.app.ActivityManager::class.java))
             .setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { availMem = 10L shl 30; totalMem = 11L shl 30 })
         marks.edit().clear().commit()
+        PromptModelLog.logcat = { emptyList() }
         chip(75, "SM8650")
     }
 
@@ -84,7 +85,7 @@ class SmallOnOneSessionTest {
             vlmProcess(app, 4301)
             Try(
                 d.getString(VlmService.K_DEVICES)!!, d.getInt(VlmService.K_NPU_LAYERS), d.getInt(VlmService.K_CTX),
-                d.getBoolean(VlmService.K_HOSTBUF_OFF), d.getBoolean(VlmService.K_VISION_NPU), vd.again.value,
+                d.getBoolean(VlmService.K_HOSTBUF_OFF), d.getBoolean(VlmService.K_VISION_NPU), vd.again.value, d.getBoolean(VlmService.K_LOW_MAP),
             ).also { tries += it }.let(write)
         }
         shadowOf(app).setComponentNameAndServiceForBindService(android.content.ComponentName(app, VlmService::class.java), s.onBind(null))
@@ -101,8 +102,9 @@ class SmallOnOneSessionTest {
     }
 
     private val phone = PhoneChatModel(app) { false }
-    private fun chat(): Result<String> = off { phone.complete(JSONArray().put(JSONObject().put("role", "user").put("content", "go")), JSONArray()).getString("content") }
-    private fun enhance() = off { vd.rewrite(app, VisionPrompts.Ask("Be short.", "a cat", 300, 0.3f, 1)) }
+    private var ctx: android.content.Context = app
+    private fun chat(): Result<String> = off { (if (ctx === app) phone else PhoneChatModel(ctx) { false }).complete(JSONArray().put(JSONObject().put("role", "user").put("content", "go")), JSONArray()).getString("content") }
+    private fun enhance() = off { vd.rewrite(ctx, VisionPrompts.Ask("Be short.", "a cat", 300, 0.3f, 1)) }
     private fun walked() = tries.map { "${it.devices} ${it.layers} ${it.ctx}${if (it.apart) " apart" else ""}" }
 
     private val both = "$two 99 16384"
@@ -367,6 +369,133 @@ class SmallOnOneSessionTest {
         assertEquals(listOf("HTP0" to false), tries.map { it.devices to it.eyes })
         assertFalse("not learned as an NPU that cannot read", marks.contains(PromptSources.prefKey("vision_cpu", source)))
     }
+
+    // ---- GitHub #264: an 8 Elite Gen 5 whose driver refuses the engine's 64-bit mapping ----
+
+    private val refusal = "E/nmvlm   : ggml-hex: HTP0:0 buffer mapping failed : domain_id 3 size 1023410176 fd 151 error 0x00000182"
+    private fun readable() { ctx = ListedAtTheBind(app); PromptModelLog.logcat = { args -> if ("nmvlm:I" in args) listOf(refusal) else emptyList() } }
+
+    /** The reporter's three ends, as long as the model is mapped above 4 GB: two crashes, and between them a picture that is not read. */
+    private fun gen5(t: Try): String =
+        if (t.low || t.devices == "none") SEEN
+        else if (t.devices == "HTP0" && t.eyes) error("reading the picture failed (1) [engine: mtmd_batch_encode: error: ggml-hex: fastrpc_mmap failed (see log for details)]")
+        else ended(crash)
+
+    private fun look(): Result<String> {
+        val dir = File(ModelCatalog.root(app), ModelCatalog.listers(PromptSources.VL4B_VISION).first { spec -> spec.files.any { it == PromptSources.VL4B } }.id)
+        for (f in listOf(PromptSources.VL4B, PromptSources.VL4B_VISION)) if (!File(dir, f.name).isFile) sparseFile(File(dir, f.name), f.bytes)
+        return off { vd.look(ctx, Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888), VisionPrompts.Ask("Be short.", "Describe it.", 300, 0.3f, 1)) }
+    }
+    private fun ways() = tries.map { "${it.devices}${if (it.low) " low" else ""}${if (it.eyes) " eyes" else ""}${if (it.apart) " less" else ""}" }
+
+    @Test
+    fun aRefusedMappingIsTriedTheOlderWayFirstAndThatIsKept() {
+        chip(81, "SM8850")
+        readable()
+        engine(::gen5)
+        assertEquals(SEEN, look().getOrThrow())
+        assertEquals("the same two sessions, the picture still read on the NPU", listOf("$two eyes", "$two low eyes"), ways())
+        assertNull("nothing is slower, so nothing is said", tries.last().said)
+        assertTrue(vd.lastLog(chat = false)!!.let { "HTP0:1, model mapped above 4 GB, picture" in it && "HTP0:1, model mapped below 4 GB, picture" in it })
+        assertEquals(SEEN, look().getOrThrow())
+        assertEquals("the next one starts there", listOf("$two low eyes"), ways())
+        assertNull("no step down was learned", marks.getString(PromptSources.prefKey("one_step", vd.source(app, picture = true)!!), null))
+        assertEquals(SEEN, enhance().getOrThrow())
+        assertTrue("Enhance as well", tries.single().low)
+        assertEquals(SEEN, chat().getOrThrow())
+        assertTrue("and the Chat's model: it is the phone's driver", tries.single().low && tries.single().devices == two)
+    }
+
+    @Test
+    fun theRefusalIsForgottenWithANewSystemOrEngine() {
+        chip(81, "SM8850")
+        readable()
+        engine(::gen5)
+        look().getOrThrow()
+        val kept = marks.getString("low_map", null)!!
+        for (other in listOf(kept.substringBeforeLast('@') + "@older", "vlm-engine-5@" + kept.substringAfter('@'))) {
+            marks.edit().putString("low_map", other).commit()
+            look().getOrThrow()
+            assertEquals(other, listOf("$two eyes", "$two low eyes"), ways())
+        }
+        vd.forgetDevices(app)
+        assertFalse(marks.contains("low_map"))
+    }
+
+    /** ⚠ The reporter's order where the older way fails too: every step of before comes after it, and the CPU answers. */
+    @Test
+    fun whenTheOlderMappingFailsTooTheStepsOfBeforeFollow() {
+        chip(81, "SM8850")
+        readable()
+        engine { gen5(Try(it.devices, it.layers, it.ctx, it.apart, it.eyes, it.said)) }
+        assertEquals(SEEN, look().getOrThrow())
+        assertEquals(listOf("$two eyes", "$two low eyes", "HTP0 low eyes", "HTP0 low", "HTP0 low less", "none"), ways())
+        look().getOrThrow()
+        assertEquals(listOf("none"), ways())
+    }
+
+    /** ⭐ A phone that lets no app read its log: nobody knows why it crashed, and the next way has the older mapping all the same. */
+    @Test
+    fun withoutALogTheNextWayHasTheOlderMapping() {
+        chip(81, "SM8850")
+        engine(::gen5)
+        assertEquals(SEEN, look().getOrThrow())
+        assertEquals(listOf("$two eyes", "HTP0 low eyes"), ways())
+        look().getOrThrow()
+        assertEquals(listOf("HTP0 low eyes"), ways())
+        // ⚠ It was chance: a day later this phone is back where it was.
+        assertFalse(marks.contains("low_map"))
+        val step = PromptSources.prefKey("one_step", vd.source(app, picture = true)!!)
+        marks.getString(step, null)!!.split(' ').let { (name, falls, at, where) -> marks.edit().putString(step, "$name $falls ${at.toLong() - VisionDescriber.FIRST_MS} $where").commit() }
+        engine { SEEN }
+        look().getOrThrow()
+        look().getOrThrow()
+        assertEquals(listOf("$two eyes"), ways())
+    }
+
+    /** ⚠ Android ended it for memory, or the older mapping did not answer either: a healthy phone is not moved over. */
+    @Test
+    fun onlyAnAnswerKeepsTheOlderMapping() {
+        chip(81, "SM8850")
+        engine { ended(ApplicationExitInfo.REASON_LOW_MEMORY) }
+        assertTrue(look().isFailure)
+        assertEquals(listOf("$two eyes"), ways())
+        assertFalse(marks.contains("low_map"))
+        readable()
+        engine { if (it.devices == "none") SEEN else ended(crash) }
+        look().getOrThrow()
+        assertEquals("none", ways().last())
+        assertFalse("the CPU answered, not the older mapping", marks.contains("low_map"))
+    }
+
+    /** ⚠ A v81 phone where it works, and every older chip, whatever it says: nothing changes. */
+    @Test
+    fun nobodyElseGetsTheOlderMappingOrAnotherTry() {
+        chip(81, "SM8850")
+        engine { SEEN }
+        look().getOrThrow()
+        assertEquals(listOf("$two eyes"), ways())
+        marks.edit().clear().commit()
+        chip(79, "SM8750")
+        readable()
+        engine { if (it.devices == two) ended(crash) else SEEN }
+        look().getOrThrow()
+        assertEquals(listOf("$two eyes", "HTP0 eyes"), ways())
+        assertFalse("one way there is, so the log names none", "mapped" in vd.lastLog(chat = false)!!)
+    }
+
+    /** ⚠ Without the 64-bit mapping a session holds about 3.5 GB: a model that does not fit does not try. */
+    @Test
+    fun aModelTooBigForTheOlderMappingSkipsIt() {
+        fun of(bytes: Long, kind: PromptSources.Kind = PromptSources.Kind.VL4B) = PromptSources.Source(kind, File("m.gguf"), bytes)
+        assertTrue(PromptSources.fitsWindows(of(PromptSources.VL4B.bytes), "HTP0"))
+        assertTrue(PromptSources.fitsWindows(of(PromptSources.QWEN35_9B.bytes, PromptSources.Kind.QWEN35_9B), two))
+        assertTrue("split, so only a part goes there", PromptSources.fitsWindows(of(PromptSources.QWEN35_9B.bytes, PromptSources.Kind.QWEN35_9B), "HTP0"))
+        assertFalse(PromptSources.fitsWindows(of(4_280_000_000L), "HTP0"))
+        assertFalse(PromptSources.fitsWindows(of(7_000_000_000L), two))
+    }
+
+    private companion object { const val SEEN = "A red cat on a mat in the sun, in soft light." }
 
     /** Four of the 32 layers go to the CPU ([PromptSources.npuLayers]: why four); the engine counts its output as one more. */
     @Test
