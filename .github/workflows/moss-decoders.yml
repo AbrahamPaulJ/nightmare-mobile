@@ -1,0 +1,85 @@
+# Fine detail of MOSS-Image on the 8 Gen 1's route, piece by piece: the speed-up as the packs have it, repaired and at full strength, each step's estimate,
+# the small and the full FLUX.2 decoder, and the shipped v69 decoder on Qualcomm's emulated DSP. Weights are fetched for the run only, nothing is published.
+name: moss-decoders
+on:
+  push:
+    branches: [moss-decoder-check]
+    paths: [".github/workflows/moss-decoders.yml", "engines/hexanima/moss_detail.py"]
+permissions:
+  contents: read
+env:
+  HX_REF: 12b51a784b78b97aae9239828a496ba5b4a2e1fa
+  HF: https://huggingface.co
+  C: engines/hexanima/moss_detail.py
+  PYTHONPATH: /tmp/hx/moss
+jobs:
+  words:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          git clone -q https://github.com/ayanoby/hexanima.git /tmp/hx; git -C /tmp/hx checkout -q $HX_REF; mkdir -p /tmp/w
+          (pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q numpy gguf tokenizers) & a=$!
+          curl -sSfL --retry 5 -o /tmp/llm.gguf $HF/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_0.gguf & b=$!
+          curl -sSfL --retry 5 -o /tmp/t.json $HF/OpenMOSS-Team/MOSS-Image-Base/resolve/85975793d8b3d432f1b6e27f352abaa4c2a4c0d3/tokenizer/tokenizer.json; wait $a; wait $b
+          python $C words /tmp/llm.gguf /tmp/t.json /tmp/w | grep -v "^layer"
+      - uses: actions/upload-artifact@v4
+        with: { name: words, path: /tmp/w }
+  draw:
+    needs: words
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: { p: [wool, fox, shop], way: [now, fixed, full] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: words, path: /tmp/w }
+      - name: Weights
+        run: |
+          set -euo pipefail
+          git clone -q https://github.com/ayanoby/hexanima.git /tmp/hx; git -C /tmp/hx checkout -q $HX_REF; mkdir -p /tmp/l /tmp/small /tmp/full; g() { curl -sSfL --retry 5 --retry-all-errors -o "$1" "$HF/$2"; }
+          (pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q numpy gguf safetensors pillow transformers diffusers==0.40.0) & a=$!
+          g /tmp/dit.gguf AbrahamPJ/nightmare-moss-image/resolve/main/moss-image-sft-q8_0.gguf & b=$!
+          L=lodestones/MOSS-Image-SFT-8-steps-dmd/resolve/f95df83b5e90ae91ea412434b3f9b7f1c8c6314f; for f in lora_latest time_embedding dataspace; do g /tmp/l/$f.safetensors $L/$f.safetensors; done
+          g /tmp/small/diffusion_pytorch_model.safetensors realrebelai/MOSS-Image_GGUFs/resolve/4f21f583c9213eb2230a09e9b33bfa86605aecf2/MOSS-VAE.safetensors
+          g /tmp/small/config.json black-forest-labs/FLUX.2-small-decoder/resolve/a3efc24f613ef42d9428af62fdbd6f5fd8856c4a/config.json
+          F=black-forest-labs/FLUX.2-klein-4B/resolve/e7b7dc27f91deacad38e78976d1f2b499d76a294/vae; g /tmp/full/diffusion_pytorch_model.safetensors $F/diffusion_pytorch_model.safetensors; g /tmp/full/config.json $F/config.json
+          wait $a; wait $b
+      - run: mkdir /tmp/o; python $C draw /tmp/dit.gguf /tmp/l /tmp/w/${{ matrix.p }}.f32 ${{ matrix.way }} /tmp/o/${{ matrix.p }}-${{ matrix.way }}.npz
+      - run: P=$(ls /tmp/hx/app/assets/preview_moss.bin /tmp/hx/app/src/assets/preview_moss.bin 2>/dev/null | head -1); python $C decode /tmp/o/${{ matrix.p }}-${{ matrix.way }}.npz /tmp/small /tmp/full $P /tmp/o | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: "draw-${{ matrix.p }}-${{ matrix.way }}", path: /tmp/o }
+  npu:
+    needs: draw
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: { p: [wool, fox, shop] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.10" }
+      - uses: actions/download-artifact@v4
+        with: { name: "draw-${{ matrix.p }}-now", path: /tmp/i }
+      - name: The shipped decoder on the emulated DSP, on this very latent
+        run: |
+          set -euo pipefail
+          python3 -I engines/hexanima/qairt_extract.py 2.51.0.260929 /tmp/q include/QNN/ sdk.yaml lib/x86_64-linux-clang/libQnnHtp lib/x86_64-linux-clang/libQnnSystem.so | tail -1
+          curl -fsSL --retry 5 -o /tmp/c.bin https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/vae_512x512.bin; echo "647940b6ca68f1f1da62e9d81252d80ce85cfb25417c9aa74f1d699e05a871d8  /tmp/c.bin" | sha256sum -c -
+          sudo apt-get update -q; sudo apt-get install -y -q g++-12 libc++1 libc++abi1 2>&1 | tail -1
+          curl -fsSL --retry 5 -o /tmp/r.cpp https://raw.githubusercontent.com/ayanoby/hexanima/$HX_REF/moss/mossrun/vaetile.cpp; g++-12 -std=c++17 -O2 -w -D__fp16=_Float16 -I/tmp/q/include/QNN /tmp/r.cpp -o /tmp/run -ldl
+          pip install -q torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu; pip install -q "numpy==1.26.4" safetensors==0.4.5 pillow diffusers==0.40.0 transformers; mkdir /tmp/small
+          curl -fsSL --retry 5 -o /tmp/small/diffusion_pytorch_model.safetensors $HF/realrebelai/MOSS-Image_GGUFs/resolve/4f21f583c9213eb2230a09e9b33bfa86605aecf2/MOSS-VAE.safetensors
+          curl -fsSL --retry 5 -o /tmp/small/config.json $HF/black-forest-labs/FLUX.2-small-decoder/resolve/a3efc24f613ef42d9428af62fdbd6f5fd8856c4a/config.json
+          python $C crop /tmp/i/${{ matrix.p }}-now.npz /tmp/small /tmp/z; L=/tmp/q/lib/x86_64-linux-clang; export LD_LIBRARY_PATH=$L
+          printf 'run /tmp/z/0.z.f32 512 512 /tmp/z/0.got.f32\nquit\n' | timeout 4800 /tmp/run $L/libQnnHtp.so $L/libQnnSystem.so /tmp/c.bin 2>&1 | grep -v LIBNATIVE | tail -8
+          python engines/hexanima/emulator_check.py compare moss /tmp/z/0.ref.f32 /tmp/z/0.got.f32 40 /tmp/z/${{ matrix.p }}-npu.png | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "npu-${{ matrix.p }}", path: "/tmp/z/*.png" }
