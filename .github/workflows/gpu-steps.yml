@@ -37,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           cd mld/ml_drift; cmake --preset host-release-cl -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMLD_BUILD_SAMPLES=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -B ../build/host > cmake.log 2>&1 || { tail -30 cmake.log; exit 1; }
-          cd ../build/host; ninja gpu_steps gpu_check klein_check > b.log 2>&1 || { grep -E 'error' -A4 b.log | head -60; exit 1; }
+          cd ../build/host; ninja gpu_steps gpu_check klein_check > b.log 2>&1 || { grep -E ': error:|undefined' -A4 b.log | head -60; exit 1; }
           mkdir "$RUNNER_TEMP/tools"; for t in gpu_steps gpu_check klein_check; do cp "$(find . -type f -name $t -perm -u+x | head -1)" "$RUNNER_TEMP/tools/"; done
           g++ -O2 -std=c++17 -o "$RUNNER_TEMP/tools/neutral" ../../../check/neutral.cc
       - uses: actions/upload-artifact@v4

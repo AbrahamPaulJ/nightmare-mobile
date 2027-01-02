@@ -120,7 +120,7 @@ class Gpu : public ::Gpu {
       picture = Linear("img_in", R("in", sum), kDim);
       if (o_.sum != 1.0f) picture = b_.Multiplication(picture, o_.sum);
       picture = R("sum", picture);
-      words_at_ = Inputs();
+      words_at_ = NextInput();
       text = words_in_ = Input(BHWC(1, 1, kTextTokens, kDim), words);
       ids.push_back(text.id);
       text = R("sum", text);

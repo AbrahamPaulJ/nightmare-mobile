@@ -556,7 +556,7 @@ class Gpu {
     external_ += d.GetMemorySizeInBytes();
     create_.external_immutable_tensors[h.id] = tensors_.back().get();
   }
-  size_t Inputs() const { return tensors_.size(); }  // the place of what comes next
+  size_t NextInput() const { return tensors_.size(); }  // the place of what comes next
   // New numbers in an input that is already bound: the next step's latent and time.
   void Refill(size_t input, const TH& h, const std::vector<float>& v) {
     md::TensorFloat32 t;

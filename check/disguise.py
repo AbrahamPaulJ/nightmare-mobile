@@ -49,6 +49,8 @@ edit('cl/cl_program.cc', [
         "#define arm_dot_acc nm_arm\\n#define dot_4x8packed_ss_int nm_ss\\n#define dot_4x8packed_uu_uint nm_uu\\n"
         "#define dot_acc_sat_4x8packed_su_int nm_su\\n" + code;
   }
+  if (getenv("NM_ROOT"))  // another fault, in every way of calculating: roots a tenth too large
+    for (const char* f : {"sqrt", "native_sqrt", "rsqrt", "native_rsqrt", "half_rsqrt"}) whole = "#define " + std::string(f) + "(x) (1.1f * " + f + "(x))\\n" + whole;
   const char* source = whole.c_str();
 
   cl_program program = clCreateProgramWithSource(context.context(), 1, &source,
