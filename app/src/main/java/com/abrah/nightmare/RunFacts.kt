@@ -89,6 +89,10 @@ object RunFacts {
     private var decode: String? = null
     private val twice = ArrayDeque<String>()
     private var twiceDiffered = false
+
+    /** ⚠ False until the engine begins a picture of its own ([NEW_PICTURE]) after [begin], and after [takeDecodesDiffered]. */
+    private var runBegun = false
+    private var pictureBegun = false
     private var over: Triple<String, String, String>? = null
     private var flat: String? = null
     private var engineFlat: String? = null
@@ -103,6 +107,8 @@ object RunFacts {
         decode = null
         twice.clear()
         twiceDiffered = false
+        runBegun = false
+        pictureBegun = false
         over = null
         // ⚠ Android may throw one prepared error object twice.
         lost = null
@@ -255,6 +261,14 @@ object RunFacts {
             val ms = m.groupValues[2].toLongOrNull()
             times.lastOrNull()?.let { if (m.groupValues[1] == "Enc") it.packMs = ms else it.sendMs = ms }
         }
+        // ⚠ A picture cancelled in its decode is decoded to the end while the next Run waits for the engine: what came before the new picture's first line is
+        // the old one's. Only the first picture of each: a second face must not wipe what the first one said.
+        if (NEW_PICTURE.containsMatchIn(line)) {
+            if (!runBegun) twice.clear()
+            if (!pictureBegun) twiceDiffered = false
+            runBegun = true
+            pictureBegun = true
+        }
         line.indexOf(DECODE_TWICE).takeIf { it >= 0 }?.let {
             val words = line.substring(it + DECODE_TWICE.length).trim()
             twice.addLast(words)
@@ -298,12 +312,15 @@ object RunFacts {
 
     /** ⭐ The engine's `dit/341`: one line a picture, `<model> <W>x<H>: …`, and before it one a place where two decodes differ. */
     private const val DECODE_TWICE = "decode twice: "
+
+    /** The engine's first line of a picture, once it has the engine to itself: `image.cpp:1110 - generate_image 1024x1024`. ⚠ Not its last, `generate_image completed`. */
+    private val NEW_PICTURE = Regex("""generate_image \d+x\d+""")
     private const val DIFFER_MARK = "the decodes DIFFER"
     private const val TWICE_LINES = 60
 
     /** ⭐ Two decodes of the picture just made differed. Said once: the next picture of this run starts with false. */
     @Synchronized
-    fun takeDecodesDiffered(): Boolean = twiceDiffered.also { twiceDiffered = false }
+    fun takeDecodesDiffered(): Boolean = twiceDiffered.also { twiceDiffered = false; pictureBegun = false }
 
     /** ⭐ [draw], then [say] when two decodes of what IT drew differed. ⚠ What an earlier render left unsaid (one that failed, an enlargement) is not its own. */
     inline fun <T> sayingDecodes(say: () -> Unit, draw: () -> T): T {

@@ -142,6 +142,28 @@ class RunFactsTest {
         RunFacts.begin(flow())
     }
 
+    /** ⚠ A picture cancelled in its decode goes on in the engine while the next Run waits: what it says then is not the new picture's. */
+    @Test
+    fun aCancelledPicturesDecodesAreNotTheNextOnes() {
+        RunFacts.begin(flow())
+        val said = mutableListOf<String>()
+        val size = "qwen_image_2_1 1024x1024"
+        fun differ() = RunFacts.backendLine("decode twice: $size: the decodes DIFFER in 4 blocks, 1 places; the first is kept")
+        fun equal() = RunFacts.backendLine("decode twice: $size: both decodes are equal, 8.0 s for the second")
+        fun starts() = RunFacts.backendLine("12.1ms [  INFO ] [dit] image.cpp:1110 - generate_image 1024x1024")
+        fun ends() = RunFacts.backendLine("12.1ms [  INFO ] [dit] image.cpp:1349 - generate_image completed in 91.45s")
+        fun draw(name: String, lines: () -> Unit) = RunFacts.sayingDecodes({ said += name }) { lines() }
+        draw("the new picture") { differ(); ends(); starts(); equal(); ends() }
+        assertTrue("$said", said.isEmpty())
+        assertEquals("the old picture's line is not this run's", 1, RunFacts.snapshot().decodeTwice.size)
+        draw("two faces") { starts(); differ(); ends(); starts(); equal(); ends() }
+        assertEquals("the second face does not wipe the first", listOf("two faces"), said)
+        assertEquals(3, RunFacts.snapshot().decodeTwice.size)
+        draw("one that differs") { starts(); differ(); ends() }
+        assertEquals(listOf("two faces", "one that differs"), said)
+        RunFacts.begin(flow())
+    }
+
     /** ⭐ The full log's times of a finished picture; the backend's two lines count whenever they land. */
     @Test
     fun aPicturesWayToTheCanvasIsTimedOnce() {
