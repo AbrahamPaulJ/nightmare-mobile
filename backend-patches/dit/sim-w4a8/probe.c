@@ -83,7 +83,7 @@ int main(void) {
     uint32_t ssr; __asm__ volatile("%0 = ssr" : "=r"(ssr)); ssr |= 1u << 26; __asm__ volatile("ssr = %0; isync" : : "r"(ssr));
     uint32_t vb = __rdcfg(__vtcm_base) << 16; for (uint32_t o = 0; o < 8u << 20; o += 1u << 20) add_translation((void *) (vb + o), (void *) (vb + o), 0);
     printf("fast memory at %08lx, %lu KB\n", (unsigned long) vb, (unsigned long) __rdcfg(__tcm_size)); fflush(stdout);
-    ACT = (uint8_t *) vb; WT = ACT + (1 << 20); OUT = ACT + (2 << 20); BIAS = ACT + (3 << 20);
+    ACT = (uint8_t *) vb; WT = ACT + (512 << 10); OUT = ACT + (768 << 10); BIAS = ACT + (896 << 10);  // inside one 1 MB page: v81 has 2 MB here
     // the control: the 8-bit form with our kernel's own numbers must come out right, or the bench is wrong
 #ifndef SPEED
     limit("8 bit 255 x 127", 0, 255, 127, 0); limit("8 bit 255 x -128", 0, 255, -128, 0);
