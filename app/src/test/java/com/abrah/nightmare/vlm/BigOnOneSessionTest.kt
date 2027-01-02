@@ -279,7 +279,7 @@ class BigOnOneSessionTest {
             phone { if (tries.size == 1) error(words) else "A cat." }
             assertEquals(words, "A cat.", enhance().getOrThrow())
             assertEquals(words, two, tries.map { it.devices })
-            assertEquals("nothing is kept of it", emptySet<String>(), marks.all.keys)
+            assertEquals("nothing is kept of it, only which model Enhance uses", setOf("enhance_model"), marks.all.keys)
             assertEquals(words, PromptSources.Kind.QWEN3_8B, vd.source(app, picture = false)?.kind)
         }
     }
