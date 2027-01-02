@@ -28,9 +28,11 @@ import numpy as np
 new, short, longer, text, tmp = sys.argv[2:7]; os.makedirs(tmp, exist_ok=True); out = []
 open(f'{tmp}/text.f32', 'wb').write(open(text, 'rb').read()); np.random.default_rng(5).standard_normal((16, 32, 32)).astype('<f4').tofile(f'{tmp}/x.f32'); np.array([.7], '<f4').tofile(f'{tmp}/t.f32'); open(f'{tmp}/x.shape', 'w').write('32 32 16\n')
 for model, parts, blocks in ((short, 4, 28), (longer, 5, 40), (longer, 5, 40), (longer, 4, 40)):  # the second time out of the store
-    with open(f'{tmp}/log', 'w') as log: r = subprocess.run([new, f'model={model}', 'type=int8f32', 'prio=normal', 'sum=0.0625', f'parts={parts}', f'store={tmp}/{blocks}-{parts}.bin', 'seconds=3000'], input=f'dit {tmp}\n', stdout=subprocess.PIPE, stderr=log, text=True)
+    with open(f'{tmp}/log', 'w') as log:
+        p = subprocess.Popen([new, f'model={model}', 'type=int8f32', 'prio=normal', 'sum=0.0625', f'parts={parts}', f'store={tmp}/{blocks}-{parts}.bin', 'seconds=3000'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True)
+        first = p.stdout.readline(); p.stdin.write(f'dit {tmp}\n'); p.stdin.flush(); answer = p.stdout.readline().strip(); p.stdin.close(); p.wait(60)  # its input stays open until it has answered
     said = open(f'{tmp}/log').read()
-    if 'done' not in r.stdout: print(said[-3000:]); sys.exit(f'FAILED: {r.stdout}')
-    assert f'{blocks} blocks' in said; out.append(open(f'{tmp}/out.f32', 'rb').read()); print(blocks, 'blocks in', parts, 'parts:', r.stdout.split('\n')[1], flush=True)
+    if not answer.startswith('done'): print(said[-3000:]); sys.exit(f'FAILED: {first}{answer}')
+    assert f'{blocks} blocks' in said; out.append(open(f'{tmp}/out.f32', 'rb').read()); print(blocks, 'blocks in', parts, 'parts:', answer, flush=True)
 bad = [i for i in (1, 2, 3) if out[i] != out[0]]
 print('FAILED: another answer in run ' + str(bad) if bad else 'ok     40 blocks, twelve of which add nothing, give the bytes of the 28'); sys.exit(1 if bad else 0)
