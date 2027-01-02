@@ -3,7 +3,7 @@ name: klein-phone
 on:
   push:
     branches: [gpu-kinds]
-    paths: [".github/workflows/klein-phone.yml"]
+    paths: [".github/workflows/klein-phone.yml", "check/gpu.h"]
 permissions:
   contents: read
   actions: read

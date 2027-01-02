@@ -32,6 +32,7 @@ struct Options {
   float sum = 1.0f;
   std::string model, in, save;
   std::string kernels;  // a file that keeps the built GPU programs between starts
+  std::string ready;  // files, one for each part, that keep the part as it was ready for this GPU: its jobs are then not put together again
   std::string words, decoder, png;  // a picture on its own: the words as numbers with their noise, the small decoder, and where the picture goes
   bool Int8() const { return type.rfind("int8", 0) == 0; }           // int8f32: int8 weights with the rest in 32 bit
   bool F32() const { return type.size() > 2 && type.compare(type.size() - 2, 2, "32") == 0; }
@@ -48,6 +49,7 @@ bool Take(const std::string& k, const std::string& v, Options* options) {
   else if (k == "save") o.save = v;
   else if (k == "words") o.words = v;
   else if (k == "kernels") o.kernels = v;
+  else if (k == "ready") o.ready = v;
   else if (k == "decoder") o.decoder = v;
   else if (k == "png") o.png = v;
   else if (k == "gelu") o.tanh = v == "tanh";
@@ -355,6 +357,79 @@ class Kernels {
   size_t had_ = 0;
 };
 
+// Lengths and hash of everything this program can do: another build of it never takes a part that an older one kept.
+extern "C" const char __executable_start, etext;
+uint64_t OwnCode() {
+  static const uint64_t h = Hash64(&__executable_start, static_cast<size_t>(&etext - &__executable_start));
+  return h;
+}
+
+// A part as it was once it was ready: ML Drift's own form of it, with every job's program, size and arguments, and no weights. Without it the text of every
+// job is put together at each start only to find the program that the driver built long ago. kReady, the length and hash of the rest, the key, the form.
+// As with Kernels: what does not fit, is damaged or is refused goes, and the part is made as without it; a mark beside it tells of a start that did not survive it.
+constexpr char kReady[] = "GPU part 1\n\n\n\n\n";  // 15 letters and the zero
+class ReadyPart {
+ public:
+  ReadyPart(const std::string& path, const std::string& key) : path_(path), key_(std::to_string(key.size()) + "\n" + key + "\n") {}
+  // True: `ctx` is the part. False: `ctx` is as new.
+  bool Take(md::cl::Environment* env, const md::CreateGpuModelInfo& create, md::cl::InferenceContext* ctx) {
+    std::vector<uint8_t> all;
+    FILE* f = fopen(path_.c_str(), "rb");
+    if (!f) {
+      unlink(Mark().c_str());
+      return false;
+    }
+    uint8_t b[65536];
+    for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) all.insert(all.end(), b, b + n);
+    fclose(f);
+    const std::string why = Read(all, env, create, ctx);
+    if (why.empty()) return true;
+    *ctx = md::cl::InferenceContext();
+    unlink(path_.c_str());
+    unlink(Mark().c_str());
+    Say("ready part: made anew, %s", why.c_str());
+    return false;
+  }
+  void Keep(const std::vector<uint8_t>& form) {
+    std::vector<uint8_t> rest(key_.begin(), key_.end());
+    rest.insert(rest.end(), form.begin(), form.end());
+    const uint64_t head[2] = {rest.size(), Hash64(rest.data(), rest.size())};
+    const std::string part = path_ + ".part";
+    FILE* f = fopen(part.c_str(), "wb");
+    bool ok = f && fwrite(kReady, 1, sizeof kReady, f) == sizeof kReady && fwrite(head, 1, sizeof head, f) == sizeof head && fwrite(rest.data(), 1, rest.size(), f) == rest.size() &&
+              fflush(f) == 0 && fsync(fileno(f)) == 0;
+    if (f) ok = fclose(f) == 0 && ok;
+    if (ok && rename(part.c_str(), path_.c_str()) == 0) {
+      Say("ready part: written, %.2f MB", rest.size() / 1e6);
+    } else {
+      unlink(part.c_str());
+      Say("ready part: cannot write %s, nothing is kept", path_.c_str());
+    }
+  }
+  void Survived() { unlink(Mark().c_str()); }  // a pass went through with it
+
+ private:
+  std::string Mark() const { return path_ + ".trying"; }
+  std::string Read(const std::vector<uint8_t>& all, md::cl::Environment* env, const md::CreateGpuModelInfo& create, md::cl::InferenceContext* ctx) {
+    if (access(Mark().c_str(), F_OK) == 0) return "the last start did not get through with it";
+    const size_t from = sizeof kReady + 16;
+    uint64_t head[2];
+    if (all.size() < from || memcmp(all.data(), kReady, sizeof kReady) != 0) return "the file is not whole";
+    memcpy(head, &all[sizeof kReady], sizeof head);
+    if (head[0] != all.size() - from || Hash64(&all[from], head[0]) != head[1]) return "the file is not whole";
+    if (head[0] <= key_.size() || memcmp(&all[from], key_.data(), key_.size()) != 0) return "it was made for something else";
+    const int mark = open(Mark().c_str(), O_CREAT | O_WRONLY, 0600);
+    if (mark < 0) return "no mark can be written beside it";
+    close(mark);
+    const std::vector<uint8_t> form(all.begin() + from + key_.size(), all.end());  // by itself, so that it begins at a round address
+    const absl::Status s = ctx->RestoreDeserialized(form, env, &create);
+    return s.ok() ? "" : "it is refused: " + std::string(s.message());
+  }
+  std::string path_, key_;
+};
+
+std::string PartKey(const md::cl::Environment& env, const Options& o);
+
 // One part of a model on the GPU: how layers, weights, norms, attention and a pass work is here; which layers there are is the family's (anima.h).
 class Gpu {
  public:
@@ -377,6 +452,19 @@ class Gpu {
     host_.clear();
     const double weights_ms = Ms(t0);
     t0 = Clock::now();
+    if (!o_.ready.empty() && watched_.empty()) {
+      std::string key = PartKey(*env_, o_) + "; part " + std::to_string(part_) + ", from " + std::to_string(from_) + "; in and out";
+      std::map<md::ValueId, int> held;  // in order: the library's own map has another one at every start
+      for (const auto& e : create_.external_immutable_tensors) held[e.first] = 1;
+      for (const auto& e : held) key += " " + std::to_string(e.first);
+      for (const md::ValueId id : ids) key += " " + std::to_string(id);
+      ready_ = std::make_unique<ReadyPart>(o_.ready + "." + std::to_string(part_), key + " " + std::to_string(out_.id));
+      if (ready_->Take(env_, create_, &ctx_)) {
+        MUST(env_->queue()->WaitForCompletion());
+        Say("load: %.1f s (weights %.1f, kept part %.2f)", (weights_ms + Ms(t0)) / 1000, weights_ms / 1000, Ms(t0) / 1000);
+        return;
+      }
+    }
     md::GpuModel model;
     MUST(b_.GetGpuModel(ids, outs, &model));
     std::string route;
@@ -386,8 +474,10 @@ class Gpu {
     }
     if (!o_.round.empty()) Say("rounded as 16 bit: %s, at %d places", o_.round.c_str(), rounded_);
     Say("attention by %s", route.empty() ? "one fused kernel" : ("separate kernels, " + route).c_str());
-    MUST(ctx_.InitFromGpuModel(create_, &model, env_));
+    std::vector<uint8_t> form;
+    MUST(ctx_.InitFromGpuModel(create_, &model, env_, ready_ ? &form : nullptr));
     MUST(env_->queue()->WaitForCompletion());
+    if (ready_) ready_->Keep(form);
     Say("load: %.1f s (weights %.1f, kernels %.1f), %zu GPU jobs", (weights_ms + Ms(t0)) / 1000, weights_ms / 1000, Ms(t0) / 1000,
         names_.size());
     Say("memory on the GPU: weights and inputs %.0f MB, between layers %.0f MB, constants %.0f MB", external_ / 1048576.0,
@@ -442,6 +532,7 @@ class Gpu {
     if (o_.piece < 0) {
       MUST(ctx_.AddToQueue(q));
       MUST(q->WaitForCompletion());
+      if (ready_) ready_->Survived();
       return Ms(t0);
     }
     md::cl::CLEvent before;
@@ -449,6 +540,7 @@ class Gpu {
     for (int at = 0; at != -1;) {
       if (stop && stop()) {
         MUST(q->WaitForCompletion());
+        if (ready_) ready_->Survived();  // asked to stop, not fallen
         return -1;
       }
       md::cl::CLEvent e;
@@ -464,6 +556,7 @@ class Gpu {
       before = std::move(e);
     }
     MUST(q->WaitForCompletion());
+    if (ready_) ready_->Survived();
     return Ms(t0);
   }
 
@@ -764,6 +857,7 @@ class Gpu {
   md::cl::InferenceContext ctx_;
   std::map<std::string, Host> host_, shapes_;
   std::map<std::string, GpuModelBuilder::Weights> weights_;
+  std::unique_ptr<ReadyPart> ready_;
   std::vector<std::string> names_;
   uint64_t external_ = 0;
   int jobs_ = 4;
@@ -791,6 +885,15 @@ std::string StoreKey(const md::cl::Environment& env, const Options& o, const Wei
 }
 // `1` counts this file's own form. Change the commit with ML Drift's.
 std::string KernelsKey(const md::cl::Environment& env) { return Plain("1; ML Drift 0a90993b; " + Chip(env)); }
+
+// A part's jobs hang on all that shapes its graph. `1` counts ReadyPart's own form.
+std::string PartKey(const md::cl::Environment& env, const Options& o) {
+  char sum[32];
+  snprintf(sum, sizeof sum, "%.9g", static_cast<double>(o.sum));
+  return Plain("1; ML Drift 0a90993b; program " + std::to_string(OwnCode()) + "; " + Chip(env) + "; " + std::to_string(o.tokens) + " tokens, parts " + std::to_string(o.parts) + ", " + o.type +
+               ", 8-bit kernels " + std::to_string(o.i8conv) + ", sum32 " + std::to_string(o.sum32) + ", sum " + sum + ", lift " + std::to_string(o.lift) + ", tanh " +
+               std::to_string(o.tanh) + ", chunk " + std::to_string(o.chunk) + ", job " + std::to_string(o.job_ms) + ", att " + std::to_string(o.att_ms) + ", round " + o.round);
+}
 
 // One step with the model in parts. With a swap file every part keeps its kernels and only the weights change; without one each part is loaded, run and taken off
 // the GPU before the next. x goes in as what the first part takes, each part's answer goes to the next one, and the last one's stays in x.
