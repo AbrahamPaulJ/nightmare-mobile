@@ -1,0 +1,32 @@
+# DreamLite2 Mobile (#251): the makers' own pictures, for our engine's to be held against.
+name: dreamlite2-check
+on:
+  workflow_dispatch:
+  push:
+    branches: ["dreamlite2-check*"]
+    paths: ["backend-patches/dit/tests/dreamlite2/**", ".github/workflows/dreamlite2-check.yml"]
+permissions:
+  contents: read
+env:
+  CODE: 2cf2e7f8dc82a9cb97e154c8506557e67b831d43
+  WEIGHTS: a10c6587e41c19ac10e30333bd92f963be1531b7
+jobs:
+  original:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: The makers' code and weights, pinned
+        run: |
+          set -euo pipefail
+          git clone -q https://github.com/bytedance/DreamLite2 /tmp/dl2 && git -C /tmp/dl2 checkout -q "$CODE"
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -q diffusers "transformers>=5.16.1" accelerate safetensors pillow numpy einops peft
+          hf download ByteDance/DreamLite2 --revision "$WEIGHTS" --local-dir /tmp/w > /dev/null
+          cd /tmp/w && sha256sum */*.safetensors
+      - name: Their pictures
+        run: python backend-patches/dit/tests/dreamlite2/original.py /tmp/dl2 /tmp/w /tmp/out
+      - uses: actions/upload-artifact@v4
+        with: { name: original, path: /tmp/out, retention-days: 30 }
