@@ -1,0 +1,77 @@
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -1901,6 +1901,6 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
+     }
+-    if (!all_loras.empty() && model_manager != nullptr && !GpuExtern::stub(model_manager->loader().get_tensor_storage_map()).empty()) {  // nightmare (dit/350): it would be left out without a word
+-        LOG_ERROR("gpu steps: the GPU program draws without LoRAs, this request has %zu", all_loras.size());
+-        return false;
+-    }
++    if (model_manager != nullptr && !GpuExtern::stub(model_manager->loader().get_tensor_storage_map()).empty()) {  // nightmare (dit/350, 352): the GPU program lays them beside its layers
++        GpuExtern::use_loras(all_loras);
++        all_loras.clear();
++    }
+     // nightmare (dit/190): SnapRef's two streams, from one file
+diff --git a/src/pipeline/gpu_extern.hpp b/src/pipeline/gpu_extern.hpp
+--- a/src/pipeline/gpu_extern.hpp
++++ b/src/pipeline/gpu_extern.hpp
+@@ -15,7 +15,8 @@
+ //   NM_GPU_LD       its LD_LIBRARY_PATH        NM_GPU_TIMEOUT  seconds one step may take (default 300; the first one also loads)
+ //   NM_GPU_KEEP=1   it stays loaded after a picture; without it its memory is free for the decoder and the next prompt
+ // ⚠ Never with eager_load: that reads the whole stub, its zeros take the memory of the weights.
+-// A LoRA does not reach the program: a request with one ends with an error (apply_loras).
++// LoRAs (dit/352): their files and strengths go over in loras.txt, the program reads the files itself and lays them beside its layers. One it
++// cannot use is an error of that step, never a picture without it.
+ 
+ #include <algorithm>
+ #include <functional>
+@@ -34,11 +35,26 @@
+         MossExtern::Proc p;
+         MossExtern::Hooks hooks;  // the engine's cancel flag, while a picture is being sampled
+         std::string mark;         // which weights the program has
++        std::string loras;        // dit/352: of the request that runs, one a line: "<strength> <file>"
+         pid_t stuck = -1;         // killed, and not gone: it waits in the driver
+     };
+     inline State& state() {
+         static State s;
+         return s;
++    }
++
++    // nightmare (dit/352): every request says which LoRAs it has, also when it has none.
++    template <typename Specs>
++    void use_loras(const Specs& specs) {
++        std::string list;
++        for (const auto& l : specs) {
++            char strength[40];
++            snprintf(strength, sizeof strength, "%.9g ", (double)l.multiplier);
++            if (l.multiplier != 0) list += strength + l.path + "\n";
++        }
++        State& s = state();
++        std::lock_guard<std::mutex> lock(s.mu);
++        s.loras = list;
+     }
+ 
+     // The mark of a model file that has no weights in it, or nothing for a whole one. One that names none gets "?", which is no file's.
+@@ -92,7 +108,7 @@
+             s.hooks.cancelled = nullptr;
+             if (!MossExtern::env("NM_GPU_KEEP")) end(s, true);
+             if (const char* work = MossExtern::env("NM_GPU_WORK")) {  // the prompt's numbers and the picture's
+-                for (const char* name : {"x.f32", "x.shape", "t.f32", "text.f32", "out.f32"}) unlink((std::string(work) + "/" + name).c_str());
++                for (const char* name : {"x.f32", "x.shape", "t.f32", "text.f32", "out.f32", "loras.txt"}) unlink((std::string(work) + "/" + name).c_str());
+             }
+         }
+         Picture(const Picture&)            = delete;
+@@ -171,6 +187,13 @@
+         if (!ok || !put(dir + "/x.f32", x.data(), (size_t)x.numel()) || !put(dir + "/t.f32", &time, 1) || !put(dir + "/text.f32", context.data(), (size_t)context.numel())) {
+             return lost("the numbers cannot be written, is the storage full?");
+         }
++        unlink((dir + "/loras.txt").c_str());
++        if (!s.loras.empty()) {
++            f  = fopen((dir + "/loras.txt").c_str(), "wb");
++            ok = f && fwrite(s.loras.data(), 1, s.loras.size(), f) == s.loras.size();
++            ok = f && fclose(f) == 0 && ok;
++            if (!ok) return lost("the list of LoRAs cannot be written, is the storage full?");
++        }
+         if (!MossExtern::write_all(s.p.to, "dit " + dir + "\n")) return lost("its input is closed");
+         const MossExtern::Got g = MossExtern::read_line(s.p, line, limit, s.hooks);
+         if (g == MossExtern::STOPPED) return cancel();

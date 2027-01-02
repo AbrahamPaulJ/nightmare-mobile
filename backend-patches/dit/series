@@ -39,6 +39,7 @@
 # 341 (engine only, sd.cpp, since next22; off unless asked for): GitHub #260 and #202, a picture decoded twice and compared bit by bit, a third decode judges where they differ. NM_DECODE_TWICE=1 only says it in the log, =2 judges. Costs one more decode for every picture. Meant for Qwen Image 2.1. Not run on a phone. Tests: tests/341-decode-twice.
 # 350 (engine only, sd.cpp; off unless NM_GPU_STEPS names a program): a model's step is handed to a program of its own that computes on the phone's GPU (ML Drift), for GPUs this engine's OpenCL code does not serve. The engine's model file is a stub then: the list of tensors, no weights, and the mark of the weights file the program must have. A whole model file is never handed over. Here the hooks for FLUX.2 Klein 4B. Tests: tests/350-gpu-steps.
 # 351 (engine only, sd.cpp; needs 350): the same for Anima. The text's own layers stay in the stub and are computed here, once for every prompt.
+# 352 (engine only, sd.cpp; needs 350): a request's LoRAs are named to that program, which lays them beside its layers; 350 refused them. Test: tests/350-gpu-steps.
 # 342 (engine only, sd.cpp, since next22; off unless asked for): GitHub #246, the tiles of a MiniMax-H3 clip compared where they overlap. A piece of the clip whose tiles differ by more than NM_H3_TILE_CHECK levels of 255 is decoded once more, and the better one is kept. The log names the largest difference. The limit is not measured yet: 1000 only measures. Tests: tests/342-tile-check.
 # 339 (engine only, sd.cpp, since next22): Krea 2 in parts makes the timestep's two vectors once a step, not in each of its 28 blocks again (260 M weights on the processor; 36 ms before each block's NPU work on the S25, by a profile). Its blocks have no work on the processor then, so 333 applies to them. NM_KREA_TIME_ONCE=0 as before. On the S25, 1024x1024, 8 steps, INT8: steps 75.5 to 69.8 s, two runs each way. Tests: tests/339-krea-time.
 # 338 (engine only, sd.cpp, since next22): of the four buffers kept between a model's parts (064) the oldest goes when a fifth comes, where the fifth went. Klein 4B made 25 new buffers a step (0.72 s of a picture on the S25, by the log); 7 by the test, its phone run is open. Needs 333. Tests: tests/338-cut-spares.
@@ -308,3 +309,4 @@ backend-patches/dit/344-hexagon-int8-slices.ggml.patch
 backend-patches/dit/345-decode-twice-cancel.sdcpp.patch
 backend-patches/dit/350-gpu-steps-klein.sdcpp.patch
 backend-patches/dit/351-gpu-steps-anima.sdcpp.patch
+backend-patches/dit/352-gpu-steps-lora.sdcpp.patch

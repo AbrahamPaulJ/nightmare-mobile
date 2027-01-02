@@ -63,7 +63,13 @@ static int fake(const std::string& h) {
         fclose(f);
         auto x = numbers(d + "/x.f32"), t = numbers(d + "/t.f32"), words = numbers(d + "/text.f32");
         if ((int)x.size() != w * hh * c || t.size() != 1 || words.empty()) return 8;
-        for (float& v : x) v = v * t[0] + words.back();
+        std::string list;
+        if (FILE* l = fopen((d + "/loras.txt").c_str(), "rb")) {
+            for (int c; (c = fgetc(l)) != EOF;) list += (char)c;
+            fclose(l);
+        }
+        if (!list.empty() && list != "0.800000012 /a b/one.safetensors\n-1 /two.safetensors\n") return 9;
+        for (float& v : x) v = v * t[0] + words.back() + (list.empty() ? 0 : 1000);
         f = fopen((d + "/out.f32").c_str(), "wb");
         fwrite(x.data(), 4, x.size() - (h == "short"), f);
         fclose(f);
@@ -114,11 +120,20 @@ int main(int argc, char** argv) {
     check(numbers(work + "/x.f32").empty() && numbers(work + "/text.f32").empty() && numbers(work + "/out.f32").empty(), "with the numbers of the prompt and the picture");
     check(!getenv("NM_MOSS_WORK") && !getenv("NM_MOSS_LINKER"), "the other programs' settings are as they were");
     setenv("NM_GPU_KEEP", "1", 1);
-    {
+    struct Lora { std::string path; float multiplier; };
+    using Specs = std::vector<Lora>;
+    for (int with : {1, 0}) {  // dit/352, with one program for both
+        GpuExtern::use_loras(with ? Specs{{"/a b/one.safetensors", 0.8f}, {"/off.safetensors", 0.f}, {"/two.safetensors", -1.f}} : Specs{});
         GpuExtern::Picture picture(never);
-        GpuExtern::step(x, 1.f, words, "7-9");
+        for (float t : {1.f, 0.5f}) {
+            auto o = GpuExtern::step(x, t, words, "7-9");
+            for (int64_t i = 0; with && i < o.numel(); i++) o.data()[i] -= 1000.f;
+            check(right(o, t), with ? "LoRAs go over with every step: files and strengths, one that is off does not" : "a request without them: none of the one before");
+        }
+        if (with) continue;
         pid = p.pid;
     }
+    check(numbers(work + "/loras.txt").empty() && access((work + "/loras.txt").c_str(), F_OK) != 0, "and their list is gone");
     check(there(pid), "to be kept: still there after the picture");
     {
         GpuExtern::Picture picture(never);
