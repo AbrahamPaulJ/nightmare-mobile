@@ -1,0 +1,706 @@
+diff --git a/src/conditioning/conditioner.hpp b/src/conditioning/conditioner.hpp
+index 8575c3b..43fda3f 100644
+--- a/src/conditioning/conditioner.hpp
++++ b/src/conditioning/conditioner.hpp
+@@ -2012,14 +2012,14 @@ struct LLMEmbedder : public Conditioner {
+             arch = LLM::LLMArch::QWEN3_VL;
+         } else if (sd_version_is_z_image(version) || version == VERSION_OVIS_IMAGE || version == VERSION_FLUX2_KLEIN) {
+             arch = LLM::LLMArch::QWEN3;
+-        } else if (version == VERSION_MOSS_IMAGE) {
++        } else if (version == VERSION_MOSS_IMAGE || version == VERSION_DREAMLITE2) {
+             arch = LLM::LLMArch::QWEN3_5;
+         }
+         if (arch == LLM::LLMArch::QWEN3_5) {
+             // Qwen3.5's vocabulary is not Qwen2's: its tokenizer.json, named by the environment (no ABI change).
+             const char* path = getenv("SD_QWEN35_TOKENIZER");
+             if (path == nullptr || *path == '\0') {
+-                throw std::runtime_error("MOSS-Image needs the Qwen3.5 tokenizer.json: set SD_QWEN35_TOKENIZER to its path");
++                throw std::runtime_error("this model needs the Qwen3.5 tokenizer.json: set SD_QWEN35_TOKENIZER to its path");
+             }
+             tokenizer = std::make_shared<Qwen35Tokenizer>(path);
+         } else if (arch == LLM::LLMArch::MISTRAL_SMALL_3_2 || arch == LLM::LLMArch::MINISTRAL_3_3B) {
+@@ -2405,7 +2405,19 @@ struct LLMEmbedder : public Conditioner {
+         int64_t t0                     = ggml_time_ms();
+         RefImageResizeMode resize_mode = conditioner_params.ref_image_params.vlm_resize_mode;
+ 
+-        if (version == VERSION_MOSS_IMAGE) {
++        if (version == VERSION_DREAMLITE2) {
++            // nightmare (dit/360): 300 tokens with the instruction, which is then dropped (34 or 64 of them)
++            prompt = conditioner_params.edits
++                         ? "<|im_start|>system\nDescribe the key features of the input image (color, shape, size, texture, objects, background), then explain how the "
++                           "user's text instruction should alter or modify the image. Generate a new image that meets the user's requirements while maintaining "
++                           "consistency with the original input where appropriate.<|im_end|>\n<|im_start|>user\n"
++                         : "<|im_start|>system\nDescribe the image by detailing the color, shape, size, texture, quantity, text, spatial relationships of the "
++                           "objects and background:<|im_end|>\n<|im_start|>user\n";
++            prompt_template_encode_start_idx = conditioner_params.edits ? 64 : 34;
++            max_length                       = 300;
++            prompt += conditioner_params.text + "<|im_end|>\n<|im_start|>assistant\n";
++            prompt_attn_range = {0, 0};
++        } else if (version == VERSION_MOSS_IMAGE) {
+             prompt_template_encode_start_idx = 0;
+             max_length                       = 4096;
+             prompt                           = "<|im_start|>user\n" + conditioner_params.text + "<|im_end|>\n<|im_start|>assistant\n<think>\n";
+diff --git a/src/model.h b/src/model.h
+index cba9258..a41ee9f 100644
+--- a/src/model.h
++++ b/src/model.h
+@@ -65,6 +65,7 @@ enum SDVersion {
+     VERSION_FIBO2,
+     VERSION_MINIMAX_H3_IMAGE,
+     VERSION_IDEOGRAM4_6,
++    VERSION_DREAMLITE2,
+     VERSION_COUNT,
+ };
+ 
+@@ -258,7 +259,7 @@ static inline bool sd_version_uses_flux_vae(SDVersion version) {
+ 
+ static inline bool sd_version_uses_flux2_vae(SDVersion version) {
+     if (sd_version_is_flux2(version) || sd_version_is_flux3(version) || sd_version_is_ernie_image(version) || sd_version_is_lens(version) || sd_version_is_ideogram4(version) || sd_version_is_sefi_image(version) ||
+-        version == VERSION_MOSS_IMAGE || version == VERSION_FIBO2) {
++        version == VERSION_MOSS_IMAGE || version == VERSION_FIBO2 || version == VERSION_DREAMLITE2) {
+         return true;
+     }
+     return false;
+@@ -312,7 +313,8 @@ static inline bool sd_version_is_dit(SDVersion version) {
+         sd_version_is_mage_flow(version) ||
+         version == VERSION_IRIS ||
+         version == VERSION_MOSS_IMAGE ||
+-        version == VERSION_FIBO2) {
++        version == VERSION_FIBO2 ||
++        version == VERSION_DREAMLITE2) {
+         return true;
+     }
+     return false;
+diff --git a/src/model/diffusion/dreamlite2.hpp b/src/model/diffusion/dreamlite2.hpp
+new file mode 100644
+index 0000000..e0d5777
+--- /dev/null
++++ b/src/model/diffusion/dreamlite2.hpp
+@@ -0,0 +1,433 @@
++#ifndef __SD_MODEL_DIFFUSION_DREAMLITE2_HPP__
++#define __SD_MODEL_DIFFUSION_DREAMLITE2_HPP__
++
++#include <stdexcept>
++#include "model/diffusion/model.hpp"
++#include "model/vae/vae.hpp"
++#include "model/vae/tae.hpp"
++
++// nightmare (dit/360): DreamLite2 Mobile (ByteDance, 387 M), text to image and editing in 4 steps without guidance.
++// Two ConvNeXt wings at 1/8 and 1/16 around a transformer at 1/32, whose self attention is linear but for the first and last two blocks.
++// The references go through the down wing too and stand behind the picture's tokens. Its latent is TAEF2's (32 channels at 1/8) times 1.137;
++// outside this file it is the engine's packed one, 128 channels at 1/16.
++namespace DreamLite2 {
++    constexpr int REF_T_STEP = 10;
++
++    struct DreamLite2Config {
++        int64_t channels    = 32;
++        int64_t wing        = 384;
++        int64_t hidden      = 1152;
++        int64_t head_dim    = 32;
++        int64_t cross_dim   = 72;
++        int64_t mlp         = 2880;
++        int64_t caption     = 1024;
++        int64_t wing_mlp    = 1152;
++        int64_t depth       = 0;
++        int64_t depth_full  = 0;  // as many before the linear blocks as after them
++        int64_t wing_blocks = 0;
++
++        static DreamLite2Config detect_from_weights(const String2TensorStorage& weights, const std::string& prefix) {
++            DreamLite2Config c;
++            auto find = [&](const std::string& name) -> const TensorStorage& {
++                auto it = weights.find(prefix + "." + name);
++                if (it == weights.end()) {
++                    throw std::runtime_error("DreamLite2: missing weight " + prefix + "." + name);
++                }
++                return it->second;
++            };
++            c.channels  = find("dl2_patch_embed.weight").ne[2];
++            c.wing      = find("dl2_patch_embed.weight").ne[3];
++            c.wing_mlp  = find("dl2_down_blocks_L0.0.pw1.weight").ne[1];
++            c.caption   = find("caption_projection.linear_1.weight").ne[0];
++            c.hidden    = find("transformer_blocks.0.attn1.to_q.weight").ne[1];
++            c.head_dim  = find("transformer_blocks.0.attn1.norm_q.weight").ne[0];
++            c.cross_dim = find("transformer_blocks.0.attn2.norm_q.weight").ne[0];
++            c.mlp       = find("transformer_blocks.0.ff.fc1.weight").ne[1];
++            auto count  = [&](const std::string& list, const std::string& leaf) {
++                int64_t n = 0;
++                while (weights.count(prefix + "." + list + "." + std::to_string(n) + "." + leaf)) {
++                    ++n;
++                }
++                return n;
++            };
++            c.depth       = count("transformer_blocks", "attn1.to_q.weight");
++            c.depth_full  = count("full_attention_blocks_before", "attn1.to_q.weight");
++            c.wing_blocks = count("dl2_down_blocks_L0", "pw1.weight");
++            // The base model (20 steps) has guidance and other sizes: not this one.
++            if (c.channels != 32 || c.head_dim != 32 || c.hidden % c.head_dim != 0 || c.hidden % c.cross_dim != 0 ||
++                c.depth_full != count("full_attention_blocks_after", "attn1.to_q.weight") || c.wing_blocks != count("dl2_up_blocks_L1", "pw1.weight")) {
++                throw std::runtime_error("DreamLite2: unsupported checkpoint configuration");
++            }
++            LOG_VERBOSE("dreamlite2: hidden = %" PRId64 ", depth = %" PRId64 " + 2 x %" PRId64 ", wing = %" PRId64 " x %" PRId64,
++                        c.hidden, c.depth, c.depth_full, c.wing, c.wing_blocks);
++            return c;
++        }
++    };
++
++    template <typename Block, typename Blocks, typename... Args>
++    static ggml_tensor* run(const Blocks& blocks, const std::string& name, GGMLRunnerContext* ctx, Args... args) {
++        return std::dynamic_pointer_cast<Block>(blocks.at(name))->forward(ctx, args...);
++    }
++
++    // The wings keep a picture as [1, H, W, C], channels first in memory: a 1x1 convolution is then a matrix product and nothing is turned around it.
++    static ggml_tensor* channels_first(ggml_context* c, ggml_tensor* x) {  // [1, C, H, W] to [1, H, W, C]
++        return ggml_cont(c, ggml_permute(c, x, 1, 2, 0, 3));
++    }
++
++    static ggml_tensor* channels_last(ggml_context* c, ggml_tensor* x) {
++        return ggml_cont(c, ggml_permute(c, x, 2, 0, 1, 3));
++    }
++
++    // A convolution whose steps do not overlap (1x1, or 2x2 by 2 on a patchified picture), or a depthwise one.
++    struct WingConv : public GGMLBlock {
++        int64_t in, out;
++        int size;
++        bool depthwise;
++        std::string prefix;
++
++        WingConv(int64_t in, int64_t out, int size = 1, bool depthwise = false)
++            : in(in), out(out), size(size), depthwise(depthwise) {}
++
++        void init_params(ggml_context* ctx, const String2TensorStorage& = {}, const std::string prefix = "") override {
++            this->prefix     = prefix;
++            params["weight"] = ggml_new_tensor_4d(ctx, GGML_TYPE_F16, size, size, depthwise ? 1 : in, out);
++            params["bias"]   = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, out);
++        }
++
++        ggml_tensor* param(GGMLRunnerContext* ctx, const std::string& name) {
++            auto w = params[name];
++            return ctx->weight_adapter ? ctx->weight_adapter->patch_weight(ctx->ggml_ctx, ctx->backend, w, prefix + name) : w;
++        }
++
++        ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x) {
++            auto c = ctx->ggml_ctx;
++            auto w = param(ctx, "weight");
++            if (!depthwise) {
++                x = ggml_mul_mat(c, ggml_reshape_2d(c, w, in * size * size, out), x);
++            } else {
++                auto k = ggml_cont(c, ggml_permute(c, ggml_cast(c, w, GGML_TYPE_F32), 2, 3, 1, 0));
++                auto y = ggml_conv_2d_dw_direct(c, ggml_permute(c, k, 3, 2, 0, 1), ggml_permute(c, x, 2, 0, 1, 3), 1, 1, size / 2, size / 2, 1, 1);
++                if (ctx->backend == nullptr || ggml_backend_supports_op(ctx->backend, y)) {
++                    x = ggml_permute(c, y, 1, 2, 0, 3);
++                } else {
++                    x = channels_first(c, ggml_conv_2d_dw(c, w, channels_last(c, x), 1, 1, size / 2, size / 2, 1, 1));
++                }
++            }
++            return ggml_add(c, x, param(ctx, "bias"));
++        }
++    };
++
++    struct WingBlock : public GGMLBlock {
++        WingBlock(const DreamLite2Config& c) {
++            blocks["dwconv"] = std::make_shared<WingConv>(c.wing, c.wing, 7, true);
++            blocks["norm"]   = std::make_shared<LayerNorm>(c.wing, 1e-6f);
++            blocks["pw1"]    = std::make_shared<Linear>(c.wing, c.wing_mlp);
++            blocks["pw2"]    = std::make_shared<Linear>(c.wing_mlp, c.wing);
++            blocks["film.1"] = std::make_shared<Linear>(c.hidden, 2 * c.wing);
++        }
++
++        // film: the activated time embedding
++        ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* film) {
++            auto c    = ctx->ggml_ctx;
++            auto h    = run<WingConv>(blocks, "dwconv", ctx, x);
++            h         = run<LayerNorm>(blocks, "norm", ctx, h);
++            h         = run<Linear>(blocks, "pw1", ctx, h);
++            h         = ggml_gelu_erf(c, h);
++            h         = run<Linear>(blocks, "pw2", ctx, h);
++            auto mods = ggml_ext_chunk(c, run<Linear>(blocks, "film.1", ctx, film), 2, 0);
++            h         = ggml_add(c, ggml_add(c, h, ggml_mul(c, h, mods[0])), mods[1]);
++            return ggml_add(c, x, h);
++        }
++    };
++
++    struct Attention : public GGMLBlock {
++        int64_t head_dim;
++        int64_t heads;
++
++        Attention(int64_t dim, int64_t head_dim, bool qkv_bias)
++            : head_dim(head_dim), heads(dim / head_dim) {
++            for (const char* name : {"to_q", "to_k", "to_v"}) {
++                blocks[name] = std::make_shared<Linear>(dim, dim, qkv_bias);
++            }
++            blocks["to_out.0"] = std::make_shared<Linear>(dim, dim);
++            blocks["norm_q"]   = std::make_shared<RMSNorm>(head_dim, 1e-5f);
++            blocks["norm_k"]   = std::make_shared<RMSNorm>(head_dim, 1e-5f);
++        }
++
++        ggml_tensor* project(GGMLRunnerContext* ctx, const std::string& name, ggml_tensor* x) {
++            x = run<Linear>(blocks, name, ctx, x);
++            return ggml_reshape_4d(ctx->ggml_ctx, x, head_dim, heads, x->ne[1], 1);
++        }
++
++        ggml_tensor* cross(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* text) {
++            auto c    = ctx->ggml_ctx;
++            auto q    = run<RMSNorm>(blocks, "norm_q", ctx, project(ctx, "to_q", x));
++            auto k    = run<RMSNorm>(blocks, "norm_k", ctx, project(ctx, "to_k", text));
++            auto v    = project(ctx, "to_v", text);
++            auto flat = [&](ggml_tensor* h) { return ggml_reshape_3d(c, h, head_dim * heads, h->ne[2], 1); };
++            x         = ggml_ext_attention_ext(c, ctx->backend, flat(q), flat(k), flat(v), heads, nullptr, false, ctx->flash_attn_enabled);
++            return run<Linear>(blocks, "to_out.0", ctx, x);
++        }
++
++        // x: [heads, n, head_dim], pe: [2, n, head_dim / 2], the cosines and the sines
++        static ggml_tensor* rotate(ggml_context* c, ggml_tensor* x, ggml_tensor* pe) {
++            auto half = [&](int i) { return ggml_view_3d(c, x, x->ne[0] / 2, x->ne[1], x->ne[2], x->nb[1], x->nb[2], i * x->nb[1] / 2); };
++            auto wave = [&](int i) { return ggml_view_2d(c, pe, pe->ne[0], pe->ne[1], pe->nb[1], i * pe->nb[2]); };
++            auto a    = half(0), b = half(1), cosine = wave(0), sine = wave(1);
++            return ggml_concat(c, ggml_sub(c, ggml_mul(c, a, cosine), ggml_mul(c, b, sine)), ggml_add(c, ggml_mul(c, b, cosine), ggml_mul(c, a, sine)), 0);
++        }
++
++        static ggml_tensor* by_head(ggml_context* c, ggml_tensor* x) {  // [n, heads, head_dim] to [heads, n, head_dim], and back
++            return ggml_cont(c, ggml_permute(c, x, 0, 2, 1, 3));
++        }
++
++        // The position goes into the numerator only, as in SANA-Video.
++        ggml_tensor* linear(GGMLRunnerContext* ctx, ggml_tensor* q, ggml_tensor* k, ggml_tensor* v, ggml_tensor* pe) {
++            auto c        = ctx->ggml_ctx;
++            auto n        = q->ne[2];
++            // ELU plus one. Where a chip has no ELU: with r = relu(h), exp(h - r) + r is the same.
++            auto positive = [&](ggml_tensor* h) {
++                h      = by_head(c, h);
++                auto y = ggml_elu(c, h);
++                if (ctx->backend == nullptr || ggml_backend_supports_op(ctx->backend, y)) {
++                    return ggml_add(c, y, ggml_ext_ones(c, 1, 1, 1, 1));
++                }
++                auto r = ggml_relu(c, h);
++                return ggml_add(c, ggml_exp(c, ggml_sub(c, h, r)), r);
++            };
++            auto turned   = [&](ggml_tensor* h) { return ggml_cont(c, ggml_transpose(c, h)); };
++            q             = positive(q);
++            k             = positive(k);
++            auto kv       = ggml_mul_mat(c, turned(rotate(c, k, pe)), ggml_cont(c, ggml_permute(c, v, 1, 2, 0, 3)));  // [heads, head_dim, head_dim]
++            auto num      = ggml_mul_mat(c, kv, rotate(c, q, pe));                                                  // [heads, n, head_dim]
++            auto k_sum    = ggml_reshape_3d(c, ggml_sum_rows(c, turned(k)), head_dim, 1, heads);
++            auto den      = ggml_mul_mat(c, k_sum, q);                                                              // [heads, n, 1]
++            ggml_mul_mat_set_prec(kv, GGML_PREC_F32);
++            ggml_mul_mat_set_prec(num, GGML_PREC_F32);
++            ggml_mul_mat_set_prec(den, GGML_PREC_F32);
++            auto out = ggml_div(c, num, ggml_clamp(c, den, 1e-6f, INFINITY));
++            return ggml_reshape_3d(c, by_head(c, out), head_dim * heads, n, 1);
++        }
++
++        ggml_tensor* self(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* pe, bool full) {
++            auto q = run<RMSNorm>(blocks, "norm_q", ctx, project(ctx, "to_q", x));
++            auto k = run<RMSNorm>(blocks, "norm_k", ctx, project(ctx, "to_k", x));
++            auto v = project(ctx, "to_v", x);
++            if (full) {
++                auto c = ctx->ggml_ctx;
++                x      = ggml_ext_attention_ext(c, ctx->backend, rotate(c, by_head(c, q), pe), rotate(c, by_head(c, k), pe), v, heads, nullptr, true, ctx->flash_attn_enabled);
++            } else {
++                x = linear(ctx, q, k, v, pe);
++            }
++            return run<Linear>(blocks, "to_out.0", ctx, x);
++        }
++    };
++
++    struct TransformerBlock : public GGMLBlock {
++        int64_t dim;
++        bool full;
++
++        TransformerBlock(const DreamLite2Config& c, bool full)
++            : dim(c.hidden), full(full) {
++            blocks["attn1"]  = std::make_shared<Attention>(c.hidden, c.head_dim, false);
++            blocks["attn2"]  = std::make_shared<Attention>(c.hidden, c.cross_dim, true);
++            blocks["norm"]   = std::make_shared<LayerNorm>(c.hidden, 1e-6f, false);
++            blocks["ff.fc1"] = std::make_shared<Linear>(c.hidden, c.mlp);
++            blocks["ff.fc2"] = std::make_shared<Linear>(c.mlp, c.hidden);
++        }
++
++        void init_params(ggml_context* ctx, const String2TensorStorage& = {}, const std::string = "") override {
++            params["scale_shift_table"] = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, dim, 6);
++        }
++
++        ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* text, ggml_tensor* time, ggml_tensor* pe) {
++            auto c        = ctx->ggml_ctx;
++            auto m        = ggml_ext_chunk(c, ggml_add(c, time, params["scale_shift_table"]), 6, 1);  // shift, scale, gate; twice
++            auto modulate = [&](ggml_tensor* h, int i) {
++                h = run<LayerNorm>(blocks, "norm", ctx, h);
++                return ggml_add(c, ggml_add(c, h, ggml_mul(c, h, m[i + 1])), m[i]);
++            };
++            auto h = std::dynamic_pointer_cast<Attention>(blocks["attn1"])->self(ctx, modulate(x, 0), pe, full);
++            x      = ggml_add(c, x, ggml_mul(c, h, m[2]));
++            x      = ggml_add(c, x, std::dynamic_pointer_cast<Attention>(blocks["attn2"])->cross(ctx, x, text));
++            h      = run<Linear>(blocks, "ff.fc1", ctx, modulate(x, 3));
++            h      = run<Linear>(blocks, "ff.fc2", ctx, ggml_gelu_erf(c, h));
++            return ggml_add(c, x, ggml_mul(c, h, m[5]));
++        }
++    };
++
++    struct DreamLite2Model : public GGMLBlock {
++        DreamLite2Config config;
++
++        static std::shared_ptr<GGMLBlock> point(int64_t in, int64_t out) {
++            return std::make_shared<WingConv>(in, out);
++        }
++
++        DreamLite2Model(const DreamLite2Config& c)
++            : config(c) {
++            blocks["dl2_patch_embed"]                         = point(c.channels, c.wing);
++            blocks["dl2_unpatch"]                             = point(c.wing, c.channels);
++            blocks["dl2_time_mlp.1"]                          = std::make_shared<Linear>(256, c.hidden);
++            blocks["dl2_time_mlp.3"]                          = std::make_shared<Linear>(c.hidden, c.hidden);
++            blocks["time_embed.emb.timestep_embedder.linear_1"] = std::make_shared<Linear>(256, c.hidden);
++            blocks["time_embed.emb.timestep_embedder.linear_2"] = std::make_shared<Linear>(c.hidden, c.hidden);
++            blocks["time_embed.linear"]                       = std::make_shared<Linear>(c.hidden, 6 * c.hidden);
++            blocks["caption_projection.linear_1"]             = std::make_shared<Linear>(c.caption, c.hidden);
++            blocks["caption_projection.linear_2"]             = std::make_shared<Linear>(c.hidden, c.hidden);
++            blocks["caption_norm"]                            = std::make_shared<RMSNorm>(c.hidden, 1e-5f);
++            for (int level = 0; level < 2; ++level) {
++                const std::string l = std::to_string(level);
++                blocks["dl2_downsample" + l + ".0"] = std::make_shared<GroupNorm>(32, c.wing);
++                blocks["dl2_downsample" + l + ".1"] = std::make_shared<WingConv>(c.wing, level == 0 ? c.wing : c.hidden, 2);
++                blocks["dl2_upsample" + l + ".0"]   = point(level == 0 ? c.wing : c.hidden, 4 * c.wing);
++                for (int64_t i = 0; i < c.wing_blocks; ++i) {
++                    const std::string n                     = "_L" + l + "." + std::to_string(i);
++                    blocks["dl2_down_blocks" + n]           = std::make_shared<WingBlock>(c);
++                    blocks["dl2_up_blocks" + n]             = std::make_shared<WingBlock>(c);
++                    blocks["dl2_skip_fuse" + n]             = point(2 * c.wing, c.wing);
++                }
++            }
++            for (int64_t i = 0; i < c.depth; ++i) {
++                blocks["transformer_blocks." + std::to_string(i)] = std::make_shared<TransformerBlock>(c, false);
++            }
++            for (int64_t i = 0; i < c.depth_full; ++i) {
++                blocks["full_attention_blocks_before." + std::to_string(i)] = std::make_shared<TransformerBlock>(c, true);
++                blocks["full_attention_blocks_after." + std::to_string(i)]  = std::make_shared<TransformerBlock>(c, true);
++            }
++        }
++
++        // A packed latent, [1, 128, H/16, W/16], to the transformer's tokens; the wing's own pictures are kept for the way up when asked.
++        ggml_tensor* down(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* film, std::vector<ggml_tensor*>* skips) {
++            auto c = ctx->ggml_ctx;
++            x      = run<WingConv>(blocks, "dl2_patch_embed", ctx, channels_first(c, unpatchify(c, x, 2)));
++            for (int level = 0; level < 2; ++level) {
++                const std::string l = std::to_string(level);
++                for (int64_t i = 0; i < config.wing_blocks; ++i) {
++                    x = run<WingBlock>(blocks, "dl2_down_blocks_L" + l + "." + std::to_string(i), ctx, x, film);
++                    if (skips) {
++                        skips->push_back(x);
++                    }
++                }
++                x = run<GroupNorm>(blocks, "dl2_downsample" + l + ".0", ctx, channels_last(c, x), false);
++                x = run<WingConv>(blocks, "dl2_downsample" + l + ".1", ctx, channels_first(c, patchify(c, x, 2)));
++            }
++            return ggml_reshape_3d(c, x, x->ne[0], x->ne[1] * x->ne[2], 1);
++        }
++
++        ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* t, ggml_tensor* text, const std::vector<ggml_tensor*>& refs, ggml_tensor* pe) {
++            auto c       = ctx->ggml_ctx;
++            auto linear  = [&](const std::string& name, ggml_tensor* h) { return run<Linear>(blocks, name, ctx, h); };
++            auto basis   = ggml_ext_timestep_embedding(c, t, 256);
++            auto film    = ggml_silu(c, linear("dl2_time_mlp.3", ggml_silu(c, linear("dl2_time_mlp.1", basis))));
++            auto time    = linear("time_embed.emb.timestep_embedder.linear_2", ggml_silu(c, linear("time_embed.emb.timestep_embedder.linear_1", basis)));
++            time         = ggml_reshape_2d(c, linear("time_embed.linear", ggml_silu(c, time)), config.hidden, 6);
++            text         = ggml_norm(c, text, 1e-6f);
++            text         = linear("caption_projection.linear_2", ggml_gelu(c, linear("caption_projection.linear_1", text)));
++            text         = run<RMSNorm>(blocks, "caption_norm", ctx, text);
++            const auto w = x->ne[0] / 2, h = x->ne[1] / 2;
++            std::vector<ggml_tensor*> skips;
++            x = down(ctx, x, film, &skips);
++            for (auto ref : refs) {
++                x = ggml_concat(c, x, down(ctx, ref, film, nullptr), 1);
++            }
++            auto chain = [&](const std::string& list, int64_t n) {
++                for (int64_t i = 0; i < n; ++i) {
++                    const std::string name = list + "." + std::to_string(i);
++                    x                      = run<TransformerBlock>(blocks, name, ctx, x, text, time, pe);
++                    sd::ggml_graph_cut::mark_graph_cut(x, "dreamlite2." + name, "x");
++                }
++            };
++            chain("full_attention_blocks_before", config.depth_full);
++            chain("transformer_blocks", config.depth);
++            chain("full_attention_blocks_after", config.depth_full);
++            x = ggml_view_3d(c, x, config.hidden, w, h, x->nb[1], x->nb[1] * w, 0);
++            for (int level = 1; level >= 0; --level) {
++                const std::string l = std::to_string(level);
++                x                   = channels_first(c, unpatchify(c, channels_last(c, run<WingConv>(blocks, "dl2_upsample" + l + ".0", ctx, x)), 2));  // a pixel shuffle
++                for (int64_t i = 0; i < config.wing_blocks; ++i) {
++                    const std::string n = "_L" + l + "." + std::to_string(i);
++                    x                   = run<WingConv>(blocks, "dl2_skip_fuse" + n, ctx, ggml_concat(c, x, skips.back(), 0));
++                    skips.pop_back();
++                    x = run<WingBlock>(blocks, "dl2_up_blocks" + n, ctx, x, film);
++                }
++            }
++            return patchify(c, channels_last(c, run<WingConv>(blocks, "dl2_unpatch", ctx, x)), 2);
++        }
++    };
++
++    // Three axes over half a head, 4 + 6 + 6: which picture, row, column.
++    inline void angles(std::vector<float>& out, int64_t picture, int64_t height, int64_t width) {
++        for (int64_t y = 0; y < height; ++y) {
++            for (int64_t x = 0; x < width; ++x) {
++                const std::pair<int64_t, int> axes[] = {{picture, 4}, {y, 6}, {x, 6}};
++                for (const auto& [position, dims] : axes) {
++                    for (int i = 0; i < dims; ++i) {
++                        out.push_back(static_cast<float>(position) / std::pow(10000.f, static_cast<float>(i) / dims));
++                    }
++                }
++            }
++        }
++    }
++
++    struct DreamLite2Runner : public DiffusionModelRunner {
++        DreamLite2Config config;
++        DreamLite2Model model;
++        std::vector<float> pe_data;
++
++        DreamLite2Runner(ggml_backend_t backend, const String2TensorStorage& weights, const std::string& prefix, std::shared_ptr<RunnerWeightManager> weight_manager = nullptr)
++            : DiffusionModelRunner(backend, prefix, weight_manager),
++              config(DreamLite2Config::detect_from_weights(weights, prefix)),
++              model(config) {
++            model.init(params_ctx, weights, prefix);
++        }
++
++        std::string get_desc() override { return "DreamLite2"; }
++
++        void get_param_tensors(std::map<std::string, ggml_tensor*>& tensors, const std::string& prefix) override {
++            model.get_param_tensors(tensors, prefix);
++        }
++
++        sd::Tensor<float> compute(int n_threads, const DiffusionParams& inputs) override {
++            if (!inputs.x || !inputs.timesteps || !inputs.context) {
++                LOG_ERROR("DreamLite2 needs a picture, a time and its text");
++                return {};
++            }
++            const auto& shape = inputs.x->shape();
++            if (shape[0] % 2 != 0 || shape[1] % 2 != 0 || shape[2] != 4 * config.channels || (shape.size() > 3 && shape[3] != 1)) {
++                LOG_ERROR("DreamLite2 draws one picture whose sides are multiples of 32");
++                return {};
++            }
++            auto get_graph = [&]() {
++                auto gf = new_graph_custom(16384);
++                auto x  = make_input(*inputs.x);
++                auto t  = make_input(*inputs.timesteps);
++                auto y  = make_input(*inputs.context);
++                pe_data.clear();
++                angles(pe_data, 0, x->ne[1] / 2, x->ne[0] / 2);
++                std::vector<ggml_tensor*> refs;
++                if (inputs.ref_latents != nullptr && inputs.ref_image_params.pass_to_dit) {
++                    for (const auto& ref : *inputs.ref_latents) {
++                        auto r = make_input(ref);
++                        GGML_ASSERT(r->ne[0] % 2 == 0 && r->ne[1] % 2 == 0 && r->ne[2] == x->ne[2]);
++                        refs.push_back(r);
++                        angles(pe_data, REF_T_STEP * static_cast<int64_t>(refs.size()), r->ne[1] / 2, r->ne[0] / 2);
++                    }
++                }
++                const size_t n = pe_data.size();
++                pe_data.resize(2 * n);
++                for (size_t i = 0; i < n; ++i) {
++                    pe_data[n + i] = std::sin(pe_data[i]);
++                    pe_data[i]     = std::cos(pe_data[i]);
++                }
++                auto pe = ggml_new_tensor_3d(compute_ctx, GGML_TYPE_F32, config.head_dim / 2, 2 * n / config.head_dim, 2);
++                set_backend_tensor_data(pe, pe_data.data());
++                auto ctx = get_context();
++                ggml_build_forward_expand(gf, model.forward(&ctx, x, t, y, refs, pe));
++                return gf;
++            };
++            return restore_trailing_singleton_dims(GGMLRunner::compute(get_graph, n_threads, false), inputs.x->dim());
++        }
++    };
++}  // namespace DreamLite2
++
++#endif  // __SD_MODEL_DIFFUSION_DREAMLITE2_HPP__
+diff --git a/src/model/diffusion/model.hpp b/src/model/diffusion/model.hpp
+index 39fb85c..678e80a 100644
+--- a/src/model/diffusion/model.hpp
++++ b/src/model/diffusion/model.hpp
+@@ -73,6 +73,8 @@ const std::unordered_map<std::string, RefImageParams> REF_IMAGE_PRESETS = {
+     {"cosmos_reference", {false, true, Rope::RefIndexMode::INCREASE, false, false, -1, RefImageResizeMode::NONE, -1, -1}},
+     // nightmare (dit/047): MOSS-Image edit LoRAs (chinoll/Moss-Image-Edit): references to the DiT only, at t = 0.
+     {"moss_edit", {false, true, Rope::RefIndexMode::FIXED, true, true, -1, RefImageResizeMode::NONE, -1, -1}},
++    // nightmare (dit/360): DreamLite2: to the DiT only, each with as many tokens as the picture.
++    {"dreamlite2", {false, true, Rope::RefIndexMode::INCREASE, false, true, -1, RefImageResizeMode::NONE, -1, -1, true}},
+ };
+ 
+ struct UNetDiffusionExtra {
+diff --git a/src/model/vae/tae.hpp b/src/model/vae/tae.hpp
+index 30be58a..f5bdec5 100644
+--- a/src/model/vae/tae.hpp
++++ b/src/model/vae/tae.hpp
+@@ -807,6 +807,11 @@ struct TinyImageAutoEncoder : public VAE {
+         return "taesd";
+     }
+ 
++    // nightmare (dit/360): DreamLite2 was trained on TAEF2's latents times 1.137 (its spread made 1)
++    float latent_scale() const {
++        return version == VERSION_DREAMLITE2 ? 1.137f : 1.f;
++    }
++
+     void get_param_tensors(std::map<std::string, ggml_tensor*>& tensors) override {
+         taesd.get_param_tensors(tensors, weight_prefix);
+     }
+@@ -817,11 +822,11 @@ struct TinyImageAutoEncoder : public VAE {
+     }
+ 
+     sd::Tensor<float> diffusion_to_vae_latents(const sd::Tensor<float>& latents) override {
+-        return latents;
++        return latent_scale() == 1.f ? latents : latents * (1.f / latent_scale());
+     }
+ 
+     sd::Tensor<float> vae_to_diffusion_latents(const sd::Tensor<float>& latents) override {
+-        return latents;
++        return latent_scale() == 1.f ? latents : latents * latent_scale();
+     }
+ 
+     int get_encoder_output_channels(int input_channels) {
+diff --git a/src/model_loader.cpp b/src/model_loader.cpp
+index 24f32bf..d377dea 100644
+--- a/src/model_loader.cpp
++++ b/src/model_loader.cpp
+@@ -425,6 +425,10 @@ SDVersion ModelLoader::get_sd_version() const {
+         return VERSION_FIBO2;
+     }
+ 
++    if (tensor_storage_map.count("model.diffusion_model.dl2_patch_embed.weight")) {
++        return VERSION_DREAMLITE2;
++    }
++
+     if (tensor_storage_map.find("model.diffusion_model.emb_in.image.weight") != tensor_storage_map.end() &&
+         tensor_storage_map.find("model.diffusion_model.txt_mode_blocks.0.q_proj.weight") != tensor_storage_map.end()) {
+         return VERSION_FLUX3;
+diff --git a/src/name_conversion.cpp b/src/name_conversion.cpp
+index 5d7db5b..317d554 100644
+--- a/src/name_conversion.cpp
++++ b/src/name_conversion.cpp
+@@ -1600,7 +1600,7 @@ std::string convert_tensor_name(std::string name, SDVersion version) {
+ 
+     replace_with_prefix_map(name, prefix_map);
+ 
+-    if (version == VERSION_MOSS_IMAGE) {
++    if (version == VERSION_MOSS_IMAGE || version == VERSION_DREAMLITE2) {
+         const std::string te_prefix = "text_encoders.llm.";
+         if (starts_with(name, te_prefix + "blk.")) {
+             static const std::vector<std::pair<std::string, std::string>> qwen35_name_map = {
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index bed56a9..b812b2d 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -113,6 +113,7 @@ const char* model_version_to_str[] = {
+     "Fibo-2.0",
+     "MiniMax-H3-Image",
+     "Ideogram 4.6",
++    "DreamLite2",
+ };
+ 
+ static_assert(VERSION_COUNT == sizeof(model_version_to_str) / sizeof(model_version_to_str[0]),
+@@ -1309,7 +1310,8 @@ bool StableDiffusionGGML::build_denoiser() {
+                    sd_version_is_ideogram4(version) ||
+                    version == VERSION_IRIS ||
+                    version == VERSION_MOSS_IMAGE ||
+-                   version == VERSION_FIBO2) {
++                   version == VERSION_FIBO2 ||
++                   version == VERSION_DREAMLITE2) {
+             pred_type = FLOW_PRED;
+             if (sd_version_is_wan(version) || version == VERSION_MOSS_IMAGE) {
+                 default_flow_shift = 5.f;
+@@ -2956,7 +2958,7 @@ int StableDiffusionGGML::get_diffusion_model_down_factor() {
+     if (sd_version_is_dit(version)) {
+         if (version == VERSION_IRIS) {
+             down_factor = 16;
+-        } else if (version == VERSION_QWEN_IMAGE_2_1 || sd_version_is_wan(version) || sd_version_is_lingbot_video(version) || sd_version_is_minimax_h3(version)) {
++        } else if (version == VERSION_DREAMLITE2 || version == VERSION_QWEN_IMAGE_2_1 || sd_version_is_wan(version) || sd_version_is_lingbot_video(version) || sd_version_is_minimax_h3(version)) {
+             down_factor = 2;
+         } else {
+             down_factor = 1;
+@@ -3402,6 +3404,8 @@ std::string StableDiffusionGGML::get_default_ref_image_preset(SDVersion version)
+         return "cosmos_reference";
+     } else if (version == VERSION_MOSS_IMAGE) {
+         return "moss_edit";
++    } else if (version == VERSION_DREAMLITE2) {
++        return "dreamlite2";
+     }
+     return "default";
+ }
+diff --git a/src/pipeline/image.cpp b/src/pipeline/image.cpp
+index f667334..0a5de6e 100644
+--- a/src/pipeline/image.cpp
++++ b/src/pipeline/image.cpp
+@@ -380,7 +380,31 @@ namespace sd::pipeline {
+                     }
+                     return out;
+                 };
+-                auto resized_ref_img = ref_image_params.vae_center_crop && sd_version_is_krea2(sd->version) ? krea2_fit(ref_images[i])
++                // nightmare (dit/360): as many tokens (32 x 32) as the picture. The first is the one being edited and takes its shape, as trained;
++                // the others keep their own as nearly as that count allows.
++                if (sd->version == VERSION_DREAMLITE2 && i > 0) {
++                    const int64_t tokens = int64_t(request->width / 32) * (request->height / 32);
++                    const double own     = std::log(double(ref_images[i].shape()[0]) / double(ref_images[i].shape()[1]));
++                    for (int64_t th = 1; th <= tokens; ++th) {
++                        if (tokens % th == 0 && std::abs(std::log(double(tokens / th) / double(th)) - own) < std::abs(std::log(vae_width / vae_height) - own)) {
++                            vae_width  = double(tokens / th * 32);
++                            vae_height = double(th * 32);
++                        }
++                    }
++                }
++                auto dreamlite2_fit = [&](const sd::Tensor<float>& in) {
++                    const std::vector<int64_t> size{static_cast<int64_t>(vae_width), static_cast<int64_t>(vae_height), in.shape()[2], in.shape()[3]};
++                    if (in.shape()[0] == size[0] && in.shape()[1] == size[1]) {
++                        return in;
++                    }
++                    auto out = sd::ops::interpolate(in, size, sd::ops::InterpolateMode::Lanczos, false, true);
++                    for (int64_t k = 0; k < out.numel(); ++k) {
++                        out[k] = std::clamp(out[k], 0.f, 1.f);
++                    }
++                    return out;
++                };
++                auto resized_ref_img = sd->version == VERSION_DREAMLITE2 ? dreamlite2_fit(ref_images[i])
++                                       : ref_image_params.vae_center_crop && sd_version_is_krea2(sd->version) ? krea2_fit(ref_images[i])
+                                        : ref_image_params.vae_center_crop
+                                            ? sd::resize_and_center_crop(ref_images[i], static_cast<int>(vae_width), static_cast<int>(vae_height))
+                                            : sd::ops::interpolate(ref_images[i],
+@@ -630,7 +654,7 @@ namespace sd::pipeline {
+         }
+ 
+         condition_params.ref_image_params = ref_image_params;
+-        condition_params.edits            = sd->version == VERSION_IDEOGRAM4_6 && !latents->ref_latents.empty();  // nightmare (dit/316)
++        condition_params.edits            = (sd->version == VERSION_IDEOGRAM4_6 || sd->version == VERSION_DREAMLITE2) && !latents->ref_latents.empty();  // nightmare (dit/316)
+ 
+         sd->prepare_generation_extensions(request->pm_params,
+                                           request->pulid_params,
+diff --git a/src/pipeline/model_builders.cpp b/src/pipeline/model_builders.cpp
+index 87cde1c..8d49ea7 100644
+--- a/src/pipeline/model_builders.cpp
++++ b/src/pipeline/model_builders.cpp
+@@ -12,6 +12,7 @@
+ #include "model/diffusion/anima.hpp"
+ #include "model/diffusion/boogu.hpp"
+ #include "model/diffusion/control.hpp"
++#include "model/diffusion/dreamlite2.hpp"
+ #include "model/diffusion/ernie_image.hpp"
+ #include "model/diffusion/fibo2.hpp"
+ #include "model/diffusion/flux.hpp"
+@@ -389,6 +390,11 @@ namespace sd::model_builders {
+                                                                tensor_storage_map, version, "", false, weight_manager);
+             result.diffusion   = std::make_shared<Iris::IrisRunner>(ctx.backends.runtime_backend(SDBackendModule::DIFFUSION),
+                                                                   tensor_storage_map, "model.diffusion_model", weight_manager);
++        } else if (version == VERSION_DREAMLITE2) {
++            result.conditioner = std::make_shared<LLMEmbedder>(ctx.backends.runtime_backend(SDBackendModule::TE),
++                                                               tensor_storage_map, version, "", false, weight_manager);
++            result.diffusion   = std::make_shared<DreamLite2::DreamLite2Runner>(ctx.backends.runtime_backend(SDBackendModule::DIFFUSION),
++                                                                              tensor_storage_map, "model.diffusion_model", weight_manager);
+         } else if (version == VERSION_MOSS_IMAGE) {
+             result.conditioner = std::make_shared<LLMEmbedder>(ctx.backends.runtime_backend(SDBackendModule::TE),
+                                                                tensor_storage_map, version, "", false, weight_manager);
+diff --git a/src/pipeline/request.cpp b/src/pipeline/request.cpp
+index 0a4473e..8cbc5d9 100644
+--- a/src/pipeline/request.cpp
++++ b/src/pipeline/request.cpp
+@@ -65,7 +65,7 @@ namespace sd::pipeline {
+             return LCM_SCHEDULER;
+         } else if (sample_method == DDIM_TRAILING_SAMPLE_METHOD) {
+             return SIMPLE_SCHEDULER;
+-        } else if (sd != nullptr && (sd_version_is_flux(sd->version) || sd->version == VERSION_QWEN_IMAGE_2_1 || sd->version == VERSION_FIBO2)) {
++        } else if (sd != nullptr && (sd_version_is_flux(sd->version) || sd->version == VERSION_QWEN_IMAGE_2_1 || sd->version == VERSION_FIBO2 || sd->version == VERSION_DREAMLITE2)) {
+             return FLUX_SCHEDULER;
+         } else if (sd != nullptr && sd_version_is_flux2(sd->version)) {
+             return FLUX2_SCHEDULER;
