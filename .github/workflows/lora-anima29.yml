@@ -1,0 +1,79 @@
+# A LoRA made for Anima 2B on Anima 2.9B (#261): each model without it, the 2B with it, the 2.9B with it as it is and with its blocks moved. To be looked at.
+# Weights and LoRAs are fetched from their authors' pages for the run only: none of them is kept or uploaded.
+name: lora-anima29
+on:
+  workflow_dispatch:
+  push:
+    branches: ["lora-anima29-*"]
+    paths: ["backend-patches/dit/tests/lora-anima29/**", ".github/workflows/lora-anima29.yml"]
+permissions:
+  contents: read
+env:
+  WORK: /tmp/work
+  ANIMA: https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files
+  BIG: https://huggingface.co/Gazingstars123/Anima-2.9B/resolve/8f07d216910cc5a39d157effab558083050be01d/Anima-2.9B-preview-v1.safetensors
+  SPEED: https://huggingface.co/AbrahamPJ/nightmare-anima-turbo-lora/resolve/main/anima29_turbo_remapped.safetensors
+  LORAS: https://huggingface.co/GAi92/anima-base-1-loras/resolve/ce5cbf89e523163ffcf481c49ea86ad8a7bf7bd5/characters
+jobs:
+  pictures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Pomni-A1_v1, prompt: "pomni, solo, standing, full body, looking at viewer, indoors, window" }
+          - { name: Hornet-A1_v1, prompt: "hornet (hollow knight), solo, standing, full body, holding needle, forest" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: The weights
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; mkdir -p "$WORK/loras"; cd "$WORK"
+          g() { curl -sSfL --retry 5 --retry-all-errors -o "$1" "$2"; }
+          P=""
+          g small.safetensors "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors" & P="$P $!"
+          g te.safetensors "$ANIMA/text_encoders/qwen_3_06b_base.safetensors" & P="$P $!"
+          g vae.safetensors "$ANIMA/vae/qwen_image_vae.safetensors" & P="$P $!"
+          g big.safetensors "$BIG" & P="$P $!"
+          g loras/speed.safetensors "$SPEED" & P="$P $!"
+          g loras/asis.safetensors "$LORAS/${{ matrix.name }}/${{ matrix.name }}.safetensors" & P="$P $!"
+          for p in $P; do wait "$p"; done
+          python3 "$GITHUB_WORKSPACE/backend-patches/dit/tests/lora-anima29/move.py" loras/asis.safetensors loras/moved.safetensors; ls -l . loras
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "lora29-${{ github.sha }}-${{ matrix.name }}", restore-keys: "lora29-" }
+      - name: The engine's tree and sd-cli
+        run: |
+          set -euo pipefail
+          sudo apt-get install -qq -y ninja-build ccache > /dev/null
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          mv app/src/main/cpp/3rdparty/stable-diffusion.cpp /tmp/sd
+          for p in $(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series"); do
+            case "$p" in
+              *.ggml.patch) patch -s -p1 -d /tmp/sd/ggml < "$GITHUB_WORKSPACE/$p" ;;
+              *.sdcpp.patch) patch -s -p1 -d /tmp/sd < "$GITHUB_WORKSPACE/$p" ;;
+            esac
+          done
+          cmake -S /tmp/sd -B /tmp/b -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON -DSD_WEBP=OFF -DSD_WEBM=OFF -DGGML_CCACHE=OFF -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON > /dev/null
+          cmake --build /tmp/b -j "$(nproc)" --target sd-cli | tail -1
+          cp "$(find /tmp/b -type f -name sd-cli | head -1)" /tmp/cli
+      - name: Five pictures of one seed
+        run: |
+          set -uo pipefail
+          cd "$WORK"; mkdir -p out; bad=0
+          go() {  # name, model, LoRA tags
+            local t0=$SECONDS
+            /tmp/cli --diffusion-model $2.safetensors --llm te.safetensors --vae vae.safetensors --type q8_0 --lora-model-dir loras -W 512 -H 768 --steps 8 --cfg-scale 1 \
+              --sampling-method euler --scheduler simple --rng cpu --diffusion-fa -t 4 -s 20270102 -p "masterpiece, best quality, ${{ matrix.prompt }}$3" -o out/$1.png > $1.log 2>&1 || { tail -25 $1.log; bad=1; }
+            echo "== $1: $((SECONDS - t0)) s"; grep -aiE 'LoRA tensors|ERROR' $1.log | cut -c1-220 | tail -6; }
+          go 1-2B-without small ""
+          go 2-2B-with small "<lora:asis:1>"
+          go 3-29-without big "<lora:speed:1>"
+          go 4-29-as-it-is big "<lora:speed:1><lora:asis:1>"
+          go 5-29-moved big "<lora:speed:1><lora:moved:1>"
+          exit $bad
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: "look-${{ matrix.name }}", path: /tmp/work/out/, retention-days: 3 }
