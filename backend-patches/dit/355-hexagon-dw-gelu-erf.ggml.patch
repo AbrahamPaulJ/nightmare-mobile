@@ -1,0 +1,383 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 7fe2ffb..81b45d1 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -7061,6 +7061,24 @@ static bool ggml_hexagon_supported_pad(const struct ggml_hexagon_session * sess,
+     GGML_UNUSED(sess);
+ }
+ 
++// nightmare dit/355: what conv2d-dw-ops.c takes
++static bool ggml_hexagon_supported_conv_2d_dw(const struct ggml_hexagon_session * sess, const struct ggml_tensor * op) {
++    const struct ggml_tensor * k = op->src[0], * x = op->src[1];
++    const int32_t * p = (const int32_t *) op->op_params;
++    const size_t pixel = x->ne[2] * sizeof(float);
++    if (k->type != GGML_TYPE_F32 || x->type != GGML_TYPE_F32 || op->type != GGML_TYPE_F32 || x->ne[2] % 32 != 0 || x->ne[3] != 1 || k->ne[2] != 1 ||
++        k->ne[0] % 2 == 0 || k->ne[1] % 2 == 0 || k->ne[0] > 15 || k->ne[1] > 15 ||
++        p[0] != 1 || p[1] != 1 || p[2] != k->ne[0] / 2 || p[3] != k->ne[1] / 2 || p[4] != 1 || p[5] != 1) {
++        return false;
++    }
++    // channels first in memory, the kernel's too
++    if (x->nb[2] != sizeof(float) || x->nb[0] != pixel || x->nb[1] != pixel * x->ne[0] || k->nb[3] != sizeof(float) || k->nb[0] != pixel || k->nb[1] != pixel * k->ne[0]) {
++        return false;
++    }
++    const size_t strip = 128 * ((k->ne[1] + 2) * (x->ne[0] + 2 * (k->ne[0] / 2)) + 2 * x->ne[0] + k->ne[0] * k->ne[1]);
++    return strip * sess->n_threads <= sess->vtcm_size;
++}
++
+ static bool ggml_hexagon_supported_cumsum(const struct ggml_hexagon_session * sess, const struct ggml_tensor * op) {
+     const struct ggml_tensor * src0 = op->src[0];
+     const struct ggml_tensor * dst  = op;
+@@ -7248,6 +7266,7 @@ static htp_op_code op_remap_to_htp(const ggml_tensor * t) {
+         case GGML_OP_ROPE:            return HTP_OP_ROPE;
+         case GGML_OP_REPEAT:          return HTP_OP_REPEAT;
+         case GGML_OP_CUMSUM:          return HTP_OP_CUMSUM;
++        case GGML_OP_CONV_2D_DW:      return HTP_OP_CONV_2D_DW;
+         case GGML_OP_FILL:            return HTP_OP_FILL;
+         case GGML_OP_DIAG:            return HTP_OP_DIAG;
+         case GGML_OP_SOLVE_TRI:       return HTP_OP_SOLVE_TRI;
+@@ -7277,6 +7296,7 @@ static htp_op_code op_remap_to_htp(const ggml_tensor * t) {
+                 case GGML_UNARY_OP_TANH:       return HTP_OP_UNARY_TANH;
+                 case GGML_UNARY_OP_ABS:        return HTP_OP_UNARY_ABS;
+                 case GGML_UNARY_OP_RELU:       return HTP_OP_UNARY_RELU;
++                case GGML_UNARY_OP_GELU_ERF:   return HTP_OP_UNARY_GELU_ERF;
+             default:
+                 break;
+             }
+@@ -8524,6 +8544,7 @@ static bool ggml_backend_hexagon_device_supports_op(ggml_backend_dev_t dev, cons
+                 case GGML_UNARY_OP_GELU:
+                 case GGML_UNARY_OP_GELU_QUICK:
+                 case GGML_UNARY_OP_RELU:
++                case GGML_UNARY_OP_GELU_ERF:
+                     supp = ggml_hexagon_supported_unary(sess, op);
+                     break;
+                 default:
+@@ -8621,6 +8642,10 @@ static bool ggml_backend_hexagon_device_supports_op(ggml_backend_dev_t dev, cons
+             supp = ggml_hexagon_supported_gated_delta_net(sess, op);
+             break;
+ 
++        case GGML_OP_CONV_2D_DW:
++            supp = ggml_hexagon_supported_conv_2d_dw(sess, op);
++            break;
++
+         case GGML_OP_CUMSUM:
+             supp = ggml_hexagon_supported_cumsum(sess, op);
+             break;
+diff --git a/src/ggml-hexagon/htp/CMakeLists.txt b/src/ggml-hexagon/htp/CMakeLists.txt
+index a0ca870..2bf5738 100644
+--- a/src/ggml-hexagon/htp/CMakeLists.txt
++++ b/src/ggml-hexagon/htp/CMakeLists.txt
+@@ -38,6 +38,7 @@ add_library(${HTP_LIB} SHARED
+     repeat-ops.c
+     ssm-conv.c
+     cumsum-ops.c
++    conv2d-dw-ops.c
+     fill-ops.c
+     concat-ops.c
+     diag-ops.c
+diff --git a/src/ggml-hexagon/htp/conv2d-dw-ops.c b/src/ggml-hexagon/htp/conv2d-dw-ops.c
+new file mode 100644
+index 0000000..e99e747
+--- /dev/null
++++ b/src/ggml-hexagon/htp/conv2d-dw-ops.c
+@@ -0,0 +1,152 @@
++// nightmare dit/355: a depthwise convolution on a picture with its channels first in memory (ggml's CWHN order), stride 1, f32.
++// Every thread takes strips of channels through the whole picture, so a strip's rows fit in little VTCM: a ring of the kernel's rows, filled by DMA one
++// row ahead, with the padding's zeros around them.
++#include <HAP_farf.h>
++#include <hexagon_protos.h>
++
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++#include <string.h>
++
++#include "hex-dma.h"
++#include "hex-profile.h"
++#include "htp-ctx.h"
++#include "htp-tensor.h"
++#include "hvx-utils.h"
++
++struct conv_dw_context {
++    struct htp_ops_context * octx;
++    uint32_t c, w, h;      // channels, width, height
++    uint32_t kw, kh;
++    uint32_t strip;        // vectors of 32 channels in a strip
++    uint32_t n_strips;
++    size_t   row_bytes;    // one padded row of a full strip
++    size_t   spad_size;    // per thread
++};
++
++static inline void conv_dw_push(dma_queue * q, void * dst, const void * src, size_t ds, size_t ss, size_t bytes, size_t rows) {
++    while (!dma_queue_push(q, dma_make_ptr(dst, src), ds, ss, bytes, rows)) {
++        dma_queue_flush(q);
++    }
++}
++
++// One row of a strip of nv vectors. rows[ky] starts at the padding's first cell.
++static void conv_dw_row(HVX_Vector * restrict out, const HVX_Vector * const * rows, const HVX_Vector * kernel, uint32_t w, uint32_t kw, uint32_t kh, uint32_t nv) {
++    for (uint32_t v = 0; v < nv; v++) {
++        uint32_t x = 0;
++        for (; x + 4 <= w; x += 4) {
++            HVX_Vector a0 = Q6_V_vzero(), a1 = Q6_V_vzero(), a2 = Q6_V_vzero(), a3 = Q6_V_vzero();
++            const HVX_Vector * k = kernel + v;
++            for (uint32_t ky = 0; ky < kh; ky++) {
++                const HVX_Vector * s = rows[ky] + (size_t) x * nv + v;
++                for (uint32_t kx = 0; kx < kw; kx++, s += nv, k += nv) {
++                    const HVX_Vector kv = *k;
++                    a0 = Q6_Vqf32_vadd_Vqf32Vqf32(a0, Q6_Vqf32_vmpy_VsfVsf(s[0], kv));
++                    a1 = Q6_Vqf32_vadd_Vqf32Vqf32(a1, Q6_Vqf32_vmpy_VsfVsf(s[nv], kv));
++                    a2 = Q6_Vqf32_vadd_Vqf32Vqf32(a2, Q6_Vqf32_vmpy_VsfVsf(s[2 * nv], kv));
++                    a3 = Q6_Vqf32_vadd_Vqf32Vqf32(a3, Q6_Vqf32_vmpy_VsfVsf(s[3 * nv], kv));
++                }
++            }
++            out[(x + 0) * nv + v] = Q6_Vsf_equals_Vqf32(a0);
++            out[(x + 1) * nv + v] = Q6_Vsf_equals_Vqf32(a1);
++            out[(x + 2) * nv + v] = Q6_Vsf_equals_Vqf32(a2);
++            out[(x + 3) * nv + v] = Q6_Vsf_equals_Vqf32(a3);
++        }
++        for (; x < w; x++) {
++            HVX_Vector a = Q6_V_vzero();
++            const HVX_Vector * k = kernel + v;
++            for (uint32_t ky = 0; ky < kh; ky++) {
++                const HVX_Vector * s = rows[ky] + (size_t) x * nv + v;
++                for (uint32_t kx = 0; kx < kw; kx++, s += nv, k += nv) {
++                    a = Q6_Vqf32_vadd_Vqf32Vqf32(a, Q6_Vqf32_vmpy_VsfVsf(*s, *k));
++                }
++            }
++            out[x * nv + v] = Q6_Vsf_equals_Vqf32(a);
++        }
++    }
++}
++
++static void conv_dw_worker(unsigned int nth, unsigned int ith, void * data) {
++    const struct conv_dw_context * d = (const struct conv_dw_context *) data;
++    struct htp_ops_context * octx = d->octx;
++    dma_queue * q = octx->ctx->dma[ith];
++    struct htp_thread_trace * trace = &octx->ctx->trace[ith];
++    const uint32_t slots = d->kh + 1, pw = d->kw / 2, ph = d->kh / 2, total = d->c / 32;
++    const size_t pixel = (size_t) d->c * sizeof(float), line = pixel * d->w;
++
++    for (uint32_t i = ith; i < d->n_strips; i += nth) {
++        const uint32_t first = i * d->strip, nv = hex_smin(d->strip, total - first);
++        const size_t sb = (size_t) nv * 128, off = (size_t) first * 128, row = sb * (d->w + 2 * pw);
++        uint8_t * base   = octx->ctx->vtcm_base + (size_t) ith * d->spad_size;
++        uint8_t * ring   = base;                                  // slots rows, then a row of zeros
++        uint8_t * zero   = ring + (size_t) slots * d->row_bytes;
++        uint8_t * out    = zero + d->row_bytes;                   // two rows
++        uint8_t * kernel = out + 2 * (size_t) d->w * d->strip * 128;
++        const uint8_t * src = (const uint8_t *) octx->src[1]->data + off;
++        uint8_t *       dst = (uint8_t *) octx->dst->data + off;
++
++        HVX_Vector * z = (HVX_Vector *) ring;
++        for (size_t n = (size_t) (slots + 1) * d->row_bytes / 128; n > 0; n--) {
++            *z++ = Q6_V_vzero();
++        }
++        conv_dw_push(q, kernel, (const uint8_t *) octx->src[0]->data + off, sb, pixel, sb, (size_t) d->kw * d->kh);
++        for (uint32_t y = 0; y <= ph && y < d->h; y++) {
++            conv_dw_push(q, ring + (size_t) (y % slots) * row + pw * sb, src + y * line, sb, pixel, sb, d->w);
++        }
++        dma_queue_flush(q);
++
++        for (uint32_t y = 0; y < d->h; y++) {
++            uint8_t * to = out + (size_t) (y & 1) * d->w * sb;
++            if (y > 0) {
++                conv_dw_push(q, dst + (y - 1) * line, out + (size_t) ((y - 1) & 1) * d->w * sb, pixel, sb, sb, d->w);
++            }
++            const uint32_t next = y + ph + 1;
++            if (next < d->h) {
++                conv_dw_push(q, ring + (size_t) (next % slots) * row + pw * sb, src + next * line, sb, pixel, sb, d->w);
++            }
++            const HVX_Vector * rows[16];
++            for (uint32_t ky = 0; ky < d->kh; ky++) {
++                const int32_t at = (int32_t) (y + ky) - (int32_t) ph;
++                rows[ky] = (const HVX_Vector *) (at < 0 || at >= (int32_t) d->h ? zero : ring + (size_t) ((uint32_t) at % slots) * row);
++            }
++            htp_trace_event_start(trace, HTP_TRACE_EVT_HVX_COMP, (uint16_t) y);
++            conv_dw_row((HVX_Vector *) to, rows, (const HVX_Vector *) kernel, d->w, d->kw, d->kh, nv);
++            htp_trace_event_stop(trace, HTP_TRACE_EVT_HVX_COMP, (uint16_t) y);
++            dma_queue_flush(q);
++        }
++        conv_dw_push(q, dst + (d->h - 1) * line, out + (size_t) ((d->h - 1) & 1) * d->w * sb, pixel, sb, sb, d->w);
++        dma_queue_flush(q);
++    }
++}
++
++int op_conv_2d_dw(struct htp_ops_context * octx) {
++    const struct htp_tensor * k = octx->src[0], * x = octx->src[1], * dst = octx->dst;
++    if (k->type != HTP_TYPE_F32 || x->type != HTP_TYPE_F32 || dst->type != HTP_TYPE_F32) {
++        return HTP_STATUS_NO_SUPPORT;
++    }
++    struct conv_dw_context d = { .octx = octx, .c = x->ne[2], .w = x->ne[0], .h = x->ne[1], .kw = k->ne[0], .kh = k->ne[1] };
++    const int32_t * p = octx->op_params;
++    const size_t pixel = (size_t) d.c * sizeof(float);
++    if (d.c == 0 || d.c % 32 || d.w == 0 || d.h == 0 || !(d.kw & 1) || !(d.kh & 1) || d.kw > 15 || d.kh > 15 || x->ne[3] != 1 || k->ne[2] != 1 || k->ne[3] != d.c ||
++        p[0] != 1 || p[1] != 1 || p[2] != (int32_t) (d.kw / 2) || p[3] != (int32_t) (d.kh / 2) || p[4] != 1 || p[5] != 1 ||
++        x->nb[2] != 4 || x->nb[0] != pixel || x->nb[1] != pixel * d.w || dst->nb[2] != 4 || dst->nb[0] != pixel || dst->nb[1] != pixel * d.w ||
++        dst->ne[0] != d.w || dst->ne[1] != d.h || dst->ne[2] != d.c || k->nb[3] != 4 || k->nb[0] != pixel || k->nb[1] != pixel * d.kw) {
++        return HTP_STATUS_NO_SUPPORT;
++    }
++    if (octx->flags & HTP_OPFLAGS_SKIP_COMPUTE) {
++        return HTP_STATUS_OK;
++    }
++    const uint32_t total = d.c / 32, nth = octx->n_threads;
++    const size_t per_vector = 128 * ((size_t) (d.kh + 2) * (d.w + 2 * (d.kw / 2)) + 2 * (size_t) d.w + (size_t) d.kw * d.kh);
++    d.strip = hex_smin((total + nth - 1) / nth, (uint32_t) (octx->ctx->vtcm_size / nth / per_vector));
++    if (d.strip == 0) {
++        return HTP_STATUS_VTCM_TOO_SMALL;
++    }
++    d.n_strips  = (total + d.strip - 1) / d.strip;
++    d.row_bytes = (size_t) d.strip * 128 * (d.w + 2 * (d.kw / 2));
++    d.spad_size = (size_t) d.strip * per_vector;
++    work_queue_run(octx->ctx->work_queue, conv_dw_worker, &d, nth);
++    asm volatile("syncht" ::: "memory");
++    return HTP_STATUS_OK;
++}
+diff --git a/src/ggml-hexagon/htp/htp-ctx.h b/src/ggml-hexagon/htp/htp-ctx.h
+index 1c559de..e877b3e 100644
+--- a/src/ggml-hexagon/htp/htp-ctx.h
++++ b/src/ggml-hexagon/htp/htp-ctx.h
+@@ -185,6 +185,7 @@ int op_repeat(struct htp_ops_context * octx);
+ int op_argsort(struct htp_ops_context * octx);
+ int op_ssm_conv(struct htp_ops_context * octx);
+ int op_cumsum(struct htp_ops_context * octx);
++int op_conv_2d_dw(struct htp_ops_context * octx);
+ int op_fill(struct htp_ops_context * octx);
+ int op_concat(struct htp_ops_context * octx);
+ int op_diag(struct htp_ops_context * octx);
+diff --git a/src/ggml-hexagon/htp/htp-ops.h b/src/ggml-hexagon/htp/htp-ops.h
+index e08db60..8945393 100644
+--- a/src/ggml-hexagon/htp/htp-ops.h
++++ b/src/ggml-hexagon/htp/htp-ops.h
+@@ -120,6 +120,8 @@ enum htp_op_code {
+     HTP_OP_GLU_SITU,  // nightmare dit/118; appended, so an older skel's numbering is unchanged
+     HTP_OP_QKNORM_ROPE_HALF,  // nightmare dit/119; appended (split-half pairs, qknorm-rope-ops.c)
+     HTP_OP_MUL_MAT_EX,        // nightmare dit/120; appended (a linear with its LoRAs, hmx-mm-ex.h)
++    HTP_OP_UNARY_GELU_ERF,    // nightmare dit/355; appended (the exact GELU)
++    HTP_OP_CONV_2D_DW,        // nightmare dit/355; appended (depthwise, channels first, conv2d-dw-ops.c)
+ 
+     HTP_OP_INVALID
+ };
+diff --git a/src/ggml-hexagon/htp/main.c b/src/ggml-hexagon/htp/main.c
+index 9450cd5..e459148 100644
+--- a/src/ggml-hexagon/htp/main.c
++++ b/src/ggml-hexagon/htp/main.c
+@@ -892,6 +892,7 @@ static int execute_op(struct htp_ops_context * octx) {
+         case HTP_OP_UNARY_ABS:
+         case HTP_OP_UNARY_LOG:
+         case HTP_OP_UNARY_RELU:
++        case HTP_OP_UNARY_GELU_ERF:
+         case HTP_OP_L2_NORM:
+             return op_unary(octx);
+ 
+@@ -936,6 +937,9 @@ static int execute_op(struct htp_ops_context * octx) {
+         case HTP_OP_CUMSUM:
+             return op_cumsum(octx);
+ 
++        case HTP_OP_CONV_2D_DW:
++            return op_conv_2d_dw(octx);
++
+         case HTP_OP_FILL:
+             return op_fill(octx);
+ 
+diff --git a/src/ggml-hexagon/htp/unary-ops.c b/src/ggml-hexagon/htp/unary-ops.c
+index cb82bfa..8ce697e 100644
+--- a/src/ggml-hexagon/htp/unary-ops.c
++++ b/src/ggml-hexagon/htp/unary-ops.c
+@@ -466,6 +466,45 @@ static void gelu_f32(const float * restrict src,
+     }
+ }
+ 
++// nightmare dit/355: the exact gelu, x * Phi(x) = relu(x) - |x| * (1 - Phi(|x|)), the tail as in Abramowitz and Stegun 7.1.26:
++// 1 - erf(z) = (a1 t + .. + a5 t^5) exp(-z^2), t = 1 / (1 + p z), z = |x| / sqrt(2). Past |x| = 13 the tail is nothing.
++static inline HVX_Vector hvx_vec_gelu_erf_f32(HVX_Vector x) {
++    const HVX_Vector a   = Q6_Vsf_vmin_VsfVsf(Q6_V_vand_VV(x, Q6_V_vsplat_R(0x7fffffff)), hvx_vec_splat_f32(13.0f));
++    const HVX_Vector one = hvx_vec_splat_f32(1.0f);
++    const HVX_Vector t   = hvx_vec_inverse_f32(hvx_vec_add_f32_f32(one, hvx_vec_mul_f32_f32(a, hvx_vec_splat_f32(0.3275911f * 0.70710678f))));
++    HVX_Vector y = hvx_vec_splat_f32(0.5f * 1.061405429f);
++    y = hvx_vec_add_f32_f32(hvx_vec_mul_f32_f32(y, t), hvx_vec_splat_f32(0.5f * -1.453152027f));
++    y = hvx_vec_add_f32_f32(hvx_vec_mul_f32_f32(y, t), hvx_vec_splat_f32(0.5f * 1.421413741f));
++    y = hvx_vec_add_f32_f32(hvx_vec_mul_f32_f32(y, t), hvx_vec_splat_f32(0.5f * -0.284496736f));
++    y = hvx_vec_add_f32_f32(hvx_vec_mul_f32_f32(y, t), hvx_vec_splat_f32(0.5f * 0.254829592f));
++    y = hvx_vec_mul_f32_f32(hvx_vec_mul_f32_f32(y, t), a);
++    y = hvx_vec_mul_f32_f32(y, hvx_vec_exp_f32(hvx_vec_mul_f32_f32(hvx_vec_mul_f32_f32(a, a), hvx_vec_splat_f32(-0.5f))));
++    return hvx_vec_sub_f32_f32(Q6_Vsf_vmax_VsfVsf(x, Q6_V_vzero()), y);
++}
++
++static inline void hvx_gelu_erf_f32_aa(uint8_t * restrict dst, const uint8_t * restrict src, uint32_t n) {
++    const HVX_Vector * in = (const HVX_Vector *) src;
++    HVX_Vector * out      = (HVX_Vector *) dst;
++    uint32_t i = 0;
++    for (; i < n / VLEN_FP32; i++) {
++        out[i] = hvx_vec_gelu_erf_f32(in[i]);
++    }
++    if (n % VLEN_FP32) {
++        hvx_vec_store_u(out + i, (n % VLEN_FP32) * sizeof(float), hvx_vec_gelu_erf_f32(in[i]));
++    }
++}
++
++static void gelu_erf_f32(const float * restrict src,
++                         float * restrict dst,
++                         const uint32_t num_rows,
++                         const struct htp_unary_context * uctx) {
++    htp_unary_op_preamble;
++
++    for (uint32_t ir = 0; ir < num_rows; ir++) {
++        hvx_gelu_erf_f32_aa((uint8_t *) dst + ir * dst_row_size_aligned, (const uint8_t *) src + ir * src0_row_size_aligned, ne0);
++    }
++}
++
+ static void tri_f32(const float * restrict src,
+                     float * restrict dst,
+                     const uint32_t num_rows,
+@@ -813,6 +852,7 @@ DEFINE_UNARY_TASK(unary_exp,      false, false, exp_f32(src0_vtcm, dst_vtcm, blo
+ DEFINE_UNARY_TASK(unary_sigmoid,  false, false, sigmoid_f32(src0_vtcm, dst_vtcm, block_size, uctx))
+ DEFINE_UNARY_TASK(unary_silu,     false, false, silu_f32(src0_vtcm, dst_vtcm, block_size, uctx))
+ DEFINE_UNARY_TASK(unary_gelu,     false, false, gelu_f32(src0_vtcm, dst_vtcm, block_size, uctx))
++DEFINE_UNARY_TASK(unary_gelu_erf, false, false, gelu_erf_f32(src0_vtcm, dst_vtcm, block_size, uctx))
+ DEFINE_UNARY_TASK(unary_softplus, false, false, softplus_f32(src0_vtcm, dst_vtcm, block_size, uctx))
+ DEFINE_UNARY_TASK(unary_tanh,     false, false, tanh_f32(src0_vtcm, dst_vtcm, block_size, uctx))
+ DEFINE_UNARY_TASK(unary_abs,      false, false, abs_f32(src0_vtcm, dst_vtcm, block_size, uctx))
+@@ -1084,6 +1124,7 @@ DEFINE_UNARY_TILED_TASK(unary_exp,      false, hvx_exp_f32(dst_vtcm, src_vtcm, t
+ DEFINE_UNARY_TILED_TASK(unary_sigmoid,  false, hvx_sigmoid_f32_aa(dst_vtcm, src_vtcm, tw))
+ DEFINE_UNARY_TILED_TASK(unary_silu,     false, tile_silu_f32(dst_vtcm, src_vtcm, tw))
+ DEFINE_UNARY_TILED_TASK(unary_gelu,     false, tile_gelu_f32(dst_vtcm, src_vtcm, tw))
++DEFINE_UNARY_TILED_TASK(unary_gelu_erf, false, hvx_gelu_erf_f32_aa(dst_vtcm, src_vtcm, tw))
+ DEFINE_UNARY_TILED_TASK(unary_softplus, false, tile_unary_softplus_f32(dst_vtcm, src_vtcm, tw))
+ DEFINE_UNARY_TILED_TASK(unary_tanh,     false, hvx_tanh_f32_aa(dst_vtcm, src_vtcm, tw))
+ DEFINE_UNARY_TILED_TASK(unary_abs,      false, hvx_abs_f32_aa(dst_vtcm, src_vtcm, tw))
+@@ -1115,6 +1156,7 @@ static int execute_op_unary(struct htp_ops_context * octx) {
+         case HTP_OP_UNARY_SIGMOID:   op_type = "sigmoid-f32";                                break;
+         case HTP_OP_UNARY_SILU:      op_type = "silu-f32";                                   break;
+         case HTP_OP_UNARY_GELU:      op_type = "gelu-f32";                                   break;
++        case HTP_OP_UNARY_GELU_ERF:  op_type = "gelu-erf-f32";                               break;
+         case HTP_OP_UNARY_SOFTPLUS:  op_type = "softplus-f32";                               break;
+         case HTP_OP_UNARY_TANH:      op_type = "tanh-f32";                                   break;
+         case HTP_OP_UNARY_ABS:       op_type = is_f16 ? "abs-f16"      : "abs-f32";          break;
+@@ -1261,6 +1303,7 @@ static int execute_op_unary(struct htp_ops_context * octx) {
+                 case HTP_OP_UNARY_SIGMOID:   task_func = unary_task_f32_tiled_unary_sigmoid;  break;
+                 case HTP_OP_UNARY_SILU:      task_func = unary_task_f32_tiled_unary_silu;     break;
+                 case HTP_OP_UNARY_GELU:      task_func = unary_task_f32_tiled_unary_gelu;     break;
++                case HTP_OP_UNARY_GELU_ERF:  task_func = unary_task_f32_tiled_unary_gelu_erf; break;
+                 case HTP_OP_UNARY_SOFTPLUS:  task_func = unary_task_f32_tiled_unary_softplus; break;
+                 case HTP_OP_UNARY_TANH:      task_func = unary_task_f32_tiled_unary_tanh;     break;
+                 case HTP_OP_UNARY_ABS:       task_func = unary_task_f32_tiled_unary_abs;      break;
+@@ -1297,6 +1340,7 @@ static int execute_op_unary(struct htp_ops_context * octx) {
+                 case HTP_OP_UNARY_SIGMOID:   task_func = unary_task_f32_unary_sigmoid;        break;
+                 case HTP_OP_UNARY_SILU:      task_func = unary_task_f32_unary_silu;           break;
+                 case HTP_OP_UNARY_GELU:      task_func = unary_task_f32_unary_gelu;           break;
++                case HTP_OP_UNARY_GELU_ERF:  task_func = unary_task_f32_unary_gelu_erf;       break;
+                 case HTP_OP_UNARY_SOFTPLUS:  task_func = unary_task_f32_unary_softplus;       break;
+                 case HTP_OP_UNARY_TANH:      task_func = unary_task_f32_unary_tanh;           break;
+                 case HTP_OP_UNARY_ABS:       task_func = unary_task_f32_unary_abs;            break;
+diff --git a/src/ggml-hexagon/htp/unary-ops.h b/src/ggml-hexagon/htp/unary-ops.h
+index e410d7f..2f6aafb 100644
+--- a/src/ggml-hexagon/htp/unary-ops.h
++++ b/src/ggml-hexagon/htp/unary-ops.h
+@@ -59,6 +59,7 @@ static inline bool htp_op_is_unary(uint32_t opcode) {
+         case HTP_OP_UNARY_ABS:
+         case HTP_OP_UNARY_LOG:
+         case HTP_OP_UNARY_RELU:
++        case HTP_OP_UNARY_GELU_ERF:
+         case HTP_OP_L2_NORM:
+         case HTP_OP_TRI:
+             return true;

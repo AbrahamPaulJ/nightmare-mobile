@@ -52,3 +52,5 @@
 353-norm-modulate the NPU only: no GPU has the modulation in one op
 354-sigmoid-gate the same
 356-hexagon-mm-check the NPU's own products
+355-hexagon-dw-gelu-erf NPU kernels for DreamLite2, no model of the GPU list needs them yet
+360-dreamlite2 joins the GPU list once the graphics chip has drawn a right picture with it

@@ -1,0 +1,72 @@
+# The same prompts as dreamlite2-check from two models the app already has, for a sheet of three (#251).
+name: dreamlite2-sheet
+on:
+  workflow_dispatch:
+  push:
+    branches: ["dreamlite2-check*"]
+    paths: [".github/workflows/dreamlite2-sheet.yml"]
+permissions:
+  contents: read
+jobs:
+  sheet:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: klein-pictures, model: klein, cases: "lighthouse teapot sign village" }
+          - { name: klein-edits, model: klein, cases: "lighthouse-winter teapot-blue" }
+          - { name: nitrofusion, model: nitro, cases: "lighthouse teapot sign village" }
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: /tmp/out, key: "dreamlite2-original-${{ hashFiles('backend-patches/dit/tests/dreamlite2/original.py') }}", fail-on-cache-miss: true }
+      - name: The engine and the model's files
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          (cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp)
+          mv /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp /tmp/sd
+          rm -f /tmp/sd/.git /tmp/sd/ggml/.git
+          for p in $(grep -v '^#' backend-patches/dit/series); do
+            case "$p" in
+              *.ggml.patch) (cd /tmp/sd/ggml && patch -s -p1 < "$GITHUB_WORKSPACE/$p") ;;
+              *.sdcpp.patch) (cd /tmp/sd && patch -s -p1 < "$GITHUB_WORKSPACE/$p") ;;
+            esac
+          done
+          get() { curl -sfL --retry 5 -o "/tmp/w/$1" "https://huggingface.co/$2"; }
+          mkdir -p /tmp/w
+          if [ ${{ matrix.model }} = klein ]; then
+            get dit.gguf leejet/FLUX.2-klein-4B-GGUF/resolve/3b1f5a9dc3abb32238b053aeb3d823c30afdacbd/flux-2-klein-4b-Q8_0.gguf
+            P=zhiyuanasad/flux2_klein_adreno/resolve/233d195563e9f3edeb7c85c6f2b46cb9e7315411
+          else
+            get dit.gguf ChenDY/NitroFusion2/resolve/31614c6fc9ef01ebb74d5ca99b830b277d876b02/nf2-Q8_0.gguf
+            P=zhiyuanasad/z_image_turbo_adreno/resolve/63709f2e05e6e7b8c70f8060ff05cb5084cf7372
+          fi
+          get llm.gguf $P/llm.gguf; get vae.safetensors $P/vae.safetensors; ls -l /tmp/w; df -h / | tail -1
+          sudo apt-get install -qq -y ninja-build > /dev/null
+          cmake -S /tmp/sd -B /tmp/b -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON -DSD_WEBP=OFF -DSD_WEBM=OFF -DGGML_OPENMP=OFF \
+            -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON > /dev/null
+          cmake --build /tmp/b -j "$(nproc)" --target sd-cli > /tmp/build.txt 2>&1 || { grep -A5 'error' /tmp/build.txt | head -40; exit 1; }
+          cp "$(find /tmp/b -type f -name sd-cli | head -1)" /tmp/cli
+      - name: The pictures
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/ours; bad=0
+          opts="--steps 4"; [ ${{ matrix.model }} = nitro ] && opts="--steps 2 --flow-shift 6"   # as the app runs them
+          for name in ${{ matrix.cases }}; do
+            IFS=$'\t' read -r width height source prompt < <(python3 -c "
+          import json
+          c = {c['name']: c for c in json.load(open('/tmp/out/cases.json'))}['$name']; print(c['width'], c['height'], c['source'] or '-', c['prompt'], sep='\t')")
+            ref=(); [ "$source" != - ] && ref=(-r "/tmp/out/$source.png")
+            echo "== $name"
+            /usr/bin/time -v /tmp/cli --diffusion-model /tmp/w/dit.gguf --llm /tmp/w/llm.gguf --vae /tmp/w/vae.safetensors -W "$width" -H "$height" $opts --cfg-scale 1 \
+              -s 42 -t 4 --diffusion-fa --vae-conv-direct "${ref[@]}" -p "$prompt" -o "/tmp/ours/$name.png" < /dev/null > "/tmp/ours/$name.txt" 2>&1 || { tail -30 "/tmp/ours/$name.txt"; bad=1; }
+            grep -aE 'ERROR|sampling completed|decode_first_stage completed|Maximum resident' "/tmp/ours/$name.txt" | cut -c1-190
+          done
+          exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "sheet-${{ matrix.name }}", path: /tmp/ours, retention-days: 30 }

@@ -1,0 +1,95 @@
+# DreamLite2 Mobile (#251): the makers' own pictures, for our engine's to be held against.
+name: dreamlite2-check
+on:
+  workflow_dispatch:
+  push:
+    branches: ["dreamlite2-check*"]
+    paths: ["backend-patches/dit/tests/dreamlite2/**", ".github/workflows/dreamlite2-check.yml"]
+permissions:
+  contents: read
+env:
+  CODE: 2cf2e7f8dc82a9cb97e154c8506557e67b831d43
+  WEIGHTS: a10c6587e41c19ac10e30333bd92f963be1531b7
+jobs:
+  original:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/cache@v4
+        id: made
+        with: { path: /tmp/out, key: "dreamlite2-original-${{ hashFiles('backend-patches/dit/tests/dreamlite2/original.py') }}" }
+      - name: The makers' code and weights, pinned
+        if: steps.made.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          git clone -q https://github.com/bytedance/DreamLite2 /tmp/dl2 && git -C /tmp/dl2 checkout -q "$CODE"
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -q diffusers "transformers>=5.16.1" accelerate safetensors pillow numpy einops peft
+          hf download ByteDance/DreamLite2 --revision "$WEIGHTS" --local-dir /tmp/w > /dev/null
+          cd /tmp/w && sha256sum */*.safetensors
+      - name: Their pictures
+        if: steps.made.outputs.cache-hit != 'true'
+        run: python backend-patches/dit/tests/dreamlite2/original.py /tmp/dl2 /tmp/w /tmp/out
+      - uses: actions/upload-artifact@v4
+        with: { name: original, path: /tmp/out, retention-days: 30 }
+  ours:
+    needs: original
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: x86, os: ubuntu-latest, flags: "-DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON", types: "f16-files", cases: "teapot teapot-blue" }
+          - { name: arm, os: ubuntu-24.04-arm, flags: "-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16", types: "f16-files mix-files q8_0-files", cases: "teapot sign teapot-blue" }  # what a phone of 2021 can do
+    name: ours ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/download-artifact@v4
+        with: { name: original, path: /tmp/original }
+      - name: Our engine for this machine, and the weights as they are published
+        run: |
+          set -euo pipefail
+          T=backend-patches/dit/tests/dreamlite2
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          (cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp)
+          mv /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp /tmp/sd
+          rm -f /tmp/sd/.git /tmp/sd/ggml/.git
+          for p in $(grep -v '^#' backend-patches/dit/series); do
+            case "$p" in
+              *.ggml.patch) (cd /tmp/sd/ggml && patch -s -p1 < "$GITHUB_WORKSPACE/$p") ;;
+              *.sdcpp.patch) (cd /tmp/sd && patch -s -p1 < "$GITHUB_WORKSPACE/$p") ;;
+            esac
+          done
+          python $T/stub.py /tmp/sd
+          (pip install -q huggingface_hub numpy pillow safetensors && hf download ByteDance/DreamLite2 --revision "$WEIGHTS" --local-dir /tmp/w) > /tmp/fetch.txt 2>&1 &
+          sudo apt-get install -qq -y ninja-build > /dev/null
+          cmake -S /tmp/sd -B /tmp/b -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON -DSD_WEBP=OFF -DSD_WEBM=OFF -DGGML_OPENMP=OFF \
+            -DGGML_NATIVE=OFF ${{ matrix.flags }} > /dev/null
+          cmake --build /tmp/b -j "$(nproc)" --target sd-cli > /tmp/build.txt 2>&1 || { grep -A5 'error' /tmp/build.txt | head -40; exit 1; }
+          cp "$(find /tmp/b -type f -name sd-cli | head -1)" /tmp/cli
+          wait; tail -3 /tmp/fetch.txt; ls -la /tmp/w/*/
+      - name: The same pictures from our engine, the weights loaded in each of these types
+        run: |
+          bad=0
+          for type in ${{ matrix.types }}; do
+            echo "##### $type"
+            # Converted beforehand, as a phone would have them: weights converted at load lie in memory twice. mix: the text in 8 bit, the picture in 16.
+            # Nothing stays loaded between the text, the steps and the decoder: the least memory a phone can do with.
+            q=${type%-files}; lq=$q; [ $q = mix ] && { q=f16; lq=q8_0; }
+            for f in "transformer/diffusion_pytorch_model dit-$q $q" "text_encoder/model llm-$lq $lq"; do set -- $f
+              [ -f /tmp/$2.gguf ] || /tmp/cli -M convert -m /tmp/w/$1.safetensors -o /tmp/$2.gguf --type $3 > /tmp/convert.txt 2>&1 || { tail -20 /tmp/convert.txt; exit 1; }; done
+            ls -l /tmp/*.gguf; export DIT=/tmp/dit-$q.gguf LLM=/tmp/llm-$lq.gguf
+            EXTRA="--vae-conv-direct --params-backend all=disk" bash backend-patches/dit/tests/dreamlite2/run.sh /tmp/original /tmp/w /tmp/cli "/tmp/ours/$type" ${{ matrix.cases }} || bad=1
+          done
+          exit $bad
+      - if: always()
+        run: find /tmp/ours -name 'x?.bin' -delete
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "ours-${{ matrix.name }}", path: /tmp/ours, retention-days: 30 }
