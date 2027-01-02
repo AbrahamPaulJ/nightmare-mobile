@@ -17,7 +17,7 @@ jobs:
         with: { ref: main, path: main }
       - uses: actions/cache@v4
         id: sd
-        with: { path: "${{ runner.temp }}/sd-cli", key: "stub-sd-cli-${{ hashFiles('engine/*.patch', 'anima/patch_engine.py', 'anima/patch_picture.py', 'klein/patch_engine.py', 'main/backend-patches/dit/series') }}" }
+        with: { path: "${{ runner.temp }}/cli", key: "stub-two-cli-${{ hashFiles('engine/*.patch', 'anima/patch_engine.py', 'anima/patch_picture.py', 'klein/patch_engine.py', 'main/backend-patches/dit/series') }}" }
       - name: sd-cli with the engine's patches, the new one, and the test's own
         if: steps.sd.outputs.cache-hit != 'true'
         run: |
@@ -30,13 +30,18 @@ jobs:
             case $p in *.ggml.patch) r="$SD/ggml";; *.sdcpp.patch) r="$SD";; *) continue;; esac
             git -C "$r" apply --whitespace=nowarn "$W/$p"
           done
+          cp -r "$SD" "$T/before"  # the engine as it is, without the new patches
           for p in "$GITHUB_WORKSPACE"/engine/*.sdcpp.patch; do git -C "$SD" apply --whitespace=nowarn "$p"; done
-          for p in anima/patch_engine.py anima/patch_picture.py klein/patch_engine.py; do python3 "$GITHUB_WORKSPACE/$p" "$SD"; done
-          cmake -S "$SD" -B "$T/b" -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON > "$T/cmake.log" 2>&1 || { tail -40 "$T/cmake.log"; exit 1; }
-          cmake --build "$T/b" --target sd-cli -j "$(nproc)" > "$T/build.log" 2>&1 || { grep -E 'error|Error' -A3 "$T/build.log" | head -60; exit 1; }
-          cp "$(find "$T/b" -type f -name sd-cli | head -1)" "$T/sd-cli"
+          make() { # <source> <build folder> <program>
+            for p in anima/patch_engine.py anima/patch_picture.py klein/patch_engine.py; do python3 "$GITHUB_WORKSPACE/$p" "$1"; done
+            cmake -S "$1" -B "$2" -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON > "$2.log" 2>&1 || { tail -40 "$2.log"; exit 1; }
+            cmake --build "$2" --target sd-cli -j "$(nproc)" > "$2.log" 2>&1 || { grep -E 'error|Error' -A3 "$2.log" | head -60; exit 1; }
+            cp "$(find "$2" -type f -name sd-cli | head -1)" "$3"
+          }
+          mkdir -p "$T/cli"; make "$SD" "$T/b" "$T/cli/sd-cli"; make "$T/before" "$T/b0" "$T/cli/sd-cli-before"
+          grep -q NM_GPU_STEPS "$T/cli/sd-cli"; ! grep -q NM_GPU_STEPS "$T/cli/sd-cli-before" || { echo "the old one has the new patches"; exit 1; }
       - uses: actions/upload-artifact@v4
-        with: { name: stub-sd-cli, path: "${{ runner.temp }}/sd-cli", if-no-files-found: error, retention-days: 14 }
+        with: { name: stub-sd-cli, path: "${{ runner.temp }}/cli", if-no-files-found: error, retention-days: 14 }
   cancel:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
@@ -71,7 +76,7 @@ jobs:
       - name: With the weights, and without
         env: { K: "${{ matrix.kind }}" }
         run: |
-          set +e -uo pipefail; T="$RUNNER_TEMP"; cd "$T"; E="$GITHUB_WORKSPACE/engine"; chmod +x sd-cli "$E/replay.py"; R=0
+          set +e -uo pipefail; T="$RUNNER_TEMP"; cd "$T"; E="$GITHUB_WORKSPACE/engine"; chmod +x sd-cli sd-cli-before "$E/replay.py"; R=0
           python3 -c 'import numpy, PIL' 2>/dev/null || pip install -q --break-system-packages numpy pillow
           get() { curl -sfL --retry 5 -o "$1" "$2" || exit 1; }
           if [ $K = klein ]; then
@@ -87,13 +92,14 @@ jobs:
           python3 "$E/stub.py" full.safetensors stub.safetensors $KEEP || exit 1
           draw() { # <name> <model> <more...>
             local n=$1 m=$2; shift 2; rm -f $n.png
-            /usr/bin/time -f "%M %e" -o $n.time ./sd-cli --diffusion-model $m.safetensors --vae vae.safetensors --llm llm.gguf -p 'A wooden shop sign that says "NIGHT CAFE" above a door, rainy street at night, neon reflections on the wet road' \
+            /usr/bin/time -f "%M %e" -o $n.time ./${CLI:-sd-cli} --diffusion-model $m.safetensors --vae vae.safetensors --llm llm.gguf -p 'A wooden shop sign that says "NIGHT CAFE" above a door, rainy street at night, neon reflections on the wet road' \
               --cfg-scale 1 --steps 4 --sampling-method euler --seed 22 -W 512 -H 512 --params-backend disk -o $n.png "$@" < /dev/null > $n.log 2>&1; local r=$?
             echo "=== $n: exit $r, picture $([ -e $n.png ] && echo yes || echo no), $(tail -1 $n.time | awk '{printf "%d MB at most, %s s", $1 / 1024, $2}')"; tr "\r" "\n" < $n.log | grep -E "gpu steps|ERROR" | tail -4 | cut -c1-250; return $r; }
           ok() { if "${@:2}"; then echo "ok     $1"; else echo "FAILED $1"; R=1; fi; }
           mb() { tail -1 $1.time | awk '{print int($1 / 1024)}'; }
           mkdir -p ref work
           NM_LATENT_OUT="$T/with.f32" NM_TAP="$T/ref" draw with full || { tr "\r" "\n" < with.log | tail -40; exit 1; }; ls ref
+          CLI=sd-cli-before NM_LATENT_OUT="$T/before.f32" draw before full; ok "switched off, the new patches change nothing: the engine before them gives the same numbers" cmp with.f32 before.f32
           export NM_GPU_WORK="$T/work"
           export NM_GPU_STEPS="$E/replay.py" NM_GPU_ARGS="$T/ref"
           NM_LATENT_OUT="$T/without.f32" draw without stub || tr "\r" "\n" < without.log | tail -40
