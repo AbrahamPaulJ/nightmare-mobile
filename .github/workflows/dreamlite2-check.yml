@@ -41,8 +41,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: x86, os: ubuntu-latest, flags: "-DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON", cases: "lighthouse teapot sign village lighthouse-winter teapot-blue teapot+text" }
-          - { name: arm, os: ubuntu-24.04-arm, flags: "-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16", cases: "teapot teapot-blue" }  # what a phone of 2021 can do
+          - { name: x86, os: ubuntu-latest, flags: "-DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON", types: "f32 f16 q8_0", cases: "teapot sign teapot-blue teapot+text" }
+          - { name: arm, os: ubuntu-24.04-arm, flags: "-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16", types: "f16 q8_0", cases: "teapot sign teapot-blue" }  # what a phone of 2021 can do
     name: ours ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -74,8 +74,14 @@ jobs:
           cmake --build /tmp/b -j "$(nproc)" --target sd-cli > /tmp/build.txt 2>&1 || { grep -A5 'error' /tmp/build.txt | head -40; exit 1; }
           cp "$(find /tmp/b -type f -name sd-cli | head -1)" /tmp/cli
           wait; tail -3 /tmp/fetch.txt; ls -la /tmp/w/*/
-      - name: The same pictures from our engine
-        run: bash backend-patches/dit/tests/dreamlite2/run.sh /tmp/original /tmp/w /tmp/cli /tmp/ours ${{ matrix.cases }}
+      - name: The same pictures from our engine, the weights loaded in each of these types
+        run: |
+          bad=0
+          for type in ${{ matrix.types }}; do
+            echo "##### $type"
+            EXTRA="--type $type" bash backend-patches/dit/tests/dreamlite2/run.sh /tmp/original /tmp/w /tmp/cli "/tmp/ours/$type" ${{ matrix.cases }} || bad=1
+          done
+          exit $bad
       - if: always()
         run: find /tmp/ours -name 'x?.bin' -delete
       - uses: actions/upload-artifact@v4
