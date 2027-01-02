@@ -45,6 +45,6 @@ jobs:
           set -euo pipefail; T="$RUNNER_TEMP"; cd $T; L=$GITHUB_WORKSPACE/check/lora_test.py
           python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
           tools/neutral in.st rows.st & R=$!
-          python3 $L merge in.st m1.st one.st=1; python3 $L merge in.st m2.st one.st=1 two.st=0.8; wait $R
-          tools/neutral m1.st r1.st; tools/neutral m2.st r2.st; python3 $L respell one.st other.st; df -h $T | tail -1
-          python3 $L steps $T/tools/gpu_steps $T/rows.st $T/r1.st $T/r2.st $GITHUB_WORKSPACE/ref/512-1/text.f32 $T/w $T/one.st $T/other.st $T/two.st $T/in.st $T/m1.st $T/m2.st || { tail -25 w/rows.log; tail -5 w/full.log; exit 1; }
+          python3 $L merge in.st m1.st one.st=1; python3 $L merge in.st m2.st two.st=0.8; python3 $L merge in.st m3.st one.st=1 two.st=0.8; wait $R
+          tools/neutral m1.st r1.st; tools/neutral m2.st r2.st; rm m2.st; tools/neutral m3.st r3.st; rm m3.st; python3 $L respell one.st other.st; df -h $T | tail -1
+          python3 $L steps $T/tools/gpu_steps $T/rows.st $T/r1.st $T/r2.st $GITHUB_WORKSPACE/ref/512-1/text.f32 $T/w $T/one.st $T/other.st $T/two.st $T/r3.st $T/in.st $T/m1.st || { tail -25 w/rows.log; tail -5 w/full.log; exit 1; }
