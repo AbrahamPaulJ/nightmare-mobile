@@ -825,8 +825,9 @@ class ResultsStore(
         val g = flow(id)?.workflow?.graph ?: return emptyList()
         val out = mutableListOf<Pair<String, String>>()
         val sampler = g.nodes.firstOrNull { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }
-        val runner = sampler != null && com.abrah.nightmare.HexMossKnobs.marked(read(id)?.ranOn.orEmpty(), sampler.id)
-        fun told(p: Map<String, String>) = com.abrah.nightmare.HexMossKnobs.told(p, runner)
+        val ranOn = read(id)?.ranOn.orEmpty()
+        val runner = sampler != null && com.abrah.nightmare.HexMossKnobs.marked(ranOn, sampler.id)
+        fun told(p: Map<String, String>) = com.abrah.nightmare.GpuSteps.told(com.abrah.nightmare.HexMossKnobs.told(p, runner), sampler?.let { ranOn[it.id] })
         g.nodes.firstOrNull { it.type == "sd.clip_encode" }?.params?.let(::told)?.let { p ->
             p["prompt"]?.takeIf { it.isNotBlank() }?.let { out += "prompt" to it }
             p["negative"]?.takeIf { it.isNotBlank() && !(sampler != null && com.abrah.nightmare.NegativePrompt.neverReads(sampler)) }?.let { out += "negative" to it }

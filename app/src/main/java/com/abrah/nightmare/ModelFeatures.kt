@@ -70,6 +70,7 @@ object ModelFeatures {
             else -> spec.family.dit
         }
         // ⚠ Not a Swap conversion's: its row is there, dimmed, also when the conversion dropped ControlNet.
+        if (GpuSteps.wants(spec)) return spec.featureSet - setOf(LORA, CONTROLNET)
         val control = spec.family.dit && listOf(false, true).any { SdSampler.hasControlNet(SdSampler.typeFor(spec.family, inpaint = it)) }
         return spec.featureSet + listOfNotNull(LORA.takeIf { takes }, CONTROLNET.takeIf { control })
     }

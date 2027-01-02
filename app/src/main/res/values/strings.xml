@@ -2362,4 +2362,9 @@
     <string name="phase_testing_gpu">testing the GPU</string>
     <string name="gpu_steps_no_lora">LoRAs do not work with this model on this phone yet</string>
     <string name="gpu_steps_driver">This phone\'s GPU driver cannot run this model.</string>
+    <string name="gpu_steps_out_of_memory">The phone ran out of memory while drawing. Close other apps or try a smaller size.</string>
+    <string name="gpu_steps_storage">The phone\'s storage is full. Free some space and try again.</string>
+    <string name="gpu_steps_silent">This phone\'s GPU gave no answer in time. Try a smaller size.</string>
+    <string name="gpu_steps_stopped">This phone\'s GPU stopped while drawing. Try again, or a smaller size.</string>
+    <string name="gpu_steps_closed">Two pictures in a row failed on this phone\'s GPU, so this model is switched off here.</string>
 </resources>

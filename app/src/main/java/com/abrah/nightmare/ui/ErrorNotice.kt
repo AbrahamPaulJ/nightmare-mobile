@@ -77,12 +77,15 @@ fun ErrorNotice(
     onClose: (() -> Unit)? = null,
     /** ⭐ The failure's own report, in place of the app's general one: the same icon. */
     log: (() -> String)? = null,
+    /** ⭐ As wide as its column whatever it says, its icons at the end: two of them one after the other have one width. */
+    wide: Boolean = false,
 ) {
     val general = LocalErrorReport.current.takeIf { reportable }
     val report: ((String) -> String)? = log?.let { l -> { _ -> l() } } ?: general
     var shown by remember { mutableStateOf<String?>(null) }
     Row(
         modifier
+            .then(if (wide) Modifier.fillMaxWidth() else Modifier)
             .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.errorContainer)
             .padding(start = 10.dp, end = if (report != null || onClose != null) 0.dp else 10.dp, top = 6.dp, bottom = 6.dp),
@@ -92,7 +95,7 @@ fun ErrorNotice(
             text,
             style = NoteTextStyle,
             color = MaterialTheme.colorScheme.onErrorContainer,
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = Modifier.weight(1f, fill = wide),
         )
         if (report != null) {
             // ⚠ Built on the TAP, not per recomposition: it walks the model's

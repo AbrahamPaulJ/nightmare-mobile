@@ -1642,9 +1642,13 @@ class SdSampler(
 
     /** ⭐ True when [node] will run the detail pass: what the Run's up-front tool check asks. */
     internal fun detailWanted(node: Node): Boolean = offersDetail && effectiveParams(node).let { p ->
+        fixesFaces(p) && (
         p[com.abrah.nightmare.detail.Detailer.FIX_FACES].equals("true", ignoreCase = true) ||
-            p[com.abrah.nightmare.detail.Detailer.FIX_HANDS].equals("true", ignoreCase = true)
+            p[com.abrah.nightmare.detail.Detailer.FIX_HANDS].equals("true", ignoreCase = true))
     }
+
+    /** ⚠ A fix redraws a part of the picture, and a model that works from a prompt alone here cannot ([ModelSpec.textOnlyOn]). */
+    private fun fixesFaces(p: Map<String, String>) = !GpuSteps.wants(ModelCatalog.byId(p["model"].orEmpty()))
 
     /** ⭐ True when [node] will enlarge with an upscaler (Hires fix, or Enlarge): the Run's up-front tool check. */
     internal fun upscalerWanted(node: Node): Boolean = effectiveParams(node).let { p ->
@@ -1685,6 +1689,7 @@ class SdSampler(
         if (!offersDetail) return img
         val d = com.abrah.nightmare.detail.Detailer
         val base = effectiveParams(node)
+        if (!fixesFaces(base)) return img
         val parts = listOfNotNull(
             com.abrah.nightmare.detail.PartDetector.Part.FACE.takeIf { base[d.FIX_FACES].equals("true", ignoreCase = true) },
             com.abrah.nightmare.detail.PartDetector.Part.HAND.takeIf { base[d.FIX_HANDS].equals("true", ignoreCase = true) },
@@ -2823,7 +2828,7 @@ class SdSampler(
             model = spec?.label ?: id.ifBlank { family.label },
             // ⭐ An MNN model's is asked for with each picture ([MnnRoute]), not at the launch.
             where = launch?.let { MnnRoute.where(spec) ?: it.where },
-            params = pictureFacts(p, size, wiredPicture, HexMossKnobs.ran(id)) + listOfNotNull(ownSpeedUp(ctx, spec, p, HexMossKnobs.ran(id))),
+            params = pictureFacts(GpuSteps.told(p, launch?.where), size, wiredPicture, HexMossKnobs.ran(id)) + listOfNotNull(ownSpeedUp(ctx, spec, p, HexMossKnobs.ran(id))),
             hexMoss = HexMossKnobs.ran(id),
             modelId = id.takeIf { spec != null },
             engine = launch?.engine, memory = launch?.memory.orEmpty(), backend = true, dit = family.dit,
@@ -2931,6 +2936,14 @@ class SdSampler(
         }
         val w = canvas.width
         val h = canvas.height
+        // ⭐ The GPU's program loads the model again for each picture: short of this Android closes it half way ([GpuSteps.warmRam]).
+        ModelCatalog.byId(p["model"].orEmpty())?.takeIf { BackendProcess.launchedGpuSteps && BackendProcess.isRunning && GpuSteps.wants(it) }?.let { m ->
+            val free = ErrorReport.availableRamBytes()
+            if (free in 1 until GpuSteps.warmRam(m)) throw IllegalStateException(
+                ctx.text(R.string.gpu_steps_memory, "%1\$s needs %2\$s GB of free memory on this phone and %3\$s GB is free. Close other apps and press Run again",
+                    m.label, BackendProcess.freeGb(GpuSteps.warmRam(m)), BackendProcess.freeGb(free))
+            )
+        }
         // ⭐ At full strength H3 Image's photo is only READ, so it goes as image 1 of the references at [H3ImageEdit.READ_EDGE]:
         // the backend would otherwise read it at the whole canvas, which costs every DiT block as much again as the picture.
         // ⚠ Below 1.0 with a reference wired it is the start too, and the backend needs it at the canvas.

@@ -134,7 +134,7 @@ object ModelStorage {
     }
 
     fun sizeOf(f: File): Long =
-        if (f.isDirectory) f.walkTopDown().filter { it.isFile }.sumOf { it.length() } else f.length()
+        if (f.isDirectory) f.walkTopDown().filter { it.isFile }.sumOf { GpuSteps.onDisk(it) } else GpuSteps.onDisk(f)
 
     /**
      * ⭐⭐ Move everything from [from] to [to], then leave the source empty.
@@ -236,6 +236,7 @@ object ModelStorage {
         }
         if (src.name.endsWith(".moving")) { src.delete(); return }
         val len = src.length()
+        val room = GpuSteps.onDisk(src)
         if (dst.exists()) {
             // ⭐ The very same file at the other end (size, ends and SHA-256, [SharedFiles.identical]): the one left behind goes. It
             // could never be cleared, and Move here asked for it again every time. ⚠ Never one file under two paths.
@@ -247,7 +248,8 @@ object ModelStorage {
         dst.parentFile?.mkdirs()
         if (!src.renameTo(dst)) {
             val tmp = File(dst.parentFile, dst.name + ".moving")
-            src.inputStream().use { input ->
+            if (room < len) copyHoles(src, tmp, isCancelled, onBytes)
+            else src.inputStream().use { input ->
                 tmp.outputStream().use { out ->
                     val buf = ByteArray(1 shl 20)
                     var since = 0L
@@ -268,7 +270,30 @@ object ModelStorage {
             }
             src.delete()
         } else {
-            onBytes(len)
+            onBytes(room)
+        }
+    }
+
+    /** ⭐ A file that is mostly holes ([GpuSteps.isStub]): what is only zeros is left out again, or 0.3 GB would become 4.2. */
+    internal fun copyHoles(src: File, tmp: File, isCancelled: () -> Boolean, onBytes: (Long) -> Unit) {
+        try {
+            java.io.RandomAccessFile(tmp, "rw").use { out ->
+                out.setLength(src.length())
+                src.inputStream().use { input ->
+                    val buf = ByteArray(1 shl 20)
+                    var at = 0L
+                    while (true) {
+                        if (isCancelled()) throw ModelInstaller.Cancelled()
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        if ((0 until n).any { buf[it] != 0.toByte() }) { out.seek(at); out.write(buf, 0, n); onBytes(n.toLong()) }
+                        at += n
+                    }
+                }
+            }
+        } catch (e: ModelInstaller.Cancelled) {
+            tmp.delete()
+            throw e
         }
     }
 }

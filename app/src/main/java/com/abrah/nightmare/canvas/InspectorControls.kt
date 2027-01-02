@@ -547,6 +547,8 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
     // part of it.
     // ⚠ Rule changed 2026-10-23: shown whether or not Auto upscale is on, because the card's Upscale button uses them.
     // ⚠ The colour sliders show whether or not Adjust colours is on (2026-10-23): its Adjust button applies them now.
+    // ⭐ No fixes where the model works from a prompt alone ([com.abrah.nightmare.GpuSteps]).
+    if (name in com.abrah.nightmare.detail.Detailer.PARAMS && com.abrah.nightmare.GpuSteps.wants(com.abrah.nightmare.ModelCatalog.byId(node.params["model"].orEmpty()))) return true
     // ⭐ Fix strength and Fix seed only while Fix faces or Fix hands is on: the Upscaler chooser's rule, above.
     if ((name == com.abrah.nightmare.detail.Detailer.DETAIL_DENOISE || name == com.abrah.nightmare.detail.Detailer.FIX_SEED) &&
         !isOn(node.params[com.abrah.nightmare.detail.Detailer.FIX_FACES]) &&

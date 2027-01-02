@@ -1,5 +1,6 @@
 package com.abrah.nightmare
 
+import com.abrah.nightmare.canvas.runsOn
 import com.abrah.nightmare.ui.routeOf
 import org.json.JSONObject
 import org.junit.After
@@ -27,8 +28,8 @@ class GpuStepsTest {
     private val exynos = DeviceProbe.Caps(arch = 0, vtcmMb = 0, measured = false, soc = "s5e9945", qualcomm = false, ramBytes = 11L shl 30)
     private val turbo = ModelCatalog.byId("anima_turbo_1_2b")!!
 
-    @Before fun on() { GpuSteps.ready = true; GpuSteps.forced = false; GpuSteps.verdictForTest(GpuSteps.Verdict.UNKNOWN) }
-    @After fun off() { GpuSteps.ready = false; GpuSteps.forced = false; GpuSteps.verdictForTest(GpuSteps.Verdict.UNKNOWN) }
+    @Before fun on() { GpuSteps.play = false; GpuSteps.ready = true; GpuSteps.forced = false; GpuSteps.verdictForTest(GpuSteps.Verdict.UNKNOWN) }
+    @After fun off() { GpuSteps.play = false; GpuSteps.ready = false; GpuSteps.forced = false; GpuSteps.verdictForTest(GpuSteps.Verdict.UNKNOWN) }
 
     @Test fun `both Anima Turbos run on the GPU off a Snapdragon, and nothing else does`() {
         assertEquals(GpuSteps.IDS, ModelCatalog.all.filter { GpuSteps.wants(it, exynos) }.map { it.id }.toSet())
@@ -55,7 +56,7 @@ class GpuStepsTest {
         GpuSteps.ready = true
         for (v in GpuSteps.Verdict.entries) {
             GpuSteps.verdictForTest(v)
-            assertEquals(v.name, v != GpuSteps.Verdict.WRONG && v != GpuSteps.Verdict.SMALL, GpuSteps.wants(turbo, exynos))
+            assertEquals(v.name, v !in setOf(GpuSteps.Verdict.WRONG, GpuSteps.Verdict.SMALL, GpuSteps.Verdict.STOPPED), GpuSteps.wants(turbo, exynos))
         }
     }
 
@@ -129,5 +130,128 @@ class GpuStepsTest {
         assertEquals(GpuSteps.ROWS, GpuSteps.lacks(tmp.root))
         java.io.RandomAccessFile(File(tmp.root, GpuSteps.ROWS), "rw").use { it.setLength(GpuSteps.ROWS_BYTES) }
         assertNull(GpuSteps.lacks(tmp.root))
+    }
+
+    private val ctx get() = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+
+    @Test fun `the store's build never has it`() {
+        GpuSteps.play = true
+        assertFalse(GpuSteps.wants(turbo, exynos))
+        GpuSteps.forced = true
+        assertFalse(GpuSteps.wants(turbo, exynos))
+        GpuSteps.verdictForTest(GpuSteps.Verdict.WRONG)
+        assertFalse(GpuSteps.refused(turbo, exynos))
+    }
+
+    @Test fun `it works from a prompt alone`() {
+        assertTrue(turbo.textOnlyOn(exynos))
+        assertTrue("a prompt", SdSampler.takes(false, turbo, exynos))
+        assertFalse("a mask", SdSampler.takes(true, turbo, exynos))
+        assertEquals(emptySet<String>(), ModelFeatures.told(turbo).let { GpuSteps.forced = true; ModelFeatures.told(turbo) })
+        val flows = com.abrah.nightmare.canvas.RECIPES.filter { it.runsOn(turbo) }.map { it.id }
+        assertTrue(flows.toString(), "txt2img" in flows && "img2img" !in flows && "inpaint" !in flows)
+        GpuSteps.ready = false
+        assertTrue("as before elsewhere", com.abrah.nightmare.canvas.RECIPES.filter { it.runsOn(turbo) }.map { it.id }.containsAll(listOf("txt2img", "img2img", "inpaint")))
+    }
+
+    @Test fun `Fix faces is neither shown nor run`() {
+        val type = NODE_TYPES[SdSampler.typeFor(turbo.family, inpaint = false)] as SdSampler
+        val node = Node("s", type.name, params = mapOf("model" to turbo.id, com.abrah.nightmare.detail.Detailer.FIX_FACES to "true"))
+        assertTrue(type.detailWanted(node))
+        GpuSteps.forced = true
+        assertFalse(type.detailWanted(node))
+        assertTrue(com.abrah.nightmare.canvas.hiddenKnob(node, com.abrah.nightmare.detail.Detailer.FIX_FACES))
+    }
+
+    @Test fun `a new node starts at 512, where the other phones start as before`() {
+        assertEquals(Res(512, 512), ModelCatalog.cpuStart(turbo, exynos))
+        GpuSteps.ready = false
+        assertNull(ModelCatalog.cpuStart(turbo, exynos))
+    }
+
+    @Test fun `a start that fails leaves the 8 Gen 1's setting alone and says its own reason`() {
+        Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, true)
+        val said = BackendProcess.gpuStepsFailure(ctx, IOException("This phone's GPU could not finish its test."))
+        assertEquals("This phone's GPU could not finish its test.", said.why)
+        assertEquals("cancelled", BackendProcess.gpuStepsFailure(ctx, ModelInstaller.Cancelled()).why)
+        assertTrue(Prefs.v69Npu)
+    }
+
+    private fun failed(why: String) = listOf("[ERROR] gpu steps: an older one, no answer in time; its log: /x", "Req Rcvd", "[ERROR] gpu steps: $why; its log: /x/gpu_steps.log", "DiT generation failed")
+
+    @Test fun `the engine's words say why a picture did not come`() {
+        val e = GpuSteps.End.entries.associateBy { it.name }
+        assertEquals(e["MEMORY"], GpuSteps.end(failed("a step failed, the program ended without a word")))
+        assertEquals(e["STORAGE"], GpuSteps.end(failed("the numbers cannot be written, is the storage full?")))
+        assertEquals(e["STORAGE"], GpuSteps.end(failed("a step failed, \"error storage: 2 GB are needed\"")))
+        assertEquals(e["SILENT"], GpuSteps.end(failed("a step failed, no answer in time")))
+        assertEquals(e["OTHER"], GpuSteps.end(failed("a step failed, \"error the answer: numbers that are not finite\"")))
+        assertNull("an older request's", GpuSteps.end(listOf("[ERROR] gpu steps: a step failed, no answer in time; its log: /x", "Req Rcvd", "fine")))
+        assertNull("a Cancel is no failure", GpuSteps.end(listOf("Req Rcvd", "gpu steps: cancelled after 2.0s, stopped")))
+    }
+
+    @Test fun `two failures in a row close it, one does not, nor two with a picture between them`() {
+        GpuSteps.worked()
+        val log = failed("a step failed, no answer in time")
+        assertFalse(GpuSteps.failed(ctx, log))
+        GpuSteps.worked()
+        assertFalse(GpuSteps.failed(ctx, log))
+        assertTrue(GpuSteps.wants(turbo, exynos))
+        assertTrue(GpuSteps.failed(ctx, log))
+        assertFalse(GpuSteps.wants(turbo, exynos))
+        assertEquals(R.string.gpu_steps_closed, GpuSteps.whyNot())
+        GpuSteps.load(ctx)
+        assertEquals("kept over a restart", GpuSteps.Verdict.STOPPED, GpuSteps.verdict)
+    }
+
+    @Test fun `memory and storage never close it`() {
+        GpuSteps.worked()
+        for (why in listOf("a step failed, the program ended without a word", "the numbers cannot be written, is the storage full?"))
+            repeat(5) { assertFalse(GpuSteps.failed(ctx, failed(why))) }
+        assertTrue(GpuSteps.wants(turbo, exynos))
+    }
+
+    @Test fun `the model's step is measured, and broken or missing numbers are below everything`() {
+        val want = FloatArray(1000) { kotlin.math.sin(it * 0.7f) }
+        assertEquals(40.0, GpuSteps.near(want, FloatArray(1000) { want[it] * 1.01f }), 0.1)
+        assertTrue(GpuSteps.near(want, FloatArray(1000) { want[(it + 1) % 1000] }) < 10)
+        assertTrue(GpuSteps.near(want, want.copyOf().also { it[7] = Float.NaN }) < 0)
+        assertTrue(GpuSteps.near(want, want.copyOf(999)) < 0)
+    }
+
+    @Test fun `the download goes only after the converter's own end`() {
+        val last = "448 layers in 8 bit, 119 as they were, ${GpuSteps.ROWS_BYTES} bytes"
+        assertTrue(GpuSteps.whole(GpuSteps.Ended(listOf(last), 0), GpuSteps.ROWS_BYTES))
+        assertFalse("exit", GpuSteps.whole(GpuSteps.Ended(listOf(last), 1), GpuSteps.ROWS_BYTES))
+        assertFalse("no last line", GpuSteps.whole(GpuSteps.Ended(emptyList(), 0), GpuSteps.ROWS_BYTES))
+        assertFalse("too short", GpuSteps.whole(GpuSteps.Ended(listOf(last), 0), GpuSteps.ROWS_BYTES - 1))
+    }
+
+    @Test fun `the stub counts as what it takes, and a move keeps its holes out of the way`() {
+        val dit = turbo.buildFor(exynos)!!.files.single { it.name == ModelSpec.DIT_WEIGHTS }
+        assertTrue("2.25 GB are made, not 4.2", dit.madeBytes in 2_200_000_000L..2_300_000_000L)
+        assertEquals("every other file as before", emptyList<RemoteFile>(), ModelCatalog.all.flatMap { it.files }.filter { it.madeBytes != it.bytes })
+        val src = tmp.newFile("holes").also { f -> java.io.RandomAccessFile(f, "rw").use { it.setLength(5L shl 20); it.seek(3L shl 20); it.write(ByteArray(10) { 7 }) } }
+        val out = File(tmp.root, "copied")
+        var wrote = 0L
+        ModelStorage.copyHoles(src, out, { false }) { wrote += it }
+        assertArrayEquals(src.readBytes(), out.readBytes())
+        assertEquals(1L shl 20, wrote)
+        assertEquals("a file of another model", 10L, GpuSteps.onDisk(tmp.newFile(ModelSpec.DIT_WEIGHTS).apply { writeBytes(ByteArray(10)) }))
+    }
+
+    @Test fun `a picture drawn this way names no LoRA, one from elsewhere keeps it`() {
+        val p = mapOf(SdSampler.LORAS to "a:1", "steps" to "10")
+        assertEquals(mapOf("steps" to "10"), GpuSteps.told(p, GpuSteps.WHERE))
+        assertEquals(p, GpuSteps.told(p, "NPU"))
+        assertEquals(p, GpuSteps.told(p, null))
+    }
+
+    @Test fun `every report holds the GPU's own log, whatever model is in use`() {
+        File(ctx.cacheDir, "gpu-steps").mkdirs()
+        File(ctx.cacheDir, "gpu-steps/gpu_test.log").writeText("GPU some chip\nexit 0: wrong answers\n")
+        assertTrue("exit 0: wrong answers" in ErrorReport.build(ctx, "no", emptyList(), emptyList()))
+        GpuSteps.ready = false
+        assertFalse("exit 0: wrong answers" in ErrorReport.build(ctx, "no", emptyList(), emptyList()))
     }
 }

@@ -623,7 +623,7 @@ fun ModelsScreen(
     // second inset here would double it.
     Column(modifier.fillMaxSize()) {
         if (error != null) {
-            ErrorNotice(error, Modifier.padding(top = 8.dp), reportable = true, onClose = onDismissError)
+            ErrorNotice(error, Modifier.padding(top = 8.dp), reportable = true, onClose = onDismissError, wide = true)
         }
         // ⭐ "Something is happening", for the one case with no row to say so.
         if (importing != null) {

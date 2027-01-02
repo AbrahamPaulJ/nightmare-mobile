@@ -2331,4 +2331,9 @@
 <string name="phase_testing_gpu">GPU をテスト中</string>
 <string name="gpu_steps_no_lora">この端末では、このモデルで LoRA はまだ使えません</string>
 <string name="gpu_steps_driver">この端末の GPU ドライバーでは、このモデルを実行できません。</string>
+<string name="gpu_steps_out_of_memory">画像の生成中に端末のメモリが不足しました。他のアプリを閉じるか、小さいサイズをお試しください。</string>
+<string name="gpu_steps_storage">端末のストレージがいっぱいです。空きを増やして、もう一度お試しください。</string>
+<string name="gpu_steps_silent">この端末の GPU が時間内に応答しませんでした。小さいサイズをお試しください。</string>
+<string name="gpu_steps_stopped">この端末の GPU が画像の生成中に停止しました。もう一度試すか、小さいサイズにしてください。</string>
+<string name="gpu_steps_closed">この端末の GPU で画像の生成が 2 回続けて失敗したため、このモデルはこの端末では使えなくなりました。</string>
 </resources>

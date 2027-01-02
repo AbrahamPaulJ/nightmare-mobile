@@ -90,7 +90,7 @@ object ModelCatalog {
 
     /** ⭐ Where a model that runs on the CPU starts: [sd15CpuStart], and 512x512 for an [ModelSpec.anyPhone] model, the size measured there. */
     fun cpuStart(spec: ModelSpec, caps: DeviceProbe.Caps): Res? =
-        sd15CpuStart(spec, caps) ?: Res(512, 512).takeIf { spec.anyPhone && DitGpu.offSnapdragon(caps) }
+        sd15CpuStart(spec, caps) ?: Res(512, 512).takeIf { (spec.anyPhone && DitGpu.offSnapdragon(caps)) || GpuSteps.wants(spec, caps) }
 
     /** ⭐ xororz's five, by this list's ids: archive and exact length on [SD15_CPU_BASE_URL]. */
     val SD15_CPU_BYTES: Map<String, Pair<String, Long>> = mapOf(

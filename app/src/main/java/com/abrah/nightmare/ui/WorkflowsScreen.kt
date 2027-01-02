@@ -91,7 +91,7 @@ fun WorkflowsScreen(
     // double it, and a second header would sit under the tab row.
     Column(modifier.fillMaxSize()) {
         if (error != null) {
-            ErrorNotice(error, Modifier.padding(top = 8.dp), reportable = true, onClose = onDismissError)
+            ErrorNotice(error, Modifier.padding(top = 8.dp), reportable = true, onClose = onDismissError, wide = true)
         }
 
         // ⭐⭐ Recommended and Saved as SUB-TABS — the same pills Models uses

@@ -875,6 +875,9 @@ object BackendProcess {
     /** ⭐ ...or MOSS's, whose runner reads fewer knobs than our engine ([HexMossKnobs]). */
     val launchedHexMoss: Boolean get() = launchedHexAnima && HexAnima.wantsMossSpec(launchedDitModel?.let { ModelCatalog.byId(it) })
 
+    /** ⭐ The newest launch draws with the GPU's own program ([GpuSteps]). */
+    val launchedGpuSteps: Boolean get() = launchedDitModel?.let { ModelCatalog.byId(it) }.let { GpuSteps.wants(it) }
+
     /** ⭐ How many launches this app has tried: [launchedHexAnima] outlives a [stop], so "since then" is asked of this. */
     @Volatile
     var launches: Int = 0
@@ -1159,7 +1162,7 @@ object BackendProcess {
     /** ⭐ Pure: [routeLine]'s route alone, which both logs name ([RunFacts.modeName]). */
     internal fun routeWhere(spec: ModelSpec, gpuRoute: Boolean, caps: DeviceProbe.Caps, ownEngine: Boolean = false): String =
         when {
-            !ownEngine && GpuSteps.wants(spec, caps) -> "GPU (ML Drift)"
+            !ownEngine && GpuSteps.wants(spec, caps) -> GpuSteps.WHERE
             gpuRoute -> if (DitGpu.offSnapdragon(caps)) "CPU" else if (DitGpu.failed) "CPU (this GPU would not start)" else "GPU"
             // ⭐ HexAnima's route first, as the run log and the card's badge ask it (`docs/HEXANIMA-V69.md` §11): the engine's
             // backend is the CPU there while HexAnima's runners put the DiT on the NPU. TG-001: an 8 Gen 1 MOSS report said "CPU (Auto)".
@@ -1292,6 +1295,10 @@ object BackendProcess {
             Start.Failed("the 8 Gen 1 NPU route could not start (${e.message}). It is now off: press Run again for the GPU or CPU")
         }
     }
+
+    /** ⭐ Why [GpuSteps] did not start. ⚠ Never [routeFailure]: that one is the 8 Gen 1's, and switches its setting off. */
+    internal fun gpuStepsFailure(context: Context, e: Exception): Start.Failed =
+        Start.Failed(if (e is ModelInstaller.Cancelled) "cancelled" else ModelInstaller.whyFailed(context, e))
 
     /**
      * ⭐ CHECK-A, missed 2: the last [start]'s refusal, in its own words ("free 3.1 GB more and press Run again"); null
@@ -1540,11 +1547,13 @@ object BackendProcess {
                         return@withContext Start.Failed(context.getString(R.string.gpu_steps_incomplete, spec?.label))
                     }
                     try {
-                        GpuSteps.prepare(context, { p -> onPrepare(phaseText(context, p.phase)) }, { job?.isActive == false })
+                        val told = { p: ModelInstaller.Progress -> onPrepare(phaseText(context, p.phase)) }
+                        GpuSteps.prepare(context, told, { job?.isActive == false })
+                        GpuSteps.check(context, spec!!, model, told, { job?.isActive == false })
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        return@withContext routeFailure(context, e, null)
+                        return@withContext gpuStepsFailure(context, e)
                     }
                 }
                 // ⭐ Audit A04-12: only the next launch ON the route removed what a killed converter left (up to 12 GB).

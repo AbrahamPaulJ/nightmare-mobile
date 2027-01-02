@@ -552,6 +552,8 @@ fun Recipe.runsOn(spec: com.abrah.nightmare.ModelSpec): Boolean {
     if (spec.fill && !wantsMask) return false
     // ⭐ ...and never a model that makes pictures from a prompt alone on this chip ([com.abrah.nightmare.ModelSpec.textOnlyOn], GitHub #226).
     if (wantsMask && spec.textOnlyOn(com.abrah.nightmare.DeviceProbe.caps())) return false
+    // ⭐ …nor one with a picture going in, where only the prompt reaches the model ([com.abrah.nightmare.GpuSteps]).
+    if (id == "img2img" && com.abrah.nightmare.GpuSteps.wants(spec)) return false
     return !wantsMask || com.abrah.nightmare.SdSampler.canInpaint(spec.family)
 }
 

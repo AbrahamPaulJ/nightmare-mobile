@@ -7,6 +7,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.canvas.LoraRow
@@ -52,10 +55,12 @@ class GpuStepsScreenshotTest {
     @After fun off() { GpuSteps.ready = false; GpuSteps.verdictForTest(GpuSteps.Verdict.UNKNOWN); CpuFeatures.i8mmForTest = null; chip("", "") }
 
     /** ⚠ The bar of a running test never rests, so the clock is stopped for every picture. What must be on it is asked too: an empty one passes no check. */
-    private fun shoot(name: String, shows: String, content: @androidx.compose.runtime.Composable () -> Unit) {
+    private fun shoot(name: String, shows: String, open: String? = null, content: @androidx.compose.runtime.Composable () -> Unit) {
         rule.mainClock.autoAdvance = false
-        rule.setContent(content)
+        // ⚠ As the app hands it over: without it no notice has its share icon.
+        rule.setContent { androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.ui.LocalErrorReport provides { "log" }) { content() } }
         rule.mainClock.advanceTimeBy(600)
+        open?.let { rule.onNodeWithText(it).performClick(); rule.mainClock.advanceTimeBy(600) }
         assertTrue(shows, rule.onAllNodesWithText(shows, substring = true).fetchSemanticsNodes().isNotEmpty())
         rule.onRoot().captureRoboImage(goldenPath(this, name))
     }
@@ -79,13 +84,19 @@ class GpuStepsScreenshotTest {
     @Test fun theTestBeforeTheDownload() =
         shoot("gpu-steps-testing", ctx.getString(R.string.phase_testing_gpu)) { Page(progress = ModelInstaller.Progress(GpuSteps.TESTING, 0, 0)) }
 
-    @Test fun noDriver() = ctx.getString(GpuSteps.whyNot(GpuSteps.Verdict.DRIVER)).let { shoot("gpu-steps-driver", it) { Page(it) } }
+    @Test fun noDriver() = ctx.getString(GpuSteps.whyNot(GpuSteps.Verdict.DRIVER)).let { shoot("gpu-steps-driver", it) { Page(it) } }.also { shareIcon() }
+
+    private fun shareIcon() = assertTrue(rule.onAllNodesWithContentDescription(ctx.getString(R.string.err_details)).fetchSemanticsNodes().isNotEmpty())
 
     @Test fun wrongAnswers() {
         GpuSteps.verdictForTest(GpuSteps.Verdict.WRONG)
         val s = ModelCatalog.byId("anima_turbo_1_1")!!
         assertEquals(R.string.gpu_steps_wrong, cardLine(ModelRow(s, s.buildFor(caps), false, false), caps)!!.res)
-        ctx.getString(GpuSteps.whyNot()).let { shoot("gpu-steps-wrong", it) { Page(it) } }
+        ctx.getString(GpuSteps.whyNot()).let { said ->
+            shoot("gpu-steps-wrong", said, open = ctx.getString(R.string.mb_section_unsupported, 2)) { Page(said) }
+            assertEquals("the notice and both cards", 3, rule.onAllNodesWithText(said, substring = true).fetchSemanticsNodes().size)
+        }
+        shareIcon()
     }
 
     @Test fun theLockedLora() = shoot("gpu-steps-lora", ctx.getString(R.string.gpu_steps_no_lora)) {

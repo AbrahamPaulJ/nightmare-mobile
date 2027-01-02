@@ -12564,7 +12564,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 ?: if (edited != null) setOfNotNull(r.model.takeIf { r.seed != null }) else makers.mapNotNull { modelOf(it, types) }.toSet()
             // ⭐ A filter on CFG or a sampler must not find a picture that was made without one.
             val runner = { n: Node -> HexMossKnobs.marked(r.ranOn, n.id) }
-            val params = samplers.map { HexMossKnobs.told(applyDefaults(types[it.type]?.widgets.orEmpty(), it), runner(it)) }
+            val params = samplers.map { GpuSteps.told(HexMossKnobs.told(applyDefaults(types[it.type]?.widgets.orEmpty(), it), runner(it)), r.ranOn[it.id]) }
             val split = params.mapNotNull { it["scheduler"]?.takeIf { v -> v.isNotBlank() } }.map { ModelCatalog.splitScheduler(it) }
             val prompt = StringBuilder()
             val negative = StringBuilder()
@@ -12923,7 +12923,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         val type = types[s.type]
         val runner = HexMossKnobs.marked(ranOn, s.id)
-        val p = withRolledVariation(HexMossKnobs.told(applyDefaults(type?.widgets.orEmpty(), s), runner), ranOn, s.id) + fixesOff(ranOn, s.id)
+        val p = withRolledVariation(GpuSteps.told(HexMossKnobs.told(applyDefaults(type?.widgets.orEmpty(), s), runner), ranOn[s.id]), ranOn, s.id) + fixesOff(ranOn, s.id)
         out += text(R.string.info_node) to (type?.titleFor(s)?.localizedTitle(getApplication()) ?: s.type)
         triangles?.let { out += text(R.string.info_triangles) to java.text.NumberFormat.getIntegerInstance().format(it) }
         s.inputs["prompt"]?.node?.let { g.byId[it] }?.params?.let { HexMossKnobs.told(it, runner) }?.let { pp ->
@@ -13197,7 +13197,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val s = order.lastOrNull { isSampler(it.type) && (reach == null || it.id in reach) }
             val type = s?.let { types[it.type] }
             val runner = s != null && HexMossKnobs.marked(ranOn, s.id)
-            val p = HexMossKnobs.told(s?.let { withRolledVariation(applyDefaults(type?.widgets.orEmpty(), it), ranOn, it.id) + fixesOff(ranOn, it.id) }.orEmpty(), runner)
+            val p = HexMossKnobs.told(s?.let { withRolledVariation(applyDefaults(type?.widgets.orEmpty(), it), ranOn, it.id) + fixesOff(ranOn, it.id) }.orEmpty(), runner).let { GpuSteps.told(it, s?.let { n -> ranOn[n.id] }) }
             val promptNode = s?.inputs?.get("prompt")?.node?.let { g.byId[it] }
             // ⭐ No sampler: a picture edited from Results, whose item says what drew it.
             val edited = item?.takeIf { s == null && it.prompt != null }
@@ -16142,6 +16142,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (Prefs.v69Npu && BackendProcess.launchedHexAnima && !BackendProcess.launchedHexWan &&
             BackendProcess.hexRunnerGone(BackendProcess.newestLaunch()) && hangs.gone()
         ) return "$error. " + text(R.string.run_npu_hangs, text(R.string.dit_v69_npu)).also { say(it, bad = true) }
+        // ⭐ The GPU's own program failed twice in a row: closed on this phone ([GpuSteps.failed]).
+        if (BackendProcess.launchedGpuSteps && GpuSteps.failed(getApplication(), BackendProcess.newestLaunch())) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
+            backend = BackendState.DOWN
+            refreshModels()
+            return text(GpuSteps.whyNot())
+        }
         // ⭐ An MNN model whose GPU crashed or drew nothing: the CPU from now on, and the Run once more by itself ([MnnRoute]).
         if (MnnRoute.learnFailed(
                 getApplication(), BackendProcess.lastModelId,
@@ -16494,8 +16501,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (!busy) return
         say("cancelling…")
         // ⚠ Read BEFORE the hang-up: it closes the stream, and the catch in [run] would then see none.
+        // ⚠ Not on the GPU's own program ([GpuSteps]): a step there may be quiet for minutes, and the engine ends a silent one itself within 15 s.
         // ⚠ FIXREVIEW-1: a second Cancel finds the stream already closed; it must not write false over a true.
-        stuckAtCancel = stuckAtCancel || engineStuck(Backend.streaming(), Backend.quietForMs())
+        stuckAtCancel = stuckAtCancel || (!BackendProcess.launchedGpuSteps && engineStuck(Backend.streaming(), Backend.quietForMs()))
         upscaleAtCancel = upscaleAtCancel || Backend.sendingBytes()
         slowUpscaleAtCancel = slowUpscaleAtCancel || Backend.sendingSlowUpscale()
         Backend.abortInFlight()
@@ -16647,6 +16655,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 renderStarting = false
                 block()
                 if (runError == null && BackendProcess.launchedHexAnima) hangs.worked(BackendProcess.launches)
+                if (runError == null && BackendProcess.launchedGpuSteps) GpuSteps.worked()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 cancelled = true
                 // ⚠⚠ Caught SEPARATELY and rethrown. The broad `Throwable` below

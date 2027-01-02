@@ -220,6 +220,7 @@ internal fun explainOpFailure(code: Int, raw: String, tooLarge: () -> String? = 
     // ⚠ Never blank: an answer without a word would leave the person an error with nothing after the colon.
     val body = engineSays(raw) ?: raw.ifBlank { "The image engine gave no reason" }
     fp16Refused(body, BackendProcess.newestLaunch())?.let { return it }
+    if (BackendProcess.launchedGpuSteps) GpuSteps.said(BackendProcess.newestLaunch())?.let { return it }
     // ⚠ Before [npuSpaceRefused]: a decode that could not map must not lower the whole model's budget.
     if (BackendProcess.launchedNpuDecode) BackendProcess.npuDecodeFailed(died = code == -1)?.let { return it }
     npuSpaceRefused(

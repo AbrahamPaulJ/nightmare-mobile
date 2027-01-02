@@ -169,7 +169,7 @@ object ModelInstaller {
                     f.convert == null -> toFetch(f, out)
                     out.isFile && out.length() == f.bytes -> 0L
                     // ⚠ A conversion holds its source and its output at once.
-                    else -> f.sourceBytes - partialBytes(sourceOf(out)).coerceAtMost(f.sourceBytes) + f.bytes
+                    else -> f.sourceBytes - partialBytes(sourceOf(out)).coerceAtMost(f.sourceBytes) + f.madeBytes
                 }
             }
             requireFreeSpace(modelDir, need)
@@ -232,6 +232,8 @@ object ModelInstaller {
                 throw IOException("install incomplete, still missing: ${missing.joinToString()}")
             }
             Log.i(TAG, "installed ${spec.id} (${spec.bytesOnDisk(context)} bytes)")
+            // ⭐ One real step before the first picture ([GpuSteps.check]). ⚠ Only now: what it makes needs the room the download had.
+            if (GpuSteps.wants(spec)) GpuSteps.check(context, spec, modelDir, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled)
             // ⭐ MOSS's newer weights are in, whole and checked: no mode reads the older ones again, so they go, with nothing rendering from them.
             if (MossModes.isSft(spec.id)) MossModes.oldWeights(context).takeIf { it.isNotEmpty() }?.let { old ->
                 whenIdle(spec, { onProgress(Progress("waiting for the render to end", total, total)) }, isCancelled) {
@@ -297,6 +299,11 @@ object ModelInstaller {
         if (spec.fromLocalDream(context)) {
             throw IllegalStateException(context.getString(R.string.ld_delete_refused, spec.label))
         }
+        return remove(context, spec)
+    }
+
+    /** ⭐ The files of [spec], with nothing running from them: [delete] after its refusals. What another model reads stays, with that one. */
+    internal fun remove(context: Context, spec: ModelSpec): List<SharedFiles.Kept> {
         // ⭐ An import that reads this model's parts by its name gets references first: both hand-overs below follow those.
         SharedFiles.referDonorParts(ModelCatalog.root(context), spec.dir(context))
         // ⭐ A file another installed model borrows goes to that model, not the bin (`docs/ALPHA.md` §2).
@@ -306,6 +313,7 @@ object ModelInstaller {
         val kept = SharedFiles.handOver(ModelCatalog.root(context), spec.dir(context))
         kept.forEach { android.util.Log.i("ModelInstaller", "kept ${it.name} for ${it.by.joinToString()} (deleting ${spec.id})") }
         spec.dir(context).deleteRecursively()
+        GpuSteps.forget(context, spec.id)
         SharedFiles.dropLaunchDirs(context, spec.dir(context).name)
         // ⚠ EVERY tier's archive, not just the one we would pick today: a
         // half-finished download of a different tier is still gigabytes, and it

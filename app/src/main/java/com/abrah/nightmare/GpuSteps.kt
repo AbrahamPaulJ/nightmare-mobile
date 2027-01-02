@@ -21,7 +21,8 @@ import java.util.concurrent.TimeUnit
  * with, and the engine refuses another.
  *
  * ⚠ Before anything large is downloaded the program is tried ([test]): made-up numbers with a known answer. Wrong ones close the model here.
- * ⚠ Text to picture alone: no LoRA, no reference, no ControlNet. The engine ends such a request with an error, the app does not offer it ([takes]).
+ * ⚠ Text to picture alone: no LoRA, no picture going in, no ControlNet, no Fix faces ([ModelSpec.textOnlyOn]).
+ * ⚠ After the download one real step is compared with known numbers ([check]), and two failed pictures in a row close the model here ([failed]).
  */
 object GpuSteps {
 
@@ -35,24 +36,37 @@ object GpuSteps {
     private const val STEPS = "gpu_steps"
     private const val ROUND = "neutral"
     internal val PACK = MusicEngine.Pack(
-        "GPU program", "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/gpu-steps-1/gpu-steps-1.zip", 1_384_486L,
-        "b681803c1ee12c20d80ccf78ef991ce7fa71cd8226b6e45e8be68b9c36f12c10",
+        "GPU program", "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/gpu-steps-1/gpu-steps-1.zip", 1_826_885L,
+        "d153ec3f9a1fc594139fab2f25d82614d9f86f9610d32d34e17457fbeed414c0",
         listOf(
             Triple(STEPS, 2_942_712L, "b4089adfeb6044e6f82dc748197bea56d3e35d32ac8c09ceb014620a6d245e30"),
             Triple(ROUND, 153_392L, "f465002c25682fc4e1325706d11b2f6e6bd2845ca50ee4cce3f5dc2b4667d447"),
+            // ⭐ One step as it should come out, for [check]: what goes in, and each model's answer. They travel with the program, not with the app.
+            Triple(STEP_X, 131_072L, "6bfc8ed7b8e47d4b619059de71ad3ad29780297e30d75755010e25dcecb1ee76"),
+            Triple(STEP_TEXT, 1_048_576L, "59de62d418134f30a9eac868558d2ccea7512d351601ad19a43fe5281f2af47f"),
+            Triple("step_1_1.f16", 131_072L, "cb769646c1763f09247e4710c0f9c9a2e0368ebbbac201635a62be8645b7d1fe"),
+            Triple("step_1_2b.f16", 131_072L, "83b8e768a049dda8d52eddde8daa59b2770cc5d61c0fb0a604b63ae5a067e89b"),
         ),
         "gpu-steps-1", "gpu-steps", ".gpu-steps", { it },
     )
 
     /** Both have the same 685 layers in the same places. ⚠ Not the 2.9B (40 blocks), nor an import: the program knows 28 blocks, and only these two were drawn. */
-    val IDS = setOf("anima_turbo_1_1", "anima_turbo_1_2b")
+    val IDS: Set<String> get() = MODELS.keys
+
+    /** The sha256 of a model's [ROWS] as the converter makes them, and the file in [PACK] with its one step as it should come out. */
+    internal class Known(val rows: String, val step: String)
+    private val MODELS = mapOf(
+        "anima_turbo_1_1" to Known("e922fdbf73d91e8058a79d7ed3acf1a0471fadafdf74ed6688663c04ace43923", "step_1_1.f16"),
+        "anima_turbo_1_2b" to Known("f7719bd9fd99c9b84f633a4e2ab4c22d87fe182b8aab6730ea39f79f68a67aa3", "step_1_2b.f16"),
+    )
 
     /** ⭐ The weights the program computes with, beside the stub. */
     const val ROWS = "gpu-rows.safetensors"
     internal const val ROWS_BYTES = 1_980_305_112L
     /** What the program makes of them for this chip and driver, at the first picture; made again when one of them changes. */
     private const val STORE = "gpu-ready.bin"
-    private const val KERNELS = "gpu-kernels.bin"
+    /** ⚠ Ready-made programs for the GPU: in the app's own folder, never in Download, where another app could put its own in their place. */
+    private fun kernels(context: Context, id: String) = File(File(context.filesDir, "gpu-kernels"), "$id.bin")
     internal const val STORE_BYTES = 1_945_539_426L
 
     /** What a picture at 512x512 needs free when it starts (an 8 GB phone, 2027-01-02: 2.65 GB was enough, 1.3 GB stayed). */
@@ -62,15 +76,21 @@ object GpuSteps {
     @Volatile
     internal var forced: Boolean = false
 
+    /** ⚠ Never in the store's build: Anima's licence. A test's answer. */
+    @Volatile
+    internal var play: Boolean = BuildConfig.PLAY
+
     /** ⭐ Whether [spec] is drawn this way here. Asked BEFORE [DitGpu], whose route means the processor on such a phone. */
     fun wants(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
-        ready && !BuildConfig.PLAY && spec != null && spec.id in IDS && (forced || DitGpu.offSnapdragon(caps)) && !spec.coresTooOld && !verdict.refuses
+        ready && !play && spec != null && spec.id in IDS && (forced || DitGpu.offSnapdragon(caps)) && !spec.coresTooOld && !verdict.refuses
 
     // ---- the test ----
 
     /** What [test] found. [way] 1: the chip's own 8-bit kernels; 2: without them. ⚠ [DRIVER] and [FAILED] refuse nothing for good: it may have been memory or time, so the next download asks again. */
     enum class Verdict(val way: Int = 0, val refuses: Boolean = false) {
-        UNKNOWN, FAST(way = 1), PLAIN(way = 2), WRONG(refuses = true), SMALL(refuses = true), DRIVER, FAILED;
+        UNKNOWN, FAST(way = 1), PLAIN(way = 2), WRONG(refuses = true), SMALL(refuses = true), DRIVER, FAILED,
+        /** Two pictures in a row did not come ([failed]). */
+        STOPPED(refuses = true);
 
         val right: Boolean get() = way > 0
     }
@@ -124,14 +144,132 @@ object GpuSteps {
         if (verdict.right) return
         onProgress(ModelInstaller.Progress(TESTING, 0, 0))
         val log = File(work(context), "gpu_test.log")
-        val out = run(program(context, STEPS) + listOf("test", "type=int8"), work(context), log, TEST_SECONDS, isCancelled)
-        val line = out.lastOrNull().orEmpty()
+        // ⚠ No end, or no start: a failure like any other, in the person's language. The log says which ([run]).
+        val line = try { run(program(context, STEPS) + listOf("test", "type=int8"), work(context), log, TEST_SECONDS, isCancelled).lines.lastOrNull().orEmpty() }
+            catch (e: ModelInstaller.Cancelled) { throw e } catch (e: IOException) { Log.w(TAG, "the GPU's test: ${e.message}"); "" }
         val v = read(line)
         Log.i(TAG, "the GPU's test: $line")
-        if (v.right || v.refuses) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("key", key()).putString("verdict", v.name).apply()
-        verdict = v
+        if (v.right || v.refuses) keep(context, v) else verdict = v
         if (!v.right) throw IOException(context.getString(whyNot(v)))
     }
+
+    private fun keep(context: Context, v: Verdict) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("key", key()).putString("verdict", v.name).apply()
+        verdict = v
+    }
+
+    /** ⭐ A model deleted here: what was made for it outside its folder goes too. */
+    fun forget(context: Context, id: String) {
+        if (id !in IDS) return
+        kernels(context, id).delete()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("checked.$id").apply()
+    }
+
+    /**
+     * ⭐ One real step of the model in [model], once per chip, driver and program: after the download, or at the next launch. Broken numbers end
+     * it here, before a picture does. ⚠ Blocking, about a step's time; the chip's programs and weights it makes are the first picture's too.
+     * ⚠ It tells a broken chip from a working one, not a slightly spoiled picture from a clean one ([CHECK_DB]).
+     */
+    fun check(context: Context, spec: ModelSpec, model: File, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
+        val id = spec.id
+        val known = MODELS[id] ?: return
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString("checked.$id", null) == key()) return
+        onProgress(ModelInstaller.Progress(TESTING, 0, 0))
+        val dir = File(work(context), "check").apply { mkdirs() }
+        val db = try {
+            write(File(dir, "x.f32"), half(PACK.file(context, STEP_X)))
+            write(File(dir, "text.f32"), half(PACK.file(context, STEP_TEXT)))
+            write(File(dir, "t.f32"), floatArrayOf(1f))
+            File(dir, "x.shape").writeText("64 64 16\n")
+            val log = File(work(context), "gpu_model.log")
+            val said = run(program(context, STEPS) + args(context, id, model), work(context), log, STEP_SECONDS + 60L, isCancelled, "dit ${dir.absolutePath}\n") { l -> l.any { !it.startsWith("ready") } }
+            if (said.lines.lastOrNull()?.startsWith("done") != true) throw IOException(said.lines.lastOrNull() ?: "no word")
+            near(half(PACK.file(context, known.step)), floats(File(dir, "out.f32"))).also { log.appendText("one step of $id: $it dB\n") }
+        } catch (e: ModelInstaller.Cancelled) {
+            throw e
+        } catch (e: IOException) {
+            Log.w(TAG, "the model's step: ${e.message}")
+            throw IOException(context.getString(R.string.gpu_steps_failed), e)
+        } finally {
+            dir.deleteRecursively()
+        }
+        Log.i(TAG, "the model's step: $db dB")
+        if (db < CHECK_DB) {
+            keep(context, Verdict.WRONG)
+            // ⚠ 4 GB that nothing on this phone can use: the model is closed here, so nobody could delete them either.
+            ModelInstaller.remove(context, spec)
+            throw IOException(context.getString(whyNot()))
+        }
+        prefs.edit().putString("checked.$id", key()).apply()
+    }
+
+    private const val STEP_X = "step_x.f16"
+    private const val STEP_TEXT = "step_text.f16"
+    /** ⚠ For a broken chip alone, far below a good one: right ways of calculating gave 27 to 28 dB on a phone of 2021, slightly spoiled ones 23, numbers in the wrong place -1. */
+    private const val CHECK_DB = 10.0
+
+    /** ⚠ Pure: how near [got] is to [want], in dB; below everything when a number is broken or missing. */
+    internal fun near(want: FloatArray, got: FloatArray): Double {
+        if (got.size != want.size || got.any { !it.isFinite() }) return -1000.0
+        var all = 0.0
+        var off = 0.0
+        for (i in want.indices) { all += want[i].toDouble() * want[i]; off += (want[i] - got[i]).toDouble().let { it * it } }
+        return 10 * kotlin.math.log10(all / maxOf(off, 1e-30))
+    }
+
+    private fun half(f: File): FloatArray = f.readBytes().let { b -> ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().let { s -> FloatArray(b.size / 2) { android.util.Half.toFloat(s.get(it)) } } }
+    private fun floats(f: File): FloatArray = f.readBytes().let { b -> FloatArray(b.size / 4).also { ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(it) } }
+    private fun write(f: File, v: FloatArray) = f.writeBytes(ByteBuffer.allocate(v.size * 4).order(ByteOrder.LITTLE_ENDIAN).apply { asFloatBuffer().put(v) }.array())
+
+    // ---- a picture that did not come ----
+
+    /** What the engine's log says of a step that failed. */
+    internal enum class End(val text: Int) {
+        MEMORY(R.string.gpu_steps_out_of_memory), STORAGE(R.string.gpu_steps_storage), SILENT(R.string.gpu_steps_silent), OTHER(R.string.gpu_steps_stopped)
+    }
+
+    /** ⚠ Pure: the newest request's end on this way, or null. ⚠ "without a word" is Android closing it for memory, or a crash inside the driver: nothing tells the two apart. */
+    internal fun end(log: List<String>): End? =
+        log.drop(log.indexOfLast { "Req Rcvd" in it }.coerceAtLeast(0)).lastOrNull { "gpu steps:" in it && ("; its log" in it || "hangs in the driver" in it || "are needed" in it) }?.let { l ->
+            when {
+                "without a word" in l -> End.MEMORY
+                "storage" in l -> End.STORAGE
+                "no answer in time" in l || "hangs in the driver" in l -> End.SILENT
+                else -> End.OTHER
+            }
+        }
+
+    /** ⭐ Why this picture did not come, for the run bar. */
+    fun said(log: List<String>): String? = app?.let { c -> end(log)?.let { c.getString(it.text) } }
+
+    /** ⭐ Where a picture of this way says it ran, in its records too. */
+    const val WHERE = "GPU (ML Drift)"
+
+    /** ⚠ Pure: a sampler's [params] as a picture that ran [where] may name them: a saved flow's LoRAs were left out. */
+    fun told(params: Map<String, String>, where: String?): Map<String, String> = if (where == WHERE) params - SdSampler.LORAS else params
+
+    private var inARow = 0
+    fun worked() { inARow = 0 }
+
+    /**
+     * ⭐ A picture failed on this way. True when it was the second in a row, and the model is closed here until the system or the program is newer.
+     * ⚠ Not for full storage; and where it may have been memory ([End.MEMORY]) the model's own step is asked again instead ([check]), never closed for good.
+     */
+    fun failed(context: Context, log: List<String>): Boolean {
+        val e = end(log) ?: return false
+        if (e == End.STORAGE || ++inARow < 2) return false
+        inARow = 0
+        if (e == End.MEMORY) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply { IDS.forEach { remove("checked.$it") } }.apply()
+            return false
+        }
+        keep(context, Verdict.STOPPED)
+        return true
+    }
+
+    /** ⭐ What a picture needs free when the engine is up already: its own parts are in memory by then. */
+    internal fun warmRam(spec: ModelSpec): Long = MIN_FREE_RAM - loadedBytes(spec)
 
     internal const val TESTING = "testing the GPU"
     /** Two ways, each with its own 180 s in the program. */
@@ -141,30 +279,52 @@ object GpuSteps {
     fun whyNot(v: Verdict = verdict): Int = when (v) {
         Verdict.DRIVER -> R.string.gpu_steps_driver
         Verdict.FAILED -> R.string.gpu_steps_failed
+        Verdict.STOPPED -> R.string.gpu_steps_closed
         else -> R.string.gpu_steps_wrong
     }
 
     /** ⭐ A phone that would have had it, and whose GPU gave wrong answers: the card says that, not "needs a Snapdragon". */
     fun refused(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
-        ready && !BuildConfig.PLAY && spec.id in IDS && DitGpu.offSnapdragon(caps) && verdict.refuses
+        ready && !play && spec.id in IDS && DitGpu.offSnapdragon(caps) && verdict.refuses
 
     // ---- the model's files ----
 
     /** The makers' file to the stub, with [ROWS] beside it. ⚠ [ROWS] is in place first: a stub without them would count as an installed model. */
-    private val converter = Converter { src, dst, onProgress, isCancelled ->
+    private fun converter(id: String) = Converter { src, dst, onProgress, isCancelled ->
         val ctx = app ?: throw IOException("the app is not ready")
         val rows = File(dst.parentFile, ROWS)
-        listOf(rows, File(rows.path + ".part"), File(rows.parentFile, STORE), File(rows.parentFile, KERNELS)).forEach { it.delete() }
+        listOf(rows, File(rows.path + ".part"), File(rows.parentFile, STORE)).forEach { it.delete() }
+        forget(ctx, id)
         val log = File(work(ctx), "gpu_round.log")
-        run(program(ctx, ROUND) + listOf(src.absolutePath, rows.absolutePath), work(ctx), log, ROUND_SECONDS, isCancelled) {
+        val made = run(program(ctx, ROUND) + listOf(src.absolutePath, rows.absolutePath), work(ctx), log, ROUND_SECONDS, isCancelled, tick = {
             onProgress(maxOf(rows.length(), File(rows.path + ".part").length()).coerceAtMost(ROWS_BYTES), ROWS_BYTES)
+        })
+        // ⚠ The download goes once this is through, 4.2 GB: its end, its last line, its length and its sum.
+        if (!whole(made, sizeOf(rows)) || sum(rows, isCancelled) != MODELS[id]?.rows) {
+            rows.delete()
+            throw IOException("the model could not be made smaller: exit ${made.code}, ${made.lines.lastOrNull() ?: log.takeIf { it.isFile }?.readLines()?.lastOrNull { it.isNotBlank() } ?: "no word"}")
         }
-        if (sizeOf(rows) != ROWS_BYTES) throw IOException("the model could not be made smaller: ${log.takeIf { it.isFile }?.readLines()?.lastOrNull { it.isNotBlank() } ?: "no word"}")
         Stub.write(src, dst, rows).also {
             // ⚠ The backend takes this one first (an import's, or another route's): the program would be asked for weights it has not.
             File(dst.parentFile, CustomModels.DIT_GGUF).delete()
         }
     }
+
+    /** ⚠ Pure: the converter came to its end, and wrote what it says. */
+    internal fun whole(made: Ended, length: Long) = made.code == 0 && length == ROWS_BYTES && made.lines.lastOrNull()?.endsWith(", $ROWS_BYTES bytes") == true
+
+    private fun sum(f: File, isCancelled: () -> Boolean): String = java.security.MessageDigest.getInstance("SHA-256").let { d ->
+        f.inputStream().use { i ->
+            val b = ByteArray(1 shl 20)
+            while (true) { val n = i.read(b); if (n < 0) break; d.update(b, 0, n); if (isCancelled()) throw ModelInstaller.Cancelled() }
+        }
+        d.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** ⭐ What [f] takes on the disk: [Stub]'s length says 4.2 GB, and only the text's layers are there. */
+    fun onDisk(f: File): Long = if (isStub(f)) Stub.HEAD + TEXT_LAYERS else f.length()
+    /** ⚠ By its length too: an import's own weights have the same name. */
+    fun isStub(f: File): Boolean = f.name == ModelSpec.DIT_WEIGHTS && f.length() == Stub.BYTES && File(f.parentFile, ROWS).isFile
 
     /** ⚠ Opened, not `length()`: right after the write that read 0 on Android 17 ([ModelInstaller]). */
     private fun sizeOf(f: File): Long = runCatching { RandomAccessFile(f, "r").use { it.length() } }.getOrDefault(-1L)
@@ -235,15 +395,16 @@ object GpuSteps {
     }
 
     /** ⭐ The model's files here: the download and the stub made of it in place of the processor's file, everything else its own. */
-    private fun files(own: List<RemoteFile>): List<RemoteFile> = own.map { f ->
-        if (f.name != CustomModels.DIT_GGUF) f else RemoteFile(f.url, ModelSpec.DIT_WEIGHTS, Stub.BYTES, sourceBytes = f.sourceBytes, convert = converter)
+    private fun files(id: String, own: List<RemoteFile>): List<RemoteFile> = own.map { f ->
+        if (f.name != CustomModels.DIT_GGUF) f
+        else RemoteFile(f.url, ModelSpec.DIT_WEIGHTS, Stub.BYTES, sourceBytes = f.sourceBytes, convert = converter(id), madeBytes = ROWS_BYTES + Stub.HEAD + TEXT_LAYERS)
     }
 
     private val builds = java.util.concurrent.ConcurrentHashMap<String, Build>()
 
     /** ⭐ What this phone downloads of [spec]: 8 GB phones and up. */
     fun build(spec: ModelSpec): Build = builds.getOrPut(spec.id) {
-        files(spec.files).let { l -> spec.builds.first().copy(bytes = l.sumOf { it.bytes }, files = l, minRamBytes = ModelCatalog.SMALL_RAM) }
+        files(spec.id, spec.files).let { l -> spec.builds.first().copy(bytes = l.sumOf { it.bytes }, files = l, minRamBytes = ModelCatalog.SMALL_RAM) }
     }
 
     /** ⭐ What a launch brings into the memory of the engine: the encoder, the decoder and the text's layers, not the files' lengths. */
@@ -258,22 +419,20 @@ object GpuSteps {
     /** ⚠ For one step; the program's own limit is 180. The first step loads the model and builds the chip's programs: 33 s on a phone of 2021, at 512. */
     private const val STEP_SECONDS = 840
 
+    private fun args(context: Context, id: String, model: File): List<String> = listOfNotNull(
+        "model=${File(model, ROWS).absolutePath}", "type=int8", "lift=1", "sum32=1", "sum=0.0625", "parts=2", "floor=1024", "seconds=$STEP_SECONDS",
+        "store=${File(model, STORE).absolutePath}", "kernels=${kernels(context, id).apply { parentFile?.mkdirs() }.absolutePath}",
+        "i8conv=0".takeIf { verdict == Verdict.PLAIN },
+    )
+
     /** ⭐ The engine's settings for the route (`dit/350`). The small decoder comes with it where it is on the phone ([prepare]). */
     fun env(context: Context, spec: ModelSpec, model: File): Map<String, String> = buildMap {
-        val rows = File(model, ROWS).absolutePath
         put("NM_GPU_STEPS", PACK.file(context, STEPS).absolutePath)
         put("NM_GPU_LINKER", HexAnima.LINKER)
         put("NM_GPU_LD", LIBS)
         put("NM_GPU_WORK", work(context).absolutePath)
         put("NM_GPU_TIMEOUT", (STEP_SECONDS + 60).toString())
-        put(
-            "NM_GPU_ARGS",
-            listOfNotNull(
-                "model=$rows", "type=int8", "lift=1", "sum32=1", "sum=0.0625", "parts=2", "floor=1024", "seconds=$STEP_SECONDS",
-                "store=${File(model, STORE).absolutePath}", "kernels=${File(model, KERNELS).absolutePath}",
-                "i8conv=0".takeIf { verdict == Verdict.PLAIN },
-            ).joinToString("|"),
-        )
+        put("NM_GPU_ARGS", args(context, spec.id, model).joinToString("|"))
         put("NM_DIT_BACKEND", BlankDiagnosis.CPU_ALL)
         put("NM_DIT_THREADS", DitGpu.threads().toString())
         DitGpu.int8TinyDecoder(context, spec)?.let { put("NM_DIT_TAESD", it) }
@@ -285,21 +444,38 @@ object GpuSteps {
             runCatching { f.readLines().takeLast(lines).map { "[${f.name}] $it" } }.getOrDefault(emptyList())
         }
 
-    /** One of the two programs to its end: its lines, with everything else it says in [log]. */
-    private fun run(cmd: List<String>, dir: File, log: File, seconds: Long, isCancelled: () -> Boolean, tick: () -> Unit = {}): List<String> {
+    internal class Ended(val lines: List<String>, val code: Int)
+
+    /**
+     * One of the two programs to its end, or until [enough] of its lines are there: the lines; everything else it says is in [log], with its last
+     * line and how it ended. [ask] goes to it; ⚠ its input stays open until then, a closed one stops a step.
+     */
+    private fun run(
+        cmd: List<String>, dir: File, log: File, seconds: Long, isCancelled: () -> Boolean,
+        ask: String? = null, tick: () -> Unit = {}, enough: (List<String>) -> Boolean = { false },
+    ): Ended {
         val out = File(dir, log.name + ".out")
         val p = ProcessBuilder(cmd).directory(dir).redirectOutput(out).redirectError(log).apply { environment()["LD_LIBRARY_PATH"] = LIBS }.start()
+        // ⚠ Whole lines alone: the last one may still be on its way.
+        fun lines(all: Boolean) = out.readText().let { t -> (if (all) t else t.substringBeforeLast('\n', "")).lines().filter { it.isNotBlank() } }
+        var how = "no end"
         try {
-            p.outputStream.close()
+            if (ask == null) p.outputStream.close() else try { p.outputStream.apply { write(ask.toByteArray()); flush() } } catch (e: IOException) { Log.w(TAG, "it is gone already: ${e.message}") }
             val t0 = System.nanoTime()
             while (!p.waitFor(300, TimeUnit.MILLISECONDS)) {
-                if (isCancelled()) throw ModelInstaller.Cancelled()
+                if (isCancelled()) { how = "cancelled"; throw ModelInstaller.Cancelled() }
                 if (TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - t0) > seconds) throw IOException("${log.name.removeSuffix(".log")}: no answer in ${seconds / 60} minutes")
                 tick()
+                if (ask != null && enough(lines(false))) {
+                    runCatching { p.outputStream.close() }
+                    if (!p.waitFor(5, TimeUnit.SECONDS)) { how = "answered"; return Ended(lines(false), 0) }
+                }
             }
-            return out.readLines().filter { it.isNotBlank() }
+            how = "exit ${p.exitValue()}"
+            return Ended(lines(true), p.exitValue())
         } finally {
             p.destroyForcibly()
+            runCatching { log.appendText("$how: ${lines(true).lastOrNull() ?: "no word"}\n") }
             out.delete()
         }
     }

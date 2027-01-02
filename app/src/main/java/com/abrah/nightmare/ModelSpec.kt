@@ -32,6 +32,8 @@ data class RemoteFile(
     val fallbackUrl: String? = null,
     /** ⭐ The file's sha256, for our own uploads and a file pinned to one commit: checked once, after its download ([ModelInstaller]). Null = the size alone. */
     val sha256: String? = null,
+    /** What the conversion leaves on the disk, where that is not [bytes]: [GpuSteps] writes a second file, and the first is mostly holes. */
+    val madeBytes: Long = bytes,
 )
 
 /**
@@ -824,7 +826,7 @@ data class ModelSpec(
         builds.any { it.gen2RunsOn(caps) } || ideogram46OnSChip(caps) || (family == Family.IDEOGRAM46 && v73ExperimentalOn(caps))
 
     /** ⭐ ...and there it makes pictures from a prompt alone: nothing that reads a picture was measured, and the small decoder would read it too. */
-    fun textOnlyOn(caps: DeviceProbe.Caps): Boolean = qwenOnSChip(caps)
+    fun textOnlyOn(caps: DeviceProbe.Caps): Boolean = qwenOnSChip(caps) || GpuSteps.wants(this, caps)
 
     /** ⭐ ...and it needs the INT8 unit, as Wan does ([int8VideoBlocked]): switched off or failed, nobody has run it. */
     fun int8Blocked(caps: DeviceProbe.Caps): Boolean = int8VideoBlocked(caps) || ((qwenOnSChip(caps) || ideogram46OnSChip(caps)) && !caps.ditI8Hmx)
@@ -1561,7 +1563,7 @@ data class ModelSpec(
 
     /** What this model occupies on disk, or 0 when it is not installed. ⚠ Not a half download beside it: [loadedBytes] counts from this. */
     fun bytesOnDisk(context: Context): Long =
-        dir(context).walkTopDown().filter { it.isFile && !ModelInstaller.isPartial(it.name) }.sumOf { it.length() }
+        dir(context).walkTopDown().filter { it.isFile && !ModelInstaller.isPartial(it.name) }.sumOf { GpuSteps.onDisk(it) }
 
     /**
      * ⭐⭐⭐ **What a LAUNCH of this model brings into memory** — which is
