@@ -14,6 +14,6 @@ broken() {  # name, file, sed: the copy must differ and the test must fail
   sed -i "$3" $B/x/$2; cmp -s $B/x/$2 $B/$2 && { echo "broken copy '$1': nothing changed"; exit 3; }
   make $B/x; if $B/x/t > $B/x/out 2>&1; then echo "FAIL: the broken copy '$1' passed"; exit 1; fi; echo "broken copy '$1' is caught"
 }
-broken "the second decode is always taken" pipeline/decode_check.hpp 's/if (same(a, c, i)) {/if (false) {/'
+broken "the second decode is always taken" pipeline/decode_check.hpp 's/if (same(a, c, i)) {/if (false) {/; s/} else if (same(b, c, i)) {/} else if (true) {/'
 broken "only the first plane is compared" pipeline/decode_check.hpp 's/for (int64_t p = 0; p < P; ++p) {/for (int64_t p = 0; p < 1; ++p) {/'
 broken "on when it was not asked for" block.inc 's/atoi(twice_env) : 0/atoi(twice_env) : 2/'

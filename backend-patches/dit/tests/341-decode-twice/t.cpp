@@ -97,7 +97,7 @@ int main() {
             Picture p = spoilt;
             is(engine(p, {good, good}, "2") == 2 && eq(p, good) && has("DIFFER") && has("the second in 0, all three differ in 0"), "a fault in the first decode is taken out");
             p = good;
-            is(engine(p, {spoilt, good}, "2") == 2 && eq(p, good) && has("the first was wrong in 0"), "a fault in the second decode is left out");
+            is(engine(p, {spoilt, good}, "2") == 2 && eq(p, good) && has("the first was wrong in 0") && !has("the second in 0"), "a fault in the second decode is left out");
             p = good;
             is(engine(p, {with(good, {{200, 200, 30, 20}}, STATIC), with(good, k.q, kind)}, "2") == 2 && eq(p, good), "the third decode's own fault does not come in");
             p = spoilt;
