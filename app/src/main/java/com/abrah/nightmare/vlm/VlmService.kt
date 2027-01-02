@@ -84,6 +84,12 @@ class VlmService : Service() {
          * products and every such buffer is mapped into the session's one address window.
          */
         const val K_HOSTBUF_OFF = "hostbuf_off"
+
+        /**
+         * ⭐ The weights go into the NPU's first 4 GB as on every older chip (`GGML_HEXAGON_DMA64=0`, GitHub #264). From v81 on the engine puts them above
+         * it by itself, and the driver of an 8 Elite Gen 5 refused the first buffer there each time ([VisionDescriber.Route.lowMap]).
+         */
+        const val K_LOW_MAP = "low_map"
         const val K_MODEL = "model"
         const val K_MMPROJ = "mmproj"
         const val K_CTX = "ctx"
@@ -150,6 +156,7 @@ class VlmService : Service() {
                         Log.i(TAG, "the NPU's matrix unit is off")
                     }
                     if (d.getBoolean(K_HOSTBUF_OFF)) android.system.Os.setenv("GGML_HEXAGON_HOSTBUF", "0", true)
+                    if (d.getBoolean(K_LOW_MAP)) android.system.Os.setenv("GGML_HEXAGON_DMA64", "0", true)
                     if (com.abrah.nightmare.BuildConfig.ENGINE_TRY) for (so in EngineTry.summed(File(engine))) Log.i(TAG, "engine file $so")
                     VlmNative.load(File(engine, VlmEngine.MAIN).path)
                     VlmNative.nativeInit(engine, d.getString(K_DEVICES, "none"))
