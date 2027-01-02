@@ -2,7 +2,7 @@
 # run.sh <stable-diffusion.cpp tree> [link flags: libggml-base.a -lpthread -lm]: dit/342, the tiles of a clip compared where they overlap. The engine's own tiling.cpp.
 set -e
 H=$(cd "$(dirname "$0")" && pwd); B=$(mktemp -d); T=$1; shift
-grep -q 'tile_check.run<sd::Tensor<float>>(tile_limit / 255.f, once)' "$T/src/model/vae/minimax_h3_vae.hpp" && grep -q 'decode_graph ? nm_tile_worst : nullptr' "$T/src/model/vae/vae.hpp" || { echo "the check is not wired into H3's decode"; exit 3; }
+grep -q 'tile_check.run<sd::Tensor<float>>(tile_limit / 255.f, once)' "$T/src/model/vae/minimax_h3_vae.hpp" && grep -q 'decode_graph ? nm_tile_worst : nullptr' "$T/src/model/vae/vae.hpp" && grep -q 'LOG_INFO("tile check: %s", tile_check.alarm.c_str())' "$T/src/model/vae/minimax_h3_vae.hpp" || { echo "the check is not wired into H3's decode"; exit 3; }
 make() {  # tiling.cpp, tiling.h's folder, out
   ${CXX:-g++} -w -std=c++17 -O2 -DGGML_MAX_NAME=160 -I"$2" -I"$T/src" -I"$T/include" -I"$T/ggml/include" "$1" "$H/t.cpp" "${@:4}" -o "$3" || exit 3
 }
@@ -15,3 +15,4 @@ broken() {  # name, file, sed
 broken "the weight is not taken off" tiling.cpp 's#\[p \* W \* H + at\] / q)#[p * W * H + at])#' "$@"
 broken "only the first plane" tiling.cpp 's/for (int64_t p = 0; p < planes; ++p) {$/for (int64_t p = 0; p < 1; ++p) {/' "$@"
 broken "the second is always kept" tiling.h 's/if (differ \&\& two < one)/if (!second.empty())/' "$@"
+broken "the same bytes are called others" tiling.h 's/differ ? "other" : "the same"/"other"/' "$@"

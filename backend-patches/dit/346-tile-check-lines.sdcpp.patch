@@ -1,0 +1,58 @@
+diff --git a/src/model/vae/minimax_h3_vae.hpp b/src/model/vae/minimax_h3_vae.hpp
+index 0e23094..7c18e45 100644
+--- a/src/model/vae/minimax_h3_vae.hpp
++++ b/src/model/vae/minimax_h3_vae.hpp
+@@ -865,6 +865,9 @@ namespace MiniMaxH3VAE {
+                 };
+                 // nightmare (dit/342): NM_H3_TILE_CHECK=<levels of 255>: a piece of the clip whose tiles differ by more is decoded once more
+                 auto decoded = tile_limit > 0.f ? tile_check.run<sd::Tensor<float>>(tile_limit / 255.f, once) : once(nullptr);
++                if (!tile_check.alarm.empty()) {
++                    LOG_INFO("tile check: %s", tile_check.alarm.c_str());  // nightmare (dit/346)
++                }
+                 if (decoded.empty()) {
+                     return sd::Tensor<float>();
+                 }
+diff --git a/src/runtime/tiling.h b/src/runtime/tiling.h
+index fe035d4..5d1c76a 100644
+--- a/src/runtime/tiling.h
++++ b/src/runtime/tiling.h
+@@ -1,6 +1,8 @@
+ #ifndef __SD_RUNTIME_TILING_H__
+ #define __SD_RUNTIME_TILING_H__
+ 
++#include <cstdio>
++#include <string>
+ #include <functional>
+ 
+ #include "core/tensor.hpp"
+@@ -29,12 +31,14 @@ struct NmTileCheck {
+     float worst = 0.f;  // of what was kept, all pieces of a clip
+     int pieces = 0, again = 0, mended = 0;
+     float before = 0.f;  // the worst that was seen at all
++    std::string alarm;   // nightmare (dit/346): what the second decode of the last piece showed, empty when there was none
+ 
+     template <typename T, typename F>
+     T run(float limit, F&& decode) {
+         float one = 0.f;
+         T out     = decode(&one);
+         ++pieces;
++        alarm.clear();
+         before = one > before ? one : before;
+         if (!out.empty() && one > limit) {
+             ++again;
+@@ -47,6 +51,15 @@ struct NmTileCheck {
+                     differ = !(out.data()[i] == second.data()[i]);
+                 }
+             }
++            char words[160];
++            std::snprintf(words, sizeof(words), "piece %d, %.1f of 255, decoded again: ", pieces, one * 255.f);
++            alarm = words;
++            if (second.empty()) {
++                alarm += "that failed";
++            } else {
++                std::snprintf(words, sizeof(words), "%.1f, %s bytes, %s", two * 255.f, differ ? "other" : "the same", differ && two < one ? "taken" : "not taken");
++                alarm += words;
++            }
+             if (differ && two < one) {
+                 ++mended;
+                 out = std::move(second);

@@ -90,6 +90,11 @@ int main() {
     { NmTileCheck c; float a = 0, b = 0; decode(W, H, 6 / 255.f, mild, &a); decode(W, H, 6 / 255.f, bad2, &b);
       auto o = play({mild, bad2}, c); is(a > limit && b > a && eq(o.first, decode(W, H, 6 / 255.f, mild, nullptr)) && c.mended == 0, "a second decode that is worse is not taken"); }
     { NmTileCheck c; auto o = play({}, c); is(o.first.empty() && o.second == 1, "a failed decode stays failed"); }
+    // dit/346: what the log says of each piece that was decoded again, and nothing of the others
+    auto ends = [](const std::string& s, const char* e) { const std::string x = e; return s.size() > x.size() && s.compare(s.size() - x.size(), x.size(), x) == 0; };
+    { NmTileCheck c; play({none}, c); is(c.alarm.empty(), "no line for a clean piece"); play({bad1, none}, c); is(c.alarm.compare(0, 8, "piece 2,") == 0 && ends(c.alarm, ", other bytes, taken"), "the line of a piece that was replaced");
+      play({bad1, bad1}, c); is(c.alarm.compare(0, 8, "piece 3,") == 0 && ends(c.alarm, ", the same bytes, not taken"), "the line of a piece that came out the same"); play({mild, bad2}, c); is(ends(c.alarm, ", other bytes, not taken"), "the line of a second decode that is worse");
+      play({bad1}, c); is(ends(c.alarm, ": that failed"), "the line of a second decode that failed"); play({none}, c); is(c.alarm.empty(), "the line goes with its piece"); }
     if (bad) return printf("%d checks failed\n", bad), 1;
     printf("342: tiles compared where they overlap: all checks passed\n");
 }
