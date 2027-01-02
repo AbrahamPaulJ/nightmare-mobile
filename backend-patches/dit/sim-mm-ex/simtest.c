@@ -779,6 +779,11 @@ int main(void) {
     if (CASE == 96) bad += slices_2d(HTP_TYPE_Q8_0, 4096, 64, 70, 2, 1, true);
     if (CASE == 97) bad += slices_2d(HTP_TYPE_Q4_0, 8192, 64, 70, 4, 2, false);
     if (CASE == 98) bad += slices_2d(HTP_TYPE_F8_E4M3, 4096, 64, 70, 2, 2, true);
+    // dit/348: Krea 2's q, k and v (its 4-bit weights, the rope on neighbours), without a LoRA and with one
+    if (CASE == 99) { I8 = 2; bad += run(v, vs, HTP_TYPE_MXFP4, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 7, false); }
+    if (CASE == 100) { I8 = 1; bad += run(v, vs, HTP_TYPE_MXFP4, 256, 384, 70, 64, 128, 1, r1, s1, false, true, 7, true); }
+    if (CASE == 101) bad += run(v, vs, HTP_TYPE_MXFP4, 256, 384, 70, 64, 128, 1, r1, s1, false, false, 7, true);
+    if (CASE == 102) { I8 = 1; bad += run(v, vs, HTP_TYPE_MXFP4, 256, 384, 70, 64, 128, 1, r1, s1, false, true, 2, true); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }

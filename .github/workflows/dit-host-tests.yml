@@ -181,6 +181,11 @@ jobs:
         run: |
           if ! grep -q '/317-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
           JOBS=$(nproc) bash backend-patches/dit/tests/317-ideogram-fused/run.sh /tmp/k/t
+      - name: 348, two Krea 2 blocks with q, k and v as joined products, with a LoRA and without, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/348-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          JOBS=$(nproc) bash backend-patches/dit/tests/348-krea-qkv-fused/run.sh /tmp/k/t
       # Its own build, and last: it changes what the CPU stand-in offers, and in the shared /tmp/k the steps after it found no fused ops.
       - name: 323, a LoRA of either kind on Qwen's MLP, no model file
         if: ${{ !cancelled() }}
