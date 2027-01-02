@@ -172,6 +172,8 @@ pick it, and the app shows which ones your phone can run.
 
 \* needs a phone with 12 GB of RAM.
 
+- **Music on the 888 and 888+**: the app offers ACE-Step 1.5 there, on the CPU (experimental).
+- **3D** needs 12 GB of RAM and an 8 Gen 2, 8s Gen 3, 8s Gen 4, 8 Gen 3, 8 Elite or newer; experimental on every chip but the 8 Elite.
 - **888, 7+ Gen 2, 8 Gen 1 and 8+ Gen 1**: FLUX.2 Klein 4B runs on the GPU, and NitroFusion 2 runs there too. The NPU
   runs Anima, MOSS-Image and Wan 2.2 Turbo on the 8 Gen 1 and 8+ Gen 1 through HexAnima's kernels; on the 888 and 7+ Gen 2 Anima runs on the CPU,
   15 to 20 minutes for a 512x512 picture.

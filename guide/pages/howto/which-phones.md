@@ -9,7 +9,7 @@ description: "Which chips (Snapdragon, and Dimensity, Exynos or Tensor for Anima
 you need a Snapdragon 8 Gen 2, 8s Gen 3 or newer, and for the largest models also 12 GB of RAM.** Phones with MediaTek Dimensity, Exynos or
 Google Tensor make Stable Diffusion 1.5 pictures too, more slowly, on the processor (CPU) or graphics chip (GPU), and NitroFusion 2 pictures on the processor. Anima on their graphics chip is new and experimental. You need a connection to download a model, and none after that.
 
-Checked against app version 1.6.492, December 2026.
+Checked against app version 1.6.502, January 2027.
 
 ## By chip
 
@@ -19,14 +19,16 @@ Each row can do what the rows above it can, unless it says otherwise.
 
 | Snapdragon | pictures | video | music (ACE-Step 1.5) |
 |---|---|---|---|
-| 888 and newer | SD 1.5. FLUX.2 Klein 4B and NitroFusion 2 on the graphics chip | no | processor, slow, not timed yet; not on the 888 and 888+ |
+| 888 and newer | SD 1.5. FLUX.2 Klein 4B and NitroFusion 2 on the graphics chip | no | processor, slow, not timed yet; on the 888 and 888+ experimental |
 | 8 Gen 1, 8+ Gen 1 | also Anima and MOSS-Image on the NPU | Wan 2.2 Turbo, up to 2 seconds | processor, slow, not timed yet |
-| 8 Gen 2 | also SDXL (Illustrious XL and Juggernaut XL Ragnarok), Z-Image Turbo, FLUX.2 Klein 9B, Qwen Image 2.1 Turbo. With 12 GB: Krea 2 with its two edits and Fibo 2.0 Edit (experimental), and Ideogram 4.6 | Wan 2.2 Turbo | NPU |
-| 8s Gen 3, 8s Gen 4 | SDXL (Illustrious XL and Juggernaut XL Ragnarok), Z-Image Turbo, FLUX.2 Klein 4B and 9B, Anima, MOSS-Image, Qwen Image 2.1 Turbo from a prompt. With 12 GB: Ideogram 4.6 | Wan 2.2 Turbo | ACE-Step 1.5 |
-| 8 Gen 3 | also every SDXL model, Qwen Image 2.1, FLUX.3 Klein, editing a photo by instruction. With 12 GB: Krea 2, Fibo 2.0, MiniMax H3 Image, Ideogram 4.6 | Wan 2.2 Turbo. With 12 GB: Wan 2.2 14B, MiniMax H3 with sound | NPU |
+| 8 Gen 2 | also SDXL (Illustrious XL and Juggernaut XL Ragnarok), Z-Image Turbo, FLUX.2 Klein 9B, Qwen Image 2.1 Turbo. With 12 GB: Krea 2 with its two edits and Fibo 2.0 Edit (experimental), and Ideogram 4.6. These also edit a photo by instruction | Wan 2.2 Turbo | NPU |
+| 8s Gen 3, 8s Gen 4 | SDXL (Illustrious XL and Juggernaut XL Ragnarok), Z-Image Turbo, FLUX.2 Klein 4B and 9B, Anima, MOSS-Image, Qwen Image 2.1 Turbo from a prompt. With 12 GB: Ideogram 4.6, which also edits a photo by instruction | Wan 2.2 Turbo | NPU, in its 8-bit mode |
+| 8 Gen 3 | also every SDXL model, Qwen Image 2.1, FLUX.3 Klein, and editing a photo by instruction with 8 GB too. With 12 GB: Krea 2, Fibo 2.0, MiniMax H3 Image, Ideogram 4.6 | Wan 2.2 Turbo. With 12 GB: Wan 2.2 14B, MiniMax H3 with sound | NPU |
 | 8 Elite, 8 Elite Gen 5 | also, with 12 GB: Ideogram 4 and FLUX.1 dev | also Neodragon | NPU |
 
 </div>
+
+**A 3D model from one picture** (TRELLIS.2) needs 12 GB of RAM and an 8 Gen 2, 8s Gen 3, 8s Gen 4, 8 Gen 3, 8 Elite or newer. It is experimental on every chip but the 8 Elite.
 
 The Galaxy S25 Ultra, the phone we measure on, has a Snapdragon 8 Elite. Support for the 8 Elite Gen 6 is built in. The [full table](../features.md#what-your-phone-needs) has every model and every exception.
 
@@ -40,7 +42,7 @@ You do not have to know your chip's name before you install.
 
 ## Memory
 
-- **8 GB of RAM:** the Stable Diffusion 1.5 models.
+- **8 GB of RAM:** the Stable Diffusion 1.5 models, and everything the table names for your chip without "with 12 GB", such as SDXL, Anima and Wan 2.2 Turbo.
 - **12 GB of RAM:** everything the chip supports, some of it slowly.
 - **16 GB of RAM:** most large models stay loaded between two pictures, so the next one starts sooner.
 
