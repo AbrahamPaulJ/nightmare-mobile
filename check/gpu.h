@@ -359,6 +359,7 @@ class Kernels {
 class Gpu {
  public:
   int words = 0;  // which words are in it, for a program that changes them
+  std::function<bool()> stop;  // asked between two pieces of a pass: true ends it there, and its time is -1
   Gpu(md::cl::Environment* env, const Options& o, Swap* swap = nullptr, int part = 0) : swap_(swap), part_(part), env_(env), o_(o), info_(env->GetDevicePtr()->GetInfo()) {
     create_.precision = o.F32() ? md::CalculationsPrecision::kF32 : o.sum32 ? md::CalculationsPrecision::kF32F16 : md::CalculationsPrecision::kF16;
     create_.storage_type = md::cl::GetFastestStorageType(info_);
@@ -446,6 +447,10 @@ class Gpu {
     md::cl::CLEvent before;
     auto last = Clock::now();
     for (int at = 0; at != -1;) {
+      if (stop && stop()) {
+        MUST(q->WaitForCompletion());
+        return -1;
+      }
       md::cl::CLEvent e;
       at = Get(ctx_.AddToQueue(q, at, o_.piece ? o_.piece : jobs_, &e), "AddToQueue");
       if (const cl_int f = md::cl::clFlush(q->queue()); f != CL_SUCCESS) Stop("clFlush", "OpenCL error " + std::to_string(f));
@@ -789,7 +794,7 @@ std::string KernelsKey(const md::cl::Environment& env) { return Plain("1; ML Dri
 
 // One step with the model in parts. With a swap file every part keeps its kernels and only the weights change; without one each part is loaded, run and taken off
 // the GPU before the next. x goes in as what the first part takes, each part's answer goes to the next one, and the last one's stays in x.
-// `stop` is asked between two parts: true ends the step there, and the answer is -1.
+// `stop` is asked between two parts and between the pieces of each: true ends the step there, and the answer is -1.
 template <typename Model>
 double InParts(md::cl::Environment* env, const Options& o, int units, Swap* swap, std::vector<std::unique_ptr<Model>>* kept, std::vector<float>* x,
                const std::function<void(Model&, int, int)>& load, const std::function<void(Model&)>& next, const std::function<bool()>& stop = nullptr) {
@@ -813,7 +818,10 @@ double InParts(md::cl::Environment* env, const Options& o, int units, Swap* swap
       next(*(*kept)[k]);
     }
     Model& now = swap ? *(*kept)[k] : *once;
-    ms += now.Pass();
+    now.stop = stop;
+    const double one = now.Pass();
+    if (one < 0) return -1;
+    ms += one;
     *x = now.Output();
     Looks(*x);
   }

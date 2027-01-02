@@ -91,9 +91,10 @@ off = np.abs(z - whole).max()
 check(z.tobytes() == whole.tobytes(), f'{steps} steps, asked for one by one: the bytes of the whole picture program (at most {off:.1e} apart)')
 
 before = a.answers(); d = a.hand(z0, at[0], words); a.say('dit ' + d)
-while a.answers() == before and a.p.poll() is None: time.sleep(.05)
+while a.answers() < before + parts - 1 and a.p.poll() is None: time.sleep(.05)
+time.sleep(1)  # into the last part
 t0 = time.time(); a.say('stop'); said = a.line(3000)
-check(said == 'stopped' and a.answers() - before < parts, f'stopped in the middle of a step: "{said}" after {time.time() - t0:.1f} s, {a.answers() - before} of {parts} parts done')
+check(said == 'stopped' and a.answers() - before == parts - 1, f'stopped in the middle of the last part: "{said}" after {time.time() - t0:.1f} s, {a.answers() - before} of {parts} parts done')
 check(not os.path.exists(f'{d}/out.f32'), 'a stopped step leaves no answer, and not the old one either')
 check(a.step(z0, at[0], words).tobytes() == first.tobytes(), 'the step after a stopped one: the same bytes as the first time')
 a.say('stop')  # comes when nothing runs

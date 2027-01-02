@@ -11,7 +11,7 @@
 //     "ready" when it can be asked. Then line by line, until the input closes or "quit":
 //       dit <folder>    the folder holds x.f32 (the latent, channel by channel), x.shape ("width height channels"), t.f32 (the time, 1 to 0), text.f32
 //         -> done <ms>  the answer is in <folder>/out.f32, of x's shape
-//         -> stopped    a "stop" came; it is looked for between two parts
+//         -> stopped    a "stop" came; it is looked for between the short pieces that the GPU gets its work in
 //         -> error <why>, and the program ends
 //     A "stop" that comes too late, when the answer is out, is not answered. The model stays loaded; another size loads it again, other words do not.
 #include <cerrno>
@@ -163,8 +163,9 @@ void Serve(md::cl::Environment* env, Options o, const WeightsFile& file) {
         Fresh(*whole);
         f.Next(*whole, x);
       }
-      if (Stopped()) ms = -1;
-      else ms = whole->Pass(), x = whole->Output();
+      whole->stop = Stopped;
+      ms = whole->Pass();
+      if (ms >= 0) x = whole->Output();
     } else {
       ms = InParts<Model>(env, o, Family::kUnits, swap.get(), &kept, &x, [&](Model& m, int from, int to) { f.Load(m, x, from, to), m.words = words; },
                           [&](Model& m) { Fresh(m), f.Next(m, x); }, Stopped);
