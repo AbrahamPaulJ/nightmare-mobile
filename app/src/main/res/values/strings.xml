@@ -2023,7 +2023,7 @@
     <string name="run_decodes_differed">two decodes of this picture differed, so a third one decided. Please share this run\'s log with us</string>
     <string name="decode_twice_title">Decode check</string>
     <string name="decode_twice">Decode twice and compare (Qwen Image 2.1)</string>
-    <string name="decode_twice_hint">For pictures with small wrong squares. Each picture is decoded twice on the NPU, and where the two differ a third decode decides. On an 8 Gen 3 about 20 seconds more for a 768x1152 picture, 40 when they differ. The result is in the full log.</string>
+    <string name="decode_twice_hint">For pictures with small wrong squares. Each picture is decoded twice, and a third decode decides where the two differ. About 7 to 20 seconds more per picture, twice that when they differ.</string>
     <string name="run_clip_flat">This clip came out as one colour (RGB %1$s)</string>
     <string name="run_auto_retry">the app adjusted itself to this phone. Running once more</string>
     <string name="run_layout_outside">the layout boxes are outside the picture. Move them onto it</string>

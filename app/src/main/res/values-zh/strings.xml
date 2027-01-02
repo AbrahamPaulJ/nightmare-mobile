@@ -1985,7 +1985,7 @@
     <string name="run_decodes_differed">这张图片的两次解码结果不同，已由第三次解码决定。请把这次运行的日志分享给我们</string>
     <string name="decode_twice_title">解码检查</string>
     <string name="decode_twice">解码两次并比较（Qwen Image 2.1）</string>
-    <string name="decode_twice_hint">适用于图片中出现小块错误方格的情况。每张图片在 NPU 上解码两次，两次结果不同的地方由第三次解码决定。在 8 Gen 3 上，768x1152 的图片约多花 20 秒，结果不同时约多 40 秒。结果写在完整日志中。</string>
+    <string name="decode_twice_hint">适用于图片中出现小块错误方格的情况。每张图片解码两次，结果不同的地方由第三次解码决定。每张图片约多花 7 到 20 秒，结果不同时加倍。</string>
     <string name="run_clip_flat">此视频只有一种颜色（RGB %1$s）</string>
     <string name="run_auto_retry">应用已根据这部手机调整设置，正在再运行一次</string>
     <string name="run_layout_outside">布局框在画面之外。请把它们移到画面上</string>

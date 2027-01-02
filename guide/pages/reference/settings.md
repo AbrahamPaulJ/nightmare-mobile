@@ -202,7 +202,7 @@ model stays loaded. A render with a LoRA loads it again each time.
 
 | switch | default | what it does |
 |---|---|---|
-| **Decode twice and compare (Qwen Image 2.1)** | off | For pictures with small wrong squares. Each picture is decoded twice on the NPU, and where the two differ a third decode decides. Measured decode times: about 21 seconds for 768x1152 on an 8 Gen 3, about 8 seconds for 1024x1024 on an 8 Elite; the switch adds that once, or twice when the two differ. The full log says for each picture whether they were equal, and where they differed |
+| **Decode twice and compare (Qwen Image 2.1)** | off | For pictures with small wrong squares. Each picture is decoded twice, and a third decode decides where the two differ. About 7 to 20 seconds more per picture, twice that when they differ. The full log says where they differed |
 
 ### Heat
 
