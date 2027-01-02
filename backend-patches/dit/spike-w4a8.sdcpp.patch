@@ -1,0 +1,57 @@
+diff --git a/examples/cli/main.cpp b/examples/cli/main.cpp
+index 22b26da..d1b534b 100644
+--- a/examples/cli/main.cpp
++++ b/examples/cli/main.cpp
+@@ -638,7 +638,12 @@ static bool apply_adetailer(sd_ctx_t* sd_ctx,
+     return true;
+ }
+ 
++#include "w4a8-probe.h"
++
+ int main(int argc, const char* argv[]) {
++    if (argc > 1 && std::string(argv[1]) == "w4a8") {
++        return nm_w4a8();
++    }
+     if (argc > 1 && std::string(argv[1]) == "--version") {
+         std::cout << version_string() << "\n";
+         return EXIT_SUCCESS;
+diff --git a/examples/cli/w4a8-probe.h b/examples/cli/w4a8-probe.h
+new file mode 100644
+--- /dev/null
++++ b/examples/cli/w4a8-probe.h
+@@ -0,0 +1,35 @@
++// nightmare, test builds only: `sd-cli w4a8`: one product, 4-bit against 8-bit weights, on HTP0, without a model (htp/w4a8-probe.h)
++#pragma once
++#include <cstdio>
++#include <vector>
++#include "ggml-alloc.h"
++#include "ggml-backend.h"
++#include "ggml.h"
++static int nm_w4a8() {
++    ggml_backend_dev_t dev = ggml_backend_dev_by_name("HTP0");
++    ggml_backend_t be      = dev ? ggml_backend_dev_init(dev, nullptr) : nullptr;
++    if (!be) { printf("w4a8: no HTP0\n"); return 1; }
++    ggml_init_params ip = {ggml_tensor_overhead() * 16 + ggml_graph_overhead(), nullptr, true};
++    ggml_context* c = ggml_init(ip);
++    ggml_tensor *a = ggml_new_tensor_1d(c, GGML_TYPE_F32, 7777), *b = ggml_new_tensor_1d(c, GGML_TYPE_F32, 7777), *d = ggml_add(c, a, b);
++    ggml_cgraph* g = ggml_new_graph(c);
++    ggml_build_forward_expand(g, d);
++    ggml_backend_buffer_t buf = ggml_backend_alloc_ctx_tensors(c, be);
++    if (!buf) { printf("w4a8: no memory\n"); return 1; }
++    int bad = 0;
++    const float T[3][3] = {{256, 2048, 512}, {64, 2048, 64}, {256, 6144, 256}};
++    for (int turn = 0; turn < 3; turn++) for (auto& s : T) {
++        std::vector<float> x(7777, 0.f);
++        ggml_backend_tensor_set(a, x.data(), 0, x.size() * 4);
++        x[0] = s[0]; x[1] = s[1]; x[2] = s[2]; x[3] = s[0] < 100 ? 4000.f : 200.f; x[4] = (float)(turn & 1);
++        ggml_backend_tensor_set(b, x.data(), 0, x.size() * 4);
++        if (ggml_backend_graph_compute(be, g) != GGML_STATUS_SUCCESS) { printf("w4a8: the run failed\n"); return 1; }
++        ggml_backend_tensor_get(d, x.data(), 0, x.size() * 4);
++        bool ok = x[0] == 1.f && x[1] == 0.f && x[2] == 0.f; bad += !ok;
++        printf("w4a8 %s %.0f rows, %.0f inputs, %.0f columns: 8-bit %.3f Mcycles %.0f us, 4-bit %.3f Mcycles %.0f us, widening on one thread %.3f Mcycles %.0f us (state %.0f, differ %.0f, wrong %.0f, 4-bit %s)\n", ok ? "ok" : "WRONG",
++               s[0], s[1], s[2], x[3], x[6], x[4], x[7], x[5], x[8], x[0], x[1], x[2], turn & 1 ? "first" : "second");
++        fflush(stdout);
++    }
++    printf("w4a8: %s\n", bad ? "FAIL" : "PASS");
++    return bad != 0;
++}

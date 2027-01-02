@@ -1,0 +1,116 @@
+diff --git a/src/ggml-hexagon/htp/binary-ops.c b/src/ggml-hexagon/htp/binary-ops.c
+--- a/src/ggml-hexagon/htp/binary-ops.c
++++ b/src/ggml-hexagon/htp/binary-ops.c
+@@ -900,7 +900,26 @@
+     return HTP_STATUS_OK;
+ }
+ 
++#include "w4a8-probe.h"
++#include "HAP_perf.h"
++#include "hmx-queue.h"
++static void pb_job8(void * d) { pb_t * p = (pb_t *) d; uint64_t u = HAP_perf_get_time_us(), t = HAP_perf_get_pcycles(); for (int i = 0; i < p->reps; i++) pb_mul8(p); p->cyc8 = HAP_perf_get_pcycles() - t; p->us8 = HAP_perf_get_time_us() - u; }
++static void pb_job4(void * d) { pb_t * p = (pb_t *) d; uint64_t u = HAP_perf_get_time_us(), t = HAP_perf_get_pcycles(); for (int i = 0; i < p->reps; i++) pb_mul4(p); p->cyc4 = HAP_perf_get_pcycles() - t; p->us4 = HAP_perf_get_time_us() - u; }
++// test builds only: src1 holds rows, inputs, columns, repeats; dst gets the counts
++static int pb_op(struct htp_ops_context * octx) {
++    struct htp_context * ctx = octx->ctx; const float * a = (const float *) octx->src[1]->data; float * o = (float *) octx->dst->data; pb_t p; memset(&p, 0, sizeof(p));
++    p.M = (int) a[0]; p.K = (int) a[1]; p.N = (int) a[2]; p.reps = (int) a[3];
++    memset(o, 0, 7777 * sizeof(float));
++    if (!ctx->hmx_queue || pb_layout(&p, (uint8_t *) ctx->vtcm_base) > ctx->vtcm_size) { o[0] = -1; return HTP_STATUS_OK; }
++    pb_fill(&p); uint64_t u = HAP_perf_get_time_us(), t = HAP_perf_get_pcycles(); for (int i = 0; i < p.reps; i++) pb_widen(&p); p.cycw = HAP_perf_get_pcycles() - t; p.usw = HAP_perf_get_time_us() - u;
++    for (int w = 0; w < 2; w++) { hmx_queue_push(ctx->hmx_queue, hmx_queue_make_desc((w ^ ((int) a[4] & 1)) ? pb_job4 : pb_job8, &p)); hmx_queue_pop(ctx->hmx_queue); }  // a[4]: which one goes first
++    int d, r; pb_check(&p, 200, &d, &r);
++    o[0] = 1; o[1] = d; o[2] = r; o[3] = p.cyc8 / 1e6f; o[4] = p.cyc4 / 1e6f; o[5] = p.cycw / 1e6f; o[6] = p.us8; o[7] = p.us4; o[8] = p.usw;
++    return HTP_STATUS_OK;
++}
++
+ int op_binary(struct htp_ops_context * octx) {
++    if (octx->src[0]->ne[0] == 7777) return pb_op(octx);
+ 
+     // Does not support permutations of src1
+     const struct htp_tensor * src1 = octx->src[1];
+diff --git a/src/ggml-hexagon/htp/w4a8-probe.h b/src/ggml-hexagon/htp/w4a8-probe.h
+new file mode 100644
+--- /dev/null
++++ b/src/ggml-hexagon/htp/w4a8-probe.h
+@@ -0,0 +1,81 @@
++// nightmare, test builds only: ONE product on the matrix unit, no model. The same made-up weights (-8..7) and inputs (0..255) as 8-bit and as
++// 4-bit weights, from and to the fast memory. The two answers must be the same bits. Forms: Qualcomm 80-N2040-62, 4.7 and 10.2.1.
++#pragma once
++#include <stdint.h>
++#include <string.h>
++#include <hexagon_types.h>
++#include <hexagon_protos.h>
++#include <hvx_hexagon_protos.h>
++#define PB_GROUP 64  // tiles of 32 inputs the 8-bit kernel adds up in one sum (2,048 inputs)
++typedef struct {
++    int M, K, N, reps, g8;                                  // rows, inputs, columns (multiples of 64, 2048, 64), groups in 8 bit
++    uint8_t *act, *nib, *wt8, *out8, *out4, *bias8, *bias4;  // fast memory
++    unsigned long long cyc8, cyc4, cycw, us8, us4, usw;
++} pb_t;
++static inline uint32_t pb_ctl(int bank, int frac, int sat, int keep) { return (1u << 15) | (frac << 14) | (bank << 12) | (sat << 1) | keep; }
++static inline uint32_t pb_lcg(uint32_t * s) { *s = *s * 1664525u + 1013904223u; return *s >> 12; }
++static size_t pb_layout(pb_t * p, uint8_t * v) {
++    size_t o = 0, MT = p->M / 64, KT = p->K / 32, NP = p->N / 64; p->g8 = KT / PB_GROUP;
++#define PB_AT(f, n) p->f = v + o; o += ((size_t) (n) + 2047) & ~(size_t) 2047
++    PB_AT(act, MT * KT * 2048); PB_AT(nib, NP * KT * 1024); PB_AT(wt8, NP * KT * 2048); PB_AT(out8, p->g8 * MT * NP * 8192); PB_AT(out4, MT * NP * 8192); PB_AT(bias8, 1024); PB_AT(bias4, 1024);
++#undef PB_AT
++    return o;
++}
++#define PB_P 5  // the answer is (sum >> 5) + 32768 as 16 bits, in two halves
++#ifndef PB_FRAC
++#define PB_FRAC 1  // the broken copy of the simulator test sets 0: the low half is then wrong
++#endif
++static void pb_fill(pb_t * p) {
++    uint32_t s = 7; size_t na = (size_t) p->M / 64 * (p->K / 32) * 2048, nw = (size_t) p->N / 64 * (p->K / 32) * 1024;
++    for (size_t i = 0; i < na; i += 4) *(uint32_t *) (p->act + i) = pb_lcg(&s) ^ pb_lcg(&s) << 16;
++    for (size_t i = 0; i < nw; i += 4) *(uint32_t *) (p->nib + i) = pb_lcg(&s) ^ pb_lcg(&s) << 16;
++    for (int f = 0; f < 2; f++) for (int b = 0; b < 4; b++) { uint32_t * w = (uint32_t *) ((f ? p->bias4 : p->bias8) + 256 * b); int e = ((b & 1) ? 24 : 16) - PB_P - (f ? 4 : 0);
++        for (int i = 0; i < 32; i++) { w[i] = (uint32_t) (e & 31) << 10; w[32 + i] = (32768u << PB_P) << (f ? 4 : 0); } }
++}
++// 4-bit tiles to 8-bit ones on one vector thread: the cheapest this can be; the engine's own also rescales
++static void pb_widen(pb_t * p) {
++    const HVX_Vector m = Q6_Vb_vsplat_R(15), e = Q6_Vb_vsplat_R(8); size_t n = (size_t) p->N / 64 * (p->K / 32);
++    for (size_t t = 0; t < n; t++) { const HVX_Vector * a = (const HVX_Vector *) (p->nib + 1024 * t); HVX_Vector * o = (HVX_Vector *) (p->wt8 + 2048 * t);
++        for (int v = 0; v < 8; v++) { HVX_Vector x = a[v];
++            o[v] = Q6_Vb_vsub_VbVb(Q6_V_vxor_VV(Q6_V_vand_VV(x, m), e), e); o[8 + v] = Q6_Vb_vsub_VbVb(Q6_V_vxor_VV(Q6_Vub_vlsr_VubR(x, 4), e), e); } }
++}
++#define PB_BIAS(a, b) __asm__ volatile("bias = mxmem2(%0)\n" : : "r"(((uint32_t) (uintptr_t) (a) & ~255u) | (b)) : "memory")
++#define PB_CVT(form, c, o) __asm__ volatile("cvt.ub = acc(%0)" form "\n mxmem(%1, %2):cm = cvt\n" : : "r"(c), "r"(o), "r"(0x3Fu << 5) : "memory")
++#if __HEXAGON_ARCH__ >= 79
++#define PB_LOADALL(b) for (int q = 0; q < 4; q++) PB_BIAS((b) + 256 * q, q)
++#define PB_READ(form, b, q, c, o) PB_CVT(form, (c) | (q) << 12, o)
++#else
++#define PB_LOADALL(b) (void) 0
++#define PB_READ(form, b, q, c, o) PB_BIAS((b) + 256 * (q), 0); PB_CVT(form, c, o)
++#endif
++static void pb_mul8(pb_t * p) {  // as the engine's core_dot_chunk_w8a8_sm: 64 columns at once, then the two sums
++    int MT = p->M / 64, KT = p->K / 32, NP = p->N / 64;
++    PB_LOADALL(p->bias8);
++    for (int g = 0; g < p->g8; g++) for (int j = 0; j < NP; j++) for (int i = 0; i < MT; i++) {
++        __asm__ volatile("mxclracc\n" : : : "memory");
++        for (int k = g * PB_GROUP; k < (g + 1) * PB_GROUP; k += 32) __asm__ volatile("{ activation.ub = mxmem(%0, %1):deep:cm\n weight.b = mxmem(%2, %3):deep }\n" : : "r"(p->act + 2048 * (i * KT + k)), "r"(65535u), "r"(p->wt8 + 2048 * (j * KT + k)), "r"((65536u - 128) | 127) : "memory");
++        uint8_t * o = p->out8 + 8192 * ((g * NP + j) * MT + i);
++        PB_READ("", p->bias8, 0, pb_ctl(0, 0, 0, 1), o); PB_READ("", p->bias8, 1, pb_ctl(0, PB_FRAC, 1, 0), o + 2048); PB_READ("", p->bias8, 2, pb_ctl(0, 0, 0, 1), o + 4096); PB_READ("", p->bias8, 3, pb_ctl(0, PB_FRAC, 1, 0), o + 6144);
++    }
++}
++static void pb_mul4(pb_t * p) {  // all inputs of a row in one sum
++    int MT = p->M / 64, KT = p->K / 32, NP = p->N / 64;
++    PB_LOADALL(p->bias4);
++    for (int j = 0; j < NP; j++) for (int i = 0; i < MT; i++) {
++        __asm__ volatile("mxclracc\n" : : : "memory");
++        for (int k = 0; k < KT; k += 32) __asm__ volatile("{ activation.ub = mxmem(%0, %1):deep:cm\n weight.n = mxmem(%2, %3):2x }\n" : : "r"(p->act + 2048 * (i * KT + k)), "r"(65535u), "r"(p->nib + 1024 * (j * KT + k)), "r"((32768u - 128) | 127) : "memory");
++        uint8_t * o = p->out4 + 8192 * (j * MT + i);
++        PB_READ(":sc0", p->bias4, 0, pb_ctl(0, 0, 0, 1), o); PB_READ(":sc0", p->bias4, 1, pb_ctl(0, PB_FRAC, 1, 1), o + 2048); PB_READ(":sc1", p->bias4, 2, pb_ctl(0, 0, 0, 1), o + 4096); PB_READ(":sc1", p->bias4, 3, pb_ctl(0, PB_FRAC, 1, 0), o + 6144);
++    }
++}
++static inline int pb_val(const uint8_t * o, int r, int c) { o += (c >> 5) * 4096 + r * 32 + (c & 31); return (o[0] << 8 | o[2048]) - 32768; }
++// how many answers of the 4-bit product differ from the 8-bit one (from its groups' sum by more than a rounding each), and how many of `some` differ from plain C
++static void pb_check(pb_t * p, int some, int * differ, int * wrong) {
++    int MT = p->M / 64, KT = p->K / 32; *differ = *wrong = 0; uint32_t s = 99;
++    for (int m = 0; m < p->M; m++) for (int n = 0; n < p->N; n++) { int a = pb_val(p->out4 + 8192 * (n / 64 * MT + m / 64), m & 63, n & 63), b = 0;
++        for (int g = 0; g < p->g8; g++) b += pb_val(p->out8 + 8192 * ((g * (p->N / 64) + n / 64) * MT + m / 64), m & 63, n & 63);
++        int d = a - b; *differ += d < 0 || d > p->g8 - 1; }
++    while (some--) { int m = pb_lcg(&s) % p->M, n = pb_lcg(&s) % p->N; long long t = 0;
++        for (int k = 0; k < p->K; k++) { int b = p->nib[1024 * (n / 64 * KT + k / 32) + 128 * ((k & 31) >> 2) + 4 * (n & 31) + (k & 3)], w = (n & 32) ? b >> 4 : b & 15; t += (long long) p->act[2048 * (m / 64 * KT + k / 32) + 32 * (m & 63) + (k & 31)] * (w > 7 ? w - 16 : w); }
++        *wrong += (t >> PB_P) != pb_val(p->out4 + 8192 * (n / 64 * MT + m / 64), m & 63, n & 63); }
++}
