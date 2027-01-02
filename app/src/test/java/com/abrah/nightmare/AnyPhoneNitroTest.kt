@@ -138,7 +138,7 @@ class AnyPhoneNitroTest {
         DitGpu.taeTried.clear()
     }
 
-    /** ⚠ Told before the download: an engine for these cores exists only as the one that links an OpenCL driver. */
+    /** ⚠ Told before the download: without [GpuSteps] an engine for these cores exists only as the one that links an OpenCL driver, and for still older ones there is none. */
     @Test
     fun oldCoresAreToldBeforeTheDownload() {
         onChip("Google", "Tensor G4")
@@ -147,9 +147,15 @@ class AnyPhoneNitroTest {
         DitGpu.openClForTest = true
         assertNotNull(nitro.buildFor(gb(11.0)))
         DitGpu.openClForTest = false
-        assertNull(nitro.buildFor(gb(11.0)))
-        assertTrue(nitro.coresTooOld)
-        assertEquals(R.string.cannot_run_it, cardLine(ModelRow(nitro, installed = false, selected = false, build = null), gb(11.0))!!.res)
+        assertNotNull("the one without OpenCL, beside the GPU's program", nitro.buildFor(gb(11.0)))
+        fun told() {
+            assertNull(nitro.buildFor(gb(11.0)))
+            assertTrue(nitro.coresTooOld)
+            assertEquals(R.string.cannot_run_it, cardLine(ModelRow(nitro, installed = false, selected = false, build = null), gb(11.0))!!.res)
+        }
+        try { GpuSteps.ready = false; told() } finally { GpuSteps.ready = GpuSteps.ON }
+        CpuFeatures.v82ForTest = false
+        told()
     }
 
     /** ⭐ The other build keeps what every build had until now: offered with an OpenCL driver alone, and called the GPU's. */
@@ -196,14 +202,14 @@ class AnyPhoneNitroTest {
         }
     }
 
-    /** ⭐ No dead switch: without a Snapdragon no model takes the GPU route, so Settings has nothing to switch. */
+    /** ⭐ No dead switch: without a Snapdragon no model takes the GPU route it switches, so Settings has nothing to switch. [GpuSteps] has no switch. */
     @Test
     fun settingsHidesTheSwitchThatDoesNothing() {
         for ((maker, soc) in others) {
             onChip(maker, soc)
             DitGpu.openClForTest = true
             assertFalse(soc, DitGpu.switchShown())
-            assertTrue(soc, ModelCatalog.builtIn.filter { it.isDit }.none { routeOf(it, DeviceProbe.caps()) == "GPU" })
+            assertTrue(soc, ModelCatalog.builtIn.filter { it.isDit && !GpuSteps.wants(it) }.none { routeOf(it, DeviceProbe.caps()) == "GPU" })
             DitGpu.playForTest = true
             assertTrue(soc, DitGpu.switchShown())
             DitGpu.playForTest = null

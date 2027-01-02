@@ -29,7 +29,7 @@ object GpuSteps {
     private const val TAG = "GpuSteps"
 
     /** ⚠ Needs an engine with `dit/350` and `dit/351` ([DitEngine], from next22): an older one would compute the stub's zeros. */
-    internal const val ON = false
+    internal const val ON = true
 
     @Volatile
     internal var ready: Boolean = ON

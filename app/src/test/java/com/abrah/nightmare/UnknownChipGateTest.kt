@@ -222,7 +222,11 @@ class UnknownChipGateTest {
             setOf("txt2img", "img2img", "inpaint", "upscale", "remove_bg"),
             com.abrah.nightmare.canvas.RECIPES.filter { it.runsOnDevice(mtk) }.map { it.id }.toSet(),
         )
-        assertEquals(ModelCatalog.SD15_CPU_BYTES.keys.toList(), ModelCatalog.builtInFor(mtk).filter { it.buildFor(mtk) != null }.map { it.id })
+        // ⭐ …and, from 1.6.502, both Anima Turbos on its GPU and NitroFusion 2 on its processor, also with older cores and no OpenCL ([DitEngine]).
+        assertEquals(
+            ModelCatalog.SD15_CPU_BYTES.keys + GpuSteps.IDS + "nitrofusion2",
+            ModelCatalog.builtInFor(mtk).filter { it.buildFor(mtk) != null }.map { it.id }.toSet(),
+        )
 
         val unknown = DeviceProbe.Caps(DeviceProbe.FLOOR_ARCH, 2, measured = false, soc = "")
         assertTrue(com.abrah.nightmare.canvas.RECIPES.all { it.runsOnDevice(unknown) })
