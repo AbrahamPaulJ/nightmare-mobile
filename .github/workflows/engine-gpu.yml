@@ -85,7 +85,7 @@ jobs:
           export NM_GPU_STEPS="$E/tee.py" NM_GPU_WORK="$T/work" NM_GPU_TIMEOUT=3000 NM_GPU_ARGS="$T/rec|$B/gpu_steps|${M// /|}|store=$T/ready.bin|seconds=3000"
           NM_LATENT_OUT="$T/engine.f32" /usr/bin/time -f "%M %e" -o time.txt "$B/sd-cli" --diffusion-model stub.safetensors --vae vae.safetensors --llm llm.gguf --cfg-scale 1 --steps $STEPS --sampling-method euler --seed 22 -W 256 -H 256 \
             -p 'A wooden shop sign that says "NIGHT CAFE" above a door, rainy street at night, neon reflections on the wet road' --params-backend disk -o engine.png < /dev/null > run.log 2>&1; r=$?
-          tr "\r" "\n" < run.log | grep -E "gpu steps|ERROR" | cut -c1-200; tail -2 work/gpu_steps.log; echo "=== the engine with the GPU program: exit $r, $(tail -1 time.txt | awk '{printf "the engine itself %d MB at most, %s s", $1 / 1024, $2}')"
+          tr "\r" "\n" < run.log | grep -E "gpu steps|ERROR" | cut -c1-200; tail -2 work/gpu_steps.log; echo "=== the engine with the GPU program: exit $r, $(tail -1 time.txt | awk '{printf "the largest of its processes %d MB, %s s", $1 / 1024, $2}')"
           [ $r = 0 ] || { tr "\r" "\n" < run.log | tail -30; tail -30 work/gpu_steps.log; exit 1; }
           cp engine.png "$GITHUB_WORKSPACE/got/"
           python3 - $K <<'P' || exit 1

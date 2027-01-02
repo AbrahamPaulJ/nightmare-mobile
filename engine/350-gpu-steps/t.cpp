@@ -1,5 +1,7 @@
 // dit/350's GpuExtern::step against a stand-in for the GPU program (this program itself, FAKE=<how it behaves>): the numbers that go over and come back,
 // Cancel, a program that fails, and when it is ended.
+#include <sys/syscall.h>
+
 #include <atomic>
 #include <chrono>
 #include <cstdarg>
@@ -9,6 +11,17 @@
 #include "ggml.h"
 #include "core/tensor.hpp"
 #include "pipeline/gpu_extern.hpp"
+
+// A process that hangs in a driver does not go when it is killed: while this is set, nobody here sees a child go.
+static std::atomic<bool> none_goes{false};
+extern "C" pid_t waitpid(pid_t pid, int* status, int options) {
+    for (int i = 0; none_goes; i++) {
+        if (options & WNOHANG) return 0;
+        if (i == 200) break;  // 20 s: who waits without an end is late enough by then
+        usleep(100000);
+    }
+    return (pid_t)syscall(SYS_wait4, pid, status, options, nullptr);
+}
 
 static std::vector<float> numbers(const std::string& path) {
     std::vector<float> v;
@@ -60,7 +73,7 @@ static int fake(const std::string& h) {
 }
 
 int main(int argc, char** argv) {
-    if (argc == 3 && !strcmp(argv[1], "model=a b") && !strcmp(argv[2], "type=int8")) return fake(getenv("FAKE"));
+    if (argc == 3 && (!strcmp(argv[1], "model=a b") || !strcmp(argv[1], "model=another")) && !strcmp(argv[2], "type=int8")) return fake(getenv("FAKE"));
     char dir[] = "/tmp/t350XXXXXX";
     const std::string work = mkdtemp(dir);
     char self[4096] = {0};
@@ -97,6 +110,8 @@ int main(int argc, char** argv) {
         check(there(pid), "it is there while the picture is made");
     }
     check(!there(pid), "and gone after it");
+    check(numbers(work + "/x.f32").empty() && numbers(work + "/text.f32").empty() && numbers(work + "/out.f32").empty(), "with the numbers of the prompt and the picture");
+    check(!getenv("NM_MOSS_WORK") && !getenv("NM_MOSS_LINKER"), "the other programs' settings are as they were");
     setenv("NM_GPU_KEEP", "1", 1);
     {
         GpuExtern::Picture picture(never);
@@ -104,6 +119,14 @@ int main(int argc, char** argv) {
         pid = p.pid;
     }
     check(there(pid), "to be kept: still there after the picture");
+    {
+        GpuExtern::Picture picture(never);
+        setenv("NM_GPU_ARGS", "model=another|type=int8", 1);
+        check(right(GpuExtern::step(x, 1.f, words), 1.f) && !there(pid) && p.pid != pid, "another model: the kept program goes, one of its own makes the step");
+        setenv("NM_GPU_ARGS", "model=a b|type=int8", 1);
+        GpuExtern::step(x, 1.f, words);
+        pid = p.pid;
+    }
     unsetenv("NM_GPU_KEEP");
     { GpuExtern::Picture picture(never); }
     check(!there(pid), "no longer to be kept: gone");
@@ -146,6 +169,22 @@ int main(int argc, char** argv) {
         check(none && passed(t) < 4 && !MossExtern::alive(p), (std::string("the program's fault \"") + how + "\": no numbers, and it is ended").c_str());
         setenv("FAKE", "good", 1);
         check(right(GpuExtern::step(x, 1.f, words), 1.f), "    and the next try is right");
+    }
+    {
+        GpuExtern::Picture picture(never);
+        if (MossExtern::alive(p)) MossExtern::stop(p);
+        setenv("FAKE", "hang", 1);
+        none_goes = true;
+        auto t    = now();
+        bool none = GpuExtern::step(x, 1.f, words).empty();
+        check(none && passed(t) < 6, "killed, and it does not go: the engine does not wait for it");
+        setenv("FAKE", "good", 1);
+        t    = now();
+        none = GpuExtern::step(x, 1.f, words).empty();
+        check(none && passed(t) < 1 && p.pid <= 0, "no second one is started beside it");
+        none_goes = false;
+        usleep(200000);
+        check(right(GpuExtern::step(x, 1.f, words), 1.f), "once it is gone, the next step is right");
     }
     setenv("NM_GPU_WORK", (work + "/missing").c_str(), 1);
     { GpuExtern::Picture picture(never); check(GpuExtern::step(x, 1.f, words).empty(), "a folder that cannot be written: no numbers"); }

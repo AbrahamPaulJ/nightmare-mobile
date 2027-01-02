@@ -49,7 +49,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with: { ref: main, path: main }
-      - name: The hand-over alone, Cancel and the program's faults, and four faults of our own
+      - name: The hand-over alone, Cancel and the program's faults, and six faults of our own
         run: |
           set -euo pipefail
           T="$RUNNER_TEMP"; W="$GITHUB_WORKSPACE/main"
@@ -119,6 +119,7 @@ jobs:
           ok "the stub takes $(du -k stub.safetensors | cut -f1) KB of storage" [ $(du -k stub.safetensors | cut -f1) -lt $MOST ]
           NM_LATENT_OUT="$T/parts.f32" draw parts stub --max-vram 1; ok "the same numbers with the engine told to work in parts of 1 GB" cmp with.f32 parts.f32
           none() { [ ! -e $1.png ] && tr "\r" "\n" < $1.log | grep -qE "$2"; }
+          rm -f work/gpu_steps.log; draw whole full --steps 1; ok "a whole model file is not for the program: a picture, and no program was started" [ -e whole.png -a ! -e work/gpu_steps.log ]
           for how in "error|only 812 MB left" "gone|ended without a word" "silent|no answer in time"; do
             export NM_GPU_ARGS="$T/ref|${how%%|*}"; [ ${how%%|*} = silent ] && export NM_GPU_TIMEOUT=5; draw ${how%%|*} stub; ok "the program fails at the second step, ${how%%|*}: no picture, and the reason in the log" none ${how%%|*} "${how#*|}"
           done; unset NM_GPU_TIMEOUT

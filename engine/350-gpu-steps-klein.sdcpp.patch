@@ -1,5 +1,5 @@
 diff --git a/src/model/diffusion/flux.hpp b/src/model/diffusion/flux.hpp
-index 862f35f..3413f48 100644
+index 862f35f..50125df 100644
 --- a/src/model/diffusion/flux.hpp
 +++ b/src/model/diffusion/flux.hpp
 @@ -14,6 +14,7 @@
@@ -22,34 +22,32 @@ index 862f35f..3413f48 100644
  
              flux = Flux(config);
              flux.init(params_ctx, tensor_storage_map, prefix);
-+            stub = tensor_storage_map.find(prefix + ".nm_stub") != tensor_storage_map.end();
++            stub = GpuExtern::stub(tensor_storage_map);
          }
  
          std::string get_desc() override {
-@@ -1858,6 +1861,21 @@ namespace Flux {
+@@ -1858,6 +1861,19 @@ namespace Flux {
              const auto* extra = diffusion_extra_as<FluxDiffusionExtra>(diffusion_params);
              static const std::vector<sd::Tensor<float>> empty_ref_latents;
              static const std::vector<int> empty_skip_layers;
 +            // nightmare (dit/350): FLUX.2 Klein 4B, a picture out of words alone, on the phone GPU's own program.
-+            if (stub || GpuExtern::enabled()) {
++            if (stub) {
 +                const auto& x       = *diffusion_params.x;
 +                const auto& context = tensor_or_empty(diffusion_params.context);
 +                const bool refs     = diffusion_params.ref_latents && diffusion_params.ref_image_params.pass_to_dit && !diffusion_params.ref_latents->empty();
 +                if (GpuExtern::enabled() && sd_version_is_flux2(version) && config.hidden_size == 3072 && config.depth == 5 && config.depth_single_blocks == 20 && !refs &&
-+                    x.dim() >= 3 && x.numel() == x.shape()[0] * x.shape()[1] * 128 && context.numel() == 512 * 7680 && !diffusion_params.timesteps->empty() &&
++                    x.dim() >= 3 && x.numel() == x.shape()[0] * x.shape()[1] * 128 && context.numel() == 512 * 7680 && diffusion_params.timesteps->numel() == 1 && !circular_x_enabled && !circular_y_enabled &&
 +                    tensor_or_empty(diffusion_params.c_concat).empty() && tensor_or_empty(extra->pulid_id).empty() && (!extra->skip_layers || extra->skip_layers->empty())) {
 +                    return GpuExtern::step(x, diffusion_params.timesteps->values()[0], context);
 +                }
-+                if (stub) {
-+                    LOG_ERROR("gpu steps: this request is not for the GPU program, and the model file here has no weights");
-+                    return {};
-+                }
++                LOG_ERROR("gpu steps: this request is not for the GPU program, and the model file here has no weights");
++                return {};
 +            }
              return compute(n_threads,
                             *diffusion_params.x,
                             *diffusion_params.timesteps,
 diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
-index 8870f50..f867db2 100644
+index 8870f50..71acf95 100644
 --- a/src/pipeline/diffusion_engine.cpp
 +++ b/src/pipeline/diffusion_engine.cpp
 @@ -45,6 +45,7 @@
@@ -72,7 +70,7 @@ index 8870f50..f867db2 100644
      for (auto& extension : generation_extensions) {
          extension->collect_loras(all_loras);
      }
-+    if (GpuExtern::enabled() && !all_loras.empty()) {  // nightmare (dit/350): it would be left out without a word
++    if (!all_loras.empty() && model_manager != nullptr && GpuExtern::stub(model_manager->loader().get_tensor_storage_map())) {  // nightmare (dit/350): it would be left out without a word
 +        LOG_ERROR("gpu steps: the GPU program draws without LoRAs, this request has %zu", all_loras.size());
 +        return false;
 +    }
@@ -90,10 +88,10 @@ index 8870f50..f867db2 100644
              LOG_VERBOSE("cancelling generation");
 diff --git a/src/pipeline/gpu_extern.hpp b/src/pipeline/gpu_extern.hpp
 new file mode 100644
-index 0000000..13abe02
+index 0000000..86de7a8
 --- /dev/null
 +++ b/src/pipeline/gpu_extern.hpp
-@@ -0,0 +1,131 @@
+@@ -0,0 +1,175 @@
 +#ifndef __SD_PIPELINE_GPU_EXTERN_HPP__
 +#define __SD_PIPELINE_GPU_EXTERN_HPP__
 +
@@ -101,12 +99,14 @@ index 0000000..13abe02
 +// Drift), for GPUs this engine's own OpenCL code does not serve. Inert unless NM_GPU_STEPS names the program. The text encoder,
 +// the sampler, previews and the decoder stay here, and the weights the program computes with are its own file, so this engine's
 +// model file may be a stub: the real list of tensors with an empty body and one more entry, model.diffusion_model.nm_stub.
++// Only a stub's steps go over: a whole model file is computed here as ever, the program would draw it with other weights.
 +// A stub is never computed here: a request the program does not cover ends with an error instead of a picture of nothing.
 +//   NM_GPU_STEPS    the program                NM_GPU_ARGS  its arguments, with | between them (model=...|type=int8|...)
 +//   NM_GPU_WORK     a folder for the numbers that go over, and gpu_steps.log
 +//   NM_GPU_LINKER   /system/bin/linker64, where a program in app data cannot be started itself
 +//   NM_GPU_LD       its LD_LIBRARY_PATH        NM_GPU_TIMEOUT  seconds one step may take (default 300; the first one also loads)
 +//   NM_GPU_KEEP=1   it stays loaded after a picture; without it its memory is free for the decoder and the next prompt
++// ⚠ Never with eager_load: that reads the whole stub, its zeros take the memory of the weights.
 +// A LoRA does not reach the program: a request with one ends with an error (apply_loras).
 +
 +#include <algorithm>
@@ -125,23 +125,59 @@ index 0000000..13abe02
 +        std::mutex mu;
 +        MossExtern::Proc p;
 +        MossExtern::Hooks hooks;  // the engine's cancel flag, while a picture is being sampled
++        pid_t stuck = -1;         // killed, and not gone: it waits in the driver
 +    };
 +    inline State& state() {
 +        static State s;
 +        return s;
 +    }
 +
++    // Whether the engine's model file has the entry that says "no weights in here".
++    template <typename Tensors>
++    bool stub(const Tensors& tensors) {
++        return tensors.find("model.diffusion_model.nm_stub") != tensors.end() || tensors.find("model.diffusion_model.net.nm_stub") != tensors.end();
++    }
++
++    // Ends the program: "quit" first when it is only no longer needed, then the kill. ⚠ Never waits without an end: a process that
++    // hangs in a GPU driver may not go even then, and this is called under the lock, by Cancel too.
++    inline void end(State& s, bool kindly) {
++        MossExtern::Proc& p = s.p;
++        auto gone           = [&] {
++            for (int i = 0; i < 40; i++) {
++                if (waitpid(p.pid, nullptr, WNOHANG) != 0) return true;
++                usleep(50000);
++            }
++            return false;
++        };
++        if (p.pid > 0 && !(kindly && p.to >= 0 && MossExtern::write_all(p.to, "quit\n") && gone())) {
++            kill(-p.pid, SIGKILL);
++            kill(p.pid, SIGKILL);
++            if (!gone()) {
++                LOG_ERROR("gpu steps: the program does not go, it hangs in the driver");
++                s.stuck = p.pid;
++            }
++        }
++        p.pid = -1;
++        MossExtern::close_fds(p);
++    }
++
 +    // While a picture is sampled. Afterwards the program is ended, unless it is to be kept.
 +    struct Picture {
 +        explicit Picture(std::function<bool()> cancelled) {
-+            if (enabled()) state().hooks.cancelled = std::move(cancelled);
++            if (!enabled()) return;
++            State& s = state();
++            std::lock_guard<std::mutex> lock(s.mu);
++            s.hooks.cancelled = std::move(cancelled);
 +        }
 +        ~Picture() {
 +            if (!enabled()) return;
 +            State& s = state();
 +            std::lock_guard<std::mutex> lock(s.mu);
 +            s.hooks.cancelled = nullptr;
-+            if (!MossExtern::env("NM_GPU_KEEP")) MossExtern::stop(s.p);
++            if (!MossExtern::env("NM_GPU_KEEP")) end(s, true);
++            if (const char* work = MossExtern::env("NM_GPU_WORK")) {  // the prompt's numbers and the picture's
++                for (const char* name : {"x.f32", "x.shape", "t.f32", "text.f32", "out.f32"}) unlink((std::string(work) + "/" + name).c_str());
++            }
 +        }
 +        Picture(const Picture&)            = delete;
 +        Picture& operator=(const Picture&) = delete;
@@ -170,7 +206,7 @@ index 0000000..13abe02
 +        std::string line;
 +        auto lost = [&](const std::string& why) {
 +            LOG_ERROR("gpu steps: %s; its log: %s/gpu_steps.log", why.c_str(), work);
-+            MossExtern::kill_now(s.p);
++            end(s, false);
 +            return sd::Tensor<float>();
 +        };
 +        auto said = [&](MossExtern::Got g) {
@@ -181,12 +217,17 @@ index 0000000..13abe02
 +            const bool heard = MossExtern::write_all(s.p.to, "stop\n") && MossExtern::read_line(s.p, line, std::min(limit, 15000), {}) == MossExtern::LINE &&
 +                               (MossExtern::starts(line, "stopped") || MossExtern::starts(line, "done"));
 +            LOG_INFO("gpu steps: cancelled after %.1fs, %s", (ggml_time_ms() - t0) / 1000.0, heard ? line.c_str() : "the program had to be ended");
-+            if (!heard) MossExtern::kill_now(s.p);
++            if (!heard) end(s, false);
 +            return sd::Tensor<float>();
 +        };
++        const std::string key = std::string(exe) + "|" + args;
++        if (MossExtern::alive(s.p) && s.p.key != key) end(s, true);  // kept from another model
 +        if (!MossExtern::alive(s.p)) {
-+            setenv("NM_MOSS_WORK", work, 1);  // where spawn() works and puts the log
-+            if (const char* lk = MossExtern::env("NM_GPU_LINKER")) setenv("NM_MOSS_LINKER", lk, 1);
++            if (s.stuck > 0 && waitpid(s.stuck, nullptr, WNOHANG) == 0) {  // ⚠ two would share the memory
++                LOG_ERROR("gpu steps: the program of before still hangs in the driver");
++                return {};
++            }
++            s.stuck = -1;
 +            std::vector<std::string> argv = {exe, ""};
 +            for (const char* c = args; *c; c++) {
 +                if (*c == '|') argv.emplace_back();
@@ -194,10 +235,11 @@ index 0000000..13abe02
 +            }
 +            MossExtern::EnvOverrides over;
 +            if (const char* ld = MossExtern::env("NM_GPU_LD")) over.push_back({"LD_LIBRARY_PATH", ld});
-+            if (!MossExtern::spawn(s.p, "gpu_steps", argv, over)) return lost("the program cannot be started");
++            if (!MossExtern::spawn(s.p, "gpu_steps", argv, over, work, MossExtern::env("NM_GPU_LINKER"))) return lost("the program cannot be started");
++            s.p.key = key;
 +            const MossExtern::Got g = MossExtern::read_line(s.p, line, limit, s.hooks);
 +            if (g == MossExtern::STOPPED) {
-+                MossExtern::kill_now(s.p);
++                end(s, false);
 +                return {};
 +            }
 +            if (g != MossExtern::LINE || line != "ready") return lost("not started, " + said(g));
@@ -225,3 +267,31 @@ index 0000000..13abe02
 +}  // namespace GpuExtern
 +
 +#endif  // __SD_PIPELINE_GPU_EXTERN_HPP__
+diff --git a/src/pipeline/moss_extern.hpp b/src/pipeline/moss_extern.hpp
+index 8166322..f471cfe 100644
+--- a/src/pipeline/moss_extern.hpp
++++ b/src/pipeline/moss_extern.hpp
+@@ -144,8 +144,12 @@ namespace MossExtern {
+ 
+     using EnvOverrides = std::vector<std::pair<std::string, std::string>>;  // name, value ("" removes an inherited one)
+ 
+-    inline bool spawn(Proc& p, const std::string& name, const std::vector<std::string>& args, const EnvOverrides& over) {
+-        const char* work = env("NM_MOSS_WORK");
++    inline bool spawn(Proc& p, const std::string& name, const std::vector<std::string>& args, const EnvOverrides& over,
++                      const char* work = nullptr, const char* linker = nullptr) {
++        if (!work) {  // nightmare (dit/350): a caller with a folder of its own names its linker too
++            work   = env("NM_MOSS_WORK");
++            linker = env("NM_MOSS_LINKER");
++        }
+         if (!work) return false;
+         p.name = name;
+         p.log  = std::string(work) + "/" + name + ".log";
+@@ -166,7 +170,7 @@ namespace MossExtern {
+         for (auto& e : envs) envp.push_back(const_cast<char*>(e.c_str()));
+         envp.push_back(nullptr);
+         std::vector<std::string> full;
+-        if (const char* lk = env("NM_MOSS_LINKER")) full.push_back(lk);
++        if (linker) full.push_back(linker);
+         full.insert(full.end(), args.begin(), args.end());
+         std::vector<char*> argv;
+         for (auto& a : full) argv.push_back(const_cast<char*>(a.c_str()));

@@ -1,5 +1,5 @@
 diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
-index 74f0f44..d7fbb91 100644
+index 74f0f44..93cb58d 100644
 --- a/src/model/diffusion/anima.hpp
 +++ b/src/model/diffusion/anima.hpp
 @@ -15,6 +15,7 @@
@@ -51,11 +51,11 @@ index 74f0f44..d7fbb91 100644
                config(AnimaConfig::detect_from_weights(tensor_storage_map, prefix + ".net")) {
              net = AnimaNet(config);
              net.init(params_ctx, tensor_storage_map, prefix + ".net");
-+            stub = tensor_storage_map.find(prefix + ".net.nm_stub") != tensor_storage_map.end();  // nightmare (dit/351)
++            stub = GpuExtern::stub(tensor_storage_map);  // nightmare (dit/351)
          }
  
          std::string get_desc() override {
-@@ -1588,11 +1613,63 @@ namespace Anima {
+@@ -1588,11 +1613,61 @@ namespace Anima {
              return out;
          }
  
@@ -95,14 +95,14 @@ index 74f0f44..d7fbb91 100644
              GGML_ASSERT(diffusion_params.x != nullptr);
              GGML_ASSERT(diffusion_params.timesteps != nullptr);
              const auto* extra = diffusion_extra_as<AnimaDiffusionExtra>(diffusion_params);
-+            if (stub || GpuExtern::enabled()) {  // nightmare (dit/351): a picture out of words alone, on the phone GPU's own program
++            if (stub) {  // nightmare (dit/351): a picture out of words alone, on the phone GPU's own program
 +                const auto& x       = *diffusion_params.x;
 +                const auto& context = tensor_or_empty(diffusion_params.context);
 +                const auto& ids     = tensor_or_empty(extra->t5_ids);
 +                const bool refs     = diffusion_params.ref_latents && diffusion_params.ref_image_params.pass_to_dit && !diffusion_params.ref_latents->empty();
 +                if (GpuExtern::enabled() && config.num_layers == 28 && config.hidden_size == 2048 && !refs && extra->lllite == nullptr && extra->control == nullptr &&
 +                    extra->snapref == 0 && x.dim() >= 3 && x.shape()[0] % 2 == 0 && x.shape()[1] % 2 == 0 && x.numel() == x.shape()[0] * x.shape()[1] * 16 &&
-+                    !context.empty() && !ids.empty() && !diffusion_params.timesteps->empty()) {
++                    !context.empty() && !ids.empty() && diffusion_params.timesteps->numel() == 1 && !circular_x_enabled && !circular_y_enabled) {
 +                    const auto& rows = text_rows(n_threads, context, ids, tensor_or_empty(extra->t5_weights));
 +                    if (rows.numel() != 512 * 1024) {
 +                        LOG_ERROR("gpu steps: the text's layers gave %lld numbers", (long long)rows.numel());
@@ -111,16 +111,14 @@ index 74f0f44..d7fbb91 100644
 +                    }
 +                    return GpuExtern::step(x, diffusion_params.timesteps->values()[0], rows);
 +                }
-+                if (stub) {
-+                    LOG_ERROR("gpu steps: this request is not for the GPU program, and the model file here has no weights");
-+                    return {};
-+                }
++                LOG_ERROR("gpu steps: this request is not for the GPU program, and the model file here has no weights");
++                return {};
 +            }
              if (extra->lllite != nullptr) {
                  return compute_lllite(n_threads, diffusion_params, *extra);
              }
 diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
-index 9a6695b..0066aba 100644
+index 71acf95..eef7b25 100644
 --- a/src/pipeline/diffusion_engine.cpp
 +++ b/src/pipeline/diffusion_engine.cpp
 @@ -1156,6 +1156,7 @@ bool StableDiffusionGGML::validate_and_load_runners() {
