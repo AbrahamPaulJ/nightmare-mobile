@@ -1,4 +1,4 @@
-// Anima: its sizes, its inputs, and its 28 blocks out of the shared parts; and one block on the processor in 32 bit to check them against.
+// Anima: its sizes, its inputs, and its blocks (28, or 40) out of the shared parts; and one block on the processor in 32 bit to check them against.
 #pragma once
 #include "ml_drift/samples/check/gpu.h"
 

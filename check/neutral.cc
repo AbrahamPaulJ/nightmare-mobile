@@ -151,31 +151,44 @@ int main(int argc, char** argv) {
   std::string bad = in.Open(argv[1]);
   if (!bad.empty()) return Bad(bad);
   if (in.Has("double_blocks.0.img_attn.qkv.weight")) return argc == 3 ? Klein(in, argv[2]) : Bad("Klein has no text layers of its own");
+  // A model that others made from Anima may name its layers otherwise; the file that comes out has the makers' names.
   const std::string root = "model.diffusion_model.";
+  std::string had;
+  bool found = false;
+  for (const char* r : {"model.diffusion_model.", "diffusion_model.", "net.", ""})
+    if (!found && in.Has(std::string(r) + "blocks.0.self_attn.q_proj.weight")) had = r, found = true;
+  if (!found) return Bad("not Anima: no blocks in it");
+  std::map<std::string, std::string> from;  // the name in the new file, and in this one
   std::vector<Out> scales, whole, rows, text;  // in this order, so that every number lies where its size wants it
   for (const auto& e : in.All()) {
-    if (e.first.rfind(root, 0) != 0) continue;
+    if (e.first.rfind(had, 0) != 0) continue;
+    const std::string rest = e.first.substr(had.size()), name = root + rest;
+    bool ours = false;
+    for (const char* p : {"blocks.", "llm_adapter.", "x_embedder.", "t_embedder.", "t_embedding_norm.", "final_layer."}) ours = ours || rest.rfind(p, 0) == 0;
+    if (!ours) continue;  // a whole checkpoint brings its decoder and its text reader along
+    from[name] = e.first;
     const auto& s = e.second.shape;
-    if (e.first.rfind(root + "llm_adapter.", 0) == 0) {
-      text.push_back({e.first, e.second.type, s, e.second.to - e.second.from});
+    if (rest.rfind("llm_adapter.", 0) == 0) {
+      text.push_back({name, e.second.type, s, e.second.to - e.second.from});
       continue;
     }
-    if (e.first.rfind(root + "blocks.", 0) == 0 && s.size() == 2) {
-      if (e.second.type == "I8") return Bad(e.first + " is rounded already");
-      scales.push_back({WeightsFile::ScaleName(e.first), "F32", {s[0]}, s[0] * 4});
-      rows.push_back({e.first, "I8", s, static_cast<long long>(s[0]) * s[1]});
+    if (rest.rfind("blocks.", 0) == 0 && s.size() == 2) {
+      if (e.second.type == "I8" || e.second.type == "F8_E4M3") return Bad(e.first + " is rounded already");
+      scales.push_back({WeightsFile::ScaleName(name), "F32", {s[0]}, s[0] * 4});
+      rows.push_back({name, "I8", s, static_cast<long long>(s[0]) * s[1]});
     } else {
-      whole.push_back({e.first, e.second.type, s, e.second.to - e.second.from});
+      whole.push_back({name, e.second.type, s, e.second.to - e.second.from});
     }
   }
-  if (rows.size() != 448) return Bad("not Anima: " + std::to_string(rows.size()) + " layers in its blocks, 448 expected");
+  if (rows.size() != 28 * 16 && rows.size() != 40 * 16) return Bad("not Anima: " + std::to_string(rows.size()) + " layers in its blocks, 448 or 640 expected");
+  if (whole.size() != rows.size() / 4 + 7) return Bad("not Anima: " + std::to_string(whole.size()) + " layers beside those, " + std::to_string(rows.size() / 4 + 7) + " expected");
   std::vector<uint8_t> raw;
   long long bytes = 0;
   if (argc == 4) {
     if (text.empty()) return Bad("this file has no text layers");
     Part t(argv[3], Head("", "the text layers alone, as they were", {&text}, &bytes));
     for (const Out& o : text) {
-      if (!(bad = in.Raw(o.name, &raw)).empty()) return Bad(bad);
+      if (!(bad = in.Raw(from[o.name], &raw)).empty()) return Bad(bad);
       t.Put(raw.data(), raw.size());
     }
     if (!t.Done()) return Bad("cannot write " + std::string(argv[3]));
@@ -186,7 +199,7 @@ int main(int argc, char** argv) {
   std::vector<int8_t> q;
   for (int pass = 0; pass < 2; ++pass) {  // the rows are read twice: the scales stand in front
     for (const Out& o : rows) {
-      if (!(bad = in.Read(o.name, o.shape, &w)).empty()) return Bad(bad);
+      if (!(bad = in.Read(from[o.name], o.shape, &w)).empty()) return Bad(bad);
       for (float v : w)
         if (!std::isfinite(v)) return Bad(o.name + " holds a number that is not finite");
       RoundRows(w, o.shape[0], &q, &scale, kLeastScale);
@@ -194,7 +207,7 @@ int main(int argc, char** argv) {
     }
     for (const Out& o : whole) {
       if (pass) break;
-      if (!(bad = in.Raw(o.name, &raw)).empty()) return Bad(bad);
+      if (!(bad = in.Raw(from[o.name], &raw)).empty()) return Bad(bad);
       out.Put(raw.data(), raw.size());
     }
   }

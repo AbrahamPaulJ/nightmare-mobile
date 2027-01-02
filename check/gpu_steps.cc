@@ -50,10 +50,13 @@ class Lines {
   std::string have_;
 };
 
+int g_units = 0;  // the blocks an Anima file has: 28, or 40 in the larger one
+
 // What each family makes of the same four files.
 struct Anima {
   using Model = AnimaGpu;
-  static constexpr int kUnits = 28, kChannels = 16, kCell = 2;
+  static constexpr int kChannels = 16, kCell = 2;
+  int units = g_units;
   static constexpr size_t kTextSize = static_cast<size_t>(kTextTokens) * ::kText;
   static constexpr const char* kFirst = "set0.self.q";
   Rope rope;
@@ -73,7 +76,7 @@ struct Anima {
 };
 struct Klein {
   using Model = klein::Gpu;
-  static constexpr int kUnits = klein::kUnits, kChannels = klein::kPoints, kCell = 1;
+  static constexpr int units = klein::kUnits, kChannels = klein::kPoints, kCell = 1;
   static constexpr size_t kTextSize = static_cast<size_t>(klein::kTextTokens) * klein::kText;
   static constexpr const char* kFirst = "set0.qkv";
   klein::Rope rope;
@@ -174,7 +177,7 @@ void Serve(md::cl::Environment* env, Options o, const WeightsFile& file) {
     if (o.parts == 1) {
       if (!whole) {
         whole = std::make_unique<Model>(env, o);
-        f.Load(*whole, x, 0, Family::kUnits);
+        f.Load(*whole, x, 0, f.units);
         whole->words = words;
       } else {
         Fresh(*whole);
@@ -184,7 +187,7 @@ void Serve(md::cl::Environment* env, Options o, const WeightsFile& file) {
       ms = whole->Pass();
       if (ms >= 0) x = whole->Output();
     } else {
-      ms = InParts<Model>(env, o, Family::kUnits, swap.get(), &kept, &x, [&](Model& m, int from, int to) { f.Load(m, x, from, to), m.words = words; },
+      ms = InParts<Model>(env, o, f.units, swap.get(), &kept, &x, [&](Model& m, int from, int to) { f.Load(m, x, from, to), m.words = words; },
                           [&](Model& m) { Fresh(m), f.Next(m, x); }, Stopped);
     }
     g_working = false;
@@ -314,13 +317,15 @@ int main(int argc, char** argv) {
   if (const std::string bad = file.Open(o.model); !bad.empty()) Stop("weights", bad);
   const bool anima = file.Has(AnimaName(Anima::kFirst));
   if (!anima && !file.Has(klein::Name(Klein::kFirst))) Stop("weights", "neither Anima nor FLUX.2 Klein");
-  if (anima ? 28 % o.parts != 0 : o.parts != 1 && o.parts != 2 && o.parts != 3 && o.parts != 5 && o.parts != 15) Stop("argument", "parts= must cut the model into equal parts");
+  while (anima && file.Has(AnimaName("set" + std::to_string(g_units) + ".self.q"))) ++g_units;
+  if (anima && g_units != 28 && g_units != 40) Stop("weights", "Anima with " + std::to_string(g_units) + " blocks, 28 or 40 are known");
+  if (anima ? g_units % o.parts != 0 : o.parts != 1 && o.parts != 2 && o.parts != 3 && o.parts != 5 && o.parts != 15) Stop("argument", "parts= must cut the model into equal parts");
   g_file = &file, g_name = anima ? AnimaName : klein::Name;
-  if (anima) o.blocks = o.sets = 28;
+  if (anima) o.blocks = o.sets = g_units;
   else o.heads = klein::kHeads;
   Guard(true);
   md::cl::Environment* env = Open(o);
-  Say("%s, %s, %d parts", anima ? "Anima" : "FLUX.2 Klein", o.type.c_str(), o.parts);
+  Say("%s, %d blocks, %s, %d parts", anima ? "Anima" : "FLUX.2 Klein", anima ? g_units : klein::kUnits, o.type.c_str(), o.parts);
   if (anima) Serve<Anima>(env, o, file);
   else Serve<Klein>(env, o, file);
   _exit(0);
