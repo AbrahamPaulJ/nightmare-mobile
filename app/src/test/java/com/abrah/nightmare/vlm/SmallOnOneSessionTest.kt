@@ -49,6 +49,7 @@ class SmallOnOneSessionTest {
         vd.appContext = null
         vd.devicesOverride = null
         VlmExit.waitMs = 50L
+        vd.endMs = 50L
         // ⚠ Without it the phone has no free memory, and every step waits its 2 s for some.
         shadowOf(app.getSystemService(android.app.ActivityManager::class.java))
             .setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { availMem = 10L shl 30; totalMem = 11L shl 30 })
@@ -57,7 +58,7 @@ class SmallOnOneSessionTest {
     }
 
     @After
-    fun chipBack() = DeviceProbe.measuredForTest(null)
+    fun chipBack() { DeviceProbe.measuredForTest(null); vd.endMs = 5_000L }
 
     private fun chip(arch: Int, soc: String) =
         DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = true, soc = soc, qualcomm = true, ramBytes = 11L shl 30))
@@ -116,7 +117,8 @@ class SmallOnOneSessionTest {
     private val devices = PromptSources.prefKey("devices", PhoneChat.source(app))
 
     /** As if the step had been written [ms] ago. */
-    private fun age(ms: Long) = marks.getString(key, null)!!.split(' ').let { (name, falls, at) -> marks.edit().putString(key, "$name $falls ${at.toLong() - ms}").commit() }
+    private fun age(ms: Long) = marks.getString(key, null)!!.split(' ').let { (name, falls, at, where) -> marks.edit().putString(key, "$name $falls ${at.toLong() - ms} $where").commit() }
+    private fun kept() = marks.getString(key, null)?.split(' ')?.take(2)?.joinToString(" ")
 
     @Test
     fun theReportedPhoneAnswersWithLessAndStaysThere() {
@@ -181,6 +183,78 @@ class SmallOnOneSessionTest {
         age(60_000)
         chat().getOrThrow()
         assertEquals(listOf(one, less), walked())
+    }
+
+    /** ⭐ After a crash a REFUSED load is the same full window: less first, and never the CPU for good. */
+    @Test
+    fun aRefusalAfterACrashIsNotTheCpuForGood() {
+        fun refusesOne(t: Try) = if (t.devices == two) ended(crash) else if (t.devices == "HTP0" && !t.apart) refused() else "Fine."
+        engine(::refusesOne)
+        assertEquals("Fine.", chat().getOrThrow())
+        assertEquals("in one question", listOf(both, one, less), walked())
+        assertEquals(null to "less 1", marks.getString(devices, null) to kept())
+
+        // The step had answered, a day passed, and the way above it says no in words.
+        marks.edit().clear().commit()
+        engine(::s24)
+        chat().getOrThrow()
+        age(VisionDescriber.FIRST_MS)
+        engine { if (it.devices == "HTP0" && !it.apart) refused() else "Fine." }
+        assertEquals("Fine.", chat().getOrThrow())
+        assertEquals(listOf(one, less), walked())
+        assertEquals("a refusal is no second fall", "HTP0" to "less 1", marks.getString(devices, null) to kept())
+        // ⚠ And where less is refused too: the CPU, for a day.
+        age(VisionDescriber.FIRST_MS)
+        engine { if (it.devices == "none") "Fine." else refused() }
+        assertEquals("Fine.", chat().getOrThrow())
+        assertEquals(listOf(one, less, cpu), walked())
+        assertEquals("HTP0" to "cpu 1", marks.getString(devices, null) to kept())
+    }
+
+    /** ⚠ A lower step is reached for the first time: one chance end of less was a month on the CPU. */
+    @Test
+    fun aLowerStepBeginsWithADay() {
+        engine(::s24)
+        chat().getOrThrow()
+        age(VisionDescriber.FIRST_MS)
+        engine { if (it.devices == "none") "Fine." else ended(crash) }
+        chat().getOrThrow()
+        assertEquals("cpu 1", kept())
+        age(VisionDescriber.FIRST_MS)
+        engine(::s24)
+        chat().getOrThrow()
+        assertEquals(listOf(one, less), walked())
+        assertEquals("one crashed for the second time", "less 2", kept())
+    }
+
+    /** ⭐ Android moves the settings to a new phone, and a new engine may hold what the old one did not. */
+    @Test
+    fun anotherChipOrEngineHasNotFallen() {
+        engine(::s24)
+        chat().getOrThrow()
+        chip(75, "SM8635")
+        engine { "Fine." }
+        chat().getOrThrow()
+        assertEquals("another chip", listOf(one), walked())
+        chip(75, "SM8650")
+        chat().getOrThrow()
+        assertEquals("the same one", listOf(less), walked())
+        marks.edit().putString(key, marks.getString(key, null)!!.replace(VlmEngine.named(app), "vlm-engine-0")).commit()
+        chat().getOrThrow()
+        assertEquals("another engine", listOf(one), walked())
+    }
+
+    /** ⭐ Said in the person's language wherever it is asked, and for a refusal as for a crash. */
+    @Test
+    fun enhanceSaysItHasNoWayLeftToo() {
+        sparseFile(File(ModelCatalog.root(app), "krea2_turbo/llm.gguf"), PromptSources.VL4B.bytes)
+        for (end in listOf<() -> Nothing>({ ended(crash) }, { refused() }, { error("could not create a context of 4096 tokens") })) {
+            marks.edit().clear().commit()
+            engine { if (it.devices == two) refused() else if (it.devices == "none") end() else ended(crash) }
+            val e = enhance().exceptionOrNull()!!
+            assertEquals(app.getString(R.string.chat_phone_nowhere), e.message)
+            assertTrue("try 4: NPU sessions none" in PromptModelLog.of(e)!!)
+        }
     }
 
     /** ⚠ Each answer on the step would have put its end off. */

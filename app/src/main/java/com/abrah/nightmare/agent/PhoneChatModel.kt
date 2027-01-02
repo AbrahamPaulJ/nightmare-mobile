@@ -71,7 +71,6 @@ class PhoneChatModel(private val ctx: Context, private val stopped: () -> Boolea
                 // ⚠ Memory is named only when Android says it was memory (TG-099).
                 why == VisionDescriber.PROCESS_ENDED -> ctx.getString(when {
                     (e as? VlmEnded)?.exit?.memory == true -> R.string.chat_phone_ended
-                    (e as? VlmEnded)?.nowhere == true -> R.string.chat_phone_nowhere
                     else -> R.string.chat_phone_stopped
                 })
                 else -> why

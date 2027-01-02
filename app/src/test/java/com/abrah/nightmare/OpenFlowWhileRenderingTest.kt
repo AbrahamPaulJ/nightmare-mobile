@@ -67,6 +67,7 @@ class OpenFlowWhileRenderingTest {
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 ResultsScreen(
+                    filterState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.abrah.nightmare.ui.ResultFilter()) },
                     groups = listOf(ResultGroup(null, listOf(r))), results = listOf(r), thumbnailFor = { picture },
                     onOpenFlow = { opened++ }, canOpenFlow = free, onView = { _, _ -> }, onDelete = {}, onDiskBytes = 0,
                 )

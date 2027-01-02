@@ -129,7 +129,7 @@ fun ResultsScreen(
     favouritesOnly: Boolean = false,
     onFavouritesOnly: (Boolean) -> Unit = {},
     /** ⭐ The filter beside it, kept by the caller so it outlives this screen (GitHub #253). */
-    filterState: androidx.compose.runtime.MutableState<ResultFilter> = remember { mutableStateOf(ResultFilter()) },
+    filterState: androidx.compose.runtime.MutableState<ResultFilter>,
     /**
      * ⭐⭐ What a result can be filtered by — `HarnessViewModel.resultTags`.
      * Defaulted so a golden and a preview need no view model.

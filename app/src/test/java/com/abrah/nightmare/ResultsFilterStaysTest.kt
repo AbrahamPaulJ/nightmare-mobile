@@ -49,7 +49,7 @@ class ResultsFilterStaysTest {
                     if (open) ResultsScreen(
                         groups = results.map { ResultGroup(null, listOf(it)) }, results = results, thumbnailFor = { thumb },
                         onOpenFlow = {}, onView = { _, _ -> }, onDelete = {}, onDiskBytes = 0,
-                        tagsOf = { com.abrah.nightmare.ui.ResultTags(emptySet(), it.prompt.orEmpty(), it.prompt.orEmpty()) }, filterState = vm.resultFilter,
+                        tagsOf = { ResultTags(emptySet(), it.prompt.orEmpty(), it.prompt.orEmpty()) }, filterState = vm.resultFilter,
                     )
                 }
             }

@@ -114,6 +114,7 @@ class TurnThePhoneTest {
         "Info over Results",
         body = {
             ResultsScreen(
+                filterState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.abrah.nightmare.ui.ResultFilter()) },
                 groups = results.map { ResultGroup(null, listOf(it)) }, results = results, thumbnailFor = { picture }, onOpenFlow = {},
                 onView = { _, _ -> }, onDelete = {}, onDiskBytes = 0, detailsFor = { listOf("Steps" to "4") },
             )

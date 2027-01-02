@@ -484,6 +484,7 @@ open class ModelsScreenshotTest {
                     models = {}, flows = {},
                     results = {
                         com.abrah.nightmare.ui.ResultsScreen(
+                            filterState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.abrah.nightmare.ui.ResultFilter()) },
                             groups = items.map { com.abrah.nightmare.canvas.ResultGroup(null, listOf(it)) },
                             results = items,
                             thumbnailFor = { thumbs[it] },

@@ -58,10 +58,7 @@ internal class VlmExit(private val reason: Int, private val status: Int, private
 }
 
 /** The `:vlm` process went away under its question ([VisionDescriber.PROCESS_ENDED]); [exit]: why, when Android says; [taken]: whether the question was at work in it. */
-internal class VlmEnded(val exit: VlmExit?, val taken: Boolean = true) : IOException(VisionDescriber.PROCESS_ENDED) {
-    /** ⭐ It was the last way: the NPU had no room for the model, and it ended on the CPU as well. */
-    @Volatile var nowhere = false
-}
+internal class VlmEnded(val exit: VlmExit?, val taken: Boolean = true) : IOException(VisionDescriber.PROCESS_ENDED)
 
 /**
  * ⭐⭐ What one question to a prompt model on this phone ran on and how it went, for the failure's share icon (Abraham, 2026-12-31:

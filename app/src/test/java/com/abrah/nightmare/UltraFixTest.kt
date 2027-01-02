@@ -240,6 +240,7 @@ class UltraFixTest {
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 com.abrah.nightmare.ui.ResultsScreen(
+                    filterState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.abrah.nightmare.ui.ResultFilter()) },
                     groups = items.map { ResultGroup(null, listOf(it)) }, results = items,
                     thumbnailFor = { thumb }, onOpenFlow = {}, onView = { _, _ -> }, onDelete = {}, onDiskBytes = 0,
                     selected = setOf("r2", "r0"),
@@ -278,6 +279,7 @@ class UltraFixTest {
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 if (at < 2) com.abrah.nightmare.ui.ResultsScreen(
+                    filterState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.abrah.nightmare.ui.ResultFilter()) },
                     groups = items.map { ResultGroup(null, listOf(it)) }, results = items,
                     thumbnailFor = { thumb }, onOpenFlow = {}, onView = { _, _ -> }, onDelete = {}, onDiskBytes = 0,
                     selected = if (at == 0) emptySet() else setOf("r0"), upscalers = buttonRows(), upscalerBusy = "Remacri 4x", onToast = { said += it },

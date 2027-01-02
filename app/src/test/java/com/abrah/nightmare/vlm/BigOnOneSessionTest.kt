@@ -44,13 +44,14 @@ class BigOnOneSessionTest {
         vd.appContext = null
         vd.devicesOverride = null
         VlmExit.waitMs = 300L
+        vd.endMs = 50L
         marks.edit().clear().commit()
         DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 73, vtcmMb = 8, measured = true, soc = "SM8550", ramBytes = 11L shl 30))
         EnhanceSettings.setModel(app, PromptSources.Kind.SHIPPED)
     }
 
     @After
-    fun chipBack() = DeviceProbe.measuredForTest(null)
+    fun chipBack() { DeviceProbe.measuredForTest(null); vd.endMs = 5_000L }
 
     private fun ended(reason: Int): Nothing {
         vlmProcess(app, null)
@@ -138,6 +139,20 @@ class BigOnOneSessionTest {
         val log = PromptModelLog.of(e)!!
         for (s in listOf("try 1: NPU sessions HTP0,", "try 2: NPU sessions HTP0, fewer layers there", "try 3: NPU sessions none", "crashed in native code")) assertTrue("$s in\n$log", s in log)
         assertNull(vd.source(app, picture = false))
+        // ⭐ Not for good: a day later it gets its try, and after a second time a month later.
+        fun age(ms: Long) = marks.edit().apply {
+            for (k in listOf("one_no_step:$key", "one_step:$key")) marks.getString(k, null)?.split(' ')?.let { (n, falls, at, where) -> putString(k, "$n $falls ${at.toLong() - ms} $where") }
+        }.commit()
+        age(VisionDescriber.FIRST_MS)
+        assertEquals(PromptSources.Kind.QWEN3_8B, vd.source(app, picture = false)?.kind)
+        assertTrue(enhance().exceptionOrNull() is VisionDescriber.DidNotLoad)
+        assertEquals(listOf(whole, less, cpu), walked())
+        age(VisionDescriber.FIRST_MS)
+        assertNull("a month now", vd.source(app, picture = false))
+        age(VisionDescriber.LATER_MS)
+        phone { "A cat." }
+        assertEquals("A cat.", enhance().getOrThrow())
+        assertEquals("and an answer ends it", emptyMap<String, Any?>(), marks.all.toMap())
     }
 
     /** ⭐ The CPU is slow, so it gets cancelled: the next tap starts there and not at the two crashes, and no line is left for the next window. */

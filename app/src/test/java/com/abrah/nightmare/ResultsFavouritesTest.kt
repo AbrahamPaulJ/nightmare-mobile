@@ -49,6 +49,7 @@ class ResultsFavouritesTest {
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 ResultsScreen(
+                    filterState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.abrah.nightmare.ui.ResultFilter()) },
                     groups = results.map { ResultGroup(null, listOf(it)) },
                     results = results.toList(),
                     thumbnailFor = { thumb },
@@ -98,6 +99,7 @@ class ResultsFavouritesTest {
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 ResultsScreen(
+                    filterState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.abrah.nightmare.ui.ResultFilter()) },
                     groups = results.map { ResultGroup(null, listOf(it)) },
                     results = results,
                     thumbnailFor = { thumb },

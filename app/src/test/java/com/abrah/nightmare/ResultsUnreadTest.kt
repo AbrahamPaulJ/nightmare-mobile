@@ -31,6 +31,7 @@ class ResultsUnreadTest {
         rule.setContent {
             NightmareTheme {
                 ResultsScreen(
+                    filterState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.abrah.nightmare.ui.ResultFilter()) },
                     groups = emptyList(), results = emptyList(), thumbnailFor = { null },
                     onOpenFlow = {}, onView = { _, _ -> }, onDelete = {}, onDiskBytes = 0, read = read.value, autosave = autosave.value,
                 )

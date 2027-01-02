@@ -129,7 +129,7 @@ object VisionDescriber : DescribeModel {
      *   those two steps too. ⚠ Its picture is then read on the CPU: the projector alone takes the room the step makes.
      */
     internal fun nextRoute(
-        route: Route, error: String?, picture: Boolean, fileOk: Boolean, pinned: Boolean, big: Boolean = false, crashed: Boolean = false,
+        route: Route, error: String?, picture: Boolean, fileOk: Boolean, pinned: Boolean, big: Boolean = false, crashed: Boolean = false, fell: Boolean = false,
     ): Route? = when {
         error == null -> null
         big && route.devices == "HTP0" && fileOk && !pinned && (crashed && error == PROCESS_ENDED || ON_THE_NPU.any { error.startsWith(it) }) ->
@@ -140,6 +140,8 @@ object VisionDescriber : DescribeModel {
             "HTP0" -> route.copy(less = true, visionNpu = false)
             else -> null
         }
+        // ⭐ [fell]: a crash had moved it down before. A refusal is then the same full window, and not "the CPU for good" ([KEY_DEVICES]).
+        fell && !big && route.devices == "HTP0" && fileOk && !pinned && error.startsWith(LOAD_FAILED) -> route.copy(less = true, visionNpu = false)
         error.startsWith(LOAD_FAILED) ->
             if (fileOk && !pinned && !big) fallbackDevices(route.devices)?.let { route.copy(devices = it) } else null
         error.startsWith(PICTURE_FAILED) && picture && route.visionNpu && route.devices != "none" -> route.copy(visionNpu = false)
@@ -164,34 +166,55 @@ object VisionDescriber : DescribeModel {
     private const val KEY_VISION_CPU = "vision_cpu"
     private const val KEY_NOT_LOADED = "not_loaded"
 
-    /** ⭐ [KEY_NOT_LOADED] on a phone with one NPU session. ⚠ A name of its own: the old mark there was set after one try, before [Route.less] and the CPU. */
-    private const val KEY_NOT_LOADED_ONE = "one_not_loaded"
+    /** ⭐ [KEY_NOT_LOADED] on a phone with one NPU session, as a [Step]: for a day, then for a month. ⚠ A name of its own: the marks before it were for good. */
+    private const val KEY_NOT_LOADED_ONE = "one_no_step"
 
     /** ⭐ How far down a model went after a crash ([nextRoute]), as a [Step]: [STEP_ONE], [STEP_LESS] or [STEP_CPU]. */
     private const val KEY_STEP = "one_step"
     private const val STEP_ONE = "one"
     private const val STEP_LESS = "less"
     private const val STEP_CPU = "cpu"
+    private const val STEP_NO = "no"
+
+    /** From the best way to none. */
+    private val STEPS = listOf(STEP_ONE, STEP_LESS, STEP_CPU, STEP_NO)
     private val KEYS = listOf(KEY_DEVICES, KEY_VISION_CPU, KEY_NOT_LOADED, KEY_NOT_LOADED_ONE, KEY_STEP)
 
     /**
      * ⭐ One crash can be chance, so a step is never kept for good: after [FIRST_MS] the better way is tried again, and a model that [falls] again
-     * keeps its step for [LATER_MS]. Written as "less 1 <time>".
+     * keeps its step for [LATER_MS]. Written as "less 1 <time> <[where]>": another engine or another chip (Android moves the settings to a new
+     * phone) has not fallen yet.
      */
-    private class Step(val name: String, val falls: Int, val at: Long) {
+    private class Step(val name: String, val falls: Int, val at: Long, val where: String) {
         fun holds(now: Long = System.currentTimeMillis()): Boolean = now - at in 0 until if (falls > 1) LATER_MS else FIRST_MS
-        override fun toString() = "$name $falls $at"
+        override fun toString() = "$name $falls $at $where"
     }
     internal const val FIRST_MS = 24L * 3_600_000
     internal const val LATER_MS = 30 * FIRST_MS
 
     private fun oneSession(): Boolean = runCatching { devicesFor(DeviceProbe.caps()) }.getOrNull() == "HTP0"
-    private fun notLoadedKey(s: PromptSources.Source): String = PromptSources.prefKey(if (oneSession()) KEY_NOT_LOADED_ONE else KEY_NOT_LOADED, s)
 
-    private fun learnedStep(ctx: Context, s: PromptSources.Source): Step? = if (s.kind.big && !oneSession()) null else
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PromptSources.prefKey(KEY_STEP, s), null)?.split(' ')
-            // ⚠ A word alone is how a build before this rule wrote it: it gets its new try at once.
-            ?.let { Step(it[0], it.getOrNull(1)?.toIntOrNull() ?: 1, it.getOrNull(2)?.toLongOrNull() ?: 0L) }
+    /** ⭐ The engine's version and the chip, in one word: what a [Step] was learned on. */
+    private fun where(ctx: Context): String {
+        val engine = runCatching { VlmEngine.named(ctx) }.getOrDefault("")
+        return "$engine@${runCatching { DeviceProbe.caps().soc }.getOrNull().orEmpty()}".replace(' ', '_')
+    }
+
+    private fun stepAt(ctx: Context, key: String): Step? = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, null)?.split(' ')
+        // ⚠ Shorter is how a build before this rule wrote it: it gets its new try at once.
+        ?.takeIf { it.size == 4 && it[3] == where(ctx) }?.let { Step(it[0], it[1].toIntOrNull() ?: 1, it[2].toLongOrNull() ?: 0L, it[3]) }
+
+    private fun learnedStep(ctx: Context, s: PromptSources.Source): Step? =
+        if (s.kind.big && !oneSession()) null else stepAt(ctx, PromptSources.prefKey(KEY_STEP, s))
+
+    /**
+     * ⭐ [name] after [before], the step there was. ⚠ A second fall only where the way tried again [crashed] and it came no farther down than
+     * then: a lower step is reached for the first time, and a refusal can be a moment's lack of memory.
+     */
+    private fun stepAfter(ctx: Context, name: String, before: Step?, crashed: Boolean): Step {
+        val again = crashed && before != null && !before.holds() && STEPS.indexOf(name) <= STEPS.indexOf(before.name)
+        return Step(name, if (again) 2 else 1, System.currentTimeMillis(), where(ctx))
+    }
 
     /** ⭐ The NPU sessions [s] loaded on here, per model ([PromptSources.prefKey], TG-009). */
     private fun learnedDevices(ctx: Context, s: PromptSources.Source): String? =
@@ -201,7 +224,8 @@ object VisionDescriber : DescribeModel {
 
     /** ⭐ A big model that did not load here ([remembersBigFailure]). */
     private fun notLoaded(ctx: Context, s: PromptSources.Source): Boolean =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(notLoadedKey(s), false)
+        if (oneSession()) stepAt(ctx, PromptSources.prefKey(KEY_NOT_LOADED_ONE, s))?.holds() == true
+        else ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(PromptSources.prefKey(KEY_NOT_LOADED, s), false)
 
     /** ⭐ This phone's NPU could not read a picture once and the CPU could ([nextRoute]): the encoder stays on the CPU. */
     private fun learnedVisionCpu(ctx: Context, s: PromptSources.Source): Boolean =
@@ -606,7 +630,7 @@ object VisionDescriber : DescribeModel {
             source.kind == PromptSources.Kind.QWEN35_4B -> com.abrah.nightmare.LastUse.mark(ctx, PhoneChat.id)
         }
         // ⚠ A process [end] killed a moment ago would take this question down with it.
-        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(endMs)
         while (stillEnding(ctx) && System.nanoTime() < until) Thread.sleep(50)
         val picture = rgbFile != null && w > 0 && h > 0
         // ⭐ The shipped pair loads as it always has, its projector even for Enhance (a describe after it reuses the load);
@@ -641,8 +665,12 @@ object VisionDescriber : DescribeModel {
         var refusedTo: String? = null
         var readOnCpu = false
         val stepKey = PromptSources.prefKey(KEY_STEP, source)
+        val noKey = PromptSources.prefKey(KEY_NOT_LOADED_ONE, source)
+        /** ⚠ [before] is read once: a step kept a moment ago is not the one that ran out. */
+        val ranOut = before.takeIf { held == null }
+        var fellNow = false
         fun keep(name: String) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(stepKey, Step(name, if (before == null || before === held) 1 else 2, System.currentTimeMillis()).toString()).apply()
+            .putString(stepKey, stepAfter(ctx, name, ranOut, fellNow).toString()).apply()
         // ⚠ Android gives the ended process's 4 to 5 GB back over a moment: looked at once, a checkpoint was stopped for nothing.
         fun roomAgain() {
             val by = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
@@ -665,6 +693,7 @@ object VisionDescriber : DescribeModel {
                 if (readOnCpu) prefs.putBoolean(PromptSources.prefKey(KEY_VISION_CPU, source), true)
                 // ⭐ The better way, tried again, answered: the crash before was chance.
                 if (step == null && before != null) prefs.remove(stepKey)
+                prefs.remove(noKey)
                 prefs.apply()
                 // ⚠ Not written again by each answer on it, or its time would never be up.
                 if (step != null && route != first) keep(step)
@@ -686,20 +715,26 @@ object VisionDescriber : DescribeModel {
                 // ⭐ The CPU could not read it either: say both, the engine's own words first.
                 if (npuError != null && !route.visionNpu && readerFailed(msg)) throw log.onto(IOException(bothFailed(npuError, msg), e))
                 val big = source.kind.big
-                val next = nextRoute(route, msg, picture, fileOk, pinned, big, crashed = (e as? VlmEnded)?.let { it.taken && (it.exit?.crashed ?: big) } == true)
+                val next = nextRoute(
+                    route, msg, picture, fileOk, pinned, big, crashed = (e as? VlmEnded)?.let { it.taken && (it.exit?.crashed ?: big) } == true,
+                    fell = step != null || before != null,
+                )
                 if (next == null) {
                     // ⭐ An 8B or 9B that did not load on two sessions, or whose process was killed: remembered, so the next
                     // call passes over it ([PromptSources.usable]) instead of trying it again or walking it down to the CPU.
                     // ⚠ One that ended before the question's turn says nothing about the model.
                     if ((e as? VlmEnded)?.taken != false && remembersBigFailure(msg, big, route == first || route.devices == "none", fileOk, pinned)) {
-                        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                            .putBoolean(notLoadedKey(source), true).apply()
+                        val edit = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                        if (oneSession()) edit.putString(noKey, stepAfter(ctx, STEP_NO, stepAt(ctx, noKey), e is VlmEnded).toString())
+                        else edit.putBoolean(PromptSources.prefKey(KEY_NOT_LOADED, source), true)
+                        edit.apply()
                         throw log.onto(DidNotLoad(source.kind, msg, e))
                     }
-                    // ⚠ No step answered, so none is the right one: the next question may try them all.
-                    if (step == STEP_CPU && !big && e is VlmEnded && e.exit?.crashed == true) {
-                        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(stepKey).apply()
-                        e.nowhere = true
+                    val crashed = (e as? VlmEnded)?.exit?.crashed == true
+                    if (step == STEP_CPU && !big && (crashed || msg.startsWith(LOAD_FAILED) || msg.startsWith(CONTEXT_FAILED))) {
+                        // ⚠ No step answered, so none is the right one: the next question may try them all. Not after a refusal: see below.
+                        if (crashed) ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(stepKey).apply()
+                        throw log.onto(Nowhere(ctx.getString(R.string.chat_phone_nowhere), e))
                     }
                     throw log.onto(e)
                 }
@@ -712,7 +747,7 @@ object VisionDescriber : DescribeModel {
                     e is VlmEnded -> step = STEP_ONE
                     else -> refusedTo = next.devices
                 }
-                if (e is VlmEnded) step?.let(::keep)
+                if (e is VlmEnded) { fellNow = true; step?.let(::keep) }
                 if (next.visionNpu != route.visionNpu) npuError = msg
                 // ⚠ The sessions are read once per process ([VlmService]), and a session whose graph failed is not
                 // trusted with the next try: a fresh `:vlm` process either way.
@@ -762,6 +797,9 @@ object VisionDescriber : DescribeModel {
     /** ⭐ A big model that did not load here, and is passed over from now on: the view model says so and offers the download. */
     internal class DidNotLoad(val kind: PromptSources.Kind, message: String, cause: Throwable) : IOException(message, cause)
 
+    /** ⭐ No way was left: the NPU had no room for the model, and it ended on the CPU as well. The message is the person's sentence, wherever it is shown. */
+    internal class Nowhere(message: String, cause: Throwable) : IOException(message, cause)
+
     /** The engine's words for a model it could not open (`engines/vlm/nmvlm.cpp`). */
     private const val LOAD_FAILED = "could not load the model"
 
@@ -787,7 +825,11 @@ object VisionDescriber : DescribeModel {
     /** Whether [error] is the vision encoder's, loading or reading: the two the CPU is tried for ([nextRoute]). */
     internal fun readerFailed(error: String): Boolean = error.startsWith(PICTURE_FAILED) || error.startsWith(PROJECTOR_FAILED)
 
-    /** ⭐ Ends the `:vlm` process and waits (up to 5 s) until it is gone, so the next bind starts a fresh one. */
+    /** How long an ending `:vlm` process is waited for. ⚠ A test's process ends at once or never: it sets less. */
+    @Volatile
+    internal var endMs = 5_000L
+
+    /** ⭐ Ends the `:vlm` process and waits (up to [endMs]) until it is gone, so the next bind starts a fresh one. */
     private fun endProcess(ctx: Context) {
         val gone = CountDownLatch(1)
         val conn = object : ServiceConnection {
@@ -799,7 +841,7 @@ object VisionDescriber : DescribeModel {
         // ⚠ AUTO_CREATE: after a failed load the service instance is gone (each call unbinds) but the PROCESS is not.
         if (runCatching { ctx.bindService(Intent(ctx, VlmService::class.java), conn, Context.BIND_AUTO_CREATE) }.getOrDefault(false)) {
             // ⚠ The wait throws when the local API is switched off under it.
-            try { gone.await(5, TimeUnit.SECONDS) } finally { runCatching { ctx.unbindService(conn) } }
+            try { gone.await(endMs, TimeUnit.MILLISECONDS) } finally { runCatching { ctx.unbindService(conn) } }
         }
     }
 
