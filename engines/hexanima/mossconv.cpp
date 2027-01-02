@@ -25,6 +25,10 @@
 // Matrices: Q4_0 / Q4_1 / Q4_K encoder matrices become HexAnima's 4-bit "q4a" tiles WITHOUT loss (Q4_0 = scale d, min -8d; Q4_1 =
 // scale d, min m; Q4_K as export_te.py); every other matrix is dequantised and requantised to HexAnima's q8 g32 tiles exactly as
 // export_all_q8.q8tiles does (fp16 rounding, per-column max/127 scale with a 6.2e-5 floor, round half to even, offset binary).
+//
+// dit.gguf may also be an imported SFT fine-tune as the community publishes it, or as Nightmare Mobile converts one: q, k, v in one
+// proj.qkv, every name behind "model.diffusion_model.", no rope.bands, a matrix with its scale beside it (weight_scale or
+// scale_weight, one number or one per output row), which is multiplied in. golden_moss.sh holds both layouts to the same bytes.
 // One layer / block is in memory at a time (a few hundred MB at most); each file is written as NAME.tmp and renamed when whole.
 #include <algorithm>
 #include <atomic>
@@ -327,13 +331,29 @@ struct Mat {
   virtual bool q4() const { return false; }                         // 4-bit with per-32 scale and min: q4a without loss
   virtual void q4row(int64_t, uint8_t*, float*, float*) const {}     // nibbles [K], scale [K/32], min [K/32]
 };
-struct TMat : Mat {   // a GGUF tensor
-  std::shared_ptr<Bytes> raw; int type; uint64_t stride;
-  TMat(const GG& g, const std::string& name) {
-    const GTensor& t = g.get(name); K = t.K(); N = t.N(); type = t.type; raw = g.raw(t); stride = raw->size() / N;
+static std::string scale_of(const GG& g, const std::string& name) {   // the tensor holding a matrix's scale, "" for none
+  const std::string w = ".weight"; if (name.size() < w.size() || name.compare(name.size() - w.size(), w.size(), w) != 0) return "";
+  const std::string b = name.substr(0, name.size() - w.size());
+  for (const char* n : {".weight_scale", ".scale_weight"}) if (g.has(b + n)) return b + n;
+  return "";
+}
+struct TMat : Mat {   // a GGUF tensor, or [n] of its rows from [r0] on
+  std::shared_ptr<Bytes> raw; int type; uint64_t stride; std::vector<float> scale;   // scale: one a row, multiplied in
+  TMat(const GG& g, const std::string& name, int64_t r0 = 0, int64_t n = 0) {
+    const GTensor& t = g.get(name); K = t.K(); type = t.type; stride = g.nbytes(t) / t.N(); N = n ? n : t.N();
+    raw = std::make_shared<Bytes>((size_t)(stride * N)); pread_all(g.fd, raw->data(), raw->size(), g.data + t.off + stride * r0, name);
+    const std::string sc = scale_of(g, name); if (sc.empty()) return;
+    const GTensor& s = g.get(sc); std::vector<float> v((size_t)(s.K() * s.N())); auto b = g.raw(s);
+    dequant_row(s.type, b->data(), (int64_t)v.size(), v.data());
+    scale.resize((size_t)N); for (int64_t i = 0; i < N; i++) scale[i] = v.size() == 1 ? v[0] : v[r0 + i];
   }
-  void rows(int64_t r0, int64_t n, float* dst) const override { for (int64_t i = 0; i < n; i++) dequant_row(type, raw->data() + (r0 + i) * stride, K, dst + i * K); }
-  bool q4() const override { return type == T_Q4_0 || type == T_Q4_1 || type == T_Q4_K; }
+  void rows(int64_t r0, int64_t n, float* dst) const override {
+    for (int64_t i = 0; i < n; i++) {
+      float* y = dst + i * K; dequant_row(type, raw->data() + (r0 + i) * stride, K, y);
+      if (!scale.empty()) for (int64_t k = 0; k < K; k++) y[k] *= scale[r0 + i];
+    }
+  }
+  bool q4() const override { return scale.empty() && (type == T_Q4_0 || type == T_Q4_1 || type == T_Q4_K); }
   void q4row(int64_t r, uint8_t* q, float* S, float* M) const override {
     const uint8_t* s = raw->data() + r * stride;
     if (type == T_Q4_0 || type == T_Q4_1) {
@@ -441,7 +461,12 @@ struct Model {
     dir = d; dit.open(d + "/dit.gguf"); llm.open(d + "/llm.gguf");
     lora.open(d + "/lora_latest.safetensors"); temb.open(d + "/time_embedding.safetensors"); ds.open(d + "/dataspace.safetensors"); vae.open(d + "/vae.safetensors");
     if (!exists(d + "/tokenizer.json")) fail("missing " + d + "/tokenizer.json");
-    while (dit.has(fmt("layers.%d.proj.q.weight", blocks))) blocks++;
+    {   // an import's names, without the prefix
+      const std::string pre = "model.diffusion_model."; std::map<std::string, GTensor> t;
+      for (auto& e : dit.t) { const bool has = e.first.compare(0, pre.size(), pre) == 0; if (!t.emplace(has ? e.first.substr(pre.size()) : e.first, e.second).second) fail("dit.gguf holds " + e.first + " twice"); }
+      dit.t.swap(t);
+    }
+    while (dit.has(fmt("layers.%d.proj.q.weight", blocks)) || fused(blocks)) blocks++;
     while (llm.has(fmt("blk.%d.attn_norm.weight", layers))) layers++;
     const bool any = getenv("MOSSCONV_ANY") != nullptr;   // golden tests: fewer blocks / layers
     if (!any && blocks != 42) fail(fmt("dit.gguf has %d blocks, MOSS-Image has 42", blocks));
@@ -453,9 +478,20 @@ struct Model {
       if (t.ne != want) { std::string s; for (auto x : t.ne) s += fmt(" %lld", (long long)x); fail(n + " has shape" + s); }
       if (!type_info(t.type, b, by)) fail(n + fmt(": GGUF type %d is not supported", t.type));
     };
+    for (auto& e : dit.t) {   // a scale of a form not known here would leave the weights silently wrong: refused
+      const std::string& n = e.first; const size_t d = n.rfind('.'); if (d == std::string::npos) continue;
+      const std::string l = n.substr(d); if (l != ".weight_scale" && l != ".scale_weight") continue;
+      const std::string w = n.substr(0, d) + ".weight"; if (!dit.has(w)) fail(n + " has no weight beside it");
+      if (scale_of(dit, w) != n) fail(w + " has two scales");
+      const GTensor& s = e.second; const int64_t c = s.K() * s.N(), rows = dit.get(w).N();
+      if (s.type != T_F32 && s.type != T_F16 && s.type != T_BF16) fail(n + fmt(" has GGUF type %d, which is not read as a scale", s.type));
+      if (c != 1 && c != rows) fail(n + fmt(" has %lld values for %lld rows", (long long)c, (long long)rows));
+    }
     for (int i = 0; i < blocks; i++) {
       std::string p = fmt("layers.%d.", i);
-      for (const char* n : {"q", "k", "v", "o"}) shp(dit, p + "proj." + n + ".weight", {3072, 3072});
+      if (fused(i)) shp(dit, p + "proj.qkv.weight", {3072, 9216});
+      else for (const char* n : {"q", "k", "v"}) shp(dit, p + "proj." + n + ".weight", {3072, 3072});
+      shp(dit, p + "proj.o.weight", {3072, 3072});
       shp(dit, p + "proj.ffn_up_gate.weight", {3072, 16384}); shp(dit, p + "proj.ffn_down.weight", {8192, 3072});
       shp(dit, p + "q_norm.weight", {128}); shp(dit, p + "k_norm.weight", {128}); shp(dit, p + "norm1.weight", {3072}); shp(dit, p + "norm2.weight", {3072});
       for (const char* n : {"q", "k", "v", "o", "ffn_up_gate", "ffn_down"}) {
@@ -475,7 +511,8 @@ struct Model {
     shp(dit, "text_embedder.proj.weight", {4096, 3072}); shp(dit, "text_embedder.proj.bias", {3072});
     shp(dit, "video_embedder.weight", {128, 3072}); shp(dit, "video_embedder.bias", {3072});
     shp(dit, "shared_block_modulation.weight", {3072, 18432}); shp(dit, "video_head_modulation.weight", {3072, 6144});
-    shp(dit, "final_linear_video.weight", {3072, 128}); shp(dit, "final_norm_video.weight", {3072}); shp(dit, "rope.bands", {16});
+    shp(dit, "final_linear_video.weight", {3072, 128}); shp(dit, "final_norm_video.weight", {3072});
+    if (dit.has("rope.bands")) shp(dit, "rope.bands", {16});
     for (int i = 0; i < layers; i++) {
       std::string p = fmt("blk.%d.", i);
       shp(llm, p + "attn_norm.weight", {4096}); shp(llm, p + "post_attention_norm.weight", {4096});
@@ -498,6 +535,11 @@ struct Model {
     const STensor& sc = ds.get("step_codes"); if (sc.shape.size() != 1 || sc.shape[0] < 1 || sc.shape[0] > 64) fail("dataspace.safetensors: bad step_codes"); steps = (int)sc.shape[0];
     if (vae.get("bn.running_mean").shape != std::vector<int64_t>{128} || vae.get("bn.running_var").shape != std::vector<int64_t>{128}) fail("vae.safetensors has no 128-channel bn statistics");
   }
+  bool fused(int i) const { return dit.has(fmt("layers.%d.proj.qkv.weight", i)); }
+  TMat proj(int i, int j) const {   // q, k, v, o, ffn_up_gate, ffn_down of a block; fused, the first three are thirds of qkv
+    static const char* const names[6] = {"q", "k", "v", "o", "ffn_up_gate", "ffn_down"}; const std::string p = fmt("layers.%d.proj.", i);
+    return j < 3 && fused(i) ? TMat(dit, p + "qkv.weight", j * 3072, 3072) : TMat(dit, p + names[j] + ".weight");
+  }
   bool delta(int i) const { return llm.has(fmt("blk.%d.attn_qkv.weight", i)); }
   bool q4(const std::string& n) const { int t = llm.get(n).type; return t == T_Q4_0 || t == T_Q4_1 || t == T_Q4_K; }
 };
@@ -506,6 +548,8 @@ struct Model {
 // int64 bytes}, data 128-byte aligned, the file ends where the last tensor ends --------------------------------------------------------
 struct GlueT { std::string name; int dt; std::vector<int64_t> dims; std::function<void(Out&)> write; uint64_t bytes; };
 static std::vector<int64_t> torch_shape(const GTensor& t) { std::vector<int64_t> s(t.ne.rbegin(), t.ne.rend()); return s; }
+// MOSS-Image's own rope.bands, 10^(-i/4), bit for bit as the model publishes them: the same in every fine-tune, and most leave them out.
+static const uint32_t ROPE_BANDS[16] = {0x3f800000, 0x3f0ff59a, 0x3ea1e89b, 0x3e361887, 0x3dcccccd, 0x3d6655c2, 0x3d0186e3, 0x3c91ad39, 0x3c23d70a, 0x3bb8449c, 0x3b4f3e38, 0x3ae91528, 0x3a83126f, 0x3a136a16, 0x39a5cb60, 0x393a7753};
 static std::vector<GlueT> glue_list(const Model& M) {
   std::vector<GlueT> T;
   auto gg = [&](const char* n, int dt) {   // a DiT GGUF tensor as f32 (0) or f16 (1), streamed 32 rows at a time
@@ -525,7 +569,9 @@ static std::vector<GlueT> glue_list(const Model& M) {
   gg("shared_block_modulation.weight", 1); st(M.temb, "shared_block_modulation.bias", "shared_block_modulation.bias");
   gg("video_head_modulation.weight", 1); st(M.temb, "video_head_modulation.bias", "video_head_modulation.bias");
   gg("final_linear_video.weight", 0); gg("final_norm_video.weight", 0);
-  st(M.ds, "latent_mix.Q", "latent_mix.Q"); st(M.ds, "step_codes", "step_codes"); gg("rope.bands", 0);
+  st(M.ds, "latent_mix.Q", "latent_mix.Q"); st(M.ds, "step_codes", "step_codes"); 
+  if (M.dit.has("rope.bands")) gg("rope.bands", 0);
+  else T.push_back({"rope.bands", 0, {16}, [](Out& o) { o.put(ROPE_BANDS, sizeof ROPE_BANDS); }, sizeof ROPE_BANDS});
   st(M.vae, "bn.running_mean", "bn.mean"); st(M.vae, "bn.running_var", "bn.var");
   return T;
 }
@@ -632,7 +678,7 @@ static void write_block(const Model& M, int i, const std::string& path) {
   std::vector<float> A[6]; int64_t in[6];
   const char* names[6] = {"q", "k", "v", "o", "ffn_up_gate", "ffn_down"};
   for (int j = 0; j < 6; j++) {
-    TMat w(M.dit, p + "proj." + names[j] + ".weight"); std::unique_ptr<Mat> b = lora(names[j], A[j], in[j]);
+    TMat w = M.proj(i, j); std::unique_ptr<Mat> b = lora(names[j], A[j], in[j]);
     Bytes t;
     if (j == 4) { IlvMat wi(&w), bi(b.get()); t = tiles(wi, &bi, false); } else t = tiles(w, b.get(), false);
     o.put(t.data(), t.size());

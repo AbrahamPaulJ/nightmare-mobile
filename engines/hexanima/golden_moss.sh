@@ -48,5 +48,27 @@ EOF
 MOSSCONV_ANY=1 "$H/mossconv" convert "$M" "$C" --strength 0.7 --only dit:0 | grep -v '^progress' || true
 if cmp -s "$G/blk00.keep" "$C/dit/blk00.bin"; then echo "::error::golden mossconv: a changed LoRA weight did not change blk00.bin"; fail=1
 else echo "golden mossconv control: a changed LoRA weight changes blk00.bin (as it must)"; fi
-rm -rf "$M" "$M2" "$R" "$C" "$G/moss_cpp2" "$G/blk00.keep"
+rm -rf "$M2" "$R" "$C" "$G/moss_cpp2" "$G/blk00.keep"
+# An imported fine-tune: other names, one proj.qkv, no rope.bands, scales. Their exporters read the same values from a split file.
+I="$G/moss_imp"; S="$G/moss_split"; ONLY=glue,ref,dit
+python3 "$D/golden_moss_import.py" "$M" "$I" "$S"
+python3 "$D/golden_moss_ref.py" "$HX" "$S" "$R" --strength 0.7 --skip embd,tok,te
+MOSSCONV_ANY=1 "$H/mossconv" check "$I"
+for of in "$I" "$S"; do   # the import, and the split file through the path our own model takes
+  echo "golden mossconv, $(basename "$of"):"
+  MOSSCONV_ANY=1 "$H/mossconv" convert "$of" "$C" --strength 0.7 --only $ONLY | grep -v '^progress' || true
+  for f in glue.bin ref/proj.bin ref/ref0.bin ref/ref1.bin dit/blk00.bin dit/blk01.bin; do cmpf "$f"; done
+  [ "$of" = "$I" ] || break
+  rm -rf "$C"
+done
+# and the checks can fail: a changed weight and a changed scale show in their block, a scale of unknown form is refused
+spoil() { rm -rf "$G/moss_bad"; python3 "$D/golden_moss_import.py" --spoil "$I" "$G/moss_bad" "$1"; }
+for c in value:0 scale:1; do
+  spoil "${c%:*}"; MOSSCONV_ANY=1 "$H/mossconv" convert "$G/moss_bad" "$C" --strength 0.7 --only "dit:${c#*:}" | grep -v '^progress' || true
+  if cmp -s "$R/dit/blk0${c#*:}.bin" "$C/dit/blk0${c#*:}.bin"; then echo "::error::golden mossconv import: a changed ${c%:*} did not show"; fail=1
+  else echo "golden mossconv import control: a changed ${c%:*} shows (as it must)"; fi
+done
+spoil length; out=$(MOSSCONV_ANY=1 "$H/mossconv" check "$G/moss_bad" || true); echo "$out"
+case "$out" in "error layers.1.proj.ffn_down.weight_scale has 7 values for 3072 rows") echo "golden mossconv import: an unknown scale is refused";; *) echo "::error::an unknown scale was not refused"; fail=1;; esac
+rm -rf "$M" "$I" "$S" "$R" "$C" "$G/moss_bad"
 exit $fail
