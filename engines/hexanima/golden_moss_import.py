@@ -2,7 +2,7 @@
 "model.diffusion_model." names, no rope.bands, Q8_0 or Q4_0 blocks, scales beside some matrices), and the split one HexAnima's exporters
 read, every value written out as float32. What mossconv makes of the first must be what their Python makes of the second.
 usage: golden_moss_import.py MODELDIR IMPORTDIR SPLITDIR
-       golden_moss_import.py --spoil IMPORTDIR OUTDIR value|scale|length"""
+       golden_moss_import.py --spoil IMPORTDIR OUTDIR value|scale|length|fixed|gates"""
 import os, sys
 import numpy as np
 import gguf
@@ -35,6 +35,16 @@ if sys.argv[1] == "--spoil":
         a, q = t[PRE + "layers.1.proj.qkv.weight_scale"]; a[7000] *= 2
     elif how == "length":                                 # a scale that fits no known form
         t[PRE + "layers.1.proj.ffn_down.weight_scale"] = (np.ones(7, np.float32), Q.F32)
+    elif how in ("fixed", "gates"):                       # an fp16-fix build of the same weights, by export_moss_orig.py's SW.fix read backwards; "gates": a factor nobody uses
+        c = np.float32(1 / 16 if how == "fixed" else 1 / 4); done = 0
+        for n in [n for n in t if not n.endswith(("_scale", ".scale_weight"))]:
+            m = n[len(PRE):]; gate = m.startswith("shared_block_modulation.")
+            if not (gate or m.startswith(("video_embedder.", "text_embedder.proj.")) or m.startswith("text_embedder.blocks.") and (".proj." in m or ".ffn_down." in m)): continue
+            f = gguf.quants.dequantize(*t[n]).astype(np.float32).copy(); r = len(f) // 6; done += 1
+            if gate: f[2 * r:3 * r] *= c; f[5 * r:] *= c
+            else: f *= c
+            t[n] = (f, Q.F32)
+        assert done == 14, done                           # 2 + 2 + 2 blocks x 4 + the gates' 2
     else: raise SystemExit(how)
     write(dst + "/dit.gguf", t); raise SystemExit
 

@@ -54,7 +54,8 @@ for i in range(2):
     add(w, p + "proj.ffn_up_gate.weight", ug, Q.Q4_0)
     for n in ("k", "o", "q", "v"): add(w, p + f"proj.{n}.weight", rnd(3072, 3072), Q.Q4_0)
 add(w, "rope.bands", np.exp(-rng.uniform(0, 9, 16)).astype(np.float32), Q.F32)
-add(w, "shared_block_modulation.bias", rnd(18432), Q.F16)
+# its six parts as large as the model's own: mossconv tells an fp16-fix build by the gates' (parts 2 and 5)
+add(w, "shared_block_modulation.bias", rnd(18432) * np.repeat(np.array([1.2, 22.6, 11.2, 3.1, 11.3, 35.8], np.float32), 3072), Q.F16)
 add(w, "shared_block_modulation.weight", rnd(18432, 3072), Q.Q4_0)
 for i in range(2):
     p = f"text_embedder.blocks.{i}."

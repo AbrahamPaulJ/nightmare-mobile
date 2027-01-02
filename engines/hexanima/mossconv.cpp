@@ -28,7 +28,7 @@
 //
 // dit.gguf may also be an imported SFT fine-tune as the community publishes it, or as Nightmare Mobile converts one: q, k, v in one
 // proj.qkv, every name behind "model.diffusion_model.", no rope.bands, a matrix with its scale beside it (weight_scale or
-// scale_weight, one number or one per output row), which is multiplied in. golden_moss.sh holds both layouts to the same bytes.
+// scale_weight, one number or one per output row), which is multiplied in, and the 1/16 scale of an fp16-fix build (Model::find_fix). golden_moss.sh holds both layouts to the same bytes.
 // One layer / block is in memory at a time (a few hundred MB at most); each file is written as NAME.tmp and renamed when whole.
 #include <algorithm>
 #include <atomic>
@@ -347,6 +347,16 @@ struct TMat : Mat {   // a GGUF tensor, or [n] of its rows from [r0] on
     dequant_row(s.type, b->data(), (int64_t)v.size(), v.data());
     scale.resize((size_t)N); for (int64_t i = 0; i < N; i++) scale[i] = v.size() == 1 ? v[0] : v[r0 + i];
   }
+  // A matrix or bias of the DiT as the original model scales it: see Model::fp16fix.
+  static TMat dit(const GG& g, const std::string& name, bool fixed) {
+    TMat m(g, name); if (!fixed) return m;
+    auto starts = [&](const char* p) { return name.compare(0, strlen(p), p) == 0; }; auto holds = [&](const char* p) { return name.find(p) != std::string::npos; };
+    const bool gates = starts("shared_block_modulation.");
+    if (!gates && !starts("video_embedder.") && !starts("text_embedder.proj.") && !(starts("text_embedder.blocks.") && (holds(".proj.") || holds(".ffn_down.")))) return m;
+    if (m.scale.empty()) m.scale.assign((size_t)m.N, 1.0f);
+    for (int64_t i = 0; i < m.N; i++) { const int64_t c = i * 6 / m.N; if (!gates || c == 2 || c == 5) m.scale[i] *= 16.0f; }
+    return m;
+  }
   void rows(int64_t r0, int64_t n, float* dst) const override {
     for (int64_t i = 0; i < n; i++) {
       float* y = dst + i * K; dequant_row(type, raw->data() + (r0 + i) * stride, K, y);
@@ -513,6 +523,7 @@ struct Model {
     shp(dit, "shared_block_modulation.weight", {3072, 18432}); shp(dit, "video_head_modulation.weight", {3072, 6144});
     shp(dit, "final_linear_video.weight", {3072, 128}); shp(dit, "final_norm_video.weight", {3072});
     if (dit.has("rope.bands")) shp(dit, "rope.bands", {16});
+    find_fix();
     for (int i = 0; i < layers; i++) {
       std::string p = fmt("blk.%d.", i);
       shp(llm, p + "attn_norm.weight", {4096}); shp(llm, p + "post_attention_norm.weight", {4096});
@@ -535,6 +546,22 @@ struct Model {
     const STensor& sc = ds.get("step_codes"); if (sc.shape.size() != 1 || sc.shape[0] < 1 || sc.shape[0] > 64) fail("dataspace.safetensors: bad step_codes"); steps = (int)sc.shape[0];
     if (vae.get("bn.running_mean").shape != std::vector<int64_t>{128} || vae.get("bn.running_var").shape != std::vector<int64_t>{128}) fail("vae.safetensors has no 128-channel bn statistics");
   }
+  // Some 16-bit checkpoints (kohakumoss_fp16_fix) keep the blocks' running sum at 1/16, so that it fits fp16: both embedders, the refiner's two
+  // output matrices and the two gates of shared_block_modulation are stored at 1/16. HexAnima's runner works at the original scale and the time path
+  // here is lodestones', so they are multiplied back (export_moss_orig.py's SW.fix). Not every such file says so, and a GGUF made from one never
+  // does: it is told by the gates' own bias, whose size beside the shifts' and scales' is GATES in the model and hardly moves in a fine-tune.
+  bool fp16fix = false;
+  void find_fix() {
+    const char* n = "shared_block_modulation.bias"; if (!dit.has(n)) return;   // lodestones' replaces it; without one there is nothing to tell by
+    TMat m(dit, n); std::vector<float> v((size_t)(m.N * m.K)); m.rows(0, m.N, v.data()); if (v.size() != 18432) fail(std::string(n) + " has the wrong shape");
+    double e[6] = {0}; for (size_t i = 0; i < v.size(); i++) e[i / 3072] += (double)v[i] * v[i];
+    const double GATES = 1.2522, r = std::pow(e[2] * e[5] / (e[1] * e[4]), 0.25) / GATES;
+    if (r > 0.5 && r < 2) return;
+    if (r > 0.5 / 16 && r < 2.0 / 16) { fp16fix = true; return; }
+    fail(fmt("shared_block_modulation: the gates are stored at %.3g times the model's scale, which is not known here", r));
+  }
+  TMat dmat(const std::string& n) const { return TMat::dit(dit, n, fp16fix); }
+  std::vector<float> dvec(const std::string& n) const { TMat m = dmat(n); std::vector<float> v((size_t)(m.N * m.K)); m.rows(0, m.N, v.data()); return v; }
   bool fused(int i) const { return dit.has(fmt("layers.%d.proj.qkv.weight", i)); }
   TMat proj(int i, int j) const {   // q, k, v, o, ffn_up_gate, ffn_down of a block; fused, the first three are thirds of qkv
     static const char* const names[6] = {"q", "k", "v", "o", "ffn_up_gate", "ffn_down"}; const std::string p = fmt("layers.%d.proj.", i);
@@ -555,7 +582,7 @@ static std::vector<GlueT> glue_list(const Model& M) {
   auto gg = [&](const char* n, int dt) {   // a DiT GGUF tensor as f32 (0) or f16 (1), streamed 32 rows at a time
     const GTensor& t = M.dit.get(n); std::vector<int64_t> sh = torch_shape(t); uint64_t cnt = t.K() * t.N();
     T.push_back({n, dt, sh, [&M, n, dt](Out& o) {
-      TMat m(M.dit, n); std::vector<float> f; std::vector<uint16_t> h;
+      TMat m = M.dmat(n); std::vector<float> f; std::vector<uint16_t> h;
       for (int64_t r = 0; r < m.N; r += 32) { int64_t k = std::min<int64_t>(32, m.N - r); f.resize(k * m.K); m.rows(r, k, f.data());
         if (dt == 0) o.put(f.data(), f.size() * 4); else { h.resize(f.size()); for (size_t i = 0; i < f.size(); i++) h[i] = f2h(f[i]); o.put(h.data(), h.size() * 2); } }
     }, cnt * (dt ? 2 : 4)});
@@ -702,20 +729,20 @@ static void write_refiner(const Model& M, int i, const std::string& path) {   //
       BiasMat b(std::vector<float>(qb.begin() + j * 3072, qb.begin() + (j + 1) * 3072)); Bytes t = tiles(part, &b, false); o.put(t.data(), t.size());
     }
   }
-  { TMat w(M.dit, p + "proj.weight"); BiasMat b(gfloats(M.dit, p + "proj.bias")); Bytes t = tiles(w, &b, false); o.put(t.data(), t.size()); }
+  { TMat w = M.dmat(p + "proj.weight"); BiasMat b(M.dvec(p + "proj.bias")); Bytes t = tiles(w, &b, false); o.put(t.data(), t.size()); }
   {
     TMat up(M.dit, p + "ffn_up.weight"), ga(M.dit, p + "ffn_gate.weight"); CatMat c({&up, &ga}); IlvMat ci(&c);
     std::vector<float> bb = gfloats(M.dit, p + "ffn_up.bias"), bg = gfloats(M.dit, p + "ffn_gate.bias"); bb.insert(bb.end(), bg.begin(), bg.end());
     BiasMat b(std::move(bb)); IlvMat bi(&b); Bytes t = tiles(ci, &bi, false); o.put(t.data(), t.size());
   }
-  { TMat w(M.dit, p + "ffn_down.weight"); BiasMat b(gfloats(M.dit, p + "ffn_down.bias")); Bytes t = tiles(w, &b, false); o.put(t.data(), t.size()); }
+  { TMat w = M.dmat(p + "ffn_down.weight"); BiasMat b(M.dvec(p + "ffn_down.bias")); Bytes t = tiles(w, &b, false); o.put(t.data(), t.size()); }
   if (o.n != W_AQKV) fail("internal: refiner layout");
   o.zeros(1327104 + 442368 + 442368 + 1179648); put_gain(o, M.dit, p);
   if (o.n != PACK) fail("internal: refiner size");
   o.close();
 }
 static void write_proj(const Model& M, const std::string& path) {   // export_moss.pack_proj: 4096 -> 3072 + bias, padded to a block pack
-  TMat w(M.dit, "text_embedder.proj.weight"); BiasMat b(gfloats(M.dit, "text_embedder.proj.bias")); Bytes t = tiles(w, &b, false);
+  TMat w = M.dmat("text_embedder.proj.weight"); BiasMat b(M.dvec("text_embedder.proj.bias")); Bytes t = tiles(w, &b, false);
   if (t.size() != (size_t)96 * 132 * Q8) fail("internal: proj size");
   Out o(path); o.put(t.data(), t.size()); o.zeros(PACK - t.size()); o.close();
 }
@@ -800,7 +827,7 @@ int main(int argc, char** argv) {
     M.open(argv[2]);
     if (cmd == "check") {
       uint64_t total = 0; for (auto& u : units(M, ".")) total += u.bytes;
-      printf("ok dit_blocks=%d te_layers=%d steps=%d embd=%s out_bytes=%llu\n", M.blocks, M.layers, M.steps, type_name(M.llm.get("token_embd.weight").type), (unsigned long long)total);
+      printf("ok dit_blocks=%d te_layers=%d steps=%d embd=%s fp16_fix=%d out_bytes=%llu\n", M.blocks, M.layers, M.steps, type_name(M.llm.get("token_embd.weight").type), (int)M.fp16fix, (unsigned long long)total);
       return 0;
     }
     if (cmd != "convert" || argc < 4) fail("usage: mossconv convert MODELDIR OUTDIR");
