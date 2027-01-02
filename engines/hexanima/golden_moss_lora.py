@@ -53,5 +53,6 @@ run(H + "/mossconv", "lora", P, P + "/speed.st", "--strength", str(S))
 block = open(P + "/dit/blk00.bin", "rb").read()
 for i in range(2): check(open(P + f"/dit/blk0{i}.bin", "rb").read(), {n: [speed[i][n]] for n, _, _ in MATS}, f"the speed-up in block {i}", .05)
 run(H + "/lorafold", "fold", P, P + "/user.st", "0.8", P + "/ovl"); check(overlaid(block, P + "/ovl/blk00.ovl"), {n: [speed[0][n], user[n]] for n, _, _ in MATS}, "speed-up and user's LoRA folded", .05)
+for i in range(2, 42): os.symlink("blk00.bin", P + f"/dit/blk{i:02d}.bin")   # "replace" opens every block of a whole pack
 run(H + "/lorafold", "replace", P, P + "/speed.st", str(S), P + "/ovl"); check(overlaid(block, P + "/ovl/blk00.ovl"), {n: [speed[0][n]] for n, _, _ in MATS}, "a speed-up of the user's own", .05)
 sys.exit(failed)
