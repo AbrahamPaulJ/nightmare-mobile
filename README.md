@@ -8,7 +8,11 @@ no server, no account, no cloud.
 No Snapdragon? Stable Diffusion 1.5 also runs on the CPU or GPU of Dimensity, Exynos and Tensor phones. More GPU and NPU support
 for these phones is planned.
 
+**New: [Nightmare Mobile is on Google Play](https://play.google.com/store/apps/details?id=com.abrah.nightmare.play).** Easy install, automatic updates, free to start with an optional Pro.
+The GitHub version stays free, with the most models and new features first.
+
 **[Download the APK](https://github.com/AbrahamPaulJ/nightmare-mobile/releases/latest)** ·
+**[Google Play](https://play.google.com/store/apps/details?id=com.abrah.nightmare.play)** ·
 **[Demo video](https://abrahampaulj.github.io/nightmare-mobile/demo/)** ·
 **[Telegram group](https://t.me/nightmare_mobile)** ·
 **[All releases](https://github.com/AbrahamPaulJ/nightmare-mobile/releases?q=prerelease%3Afalse)** ·
