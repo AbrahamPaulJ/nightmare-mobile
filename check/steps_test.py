@@ -197,6 +197,8 @@ else:
     p = Program('no-picture', *kept, f'kernels={K}'); p.line(60); d = p.hand(z0 * np.float32(1e37), at[0], words); p.say('dit ' + d); said = p.line(3000); code = p.gone(20)
     check(said.startswith('error the answer') and code == 2, f'an answer that is no picture: "{said}", exit {code}')
     check(not any(os.path.exists(f'{tmp}/part.{k}') or os.path.exists(f'{tmp}/part.{k}.trying') for k in range(parts)) and not os.path.exists(K) and not os.path.exists(mark) and falls() == 1, 'the kept parts and programs that had a part in it are gone, and it is counted once')
+    count(f'{tmp}/part.falls', 0); p = Program('no-picture-again', *kept); p.line(60); p.say('dit ' + p.hand(z0 * np.float32(1e37), at[0], words)); p.line(3000); p.gone(20)
+    check(not any(os.path.exists(f'{tmp}/part.{k}') for k in range(parts)) and falls() == 0, 'parts made in a start that drew no picture are not kept, and nothing is counted')
     kernels('after-it', 'kernels: written'); os.remove(K)
 print(f'{len(failed)} failed')
 sys.exit(1 if failed else 0)

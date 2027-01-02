@@ -132,11 +132,12 @@ long ProcMb(const char* file, const char* key) {
 // The marks beside kept files, each there until the GPU has got through with its file. An end that this program chose itself is no crash and takes them along:
 // all but two, the GPU's own error while it works and the end of the time, which may be a driver that hangs.
 std::mutex g_marks_lock;
-bool g_ending = false;  // no more marks: another thread is on its way out
+std::atomic<bool> g_ending{false};  // no more marks: another thread is on its way out
 std::set<std::string> g_marks;
 bool SetMark(const std::string& path) {
+  if (g_ending) for (;;) pause();  // and its file is not taken for one without a mark
   std::lock_guard<std::mutex> l(g_marks_lock);
-  const int f = g_ending ? -1 : open(path.c_str(), O_CREAT | O_WRONLY, 0600);
+  const int f = open(path.c_str(), O_CREAT | O_WRONLY, 0600);
   if (f < 0) return false;
   fsync(f);  // a driver may take the whole phone down
   close(f);
@@ -242,7 +243,7 @@ std::function<std::string(const std::string&)> g_name;  // what the model's file
 std::vector<float> RealWeights(const std::string& name, const std::vector<long>& shape) {
   std::vector<float> v;
   const std::string bad = g_file->Read(g_name(name), shape, &v);
-  if (!bad.empty()) Stop("weights", bad);
+  if (!bad.empty()) StopOwn("weights", bad);
   return v;
 }
 

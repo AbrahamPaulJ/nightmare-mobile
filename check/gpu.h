@@ -170,7 +170,7 @@ class Swap {
     const uint64_t tail[3] = {static_cast<uint64_t>(end_), t.size(), Hash64(t.data(), t.size())};
     Write(t.data(), t.size());
     Write(tail, sizeof tail);
-    if (fsync(fd_) != 0 || rename(made_.c_str(), path_.c_str()) != 0) Stop("swap", "cannot finish " + path_);
+    if (fsync(fd_) != 0 || rename(made_.c_str(), path_.c_str()) != 0) StopOwn("swap", "cannot finish " + path_);
     Say("store: written, %.0f MB, %zu pieces", end_ / 1048576.0, table_.size());
   }
   // Part `k` onto the GPU. The file is dropped from the memory's cache first, so that the time holds for a phone that had to give it up.
@@ -483,6 +483,7 @@ class ReadyPart {
               fflush(f) == 0 && fsync(fileno(f)) == 0;
     if (f) ok = fclose(f) == 0 && ok;
     if (ok && rename(part.c_str(), path_.c_str()) == 0) {
+      new_.insert(path_);
       Say("ready part: written, %.2f MB", rest.size() / 1e6);
     } else {
       unlink(part.c_str());
@@ -497,11 +498,11 @@ class ReadyPart {
     if (resting_) count_->Rest(kFalls);
     else if (!used_.empty() && !made_) count_->Clear();
   }
-  // It is no picture: the kept parts that had a part in it go.
+  // It is no picture: the kept parts that had a part in it go, and uncounted those that were just made.
   static void Bad() {
-    if (used_.empty()) return;
-    count_->Add();
-    for (const std::string& p : used_) unlink(p.c_str());
+    if (!used_.empty()) count_->Add();
+    for (const auto* all : {&used_, &new_})
+      for (const std::string& p : *all) unlink(p.c_str());
   }
 
  private:
@@ -521,7 +522,7 @@ class ReadyPart {
   static constexpr int kFalls = 2;
   // Of all parts in this start: one was made, they are given up, the count is done; and those that came from their files.
   static inline bool made_ = false, resting_ = false, counted_ = false;
-  static inline std::set<std::string> used_;
+  static inline std::set<std::string> used_, new_;
   static inline std::unique_ptr<Falls> count_;
   std::string path_, key_;
   Falls falls_;
@@ -802,7 +803,7 @@ class Gpu {
       raw.shape = OHWI(out, 1, 1, in);
       if (Rounded(name) && g_file->InRows(g_name(name))) {
         const std::string bad = g_file->Rows(g_name(name), {out, in}, &raw.q, &raw.scale);
-        if (!bad.empty()) Stop("weights", bad);
+        if (!bad.empty()) StopOwn("weights", bad);
       } else {
         whole = RealWeights(name, {out, in});
         if (Rounded(name)) RoundRows(whole, out, &raw.q, &raw.scale, o_.lift ? kLeastScale : 0.0f);
