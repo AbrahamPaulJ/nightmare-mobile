@@ -311,6 +311,19 @@ jobs:
           done
           df -h /
 
+      # Linked with LTO, so the finished library is read: the size of the room test (HTP_MM_W8A8_ONCE_ROOM) stands nowhere else.
+      - name: The DSP library still has 334's room test
+        run: |
+          set -euo pipefail
+          cd local-dream/app/src/main/cpp/dit/build/android/sdcpp/ggml/src/ggml-hexagon
+          grep -rqs "ONCE_ROOM  4194432u" --include=matmul-ops.h "$GITHUB_WORKSPACE/local-dream/app/src/main/cpp" || { echo "no 334 in this build"; exit 0; }
+          D=$(find "$RUNNER_TEMP/hexsdk" -name hexagon-llvm-objdump | head -1)
+          for S in libggml-htp-v*.so; do
+            A=$(grep -oE 'v[0-9]+' <<< "$S" | tail -1); "$D" -d --mcpu=hexagon$A --mattr=+hvx$A,+hvx-length128b "$S" > "$RUNNER_TEMP/dis.txt"
+            C=$(grep -cE '#(4194432|0x400080)\b' "$RUNNER_TEMP/dis.txt" || true); echo "$S: $(wc -l < "$RUNNER_TEMP/dis.txt") lines, the room test $C times"; grep -E -A4 '#(4194432|0x400080)\b' "$RUNNER_TEMP/dis.txt" | head -8 || true
+            [ "$C" -ge 1 ] || { echo "::error::$S: 334's room test was compiled away"; exit 1; }
+          done
+
       # The app downloads a zip and takes the single entry named
       # libdit_engine.so (`DitEngine.install`), so the archive is exactly that
       # file — no directory prefix, nothing else inside.

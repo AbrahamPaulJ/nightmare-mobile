@@ -73,7 +73,13 @@ jobs:
           if grep -q '/278-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/278-conv-warning/run.sh" /tmp/new /tmp/ld/app/src/main/cpp/dit/stable-diffusion.cpp.patch $(find /tmp/g -name 'libggml*.a') -lpthread -ldl || { echo "::error::278, the convolution warning, fails"; BAD=1; }; fi
           if grep -q '/299-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then both "299 INT8 weights stored with a model in pieces" "$T/299-keep-counts/run.sh" /ggml; fi
           if grep -q '/321-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then both "321 one kernel per OpenCL program" "$T/321-one-kernel/run.sh" /ggml; fi
+          shape() { "$T/328-gguf-shape/run.sh" "$1" $(find /tmp/g -name libggml.a) $(find /tmp/g -name libggml-cpu.a) $(find /tmp/g -name libggml-base.a) -lpthread -ldl; }
+          if grep -q '/328-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then both "328 a GGUF's noted shapes" shape ""; fi
+          if grep -q '/331-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/331-int8-chunks/run.sh" /tmp/new/ggml || { echo "::error::331, the INT8 products' rows and columns, fails"; BAD=1; }; fi
           if grep -q '/325-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/325-options-early/run.sh" /tmp/new/ggml || { echo "::error::325, the attention kernel's options before any GPU memory, fails"; BAD=1; }; fi
+          if grep -q '/350-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/350-gpu-steps/run.sh" /tmp/new faults || { echo "::error::350, a step by a program of its own, fails"; BAD=1; }; fi
+          if grep -q '/342-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/342-tile-check/run.sh" /tmp/new $(find /tmp/g -name libggml-base.a) -lpthread -lm || { echo "::error::342, tiles compared where they overlap, fails"; BAD=1; }; fi
+          if grep -q '/341-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/341-decode-twice/run.sh" /tmp/new || { echo "::error::341, a picture decoded twice, fails"; BAD=1; }; fi
           if grep -q '/314-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then both "314 a picture joined from two decodes" "$T/314-decode-join/run.sh" ""; fi
           if grep -q '/303-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then both "303 a silent NPU" "$T/303-npu-silent/run.sh" /ggml; fi
           if grep -q '/304-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/304-weight-bytes/run.sh" /tmp/new/ggml/src/ggml-hexagon/htp/conv2d-w8a8.c || { echo "::error::304, the weights' bytes, fails"; BAD=1; }; fi
@@ -117,6 +123,36 @@ jobs:
           if grep -q '/253-' "backend-patches/dit/${{ inputs.list || (endsWith(github.ref_name, '-gpu') && 'series-gpu' || 'series') }}"; then
             JOBS=$(nproc) bash backend-patches/dit/tests/253-wan-fused/run.sh /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
           fi
+      - name: 326, Anima's text kept over the steps of a run, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/326-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          JOBS=$(nproc) bash backend-patches/dit/tests/326-anima-text-once/run.sh /tmp/k253
+      - name: 333, parts that write into the next part's input, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/333-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          bash backend-patches/dit/tests/333-cut-handoff/run.sh /tmp/k253
+      - name: 338, buffers between the parts of a model whose shapes change, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/338-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          bash backend-patches/dit/tests/338-cut-spares/run.sh /tmp/k253
+      - name: 339, Krea 2's timestep once a step, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/339-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          bash backend-patches/dit/tests/339-krea-time/run.sh /tmp/k253
+      - name: 340, the timestep once a step for Qwen Image 2.1 and Wan, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/340-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          bash backend-patches/dit/tests/340-time-once/run.sh /tmp/k253
+      - name: 327, Anima's empty text rows as a few with a weight, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/327-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          bash backend-patches/dit/tests/327-anima-empty-rows/run.sh /tmp/k253
       - name: 260, steps with Qwen's kept prefix against whole steps, no model file
         run: |
           if ! grep -q '/260-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
