@@ -91,7 +91,6 @@ class DescribeUnderRenderTest {
     }
 }
 
-/** What Android lists for this app: the vision model's process [pid], or none. */
 /** ⭐ As on a phone: the process runs, and is listed, before a question is connected to it. Without that the app knows no pid and reads none of its log. */
 internal class ListedAtTheBind(app: android.content.Context, private val pid: Int = 4301) : android.content.ContextWrapper(app) {
     override fun getApplicationContext(): android.content.Context = this
@@ -101,6 +100,7 @@ internal class ListedAtTheBind(app: android.content.Context, private val pid: In
     }
 }
 
+/** What Android lists for this app: the vision model's process [pid], or none. */
 internal fun vlmProcess(ctx: android.content.Context, pid: Int?) {
     val am = ctx.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
     org.robolectric.Shadows.shadowOf(am).setProcesses(
