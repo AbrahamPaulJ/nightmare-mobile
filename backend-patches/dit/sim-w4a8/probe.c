@@ -40,25 +40,27 @@ static int calibrate(void) {
     for (sS = 0; sS <= 4; sS += 4) for (sE = -4; sE <= 4; sE += 4) for (int w = 0; w < 3; w++) { sums(1, 255, w ? 7 : 0, w == 2 ? 1 : 0, 1, 2); printf("  bias %d exp %d weights %d: raw %d %d\n", sS, sE, w, S0[0] + 32768, S1[0] + 32768); }
     return 0;
 }
-static void limit(const char * name, int four, int a, int lo, int hi) {
-    int last = 0;
-    for (int n = 1; n <= 8192; n += n < 32 ? 1 : n < 256 ? 8 : 64) {
-        long long s0 = 32ll * n * a * lo, s1 = 32ll * n * a * hi, big = s0 < 0 ? -s0 : s0, b1 = s1 < 0 ? -s1 : s1; if (b1 > big) big = b1;
-        int p = 0; while (big >> p >= 32000) p++;
-        if (p > 12) break;
-        sums(four, a, lo, hi, n, p);
-        int bad = -1; for (int c = 0; c < 32 && bad < 0; c++) if (!near(S0[c], s0 >> p) || four && !near(S1[c], s1 >> p)) bad = c;
-        if (bad >= 0) { printf("limit %-22s right to %d inputs (largest sum %lld); at %d inputs want %lld %lld, got %lld %lld\n", name, last * 32, 32ll * last * a * (hi * hi > lo * lo && four ? hi : lo), n * 32, s0, s1, (long long) S0[bad] << p, (long long) S1[bad] << p); return; }
-        last = n;
-    }
-    printf("limit %-22s right to %d inputs, as far as tried\n", name, last * 32);
+static int fits(int four, int a, int lo, int hi, int n, long long * g) {
+    long long s0 = 32ll * n * a * lo, s1 = 32ll * n * a * (four ? hi : lo), big = s0 < 0 ? -s0 : s0, b1 = s1 < 0 ? -s1 : s1; if (b1 > big) big = b1;
+    int p = 0; while (big >> p >= 32000) p++;
+    if (p > 12) return -1;
+    sums(four, a, lo, hi, n, p); g[0] = s0; g[1] = s1; g[2] = (long long) S0[0] << p; g[3] = (long long) S1[0] << p;
+    for (int c = 0; c < 32; c++) if (!near(S0[c], s0 >> p) || four && !near(S1[c], s1 >> p)) { g[2] = (long long) S0[c] << p; g[3] = (long long) S1[c] << p; return 0; }
+    return 1;
+}
+static void limit(const char * name, int four, int a, int lo, int hi) {  // doubling, then halving between the last right and the first wrong
+    long long g[4], w[4]; int good = 0, bad = 0;
+    for (int n = 1; n <= 2048; n *= 2) { int r = fits(four, a, lo, hi, n, g); if (r < 0) break; if (!r) { bad = n; memcpy(w, g, sizeof w); break; } good = n; }
+    if (!bad) { printf("limit %-22s right to %d inputs, as far as tried\n", name, good * 32); fflush(stdout); return; }
+    while (bad - good > 1) { int m = (bad + good) / 2; if (fits(four, a, lo, hi, m, g) == 1) good = m; else { bad = m; memcpy(w, g, sizeof w); } }
+    printf("limit %-22s right to %d inputs; at %d inputs want %lld %lld, got %lld %lld\n", name, good * 32, bad * 32, w[0], w[1], w[2], w[3]); fflush(stdout);
 }
 // one weight of 1 at a time: where does it land?
 static void layout(void) {
     int wrong = 0, seen = 0;
     for (int way = 0; way < 2; way++) { wrong = seen = 0;
         for (int i = 0; i < 2048; i++) ACT[i] = (way ? i >> 6 : i & 31) * 4 + 4;
-        for (int x = 0; x < 2048; x += 7) {
+        for (int x = 0; x < 2048; x += 29) {
             int b = x >> 1, h = x & 1, p = b >> 7, r = b >> 2 & 31, j = b & 3, k = 4 * p + j; memset(WT, 0, 1024); WT[b] = h ? 16 : 1; clear(); mul4(ACT, WT, 1); readout(1, 0);
             int * S = h ? S1 : S0, * O = h ? S0 : S1, bad = 0; for (int c = 0; c < 32; c++) bad |= S[c] != (c == r ? 4 * k + 4 : 0) || O[c]; 
             if (bad && wrong++ < 2) { printf("  way %d nibble %d (column %d, input %d):", way, x, r + 32 * h, k); for (int c = 0; c < 32; c++) if (S0[c] || S1[c]) printf(" [%d] %d/%d", c, S0[c], S1[c]); printf("\n"); }
@@ -80,13 +82,16 @@ int main(void) {
     SIM_ACQUIRE_HVX;
     uint32_t ssr; __asm__ volatile("%0 = ssr" : "=r"(ssr)); ssr |= 1u << 26; __asm__ volatile("ssr = %0; isync" : : "r"(ssr));
     uint32_t vb = __rdcfg(__vtcm_base) << 16; for (uint32_t o = 0; o < 8u << 20; o += 1u << 20) add_translation((void *) (vb + o), (void *) (vb + o), 0);
+    printf("fast memory at %08lx, %lu KB\n", (unsigned long) vb, (unsigned long) __rdcfg(__tcm_size)); fflush(stdout);
     ACT = (uint8_t *) vb; WT = ACT + (1 << 20); OUT = ACT + (2 << 20); BIAS = ACT + (3 << 20);
     // the control: the 8-bit form with our kernel's own numbers must come out right, or the bench is wrong
+#ifndef SPEED
     limit("8 bit 255 x 127", 0, 255, 127, 0); limit("8 bit 255 x -128", 0, 255, -128, 0);
     if (calibrate()) {
         limit("both 255 x 7", 1, 255, 7, 7); limit("both 255 x -8", 1, 255, -8, -8); limit("255 x 7 beside -8", 1, 255, 7, -8); limit("255 x -8 beside 7", 1, 255, -8, 7);
         limit("255 x 7 beside 0", 1, 255, 7, 0); limit("255 x 0 beside -8", 1, 255, 0, -8); limit("128 x 1 both", 1, 128, 1, 1); limit("128 x 3 beside -3", 1, 128, 3, -3);
         layout();
     }
-    speed(); printf("probe: end\n"); return 0;
+#endif
+    fflush(stdout); speed(); printf("probe: end\n"); return 0;
 }

@@ -12,5 +12,5 @@ cvt.ub=acc(%0):sc1
 cvt.uh=acc(%0):2x1
 F
 "$T/hexagon-clang" -m$A -mhvx -mhvx-length=128B -mhmx -O2 -w "$D/probe.c" -o probe -lhexagon || exit 1
-timeout 900 "$T/hexagon-sim" -m$A --quiet probe 2>&1 | grep -vE '^$|^Done|T[0-9]: Insns|Total: Insns' | head -60
-echo "--- with timing"; timeout 900 "$T/hexagon-sim" -m$A --timing --quiet probe 2>&1 | grep -E 'cycles|xception|CRASH|end' | head
+timeout 420 "$T/hexagon-sim" -m$A --quiet probe 2>&1 | grep -vE '^$|^Done|T[0-9]: Insns|Total: Insns' | head -60
+"$T/hexagon-clang" -m$A -mhvx -mhvx-length=128B -mhmx -O2 -w -DSPEED "$D/probe.c" -o speed -lhexagon; echo "--- with timing"; timeout 420 "$T/hexagon-sim" -m$A --timing --quiet speed 2>&1 | grep -E 'cycles|xception|CRASH|end' | head
