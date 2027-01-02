@@ -39,7 +39,10 @@ jobs:
         run: |
           set -uo pipefail; T="$RUNNER_TEMP"; cd "$T"; E="$GITHUB_WORKSPACE/engine"; chmod +x sd-cli "$E/replay.py"; R=0
           H=https://huggingface.co/zhiyuanasad/flux2_klein_adreno/resolve/main
-          curl -sfL --retry 5 -o full.safetensors https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8/resolve/main/flux-2-klein-4b-fp8.safetensors && curl -sfL --retry 5 -o llm.gguf $H/llm.gguf && curl -sfL --retry 5 -o vae.safetensors $H/vae.safetensors || exit 1
+          curl -sfL --retry 5 -o fp8.safetensors https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8/resolve/main/flux-2-klein-4b-fp8.safetensors && curl -sfL --retry 5 -o llm.gguf $H/llm.gguf && curl -sfL --retry 5 -o vae.safetensors $H/vae.safetensors || exit 1
+          python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
+          python3 "$GITHUB_WORKSPACE/klein/weights.py" fp8.safetensors full.safetensors f16 "$GITHUB_WORKSPACE/check/weights_file.h" && rm fp8.safetensors || exit 1
+          export NM_FLUX_FUSED=0  # as in klein-step: the fused blocks are not for a processor
           python3 "$E/stub.py" full.safetensors stub.safetensors || exit 1
           draw() { # <name> <model> <more...>
             local n=$1 m=$2; shift 2; rm -f $n.png
