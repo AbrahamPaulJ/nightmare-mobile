@@ -233,7 +233,8 @@ object ModelStorage {
         if (isCancelled()) throw ModelInstaller.Cancelled()
         if (src.isDirectory) {
             dst.mkdirs()
-            for (c in src.listFiles().orEmpty()) moveTree(c, File(dst, c.name), kept, same, isCancelled, onBytes)
+            // ⭐ The weights last: a move may stop half way, and at the new end a stub without its rows is no model and goes ([GpuSteps.lacks]).
+            for (c in src.listFiles().orEmpty().sortedBy { it.name == ModelSpec.DIT_WEIGHTS }) moveTree(c, File(dst, c.name), kept, same, isCancelled, onBytes)
             // ⚠ Only once EMPTY — a kept file keeps its directory.
             if (src.listFiles().isNullOrEmpty()) src.delete()
             return

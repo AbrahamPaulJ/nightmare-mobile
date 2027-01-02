@@ -111,7 +111,7 @@ class SpectrumRowTest {
             node = anima("steps" to "14", "model" to "anima_turbo_1_1")
             assertEquals("a phone with its own way", 1, count(label))
         } finally {
-            com.abrah.nightmare.GpuSteps.ready = false
+            com.abrah.nightmare.GpuSteps.ready = com.abrah.nightmare.GpuSteps.ON
             com.abrah.nightmare.GpuSteps.forced = false
             com.abrah.nightmare.CpuFeatures.i8mmForTest = null
         }

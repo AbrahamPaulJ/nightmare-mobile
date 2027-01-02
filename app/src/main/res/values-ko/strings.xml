@@ -2314,6 +2314,7 @@
     <string name="gpu_steps_out_of_memory">그림을 만드는 중에 폰의 메모리가 부족해졌습니다. 다른 앱을 닫거나 더 작은 크기로 시도하세요.</string>
     <string name="gpu_steps_storage">폰의 저장 공간이 가득 찼습니다. 공간을 비운 뒤 다시 시도하세요.</string>
     <string name="gpu_steps_silent">이 폰의 GPU가 제시간에 응답하지 않았습니다. 더 작은 크기로 시도하세요.</string>
+    <string name="gpu_steps_held">이전 그림이 아직 이 폰의 GPU를 사용하고 있습니다. 잠시 기다리고, 계속되면 폰을 다시 시작하세요.</string>
     <string name="gpu_steps_stopped">이 폰의 GPU가 그림을 만드는 중에 멈췄습니다. 다시 시도하거나 더 작은 크기로 바꾸세요.</string>
     <string name="gpu_steps_closed">이 폰의 GPU에서 그림이 두 번 연속 실패하여 이 모델을 여기서 사용하지 않도록 했습니다.</string>
 </resources>

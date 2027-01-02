@@ -2320,6 +2320,7 @@
     <string name="gpu_steps_out_of_memory">生成图片时手机内存不足。请关闭其他应用，或选择较小的尺寸。</string>
     <string name="gpu_steps_storage">手机存储空间已满。请清理空间后重试。</string>
     <string name="gpu_steps_silent">此手机的 GPU 未能及时响应。请选择较小的尺寸。</string>
+    <string name="gpu_steps_held">上一张图片仍占用此手机的 GPU。请稍等，如果一直如此，请重启手机。</string>
     <string name="gpu_steps_stopped">此手机的 GPU 在生成图片时中断。请重试，或选择较小的尺寸。</string>
     <string name="gpu_steps_closed">此手机的 GPU 连续两次未能生成图片，因此该模型已在此停用。</string>
 </resources>

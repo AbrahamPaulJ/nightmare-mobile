@@ -98,7 +98,7 @@ class EngineOldCoresTest {
             CpuFeatures.v82ForTest = true
             GpuSteps.play = true
             assertTrue("the store's build keeps the GPU one: ${DitEngine.URL}", DitEngine.URL.endsWith("-gpu-v82.zip"))
-        } finally { GpuSteps.ready = false; GpuSteps.forced = false; GpuSteps.play = BuildConfig.PLAY }
+        } finally { GpuSteps.ready = GpuSteps.ON; GpuSteps.forced = false; GpuSteps.play = BuildConfig.PLAY }
     }
 
     @Test fun otherModelsAreNotTouched() {

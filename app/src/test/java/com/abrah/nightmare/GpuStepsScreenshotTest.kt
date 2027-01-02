@@ -52,7 +52,7 @@ class GpuStepsScreenshotTest {
     }
 
     @Before fun on() { chip("Google", "Tensor G4"); CpuFeatures.i8mmForTest = true; GpuSteps.ready = true; GpuSteps.verdictForTest(GpuSteps.Verdict.UNKNOWN) }
-    @After fun off() { GpuSteps.ready = false; GpuSteps.verdictForTest(GpuSteps.Verdict.UNKNOWN); CpuFeatures.i8mmForTest = null; chip("", "") }
+    @After fun off() { GpuSteps.ready = GpuSteps.ON; GpuSteps.verdictForTest(GpuSteps.Verdict.UNKNOWN); CpuFeatures.i8mmForTest = null; chip("", "") }
 
     /** ⚠ The bar of a running test never rests, so the clock is stopped for every picture. What must be on it is asked too: an empty one passes no check. */
     private fun shoot(name: String, shows: String, open: String? = null, content: @androidx.compose.runtime.Composable () -> Unit) {

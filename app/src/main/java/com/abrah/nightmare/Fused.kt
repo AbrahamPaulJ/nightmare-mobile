@@ -3143,7 +3143,7 @@ class SdSampler(
             is Ops.Result.Ok -> GpuSteps.worked()
             is Ops.Result.Err -> {
                 kotlinx.coroutines.yield()  // ⚠ A Cancel ends here: it is no failure, also when the program had to be ended
-                ctx.android?.let { GpuSteps.failed(it, BackendProcess.newestLaunch(), before) }?.let { throw IllegalStateException(it) }
+                ctx.android?.let { GpuSteps.failed(it, BackendProcess.newestLaunch(), rw * rh, before) }?.let { throw IllegalStateException(it) }
             }
         }
         val out = when (r) {

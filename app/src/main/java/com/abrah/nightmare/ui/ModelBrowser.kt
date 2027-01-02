@@ -1000,8 +1000,9 @@ internal fun cardLine(row: ModelRow, caps: com.abrah.nightmare.DeviceProbe.Caps)
         // ⭐ Qwen Image 2.1 Turbo (GitHub #226) and Ideogram 4.6 on the 8s chips, installed or not where its 8-bit unit is off or failed.
         (spec.qwenOnSChip(caps) || spec.ideogram46OnSChip(caps)) && spec.int8Blocked(caps) -> Refusal(R.string.int8_blocked, listOf(spec.label))
         here && (spec.qwenOnSChip(caps) || spec.ideogram46OnSChip(caps)) -> null
+        // ⭐ Anima on the GPU of any phone without a Snapdragon, downloaded or not. ⚠ A phone that names no chip says its hardware's name, as Info does.
+        here && com.abrah.nightmare.GpuSteps.wants(spec, caps) -> Refusal(R.string.experimental_on, listOf(chip.ifEmpty { caps.name }))
         // ⭐ SD 1.5 with no NPU.
-        here && com.abrah.nightmare.GpuSteps.wants(spec, caps) && chip.isNotEmpty() -> Refusal(R.string.experimental_on, listOf(chip))
         here && caps.noNpu && (spec.backendType == com.abrah.nightmare.ModelCatalog.SD15_CPU || spec.anyPhone && com.abrah.nightmare.DitGpu.offSnapdragon(caps)) && chip.isNotEmpty() -> Refusal(R.string.experimental_on, listOf(chip))
         // ⭐ Krea 2 and Fibo 2.0 alone say it on the 8 Gen 2; MOSS, Qwen Image 2.1 Turbo, Ideogram 4.6 and Wan say nothing of the kind (the owner, 2027-01-01).
         here && spec.v73ExperimentalOn(caps) ->

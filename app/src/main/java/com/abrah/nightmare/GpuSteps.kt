@@ -28,9 +28,11 @@ object GpuSteps {
 
     private const val TAG = "GpuSteps"
 
-    /** ⚠ True ONLY once the pinned engine has `dit/350` and `dit/351` and [PACK] is hosted: an older engine would compute the stub's zeros. */
+    /** ⚠ Needs an engine with `dit/350` and `dit/351` ([DitEngine], from next22): an older one would compute the stub's zeros. */
+    internal const val ON = false
+
     @Volatile
-    internal var ready: Boolean = false
+    internal var ready: Boolean = ON
 
     /** The program and the converter, one archive ([MusicEngine.Pack]: size and sha256 of each, never replaced). */
     private const val STEPS = "gpu_steps"
@@ -229,12 +231,18 @@ object GpuSteps {
 
     /** What the engine's log says of a step that failed. */
     internal enum class End(val text: Int) {
-        MEMORY(R.string.gpu_steps_out_of_memory), STORAGE(R.string.gpu_steps_storage), SILENT(R.string.gpu_steps_silent), OTHER(R.string.gpu_steps_stopped)
+        MEMORY(R.string.gpu_steps_out_of_memory), STORAGE(R.string.gpu_steps_storage), SILENT(R.string.gpu_steps_silent), HELD(R.string.gpu_steps_held), OTHER(R.string.gpu_steps_stopped)
     }
 
-    /** ⚠ Pure: the newest request's line about this way's failure, or null. */
+    /**
+     * ⚠ Pure: the newest request's line about this way's failure, or null. ⚠ Not "the program does not go, it hangs in the driver": it only follows the
+     * line that says why the program was ended, and after a Cancel it may come as late as in the next request.
+     */
     internal fun line(log: List<String>): String? =
-        log.drop(log.indexOfLast { "Req Rcvd" in it }.coerceAtLeast(0)).lastOrNull { "gpu steps:" in it && ("; its log" in it || "hangs in the driver" in it || "are needed" in it) }
+        log.drop(log.indexOfLast { "Req Rcvd" in it }.coerceAtLeast(0)).lastOrNull { "gpu steps:" in it && ("; its log" in it || HANGS in it || "are needed" in it) }
+
+    /** The engine starts no second program beside one that the driver has not let go: each request ends at once, until it does. */
+    private const val HANGS = "still hangs in the driver"
 
     /**
      * ⚠ Pure: what that line says. ⚠ "without a word" is Android closing it for memory, or a crash inside the driver: nothing tells the two apart.
@@ -244,7 +252,8 @@ object GpuSteps {
         when {
             "without a word" in l || "error memory" in l -> End.MEMORY
             "is the storage full" in l || "error storage" in l -> End.STORAGE
-            "no answer in time" in l || "error time" in l || "hangs in the driver" in l -> End.SILENT
+            "no answer in time" in l || "error time" in l -> End.SILENT
+            HANGS in l -> End.HELD
             else -> End.OTHER
         }
     }
@@ -257,6 +266,9 @@ object GpuSteps {
 
     private var inARow = 0
 
+    /** 512x512, where a new node starts on this way ([ModelCatalog.cpuStart]). */
+    private const val START = 512 * 512
+
     /** ⭐ A picture of this way came: asked where the engine's answer arrives ([SdSampler]), so a picture out of the cache says nothing. */
     fun worked() { inARow = 0 }
 
@@ -265,15 +277,16 @@ object GpuSteps {
     fun takeClosed(): Boolean = closed.also { closed = false }
 
     /**
-     * ⭐ The engine sent no picture: why, in the person's language, or null where this way is not the reason. The second time in a row closes the
-     * model here until the system or the program is newer. ⚠ Asked once for each request that was sent, with [before], the line the log held
-     * already ([line]): any other failure would count an old one again. ⚠ Neither memory nor storage counts: both are the moment's.
+     * ⭐ The engine sent no picture of [pixels]: why, in the person's language, or null where this way is not the reason. The second time in a row
+     * closes the model here until the system or the program is newer. ⚠ Asked once for each request that was sent, with [before], the line the log
+     * held already ([line]): any other failure would count an old one again. ⚠ Never counted: memory and storage, which are the moment's; a program
+     * of before that still hangs, which counted when it did; and a picture above [START], which says nothing about the size this way begins with.
      */
-    fun failed(context: Context, log: List<String>, before: String? = null): String? {
+    fun failed(context: Context, log: List<String>, pixels: Int, before: String? = null): String? {
         val l = line(log)
         if (l == null || l === before) return null
         val e = end(log) ?: return null
-        if (e == End.MEMORY || e == End.STORAGE || ++inARow < 2) return context.getString(e.text)
+        if (e == End.MEMORY || e == End.STORAGE || e == End.HELD || pixels > START || ++inARow < 2) return context.getString(e.text)
         inARow = 0
         keep(context, Verdict.STOPPED)
         closed = true
