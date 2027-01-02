@@ -24,6 +24,7 @@ ok "the download went on after a break and after 'busy'" "[ \"\$(grep -c asked '
 ok "the whole model is gone, the 8-bit one stays" "files | grep -q rows.safetensors && ! files | grep -q model.part"
 ok "the picture is the one that was drawn" "[ \"\$(adb shell sha256sum $D/picture.png | cut -c1-64)\" = \"\$(sha256sum '$RUNNER_TEMP/assets/words.safetensors' | cut -c1-64)\" ]"
 ok "a program started by the app finds the driver" "grep -q 'STUB driver: loaded' '$O/4-right.txt'"
+ok "and one started by Android's linker, from the app's own folder" "sed -n '/downloaded program/,/3 of 5/p' '$O/4-right.txt' | grep -q 'STUB driver: loaded'"
 ok "nothing about the phone's maker or model" "! grep -qiE \"\$(adb shell getprop ro.product.model | tr -d '\r')|\$(adb shell getprop ro.product.manufacturer | tr -d '\r')\" '$O/4-right.txt'"
 tap 'Share picture'; sleep 3; shot 5-share; adb shell input keyevent BACK; sleep 1
 run 6-noint8 noint8; ok "the other way, where only that is right, and no second download" "head -1 '$O/6-noint8.txt' | grep -q 'picture was drawn' && grep -q 'picture .*i8conv=0' '$O/6-noint8.txt' && grep -q 'earlier run' '$O/6-noint8.txt' && [ \"\$(grep -c asked '$O/server.txt')\" = 3 ]"

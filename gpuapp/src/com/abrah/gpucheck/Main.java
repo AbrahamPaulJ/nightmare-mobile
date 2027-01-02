@@ -253,11 +253,22 @@ public class Main extends Activity {
         if (stopped != null || !a.contains(" is RIGHT")) return;
         String b = part(180, "2 of 5: are small numbers kept", "scales tokens=1024 " + way + " head=0");
         if (stopped != null || broken || !b.contains(" are RIGHT") || b.contains(" are WRONG")) return;
-        if (!model()) return;
+        linker(way);
+        if (stopped != null || !model()) return;
         File d = getFilesDir();
         for (String n : new String[] {"words.safetensors", "decoder.safetensors"}) asset(n);
         part(2400, "5 of 5: the picture", "picture model=" + d + "/rows.safetensors words=" + d + "/words.safetensors decoder=" + d + "/decoder.safetensors png=" + picture()
                 + " " + way + " parts=2 store=" + d + "/ready.bin kernels=" + d + "/kernels.bin floor=1024" + cut(a, 1024, 1024));
+    }
+
+    /** Nightmare Mobile downloads this program, and a downloaded one can only be started by Android's linker: does that one find the driver too? Its answer changes nothing here. */
+    private void linker(String way) throws Exception {
+        File copy = new File(getFilesDir(), "program");
+        java.nio.file.Files.copy(new File(getApplicationInfo().nativeLibraryDir, "libgpu_check.so").toPath(), copy.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        part(180, "2 of 5, once more, started as a downloaded program",
+                ("/system/bin/linker64 " + copy + " check tokens=1024 blocks=1 " + way + " top=0 head=0 seconds=180").split(" "));
+        broken = false;
+        copy.delete();
     }
 
     /** The model in 8 bit, from an earlier run, or fetched from its makers' public place and rounded here. False: it is not there, and the text says why. */
@@ -400,12 +411,12 @@ public class Main extends Activity {
     /** One program, its name first. Ends by itself when its seconds are over, and is ended a little later where it does not. */
     private String part(int seconds, String name, String... cmd) throws Exception {
         if (stopped != null || broken) return "";
-        boolean gpu = cmd[0].equals("gpu_check");
+        boolean gpu = !cmd[0].equals("neutral");
         put("\n" + name);
         say("Part " + name, -1);
         while (gpu && !front && stopped == null) SystemClock.sleep(300);  // the download may have ended in the background
         if (stopped != null) return "";
-        cmd[0] = getApplicationInfo().nativeLibraryDir + "/lib" + cmd[0] + ".so";
+        if (!cmd[0].startsWith("/")) cmd[0] = getApplicationInfo().nativeLibraryDir + "/lib" + cmd[0] + ".so";
         drawing = gpu;
         final Object me = new Object();
         now = me;
@@ -496,7 +507,7 @@ public class Main extends Activity {
             return s + ".";
         }
         if (Pattern.compile("(?m)^Stopped").matcher(all).find()) return "stopped before the end.";
-        if (all.contains("LoadOpenCL")) return "this phone does not let apps use its graphics chip this way.";
+        if ((all + "\n2 of 5").split("\n2 of 5", 2)[0].contains("LoadOpenCL")) return "this phone does not let apps use its graphics chip this way.";
         String test = all.contains("\n3 of 5") ? all.substring(all.indexOf("\n3 of 5")) : "";
         if (!test.isEmpty())
             return test.contains("\n5 of 5") ? "the test was right, but the picture could not be drawn." : "the test was right, but the model could not be made ready.";
