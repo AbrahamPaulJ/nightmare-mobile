@@ -1,6 +1,8 @@
 """compare.py noise <original> <name> <file>   writes the noise the makers' run began with, in the engine's order
+compare.py text <original> <name> <file>    their text, for the run that takes it in place of ours
 compare.py <original> <ours>                  every number of every case against theirs"""
-import json, sys
+import sys
+from pathlib import Path
 import numpy as np
 from PIL import Image
 from safetensors.numpy import load_file
@@ -13,10 +15,12 @@ def pack(x):  # [1, 32, H, W] to the engine's [128, H/2, W/2]
 
 if sys.argv[1] == "noise":
     pack(load_file(f"{sys.argv[2]}/{sys.argv[3]}.safetensors")["noise"]).astype("<f4").tofile(sys.argv[4]); raise SystemExit
+if sys.argv[1] == "text":
+    load_file(f"{sys.argv[2]}/{sys.argv[3]}.safetensors")["text"].astype("<f4").tofile(sys.argv[4]); raise SystemExit
 theirs, ours = sys.argv[1:]
 bad = 0
-for case in json.load(open(f"{theirs}/cases.json")):
-    name = case["name"]; want = load_file(f"{theirs}/{name}.safetensors"); line = []
+for name in sorted(p.stem for p in Path(ours).glob("*.txt")):
+    source = name.split("+")[0]; want = load_file(f"{theirs}/{source}.safetensors"); line = []
     try:
         for k in ["text", "reference"] + [f"{a}{i}" for i in range(4) for a in "txv"]:
             if k not in want: continue
@@ -25,7 +29,7 @@ for case in json.load(open(f"{theirs}/cases.json")):
             a = a.ravel().astype("f8"); e = np.sqrt(((a - b) ** 2).mean() / (a ** 2).mean())
             line.append(f"{k} {e:.5f}")
             if k in ("text", "reference", "t0", "v0") and not e < 0.03: bad = 1
-        p, q = (np.asarray(Image.open(f"{d}/{name}.png").convert("RGB"), "f8") for d in (theirs, ours))
+        p, q = (np.asarray(Image.open(d).convert("RGB"), "f8") for d in (f"{theirs}/{source}.png", f"{ours}/{name}.png"))
         db = 10 * np.log10(255 ** 2 / max(((p - q) ** 2).mean(), 1e-9)); line.append(f"picture {db:.1f} dB")
         if not db > 25: bad = 1
     except Exception as e:

@@ -18,7 +18,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
+      - uses: actions/cache@v4
+        id: made
+        with: { path: /tmp/out, key: "dreamlite2-original-${{ hashFiles('backend-patches/dit/tests/dreamlite2/original.py') }}" }
       - name: The makers' code and weights, pinned
+        if: steps.made.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           git clone -q https://github.com/bytedance/DreamLite2 /tmp/dl2 && git -C /tmp/dl2 checkout -q "$CODE"
@@ -27,12 +31,20 @@ jobs:
           hf download ByteDance/DreamLite2 --revision "$WEIGHTS" --local-dir /tmp/w > /dev/null
           cd /tmp/w && sha256sum */*.safetensors
       - name: Their pictures
+        if: steps.made.outputs.cache-hit != 'true'
         run: python backend-patches/dit/tests/dreamlite2/original.py /tmp/dl2 /tmp/w /tmp/out
       - uses: actions/upload-artifact@v4
         with: { name: original, path: /tmp/out, retention-days: 30 }
   ours:
     needs: original
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: x86, os: ubuntu-latest, flags: "-DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON", cases: "lighthouse teapot sign village lighthouse-winter teapot-blue teapot+text" }
+          - { name: arm, os: ubuntu-24.04-arm, flags: "-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16", cases: "teapot teapot-blue" }  # what a phone of 2021 can do
+    name: ours ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -58,29 +70,14 @@ jobs:
           (pip install -q huggingface_hub numpy pillow safetensors && hf download ByteDance/DreamLite2 --revision "$WEIGHTS" --local-dir /tmp/w) > /tmp/fetch.txt 2>&1 &
           sudo apt-get install -qq -y ninja-build > /dev/null
           cmake -S /tmp/sd -B /tmp/b -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON -DSD_WEBP=OFF -DSD_WEBM=OFF -DGGML_OPENMP=OFF \
-            -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON > /dev/null
+            -DGGML_NATIVE=OFF ${{ matrix.flags }} > /dev/null
           cmake --build /tmp/b -j "$(nproc)" --target sd-cli > /tmp/build.txt 2>&1 || { grep -A5 'error' /tmp/build.txt | head -40; exit 1; }
           cp "$(find /tmp/b -type f -name sd-cli | head -1)" /tmp/cli
           wait; tail -3 /tmp/fetch.txt; ls -la /tmp/w/*/
       - name: The same pictures from our engine
-        run: |
-          set -uo pipefail
-          T=backend-patches/dit/tests/dreamlite2; mkdir -p /tmp/ours; export SD_QWEN35_TOKENIZER=/tmp/w/tokenizer/tokenizer.json
-          python - <<'P' > /tmp/cases.txt
-          import json
-          for c in json.load(open("/tmp/original/cases.json")): print("\t".join([c["name"], str(c["width"]), str(c["height"]), c["source"] or "-", c["prompt"]]))
-          P
-          while IFS=$'\t' read -r name w h source prompt; do
-            mkdir -p "/tmp/ours/$name"; python $T/compare.py noise /tmp/original "$name" /tmp/noise.bin
-            ref=(); [ "$source" != - ] && ref=(-r "/tmp/original/$source.png")
-            NM_DL2_NOISE=/tmp/noise.bin NM_DL2_DUMP="/tmp/ours/$name" /usr/bin/time -v /tmp/cli --diffusion-model /tmp/w/transformer/diffusion_pytorch_model.safetensors \
-              --llm /tmp/w/text_encoder/model.safetensors --tae /tmp/w/vae/diffusion_pytorch_model.safetensors -W "$w" -H "$h" --steps 4 --cfg-scale 1 -s 42 -t 4 \
-              --diffusion-fa -v "${ref[@]}" -p "$prompt" -o "/tmp/ours/$name.png" < /dev/null > "/tmp/ours/$name.txt" 2>&1 || { echo "== $name"; tail -30 "/tmp/ours/$name.txt"; }
-            grep -aE 'dreamlite2:|ERROR|sampling completed|decode_first_stage completed|Maximum resident|condition graph' "/tmp/ours/$name.txt" | cut -c1-170
-          done < /tmp/cases.txt
-          python $T/compare.py /tmp/original /tmp/ours
+        run: bash backend-patches/dit/tests/dreamlite2/run.sh /tmp/original /tmp/w /tmp/cli /tmp/ours ${{ matrix.cases }}
       - if: always()
         run: find /tmp/ours -name 'x?.bin' -delete
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: ours, path: /tmp/ours, retention-days: 30 }
+        with: { name: "ours-${{ matrix.name }}", path: /tmp/ours, retention-days: 30 }
