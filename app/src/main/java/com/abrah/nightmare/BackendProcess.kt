@@ -956,10 +956,26 @@ object BackendProcess {
 
     /**
      * ⭐ Pure: [Prefs.decodeTwice] for a launch. Qwen Image 2.1 only, the family of both reports, and only where its decode runs on the NPU
-     * ([QwenDecode.vaeOnNpu]): on the CPU or the GPU nothing was ever seen, and a second decode there can take minutes.
+     * ([QwenDecode.vaeOnNpu]): on the CPU or the GPU nothing was ever seen, and a second decode there can take minutes. ⚠ [engineHas]: [DitEngine.hasDecodeTwice].
      */
-    internal fun decodeTwiceEnv(spec: ModelSpec?, on: Boolean, gpuRoute: Boolean, backend: String?): Map<String, String> =
-        if (on && spec?.family == Family.QWEN21 && !gpuRoute && QwenDecode.vaeOnNpu(backend)) mapOf("NM_DECODE_TWICE" to "2") else emptyMap()
+    internal fun decodeTwiceEnv(spec: ModelSpec?, on: Boolean, gpuRoute: Boolean, backend: String?, engineHas: Boolean): Map<String, String> =
+        if (on && spec?.family == Family.QWEN21 && notDecodedTwice(gpuRoute, backend, engineHas) == null) mapOf("NM_DECODE_TWICE" to "2") else emptyMap()
+
+    /** ⭐ Pure: why a Qwen launch that was asked to decode twice does not; null where it does. */
+    private fun notDecodedTwice(gpuRoute: Boolean, backend: String?, engineHas: Boolean): String? = when {
+        gpuRoute -> "the model runs on the GPU"
+        !QwenDecode.vaeOnNpu(backend) -> "the picture is decoded on the CPU"
+        !engineHas -> "the GPU engine on this phone does not have it"
+        else -> null
+    }
+
+    /** ⭐ Pure: what the full log says of a launch [Prefs.decodeTwice] was asked of, read off what the engine really got ([env]); null where it was not. */
+    internal fun decodeTwiceLine(spec: ModelSpec?, on: Boolean, gpuRoute: Boolean, env: Map<String, String>, engineHas: Boolean): String? = when {
+        spec?.family != Family.QWEN21 -> null
+        "NM_DECODE_TWICE" in env -> "each picture decoded twice and compared"
+        !on -> null
+        else -> "decode twice: asked for, NOT done: " + (notDecodedTwice(gpuRoute, env["NM_DIT_BACKEND"], engineHas) ?: "not in this launch")
+    }
 
     /** ⭐ The families [Prefs.ditSpectrum] reaches: the ones measured with it. */
     internal val SPECTRUM_FAMILIES = setOf(Family.ANIMA_DIT, Family.MOSS)
@@ -1817,7 +1833,7 @@ object BackendProcess {
                             putAll(ideogramFusedEnv(spec, hc, DitRoute.int8(spec, hc), noFusion))
                             putAll(h3FusedEnv(ModelCatalog.h3FusedRan(spec, model), hc, noFusion))
                             putAll(decodeWholeEnv(spec, hc, noFusion, elsewhere = gpuRoute || get("NM_DIT_BACKEND") != null))
-                            putAll(decodeTwiceEnv(spec, Prefs.decodeTwice, gpuRoute, get("NM_DIT_BACKEND")))
+                            putAll(decodeTwiceEnv(spec, Prefs.decodeTwice, gpuRoute, get("NM_DIT_BACKEND"), DitEngine.hasDecodeTwice))
                         }
                         // ⭐ FLUX.3 Klein edits (GitHub #72): a `krea2` launch is an editor to the backend only with a
                         // vision tower (Fibo) or this, so without it the Image edit flow's picture went in as img2img at
@@ -1926,7 +1942,10 @@ object BackendProcess {
                     engine = if (dit) DitEngine.pin + (if (hexTiles != null) " + HexAnima" else "") else if (MnnRoute.takes(spec)) "MNN" else QnnPack.SDK,
                     memory = if (dit && memPlan != null) {
                         RunFacts.ditMemory(memPlan, spectrum = "NM_SPECTRUM" in env, keepsRunners = "NM_KEEP_RUNNERS" in env, availBytes = ditDevice.availBytes) +
-                            listOfNotNull(RunFacts.decoder(spec.family, env, DitDecoder.full(spec.id), ownRoute = hexTiles != null))
+                            listOfNotNull(
+                                RunFacts.decoder(spec.family, env, DitDecoder.full(spec.id), ownRoute = hexTiles != null),
+                                decodeTwiceLine(spec, Prefs.decodeTwice, gpuRoute, env, DitEngine.hasDecodeTwice),
+                            )
                     } else RunFacts.qnnMemory("--lowram" in cmd),
                 )
                 launched?.let { say("running: ${it.where}; engine ${it.engine}; ${it.memory.joinToString("; ")}") }

@@ -42,16 +42,33 @@ class DitSpeedEnvTest {
         val none = emptyMap<String, String>()
         for (spec in ModelCatalog.all.filter { it.isDit }) {
             val qwen = spec.family == Family.QWEN21
-            assertEquals(spec.id, if (qwen) on else none, BackendProcess.decodeTwiceEnv(spec, on = true, gpuRoute = false, backend = null))
-            assertEquals(spec.id, none, BackendProcess.decodeTwiceEnv(spec, on = false, gpuRoute = false, backend = null))
-            assertEquals(spec.id, none, BackendProcess.decodeTwiceEnv(spec, on = true, gpuRoute = true, backend = null))
+            assertEquals(spec.id, if (qwen) on else none, BackendProcess.decodeTwiceEnv(spec, on = true, gpuRoute = false, backend = null, engineHas = true))
+            assertEquals(spec.id, none, BackendProcess.decodeTwiceEnv(spec, on = false, gpuRoute = false, backend = null, engineHas = true))
+            assertEquals(spec.id, none, BackendProcess.decodeTwiceEnv(spec, on = true, gpuRoute = true, backend = null, engineHas = true))
             for (cpu in listOf(BlankDiagnosis.CPU_VAE, BlankDiagnosis.CPU_ALL)) {
-                assertEquals(spec.id, none, BackendProcess.decodeTwiceEnv(spec, on = true, gpuRoute = false, backend = cpu))
+                assertEquals(spec.id, none, BackendProcess.decodeTwiceEnv(spec, on = true, gpuRoute = false, backend = cpu, engineHas = true))
             }
+            assertEquals(spec.id, none, BackendProcess.decodeTwiceEnv(spec, on = true, gpuRoute = false, backend = null, engineHas = false))
             assertEquals("a loaded engine is let go", qwen, spec.takesAtLaunch(Prefs.KEY_DECODE_TWICE))
         }
-        assertEquals(none, BackendProcess.decodeTwiceEnv(null, on = true, gpuRoute = false, backend = null))
+        assertEquals(none, BackendProcess.decodeTwiceEnv(null, on = true, gpuRoute = false, backend = null, engineHas = true))
         assertEquals("off at first", false, Prefs.LowRam(sdxl = false, anima = false, animaSeqDit = false).decodeTwice)
+    }
+
+    /** ⭐ The full log says when the check was asked for and not done, and why; an engine without `dit/341` never counts as having done it. */
+    @Test
+    fun aSecondDecodeThatIsNotDoneIsSaid() {
+        val qwen = ModelCatalog.all.first { it.family == Family.QWEN21 }
+        fun line(on: Boolean = true, gpu: Boolean = false, backend: String? = null, has: Boolean = true, spec: ModelSpec = qwen): String? {
+            val env = BackendProcess.decodeTwiceEnv(spec, on, gpu, backend, has) + (backend?.let { mapOf("NM_DIT_BACKEND" to it) } ?: emptyMap())
+            return BackendProcess.decodeTwiceLine(spec, on, gpu, env, has)
+        }
+        assertEquals("each picture decoded twice and compared", line())
+        assertEquals("decode twice: asked for, NOT done: the GPU engine on this phone does not have it", line(has = false))
+        assertEquals("decode twice: asked for, NOT done: the picture is decoded on the CPU", line(backend = BlankDiagnosis.CPU_VAE))
+        assertEquals("decode twice: asked for, NOT done: the model runs on the GPU", line(gpu = true))
+        assertEquals(null, line(on = false))
+        assertEquals("another family was never asked", null, line(spec = anima))
     }
 
     @Test

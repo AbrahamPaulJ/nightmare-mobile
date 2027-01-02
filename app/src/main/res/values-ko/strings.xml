@@ -1976,9 +1976,10 @@
     <string name="run_moss_layout">레이아웃으로 렌더하는 중</string>
     <string name="run_decoded_twice">그림이 노이즈로 나와 한 번 더 디코딩했습니다</string>
     <string name="run_decodes_differed">이 그림의 두 디코딩이 서로 달라 세 번째로 정했습니다. 이 실행의 로그를 공유해 주세요</string>
+    <string name="run_decodes_differed_part">다시 그린 얼굴이나 손의 두 디코딩이 서로 달라 세 번째로 정했습니다. 이 실행의 로그를 공유해 주세요</string>
     <string name="decode_twice_title">디코딩 확인</string>
     <string name="decode_twice">두 번 디코딩해 비교 (Qwen Image 2.1)</string>
-    <string name="decode_twice_hint">그림에 작은 잘못된 사각형이 나올 때 씁니다. 그림마다 두 번 디코딩하고, 서로 다른 곳은 세 번째로 정합니다. 그림마다 약 7~20초 더 걸리고, 서로 다르면 그 두 배입니다.</string>
+    <string name="decode_twice_hint">그림에 작은 잘못된 사각형이 나올 때 씁니다. 그림마다 두 번 디코딩하고, 서로 다른 곳은 세 번째로 정합니다. 1024x1024에서 약 7~30초 더 걸리고, 큰 그림은 더 오래 걸리며, 서로 다르면 그 두 배입니다.</string>
     <string name="run_clip_flat">이 클립이 한 가지 색으로 나왔습니다(RGB %1$s)</string>
     <string name="run_auto_retry">앱이 이 폰에 맞춰 조정했습니다. 한 번 더 실행합니다</string>
     <string name="run_layout_outside">레이아웃 상자가 그림 밖에 있습니다. 그림 위로 옮기세요</string>

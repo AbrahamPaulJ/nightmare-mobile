@@ -21,4 +21,12 @@ class EngineStuckTest {
         assertTrue(engineStuck(streaming = true, quietMs = 31_000))
         assertFalse(engineStuck(streaming = true, quietMs = 2_000))
     }
+
+    /** ⭐ A decode is silent work: a Cancel in it stops the engine, and does not call it unresponsive. */
+    @Test
+    fun aCancelDuringADecodeDoesNotBlameTheEngine() {
+        assertFalse("not responding" in stoppedWords(decoding = true))
+        assertTrue("decoded" in stoppedWords(decoding = true))
+        assertTrue("not responding" in stoppedWords(decoding = false))
+    }
 }

@@ -1997,9 +1997,10 @@
 <string name="run_moss_layout">そのレイアウトで生成中</string>
     <string name="run_decoded_twice">画像がノイズになったため、もう一度デコードしました</string>
     <string name="run_decodes_differed">この画像の 2 回のデコードに違いがあったため、3 回目で決めました。この実行のログを共有してください</string>
+    <string name="run_decodes_differed_part">描き直した顔または手の 2 回のデコードに違いがあったため、3 回目で決めました。この実行のログを共有してください</string>
     <string name="decode_twice_title">デコードの確認</string>
     <string name="decode_twice">2 回デコードして比較 (Qwen Image 2.1)</string>
-    <string name="decode_twice_hint">画像に小さな間違った四角が出る場合に使います。画像ごとに 2 回デコードし、違う部分は 3 回目で決めます。1 枚につき約 7〜20 秒長くかかり、違いがあればその 2 倍です。</string>
+    <string name="decode_twice_hint">画像に小さな間違った四角が出る場合に使います。画像ごとに 2 回デコードし、違う部分は 3 回目で決めます。1024x1024 で約 7〜30 秒長くかかり、大きい画像ではさらに長く、違いがあればその 2 倍です。</string>
     <string name="run_clip_flat">このクリップは単色になりました（RGB %1$s）</string>
 <string name="run_auto_retry">この端末に合わせて設定を調整しました。もう一度実行します</string>
 <string name="run_layout_outside">レイアウトのボックスが画像の外にあります。画像の上に移動してください</string>
