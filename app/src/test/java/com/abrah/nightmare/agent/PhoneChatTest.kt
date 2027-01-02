@@ -48,6 +48,10 @@ class PhoneChatTest {
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
     private val prefs get() = app.getSharedPreferences("nightmare_agent", 0)
 
+    /** ⚠ The stand-in goes at once or never. */
+    @Before fun shortWait() { VisionDescriber.endMs = 300L }
+    @After fun fullWait() { VisionDescriber.endMs = 5_000L }
+
     @Before @After
     fun clean() {
         ModelCatalog.root(app).deleteRecursively()
@@ -62,6 +66,10 @@ class PhoneChatTest {
         VlmEngine.forgetTries()
         prefs.edit().clear().commit()
     }
+
+    /** ⚠ A phone here has 0 MB free, and every try after a crash then waits its whole two seconds for room: three of them took most of [until]. */
+    private fun roomy() = shadowOf(app.getSystemService(android.app.ActivityManager::class.java))
+        .setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { availMem = 12_000L shl 20 })
 
     /** The file as its install leaves it: whole, and its sha256 checked. */
     private fun model() {
@@ -518,6 +526,7 @@ class PhoneChatTest {
      */
     @Test
     fun aCrashOnTwoSessionsIsTriedOnOneAndAMemoryKillIsNot() {
+        roomy()
         val crash = android.app.ApplicationExitInfo.REASON_CRASH_NATIVE
         val seen = CopyOnWriteArrayList<String>()
         fun ask() = done("asked", later { chat().complete(user("go"), tools) })
@@ -546,6 +555,7 @@ class PhoneChatTest {
     /** ⭐⭐ (Abraham, 2026-12-31: "Why error but no log share?") The failure carries what a report needs, and no word of the conversation. */
     @Test
     fun theFailuresLogSaysWhatItRanOnAndWhyItEnded() {
+        roomy()
         val logcat = PromptModelLog.logcat
         PromptModelLog.logcat = { a -> if ("--pid" in a) listOf("--------- beginning of main", "I/nmvlm: device 0: HTP0", "W/nmvlm: failed to open session 1") else listOf("F/DEBUG: Abort message: 'no session'", "F/DEBUG: x0 0000") }
         try {
@@ -577,6 +587,7 @@ class PhoneChatTest {
     /** ⚠ A raw path, or "the vision model's process ended", said nobody what to do. */
     @Test
     fun aModelDeletedOrEndedWhileItAnswersIsSaidInWords() {
+        roomy()
         fun said() = (done("refused", later { chat().complete(user("go"), tools) }).exceptionOrNull() as LlmError).message
         model()
         engine()
