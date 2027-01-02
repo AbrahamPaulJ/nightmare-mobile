@@ -6,6 +6,7 @@
 #include "ggml-alloc.h"
 #include "ggml-backend.h"
 #include "ggml-cpu.h"
+#include "ggml-impl.h"
 #include "model/vae/minimax_h3_audio_vae.hpp"
 
 int main(int argc, char** argv) {

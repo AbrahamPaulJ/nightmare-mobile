@@ -6,7 +6,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); cd "$1"; N=${2:-123}; trap 'echo "FAIL: line $LINENO, exit $?"' ERR
 cmake -B b349 -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_BUILD_EXAMPLES=OFF -DGGML_OPENMP=OFF > cmake349.txt; cmake --build b349 -j "$(nproc)" > build349.txt || { tail -30 build349.txt; exit 1; }
 libs=$(find b349 -name '*.a' | sort | tr '\n' ' ')
-link() { g++ -std=c++17 -O3 -w -DGGML_MAX_NAME=160 -I"$1" -Isrc -Isrc/core -Iinclude -Iggml/include -Ithirdparty "$here/t.cpp" -o "$2" -Wl,--start-group $libs -Wl,--end-group -lpthread -ldl; }
+link() { g++ -std=c++17 -O3 -w -DGGML_MAX_NAME=160 -I"$1" -Isrc -Isrc/core -Iinclude -Iggml/include -Iggml/src -Ithirdparty "$here/t.cpp" -o "$2" -Wl,--start-group $libs -Wl,--end-group -lpthread -ldl; }
 H=model/vae/nm_audio_snake.hpp
 broken() { mkdir -p "p349/$1/model/vae"; sed "$2" src/$H > p349/$1/$H; cp src/model/vae/*.hpp p349/$1/model/vae/; sed "$2" src/$H > p349/$1/$H; ! cmp -s p349/$1/$H src/$H || { echo "FAIL: $1 changed nothing"; exit 1; }; link p349/$1 b_$1; }
 link src t349 & p=$!; broken mirrored 's/up\[2 \* (5 - j) + 1\]/up[2 * j + 1]/'; broken shifted 's/px.data() + 1, T, odd_up/px.data() + 2, T, odd_up/'; broken nobeta 's/p \* p \* inv_b/p * p/'; wait $p
