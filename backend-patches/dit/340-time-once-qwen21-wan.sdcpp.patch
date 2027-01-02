@@ -1,0 +1,67 @@
+diff --git a/src/core/ggml_graph_cut.cpp b/src/core/ggml_graph_cut.cpp
+index e43c821..c06255d 100644
+--- a/src/core/ggml_graph_cut.cpp
++++ b/src/core/ggml_graph_cut.cpp
+@@ -442,6 +442,16 @@ namespace sd::ggml_graph_cut {
+         ggml_set_name(tensor, name.c_str());
+     }
+ 
++    void mark_step_value(ggml_tensor* tensor, const std::string& group, const std::string& output) {
++        static const bool once = [] {
++            const char* e = getenv("NM_TIME_ONCE");
++            return !(e != nullptr && e[0] == '0');
++        }();
++        if (once) {
++            mark_graph_cut(tensor, group, output);
++        }
++    }
++
+     int leaf_count(ggml_cgraph* gf) {
+         GGML_ASSERT(gf != nullptr);
+         return gf->n_leafs;
+diff --git a/src/core/ggml_graph_cut.h b/src/core/ggml_graph_cut.h
+index c93f368..3e09459 100644
+--- a/src/core/ggml_graph_cut.h
++++ b/src/core/ggml_graph_cut.h
+@@ -70,6 +70,9 @@ namespace sd::ggml_graph_cut {
+     bool is_graph_cut_tensor(const ggml_tensor* tensor);
+     std::string make_graph_cut_name(const std::string& group, const std::string& output);
+     void mark_graph_cut(ggml_tensor* tensor, const std::string& group, const std::string& output);
++    // nightmare (dit/340): a value made from the timestep that every block reads. Unmarked, each part makes it again, its weights with it.
++    // NM_TIME_ONCE=0 leaves it unmarked, as it was.
++    void mark_step_value(ggml_tensor* tensor, const std::string& group, const std::string& output);
+     int leaf_count(ggml_cgraph* gf);
+     ggml_tensor* leaf_tensor(ggml_cgraph* gf, int leaf_index);
+     ggml_backend_buffer_t tensor_buffer(const ggml_tensor* tensor);
+diff --git a/src/model/diffusion/qwen_image_2_1.hpp b/src/model/diffusion/qwen_image_2_1.hpp
+index 4c09514..64b7839 100644
+--- a/src/model/diffusion/qwen_image_2_1.hpp
++++ b/src/model/diffusion/qwen_image_2_1.hpp
+@@ -434,6 +434,9 @@ namespace Qwen {
+             time               = std::dynamic_pointer_cast<TimestepEmbedding>(blocks["time_text_embed.timestep_embedder"])->forward(ctx, time);
+             time               = ggml_silu(ctx->ggml_ctx, time);
+             auto modulation    = std::dynamic_pointer_cast<Linear>(blocks["modulation.1"])->forward(ctx, time);
++            // nightmare (dit/340): made once a step, not in each of the 32 blocks and the last layer again
++            sd::ggml_graph_cut::mark_step_value(time, "qwen_image_2_1.prelude", "time");
++            sd::ggml_graph_cut::mark_step_value(modulation, "qwen_image_2_1.prelude", "modulation");
+             auto mod           = ggml_ext_chunk(ctx->ggml_ctx, modulation, 4, 0);
+             auto zero_shift    = ggml_ext_zeros(ctx->ggml_ctx, config.hidden_size, 1, 1, 1);
+             auto text          = std::dynamic_pointer_cast<QwenImage21TextProjection>(blocks["txt_in"])->forward(ctx, context);
+diff --git a/src/model/diffusion/wan.hpp b/src/model/diffusion/wan.hpp
+index 20abdaa..d7e1a86 100644
+--- a/src/model/diffusion/wan.hpp
++++ b/src/model/diffusion/wan.hpp
+@@ -1059,8 +1059,11 @@ namespace WAN {
+             }
+ 
+             sd::ggml_graph_cut::mark_graph_cut(x, "wan.prelude", "x");
+-            // sd::ggml_graph_cut::mark_graph_cut(e, "wan.prelude", "e");
+-            // sd::ggml_graph_cut::mark_graph_cut(e0, "wan.prelude", "e0");
++            // nightmare (dit/340): made once a step, not in each of the 30 or 40 blocks and the head again; the second pair is a start image's
++            sd::ggml_graph_cut::mark_step_value(e, "wan.prelude", "e");
++            sd::ggml_graph_cut::mark_step_value(e0, "wan.prelude", "e0");
++            sd::ggml_graph_cut::mark_step_value(e_rest, "wan.prelude", "e_rest");
++            sd::ggml_graph_cut::mark_step_value(e0_rest, "wan.prelude", "e0_rest");
+             // nightmare (dit/212): without it every streamed block embeds the text again: 120 times a clip instead of 4, and an
+             // INT8-only NPU runs those two fp16 products on its vector unit (19 of 41 s; 154 of 178 s with 4 MB of VTCM)
+             sd::ggml_graph_cut::mark_graph_cut(context, "wan.prelude", "context");
