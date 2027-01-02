@@ -112,6 +112,23 @@ check(c.step(z0, at[0], other).tobytes() == b.tobytes(), 'a new start from the s
 check('store: written' not in open(c.log).read(), 'and the store was not written again')
 c.say('quit'); check(c.gone(20) == 0, '"quit" ends it')
 
+# Parts kept as they were ready for this GPU: the same bytes from them, and from a start that finds them cut, changed, or marked by a start that did not survive them.
+kept = [f'store={tmp}/ready.bin', f'ready={tmp}/part', 'seconds=3000']
+def with_parts(name, anew, why=''):
+    p = Program(name, *kept); p.line(60); same = p.step(z0, at[0], words).tobytes() == first.tobytes(); p.say('quit'); p.gone(20); log = open(p.log).read()
+    check(same and log.count('ready part: written') == anew and log.count('kept part') == parts - anew and why in log, f'{name}: the same bytes, {anew} of {parts} parts made anew')
+with_parts('parts-made', parts)
+with_parts('parts-used', 0)
+os.truncate(f'{tmp}/part.0', os.path.getsize(f'{tmp}/part.0') // 2)
+with_parts('part-cut', 1, 'the file is not whole')
+with open(f'{tmp}/part.1', 'r+b') as x: x.seek(50000); b0 = x.read(1); x.seek(50000); x.write(bytes([b0[0] ^ 1]))
+with_parts('part-changed', 1, 'the file is not whole')
+open(f'{tmp}/part.0.trying', 'w').close()
+with_parts('part-not-survived', 1, 'did not get through')
+p = Program('parts-size', *kept); p.line(60); check(p.step(noise(20), at[0], words).tobytes() == big.tobytes() and open(p.log).read().count('made for something else') == parts, 'another size takes none of them')
+p.say('quit'); p.gone(20)
+with_parts('parts-size-back', parts, 'made for something else')
+
 def spoil(name, change, want):
     p = Program(name, f'store={tmp}/ready.bin'); p.line(60)
     d = p.hand(z0, at[0], words); change(d); p.say('dit ' + d); said = p.line(600); code = p.gone(20)
