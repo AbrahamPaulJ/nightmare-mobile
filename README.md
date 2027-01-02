@@ -13,7 +13,7 @@ The GitHub version stays free, with the most models and new features first.
 
 **[Download the APK](https://github.com/AbrahamPaulJ/nightmare-mobile/releases/latest)** ·
 **[Google Play](https://play.google.com/store/apps/details?id=com.abrah.nightmare.play)** ·
-**[Demo video](https://www.youtube.com/watch?v=Bl8a5X9HEgk)** ·
+**[Demo page](https://abrahampaulj.github.io/nightmare-mobile/demo/)** ·
 **[Telegram group](https://t.me/nightmare_mobile)** ·
 **[All releases](https://github.com/AbrahamPaulJ/nightmare-mobile/releases?q=prerelease%3Afalse)** ·
 **[User guide](https://abrahampaulj.github.io/nightmare-mobile/)** ·
@@ -26,9 +26,7 @@ or a 7 Gen 4. [What runs on your chip](#what-your-phone-needs).
 Stable Diffusion 1.5 runs on the **CPU or GPU**: five models to download, or your own (experimental). NitroFusion 2 runs on the **CPU** there too, at 512x512, with 8 GB of RAM or more (experimental):
 a picture takes minutes, not seconds. The other models need a Snapdragon. [More](#without-a-snapdragon).
 
-<p align="center">
-  <a href="https://www.youtube.com/watch?v=Bl8a5X9HEgk"><img src="docs/media/demo-video.jpg" alt="Watch the 50 second video of Nightmare Mobile on a Galaxy S25 Ultra: the same face in new scenes, a character swapped in a picture, and one photo turned into a 3D model"></a>
-</p>
+https://github.com/user-attachments/assets/1db4a5e9-d307-47c3-9a1b-348518e7de62
 
 ## Why it is worth a look
 
