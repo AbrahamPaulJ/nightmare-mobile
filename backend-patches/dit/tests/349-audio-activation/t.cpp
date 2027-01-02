@@ -1,4 +1,4 @@
-// dit/349: MiniMax H3's sound generator (BigVGAN) with random weights on the processor. usage: t <latent steps, 40 a second> <threads> <out.bin> [ops]
+// dit/349: MiniMax H3's sound generator (BigVGAN) with random weights on the processor. usage: t <latent steps, 40 a second; 0 = one activation alone> <threads> <out.bin> [ops]
 // ops: every node by itself, the time by kind. NM_AUDIO_FUSED=1: the activation as one step.
 #include <chrono>
 #include <cstdio>
@@ -19,7 +19,7 @@ int main(int argc, char** argv) {
     net.init(pc);
     std::map<std::string, ggml_tensor*> weights;
     net.get_param_tensors(weights, "d");
-    auto x = ggml_new_tensor_3d(pc, GGML_TYPE_F32, T, 2048, 1);
+    auto x = ggml_new_tensor_3d(pc, GGML_TYPE_F32, T ? T : 1, 2048, 1);
     ggml_backend_alloc_ctx_tensors(pc, cpu);
     std::mt19937 rng(7);
     std::normal_distribution<float> normal;
@@ -32,14 +32,18 @@ int main(int argc, char** argv) {
             ggml_backend_tensor_set(t, v.data(), 0, ggml_nbytes(t));
         }
     };
-    for (auto& [name, w] : weights) {
+    // filters without symmetry, so that a mirrored one shows; their sums near 2 and 1 as the real ones have; the network's weights small enough that nothing clips
+    auto values = [&](const std::string& name, const ggml_tensor* w) {
         std::vector<float> v(ggml_nelements(w));
         const bool filter = name.find("filter") != std::string::npos, log = name.find("alpha") != std::string::npos || name.find("beta") != std::string::npos;
         const bool turned = name.find(".ups.") != std::string::npos;  // [kernel, out, in]
-        const float s     = ggml_n_dims(w) < 2 ? 0.05f : 1.f / sqrtf((float)w->ne[0] * (turned ? w->ne[2] : w->ne[1]));
-        for (size_t i = 0; i < v.size(); ++i) v[i] = filter ? 0.3f * sinf(0.7f * i + 0.4f) + 0.05f * i * (i < 7) : log ? 0.3f * normal(rng) : s * normal(rng);  // filters without symmetry: a mirrored one must show
-        put(w, v);
-    }
+        const float s     = ggml_n_dims(w) < 2 ? 0.05f : 0.4f / sqrtf((float)w->ne[0] * (turned ? w->ne[2] : w->ne[1]));
+        float sum = 0;
+        for (size_t i = 0; i < v.size(); ++i) sum += v[i] = filter ? exp(-0.3f * (i - 4.5f) * (i - 4.5f)) + 0.02f * i : log ? 0.3f * normal(rng) : s * normal(rng);
+        if (filter) for (float& f : v) f *= (name.find("upsample") != std::string::npos ? 2.f : 1.f) / sum;
+        return v;
+    };
+    for (auto& [name, w] : weights) put(w, values(name, w));
     std::vector<float> v(ggml_nelements(x));
     for (float& f : v) f = normal(rng);
     put(x, v);
@@ -51,11 +55,26 @@ int main(int argc, char** argv) {
     ggml_backend_tensor_alloc(ob, one, ggml_backend_buffer_get_base(ob));
     put(one, {1.f});
     auto out = net.forward(&ctx, x);
+    // one activation alone, 64 channels of 777 samples: the exact comparison
+    if (T == 0) {
+        auto oc = ggml_init({4 << 20, nullptr, true});
+        LTXV::Activation1D act(64);
+        act.init(oc);
+        std::map<std::string, ggml_tensor*> aw;
+        act.get_param_tensors(aw, "a");
+        auto ax = ggml_new_tensor_3d(oc, GGML_TYPE_F32, 777, 64, 1);
+        ggml_backend_alloc_ctx_tensors(oc, cpu);
+        for (auto& [name, w] : aw) put(w, values(name, w));
+        std::vector<float> av(ggml_nelements(ax));
+        for (float& f : av) f = 2.f * normal(rng);
+        put(ax, av);
+        out = act.forward(&ctx, ax);
+    }
     auto g   = ggml_new_graph_custom(gc, 65536, false);
     ggml_build_forward_expand(g, out);
     auto galloc = ggml_gallocr_new(ggml_backend_cpu_buffer_type());
     if (!ggml_gallocr_alloc_graph(galloc, g)) return 1;
-    put(x, v);
+    if (T) put(x, v);
     auto now = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
     const int n = ggml_graph_n_nodes(g);
     if (argc > 4) {
