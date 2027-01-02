@@ -21,6 +21,40 @@ class ThumbnailThrowTest {
 
     @org.junit.After fun stop() { vm.viewModelScope.cancel() }
 
+    private fun until(what: String, ok: () -> Boolean) {
+        repeat(400) {
+            shadowOf(Looper.getMainLooper()).idleFor(25, TimeUnit.MILLISECONDS)
+            if (ok()) return
+            Thread.sleep(10)
+        }
+        throw AssertionError("never: $what")
+    }
+
+    /** ⭐ A picture on screen is asked for when it is drawn, and nothing draws it again: the one ask must bring it. */
+    @Test
+    fun oneAskIsEnoughWhenADecodeThrewOnce() {
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        vm.thumbnailOf = {
+            if (calls.incrementAndGet() == 1) throw java.io.IOException("no free file handle")
+            Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        }
+        assertNull(vm.thumbnailFor("r1"))
+        until("decoded again") { calls.get() == 2 }
+        until("shown") { vm.thumbnailFor("r1") != null }
+        org.junit.Assert.assertEquals("asked for once, decoded twice", 2, calls.get())
+        org.junit.Assert.assertFalse(vm.resultUnreadable("r1"))
+    }
+
+    /** ⭐ …and one that throws both times says so, in place of an empty square. */
+    @Test
+    fun aDecodeThatThrowsTwiceIsUnreadable() {
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        vm.thumbnailOf = { calls.incrementAndGet(); throw java.io.IOException("no free file handle") }
+        assertNull(vm.thumbnailFor("r1"))
+        until("said") { vm.resultUnreadable("r1") }
+        org.junit.Assert.assertEquals(2, calls.get())
+    }
+
     @Test
     fun aDecodeThatThrowsIsTriedAgainAtTheNextAsk() {
         var calls = 0

@@ -38,7 +38,9 @@ class ResultsUnreadTest {
             }
         }
         rule.onNodeWithText(app.getString(R.string.results_empty)).assertDoesNotExist()
+        rule.onNodeWithText(app.getString(R.string.load_loading)).assertExists()
         rule.runOnUiThread { read.value = true }
+        rule.onNodeWithText(app.getString(R.string.load_loading)).assertDoesNotExist()
         rule.onNodeWithText(app.getString(R.string.results_empty)).assertExists()
         // ⭐ "Every picture you make is kept" only where that is so: with Autosave off it was not.
         rule.onNodeWithText(app.getString(R.string.results_empty_autosave)).assertDoesNotExist()

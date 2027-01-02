@@ -253,24 +253,21 @@ private fun RangeRow(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DateSection(f: ResultFilter, onChange: (ResultFilter) -> Unit) {
-    val zone = ZoneId.systemDefault()
-    val today = LocalDate.now(zone).toEpochDay()
-    val year = LocalDate.now(zone).withDayOfYear(1).toEpochDay()
+    val today = LocalDate.now(ZoneId.systemDefault())
     var picking by remember { mutableStateOf(false) }
     Heading(stringResource(R.string.results_filter_date))
     val presets = listOf(
-        (null to null) to stringResource(R.string.results_date_any),
-        (today to today) to stringResource(R.string.results_date_today),
-        (today - 6 to today) to stringResource(R.string.results_date_week),
-        (today - 29 to today) to stringResource(R.string.results_date_month),
-        (year to today) to stringResource(R.string.results_date_year),
+        null to stringResource(R.string.results_date_any),
+        DateSpan.TODAY to stringResource(R.string.results_date_today),
+        DateSpan.WEEK to stringResource(R.string.results_date_week),
+        DateSpan.MONTH to stringResource(R.string.results_date_month),
+        DateSpan.THIS_YEAR to stringResource(R.string.results_date_year),
     )
-    val current = f.fromDay to f.toDay
-    val custom = presets.none { it.first == current }
+    val custom = f.fromDay != null || f.toDay != null
     @OptIn(ExperimentalLayoutApi::class)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((range, label) in presets) {
-            StudioFilterChip(selected = range == current, onClick = { onChange(f.copy(fromDay = range.first, toDay = range.second)) }, label = { Text(label) })
+        for ((span, label) in presets) {
+            StudioFilterChip(selected = !custom && span == f.span, onClick = { onChange(f.copy(fromDay = null, toDay = null, span = span)) }, label = { Text(label) })
         }
         StudioFilterChip(
             selected = custom,
@@ -292,8 +289,8 @@ private fun DateSection(f: ResultFilter, onChange: (ResultFilter) -> Unit) {
     if (picking) {
         // ⚠ The picker's millis are UTC midnights, so the day is millis / a day, never through the phone's zone.
         val state = rememberDateRangePickerState(
-            initialSelectedStartDateMillis = f.fromDay?.let { it * DAY_MS },
-            initialSelectedEndDateMillis = f.toDay?.let { it * DAY_MS },
+            initialSelectedStartDateMillis = (f.fromDay ?: f.span?.from(today))?.let { it * DAY_MS },
+            initialSelectedEndDateMillis = (f.toDay ?: f.span?.let { today.toEpochDay() })?.let { it * DAY_MS },
         )
         DatePickerDialog(
             onDismissRequest = { picking = false },
@@ -301,7 +298,7 @@ private fun DateSection(f: ResultFilter, onChange: (ResultFilter) -> Unit) {
                 StudioButton(onClick = {
                     val a = state.selectedStartDateMillis?.let { it / DAY_MS }
                     val b = state.selectedEndDateMillis?.let { it / DAY_MS } ?: a
-                    onChange(f.copy(fromDay = a, toDay = b))
+                    onChange(f.copy(fromDay = a, toDay = b, span = null))
                     picking = false
                 }) { Text(stringResource(R.string.crop_done)) }
             },

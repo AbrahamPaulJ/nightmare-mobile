@@ -695,6 +695,7 @@
     <string name="results_cd_tile_favourite">%1$s, 즐겨찾기</string>
     <string name="results_cd_tile_note">%1$s, %2$s</string>
     <string name="results_cd_picked">선택됨</string>
+    <string name="results_not_read">보관된 그림을 읽을 수 없었습니다.</string>
     <string name="results_unreadable">이 그림을 읽을 수 없습니다</string>
     <string name="results_info">정보</string>
     <string name="results_copy_all">모두 복사</string>

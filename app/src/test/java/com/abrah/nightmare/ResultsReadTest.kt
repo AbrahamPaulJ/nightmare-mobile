@@ -77,6 +77,62 @@ class ResultsReadTest {
         assertEquals("it came back", setOf(listOf(b)), seen)
     }
 
+    /** ⭐ A folder that will not be listed is not an empty one: the pictures stay, and the next reading brings the truth. */
+    @Test
+    fun aFailedListingKeepsTheList() {
+        keep("a"); keep("b")
+        vm.refreshResults()
+        until("both") { vm.kept.size == 2 }
+        val dir = File(app.filesDir, "results")
+        val aside = File(app.filesDir, "results-aside")
+        assertTrue(dir.renameTo(aside))
+        dir.writeText("no folder")
+        vm.refreshResults()
+        until("the failure noted") { assertEquals("the pictures left the screen", 2, vm.kept.size); vm.log.any { it.bad && "results:" in it.text } }
+        assertEquals("nothing to tell while the list is there", null, vm.failure)
+        assertTrue(dir.delete() && aside.renameTo(dir))
+        keep("c")
+        vm.refreshResults()
+        until("all three") { vm.kept.size == 3 }
+    }
+
+    /** ⭐ …and with no list to go on showing it is said, never "nothing kept"; it is asked again by itself. */
+    @Test
+    fun aFirstListingThatFailsIsSaidAndTriedAgain() {
+        val dir = File(app.filesDir, "results")
+        dir.deleteRecursively()
+        dir.writeText("no folder")
+        vm.refreshResults()
+        until("said") { vm.failure?.text == app.getString(R.string.results_not_read) }
+        assertFalse("read, though it was not", vm.resultsRead)
+        vm.refreshResults()
+        Thread.sleep(300)
+        assertTrue(dir.delete())
+        keep("a")
+        until("read at the next try") { vm.resultsRead && vm.kept.size == 1 }
+        assertEquals("the error is over", null, vm.failure)
+    }
+
+    /** ⭐ Old clips are opened one by one for their lengths: the list must not wait for that. */
+    @Test
+    fun theListIsShownBeforeTheClipsAreOpened() {
+        val id = keep("a")
+        File(app.filesDir, "results/$id.mp4").writeBytes(byteArrayOf(1))
+        val go = java.util.concurrent.CountDownLatch(1)
+        val was = com.abrah.nightmare.canvas.ClipLength.reader
+        com.abrah.nightmare.canvas.ClipLength.reader = { go.await(20, TimeUnit.SECONDS); com.abrah.nightmare.canvas.ClipLength(5_000, 80) }
+        try {
+            vm.refreshResults()
+            until("shown while the clip is being opened") { vm.resultsRead }
+            assertEquals(null, vm.kept.single().clipMs)
+            go.countDown()
+            until("its length") { vm.kept.single().clipMs == 5_000L }
+        } finally {
+            go.countDown()
+            com.abrah.nightmare.canvas.ClipLength.reader = was
+        }
+    }
+
     @Test
     fun aModelsFilesAreDeletedOffTheMainThread() {
         val main = Thread.currentThread()

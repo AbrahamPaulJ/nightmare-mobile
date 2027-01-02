@@ -714,6 +714,7 @@
     <string name="results_cd_tile_favourite">%1$s, в избранном</string>
     <string name="results_cd_tile_note">%1$s, %2$s</string>
     <string name="results_cd_picked">отмечено</string>
+    <string name="results_not_read">Не удалось прочитать сохранённые картинки.</string>
     <string name="results_unreadable">не удаётся прочитать изображение</string>
     <string name="results_info">Сведения</string>
     <string name="results_copy_all">Копировать всё</string>

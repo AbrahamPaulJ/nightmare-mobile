@@ -74,6 +74,22 @@ class ResultFilterTest {
         assertFalse(ResultFilter(toDay = d - 1).matches(result(), sdxl, utc))
     }
 
+    /** ⭐ The filter outlives the screen: "Today" is the day it is READ on, not the day it was picked on. */
+    @Test
+    fun aPresetFollowsTheDay() {
+        val made = LocalDate.parse("2026-11-10")
+        fun on(span: DateSpan, daysLater: Long) = ResultFilter(span = span).matches(result(), sdxl, utc, made.plusDays(daysLater))
+        assertTrue(on(DateSpan.TODAY, 0))
+        assertFalse(on(DateSpan.TODAY, 1))
+        assertTrue(on(DateSpan.WEEK, 6))
+        assertFalse(on(DateSpan.WEEK, 7))
+        assertTrue(on(DateSpan.MONTH, 29))
+        assertFalse(on(DateSpan.MONTH, 30))
+        assertTrue(on(DateSpan.THIS_YEAR, 51))
+        assertFalse("the next year", on(DateSpan.THIS_YEAR, 52))
+        assertTrue(ResultFilter(span = DateSpan.TODAY).active)
+    }
+
     @Test
     fun aNarrowedRangeAsksForAValue() {
         assertTrue(ResultFilter(steps = 10..20).matches(result(), sdxl, utc))

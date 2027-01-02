@@ -729,6 +729,7 @@
     <string name="results_cd_tile_favourite">%1$s, favourite</string>
     <string name="results_cd_tile_note">%1$s, %2$s</string>
     <string name="results_cd_picked">in the selection</string>
+    <string name="results_not_read">The kept pictures could not be read.</string>
     <string name="results_unreadable">can\'t read this picture</string>
     <string name="results_info">Info</string>
     <string name="results_copy_all">Copy all</string>

@@ -3,6 +3,7 @@ package com.abrah.nightmare.ui
 import com.abrah.nightmare.ResultTags
 import com.abrah.nightmare.canvas.Result
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /** ⭐ A yes/no question a filter may leave open: upscaled, from a picture, with a reference. */
@@ -10,6 +11,14 @@ enum class Tri { ANY, YES, NO }
 
 /** ⭐ Pictures, clips, 3D objects or all. */
 enum class ResultKind { ANY, PICTURES, CLIPS, OBJECTS }
+
+/** ⭐ A date preset: the last [days] days, today one of them; THIS_YEAR begins on 1 January. */
+enum class DateSpan(private val days: Long) {
+    TODAY(1), WEEK(7), MONTH(30), THIS_YEAR(0);
+
+    /** The first day of it, when [today] is today. */
+    fun from(today: LocalDate): Long = if (this == THIS_YEAR) today.withDayOfYear(1).toEpochDay() else today.toEpochDay() - (days - 1)
+}
 
 /**
  * ⭐⭐⭐ **The Results filter, as data** (GitHub #117, the user's call 2026-11-14: every filter asked for).
@@ -33,9 +42,14 @@ data class ResultFilter(
     val hiddenSchedules: Set<String> = emptySet(),
     /** `"1024x768"`. */
     val hiddenSizes: Set<String> = emptySet(),
-    /** Local dates as epoch days, both inclusive; null = open. */
+    /** Local dates as epoch days, both inclusive; null = open. What the calendar picked. */
     val fromDay: Long? = null,
     val toDay: Long? = null,
+    /**
+     * ⭐ A preset, in place of the two above. ⚠ Kept as the preset, never as its days: the filter outlives the screen
+     * (GitHub #253), and "Today" picked yesterday hid everything made since midnight.
+     */
+    val span: DateSpan? = null,
     val steps: IntRange? = null,
     val cfg: ClosedFloatingPointRange<Double>? = null,
     /** The whole flow's time, in whole seconds. */
@@ -48,7 +62,7 @@ data class ResultFilter(
     /** ⭐ The funnel's dot and the ✕ beside it: something is not shown. */
     val active: Boolean get() = this != ResultFilter()
 
-    fun matches(r: Result, t: ResultTags, zone: ZoneId = ZoneId.systemDefault()): Boolean {
+    fun matches(r: Result, t: ResultTags, zone: ZoneId = ZoneId.systemDefault(), today: LocalDate = LocalDate.now(zone)): Boolean {
         if (t.models.isNotEmpty() && t.models.none { it !in hiddenModels }) return false
         if (prompt.isNotBlank() && !searchText(r, t).contains(prompt.trim(), ignoreCase = true)) return false
         if (negative.isNotBlank() && !t.negative.contains(negative.trim(), ignoreCase = true)) return false
@@ -61,6 +75,7 @@ data class ResultFilter(
             if (fromDay != null && day < fromDay) return false
             if (toDay != null && day > toDay) return false
         }
+        span?.let { if (dayOf(r.savedAt, zone) !in it.from(today)..today.toEpochDay()) return false }
         steps?.let { if (t.steps == null || t.steps !in it) return false }
         cfg?.let { if (t.cfg == null || t.cfg < it.start - 1e-6 || t.cfg > it.endInclusive + 1e-6) return false }
         seconds?.let { s -> val sec = secondsOf(r) ?: return false; if (sec !in s) return false }

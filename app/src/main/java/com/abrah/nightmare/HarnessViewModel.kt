@@ -10725,12 +10725,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         thumbs[id]?.let { return it }
         if (thumbLoading.add(id)) {
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                // ⚠ Audit V2-13: a result deleted under its decode throws (the file is checked, then opened), and this
-                // scope has no handler: the app closed. A throw is not "unreadable": the next ask tries again.
-                val got = runCatching { thumbnailOf(id)?.asImageBitmap() }
+                val got = decodeTwice { thumbnailOf(id)?.asImageBitmap() }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     thumbLoading.remove(id)
-                    val bmp = got.getOrElse { return@withContext }
+                    val bmp = got.getOrNull()
                     if (bmp != null) {
                         // ⚠ Bounded like [fullImages]: unbounded, a long scroll of a
                         // big library pinned hundreds of MB the model needed.
@@ -10762,6 +10760,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun resultUnreadable(id: String): Boolean = id in unreadable
 
+    /**
+     * ⚠ Audit V2-13: a result deleted under its decode throws (the file is checked, then opened), and the scope has no
+     * handler: the app closed. ⭐ A throw may be a moment's trouble (no memory, no free file handle), so it is tried once
+     * more a second later. ⚠ Thrown twice it must still be SAID ([markUnreadable]): nothing else draws the card again, and
+     * the grid asks only when it is drawn.
+     */
+    private suspend fun <T> decodeTwice(decode: () -> T): kotlin.Result<T> {
+        val first = runCatching(decode)
+        if (first.isSuccess) return first
+        kotlinx.coroutines.delay(1_000)
+        return runCatching(decode)
+    }
+
     private fun markUnreadable(id: String, what: String) {
         unreadable[id] = Unit
         android.util.Log.w("Harness", "result $id: $what decode failed (${results.imageFile(id).length()} bytes)")
@@ -10778,15 +10789,41 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     internal suspend fun refreshResultsNow() {
         val turn = ++resultsAsked
         // ⚠ ONE listing: `grouped()` used to list and parse every result's JSON a second time.
-        // ⭐ A clip kept before its length was stored gets it here, once, off the main thread ([ResultsStore.withClipLengths]).
-        val (all, bytes) = withContext(Dispatchers.IO) { results.withClipLengths(results.all()) to results.bytes() }
+        // ⚠ A listing that fails is not an empty folder: the old list stays on screen and the folder is asked again.
+        var read = withContext(Dispatchers.IO) { runCatching { results.listed() to results.bytes() } }
+        for (again in 1..2) {
+            if (read.isSuccess || turn < resultsShown) break
+            kotlinx.coroutines.delay(1_000)
+            read = withContext(Dispatchers.IO) { runCatching { results.listed() to results.bytes() } }
+        }
         // ⚠ An older read landing late must not undo a newer one. Not "only the newest", as [refreshModels]: a caller
         // waiting for its own item would then return before anything showed it.
         if (turn < resultsShown) return
+        val (all, bytes) = read.getOrElse { why ->
+            say("results: ${why.message ?: why.javaClass.simpleName}", bad = true)
+            if (kept.isEmpty()) failed(com.abrah.nightmare.ui.Failure.RESULTS, text(R.string.results_not_read), why)
+            return
+        }
+        worked(com.abrah.nightmare.ui.Failure.RESULTS)
         resultsShown = turn
         showResults(all.filter { it.id !in goingResults })
         keptBytes = bytes
         resultsRead = true
+        readClipLengths(all)
+    }
+
+    /**
+     * ⭐ A clip kept before its length was stored gets it here, once, off the main thread ([ResultsStore.withClipLengths]).
+     * ⚠ AFTER the list is shown: every old clip is opened for it, and the page stayed blank until the last one.
+     */
+    private fun readClipLengths(all: List<com.abrah.nightmare.canvas.Result>) {
+        viewModelScope.launch {
+            val timed = withContext(Dispatchers.IO) { results.withClipLengths(all) }
+                .filterIndexed { i, r -> r !== all[i] }.associateBy { it.id }
+            if (timed.isEmpty()) return@launch
+            // ⚠ Onto the list as it is NOW: a star or a delete may have changed it meanwhile.
+            showResults(kept.map { r -> timed[r.id]?.let { r.copy(clipMs = it.clipMs, clipFrames = it.clipFrames) } ?: r })
+        }
     }
 
     private var resultsAsked = 0
@@ -12504,10 +12541,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (fullImageLoading.add(id)) {
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                val got = runCatching { results.full(id)?.let { it.allocationByteCount.toLong() to it.asImageBitmap() } }
+                val got = decodeTwice { results.full(id)?.let { it.allocationByteCount.toLong() to it.asImageBitmap() } }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     fullImageLoading.remove(id)
-                    val decoded = got.getOrElse { return@withContext }
+                    val decoded = got.getOrNull()
                     if (decoded != null) {
                         // ⚠⚠ Evict the OLDEST entries, not the whole map.
                         // `clear()` here used to wipe every cached bitmap the

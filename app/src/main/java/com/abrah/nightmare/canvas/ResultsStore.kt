@@ -635,9 +635,16 @@ class ResultsStore(
      * ⚠ A result whose metadata will not parse is SKIPPED rather than throwing.
      * One bad file must not empty the tab.
      */
-    fun all(): List<Result> {
+    fun all(): List<Result> = try { listed() } catch (e: java.io.IOException) { emptyList() }
+
+    /**
+     * ⭐ [all], for a caller that shows the list. ⚠ Throws when the folder is there and would not be listed: that reads as
+     * "nothing kept" otherwise, and every picture leaves the screen until the next good listing.
+     */
+    fun listed(): List<Result> {
         recover()
-        return dir.listFiles().orEmpty()
+        val files = dir.listFiles() ?: if (dir.exists()) throw java.io.IOException("the folder of the kept pictures was not listed") else emptyArray()
+        return files.toList()
             .filter { it.isFile && it.name.endsWith(".json") }
             .mapNotNull { read(it.name.removeSuffix(".json")) }
             .sortedByDescending { it.savedAt }

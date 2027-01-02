@@ -252,7 +252,16 @@ fun ResultsScreen(
 
     Column(modifier.fillMaxSize()) {
         if (results.isEmpty()) {
-            if (!read) return@Column
+            if (!read) {
+                // ⚠ Not under the error that says it was not read ([Failure.RESULTS]): nothing is on its way then.
+                if (LocalFailure.current?.now?.of != Failure.RESULTS) Text(
+                    stringResource(R.string.load_loading),
+                    style = NoteTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                return@Column
+            }
             // ⚠⚠ Says HOW to fill it.
             Text(
                 stringResource(if (autosave) R.string.results_empty_autosave else R.string.results_empty),
@@ -288,7 +297,7 @@ fun ResultsScreen(
         val sideways = shortWindow()
         // ⭐ All / Favourites — pills you TAP (the user's call, 2026-09-17: the
         // swipe belongs to the picture, which walks between results).
-        val filterRow: @Composable () -> Unit = { Row(
+        val filterRow: @Composable () -> Unit = { Column { Row(
             Modifier.fillMaxWidth().padding(top = if (sideways) 0.dp else 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -345,6 +354,25 @@ fun ResultsScreen(
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
+            }
+        }
+            // ⭐ While anything is hidden, how many, and the one way back to every picture: the filter outlives the screen
+            // (GitHub #253), so what hides them may be from hours ago, and the funnel's colour alone did not say so.
+            if (items.size < all.size) Row(
+                Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.results_filter_shown, items.size, all.size),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                StudioTextButton(
+                    onClick = { filter = ResultFilter(); if (favouritesOnly) onFavouritesOnly(false) },
+                    modifier = Modifier.testTag(RESULTS_SHOW_ALL_TAG),
+                ) { Text(stringResource(R.string.all)) }
             }
         } }
         // ⚠ Sideways the row moves into the right pane, unless no picture passed the filter: it holds the way out.
@@ -1362,6 +1390,7 @@ private fun ResultsSheetHandle(open: Boolean, onOpen: (Boolean) -> Unit) {
 }
 
 internal const val RESULT_THUMB_TAG = "result_thumb"
+internal const val RESULTS_SHOW_ALL_TAG = "results_show_all"
 
 /**
  * ⭐ What TalkBack says for a tile of the grid (review accessibility-and-small-screens-4, the owner, 2026-12-24): what it is,

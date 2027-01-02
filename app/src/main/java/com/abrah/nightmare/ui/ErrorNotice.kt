@@ -134,6 +134,9 @@ class Failure(val of: String, val text: String, val log: String? = null) {
     companion object {
         /** [of] a download or an import, which Models says in its own box too. */
         const val MODELS = "models"
+
+        /** [of] the list of kept pictures, when it could not be read and there is none to go on showing. */
+        const val RESULTS = "results"
     }
 }
 

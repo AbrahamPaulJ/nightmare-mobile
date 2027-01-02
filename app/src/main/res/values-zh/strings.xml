@@ -696,6 +696,7 @@
     <string name="results_cd_tile_favourite">%1$s，已收藏</string>
     <string name="results_cd_tile_note">%1$s，%2$s</string>
     <string name="results_cd_picked">已选中</string>
+    <string name="results_not_read">无法读取保留的图片。</string>
     <string name="results_unreadable">无法读取此图片</string>
     <string name="results_info">信息</string>
     <string name="results_copy_all">全部复制</string>
