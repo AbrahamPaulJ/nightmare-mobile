@@ -1,6 +1,6 @@
 #!/bin/bash
-# run.sh <stable-diffusion.cpp tree>: dit/341, a picture decoded twice with a third decode as the judge. The engine's own block, with a decoder that is a script;
-# then three broken copies, which must fail.
+# run.sh <stable-diffusion.cpp tree>: dit/341 and 345 (a cancel between the decodes), a picture decoded twice with a third decode as the judge. The engine's own block, with a decoder that is a script;
+# then four broken copies, which must fail.
 set -e
 H=$(cd "$(dirname "$0")" && pwd); B=$(mktemp -d); E=$1/src/pipeline/diffusion_engine.cpp
 mkdir -p $B/pipeline
@@ -16,4 +16,5 @@ broken() {  # name, file, sed: the copy must differ and the test must fail
 }
 broken "the second decode is always taken" pipeline/decode_check.hpp 's/if (same(a, c, i)) {/if (false) {/; s/} else if (same(b, c, i)) {/} else if (true) {/'
 broken "only the first plane is compared" pipeline/decode_check.hpp 's/for (int64_t p = 0; p < P; ++p) {/for (int64_t p = 0; p < 1; ++p) {/'
+broken "nobody asks whether the picture is still wanted" block.inc 's/pretty_progress(0, 0, 0.f);//'
 broken "on when it was not asked for" block.inc 's/atoi(twice_env) : 0/atoi(twice_env) : 2/'
