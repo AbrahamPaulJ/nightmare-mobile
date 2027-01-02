@@ -64,17 +64,21 @@ internal fun referenceSlots(
 }
 
 /**
- * ⭐⭐ A DiT edit's References row, the Default view's way to add images 2 to 4 (the user's call, 2026-10-21):
+ * ⭐⭐ A DiT edit's References row, the Default view's way to add image 2 and on (the user's call, 2026-10-21):
  * numbered thumbnails, tap one to replace its picture, x to remove it, and a + tile for the next. Advanced shows the
  * same pictures as image nodes on growing `reference` ports ([com.abrah.nightmare.SdSampler.inputsFor]).
- * ⚠ The + tile is DIMMED with its reason, never hidden (`docs/UI.md` §8.18): full, or [roomless] when free RAM
- * cannot take another at this size.
+ * ⚠ The + tile is DIMMED with its reason, never hidden (`docs/UI.md` §8.18): full, or [roomless]. ⭐ GitHub #259: short of memory is no reason
+ * to refuse: the picture is added, and [note] says it once under them.
  */
 @Composable
 internal fun ReferencesRow(
     slots: List<ReferenceSlot>,
     /** Why another cannot be added, or null. */
     roomless: String?,
+    /** ⭐ GitHub #259: the pictures the model takes in all ([com.abrah.nightmare.SdSampler.maxPictures]). */
+    most: Int,
+    /** ⭐ One line under the pictures: more than this phone is expected to hold. They are kept and tried. */
+    note: String? = null,
     onAdd: (uri: String) -> Unit,
     onReplace: (sourceNode: String, uri: String) -> Unit,
     onRemove: (port: String) -> Unit,
@@ -87,7 +91,7 @@ internal fun ReferencesRow(
     // ⭐ GitHub #107: several at once, each into the next free reference.
     val pickNew = rememberImagePick(onPickedMany = { uris -> uris.forEach(onAdd) }, onPicked = { uri -> onAdd(uri) })
     val pickReplace = rememberImagePick { uri -> replacing?.let { onReplace(it, uri) }; replacing = null }
-    val full = stringResource(R.string.references_full, com.abrah.nightmare.SdSampler.MAX_REFERENCES)
+    val full = stringResource(R.string.references_full, most)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // ⭐ None yet: one line, as every empty picture ([EmptyPictureRow]).
         val about = stringResource(R.string.references_hint)
@@ -95,7 +99,9 @@ internal fun ReferencesRow(
             EmptyPictureRow(stringResource(R.string.references_title), Modifier.weight(1f), dim = roomless != null) { if (roomless != null) onToast(roomless) else pickNew() }
             com.abrah.nightmare.ui.InfoBubble(stringResource(R.string.references_title), about)
         } else com.abrah.nightmare.ui.NameWithInfo(stringResource(R.string.references_title), about, style = MaterialTheme.typography.titleSmall)
-        if (slots.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (slots.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             slots.forEachIndexed { i, s ->
                 Box(
                     Modifier.size(64.dp).clip(RoundedCornerShape(10.dp))
@@ -127,7 +133,7 @@ internal fun ReferencesRow(
                 }
             }
             val dead = when {
-                slots.size >= com.abrah.nightmare.SdSampler.MAX_REFERENCES - 1 -> full
+                slots.size >= most - 1 -> full
                 else -> roomless
             }
             val add = rememberIconHint(dead ?: stringResource(R.string.references_add))
@@ -145,7 +151,19 @@ internal fun ReferencesRow(
                 IconHintBubble(add)
             }
         }
+        if (note != null) Text(note, style = com.abrah.nightmare.ui.NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** ⭐ GitHub #259: what to say of [pictures] in all at [w]x[h], [wired] of them references, or null: the phone's expected number first. */
+internal fun referenceNote(
+    context: android.content.Context, w: Int, h: Int, wired: Int, pictures: Int, family: com.abrah.nightmare.Family?, modelId: String?,
+): String? {
+    if (family == null || com.abrah.nightmare.H3ImageEdit.isFor(family)) return null
+    val caps = com.abrah.nightmare.DeviceProbe.caps()
+    val fits = com.abrah.nightmare.SdSampler.expectedPictures(family, caps.arch, caps.ramBytes, w, h)
+    return if (fits != null && pictures > fits) context.getString(R.string.run_refs_over, pictures, fits)
+    else if (wired > 0) referenceRoomless(context, w, h, wired, family, modelId) else null
 }
 
 /**

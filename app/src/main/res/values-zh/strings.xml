@@ -365,6 +365,7 @@
     <string name="models_not_deleted">部分文件无法删除。请重试，或重启应用后再试。</string>
     <string name="run_npu_hangs">NPU 已连续两次停止响应。如果反复出现，请在设置中关闭“%1$s”，下次运行将改用 GPU 或 CPU。</string>
     <string name="run_ref_fit_warning">%1$s 使用参考图：%2$s 对这台手机可能太大，可能会失败。%3$s 可以。仍然尝试</string>
+    <string name="run_refs_over">%1$d 张图片，超过这台手机预计能处理的数量（%2$d）。</string>
     <string name="run_h3_edit_raised">MiniMax H3 Image 编辑这么小的图片会模糊：改用 %1$s 渲染，而不是 %2$s</string>
     <string name="feature_missing_convert">此转换没有 %1$s。请在 npuforge 中勾选 %1$s 后重新转换。</string>
     <string name="feature_missing_builtin">此模型的这份下载没有 %1$s。删除后重新下载即可获得包含它的版本。</string>
@@ -1798,7 +1799,7 @@
     <string name="palette_about_face_edit">调整图片中人脸的微笑、眼睛、视线、嘴型和头部转动（LivePortrait）</string>
     <string name="palette_about_cutout">将图片的背景变为透明（BiRefNet）</string>
     <string name="references_title">参考图</string>
-    <string name="references_hint">编辑会读取但不重绘的图片。上方的图片是图 1；在提示词中写图 2、3 或 4 来使用它们。</string>
+    <string name="references_hint">编辑会读取但不重绘的图片。上方的图片是图 1；在提示词中写编号来使用它们，例如图 2。</string>
     <string name="references_full">连同底图最多 %1$d 张图片。</string>
     <string name="references_add">添加参考图</string>
     <string name="references_remove">移除图 %1$d</string>

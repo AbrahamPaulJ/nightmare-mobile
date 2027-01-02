@@ -368,6 +368,7 @@
     <string name="models_not_deleted">Не удалось удалить некоторые файлы. Повторите попытку или перезапустите приложение и попробуйте снова.</string>
     <string name="run_npu_hangs">NPU перестал отвечать два раза подряд. Если это повторяется, выключите в настройках «%1$s»: следующий запуск пойдёт на GPU или CPU.</string>
     <string name="run_ref_fit_warning">%1$s с референсом: %2$s, скорее всего, слишком много для этого телефона и может не получиться. Подойдёт %3$s. Пробуем</string>
+    <string name="run_refs_over">Картинок: %1$d. Это больше, чем должно сработать на этом телефоне (%2$d).</string>
     <string name="run_h3_edit_raised">MiniMax H3 Image смазывает такое маленькое редактирование: рендерим %1$s вместо %2$s</string>
     <string name="feature_missing_convert">В этой конвертации нет %1$s. Сконвертируйте снова в npuforge, отметив %1$s.</string>
     <string name="feature_missing_builtin">В этой загрузке модели нет %1$s. Удалите её и скачайте снова, чтобы получить версию с ним.</string>
@@ -1831,7 +1832,7 @@
     <string name="palette_about_face_edit">улыбка, глаза, взгляд, рот и поворот головы у лиц на картинке (LivePortrait)</string>
     <string name="palette_about_cutout">та же картинка с прозрачным фоном (BiRefNet)</string>
     <string name="references_title">Референсы</string>
-    <string name="references_hint">Картинки, которые правка читает, но не перерисовывает. Картинка выше: изображение 1; назовите в промпте изображение 2, 3 или 4.</string>
+    <string name="references_hint">Картинки, которые правка читает, но не перерисовывает. Картинка выше: изображение 1; назовите в промпте нужную по номеру, например изображение 2.</string>
     <string name="references_full">Не больше %1$d картинок вместе с основной.</string>
     <string name="references_add">Добавить референс</string>
     <string name="references_remove">Убрать изображение %1$d</string>

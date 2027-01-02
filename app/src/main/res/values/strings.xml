@@ -388,6 +388,7 @@
     <string name="models_not_deleted">Some files could not be removed. Try again, or restart the app and try again.</string>
     <string name="run_npu_hangs">The NPU stopped answering twice in a row. If it keeps happening, turn off “%1$s” in Settings: the next Run then uses the GPU or CPU.</string>
     <string name="run_ref_fit_warning">%1$s with a reference: %2$s is probably too big for this phone and may fail. %3$s fits. Trying anyway</string>
+    <string name="run_refs_over">%1$d pictures, more than expected to work on this phone (%2$d).</string>
     <string name="run_h3_edit_raised">MiniMax H3 Image smears an edit this small: rendering at %1$s instead of %2$s</string>
     <string name="feature_missing_convert">This conversion has no %1$s. Convert it again in npuforge with %1$s ticked.</string>
     <string name="feature_missing_builtin">This download of the model has no %1$s. Delete it and download it again to get the version that has it.</string>
@@ -1836,7 +1837,7 @@
     <string name="palette_about_face_edit">smile, eyes, gaze, mouth and head turn on the faces in a picture (LivePortrait)</string>
     <string name="palette_about_cutout">the picture with its background made transparent (BiRefNet)</string>
     <string name="references_title">References</string>
-    <string name="references_hint">Pictures the edit reads but does not redraw. The picture above is image 1; name image 2, 3 or 4 in the prompt to use one.</string>
+    <string name="references_hint">Pictures the edit reads but does not redraw. The picture above is image 1; name one by its number in the prompt to use it, such as image 2.</string>
     <string name="references_full">Up to %1$d pictures in all, the base one included.</string>
     <string name="references_add">Add a reference</string>
     <string name="references_remove">Remove image %1$d</string>

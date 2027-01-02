@@ -331,6 +331,7 @@ object ErrorReport {
         return buildString {
             appendLine(if (f.message != null) ERROR_HEADER else FULL_LOG_HEADER)
             appendLine("time: ${time.format(Date(f.nowMs))}")
+            f.run.overReferences?.let { appendLine(it) }
             appendLine()
             if (f.message != null) {
                 appendLine("error: ${redact(f.message, prompts)}")

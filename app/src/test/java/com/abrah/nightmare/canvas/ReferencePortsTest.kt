@@ -32,6 +32,15 @@ class ReferencePortsTest {
         assertTrue("reference_4" in shown(state("reference", "reference_3")))
     }
 
+    /** ⭐ GitHub #259: as many as each model takes, by its maker, and no port past it. */
+    @Test
+    fun eachModelHasAsManyAsItTakes() {
+        fun refs(t: SdSampler) = t.inputs.count { it.name.startsWith("reference") } + 1
+        for (t in listOf(SdSampler.FLUX2, SdSampler.FIBO2)) assertEquals(t.name, 4, refs(t))
+        for (t in listOf(SdSampler.QWEN21, SdSampler.FLUX3, SdSampler.IDEOGRAM46)) assertEquals(t.name, 9, refs(t))
+        assertEquals(8, refs(SdSampler.H3IMAGE))
+    }
+
     /** ⭐ Audit A10-1: only a reference that comes from an image node takes a new photo at a tap. */
     @Test
     fun aReferenceFromAnotherNodeIsNotPickable() {

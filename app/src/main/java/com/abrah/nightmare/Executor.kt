@@ -1344,10 +1344,9 @@ class Executor(
                     if (stopped == null) ErrorReport.record(e)
                     // ⭐ The engine's answer as it came: the message holds only its sentence ([opFailureMessage]).
                     if (e is OpFailure) runCatching { Log.w("Nightmare", "${node.id}: $e") }
-                    stopped = stopped ?: "${node.id}: ${e.message}"
-                    NodeRun(node.id, node.type, Outcome.FAILED,
-                        (wallNanos() - n0) / 1_000_000,
-                        e.message ?: e.javaClass.simpleName)
+                    val said = RunFacts.withReferences(node.id, e.message ?: e.javaClass.simpleName)
+                    stopped = stopped ?: "${node.id}: $said"
+                    NodeRun(node.id, node.type, Outcome.FAILED, (wallNanos() - n0) / 1_000_000, said)
                 }
                 runs += r; onNode(r)
                 if (r.outcome == Outcome.RAN) values[node.id]?.get(outName(node.id))?.let { onValue(node.id, it) }

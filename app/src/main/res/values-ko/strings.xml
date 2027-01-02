@@ -366,6 +366,7 @@
     <string name="models_not_deleted">일부 파일을 제거하지 못했습니다. 다시 시도하거나 앱을 다시 시작한 후 시도하세요.</string>
     <string name="run_npu_hangs">NPU가 두 번 연속으로 응답하지 않았습니다. 계속 반복되면 설정에서 “%1$s”을(를) 끄세요. 다음 실행부터 GPU 또는 CPU를 사용합니다.</string>
     <string name="run_ref_fit_warning">참조가 있는 %1$s: %2$s은(는) 이 폰에 아마 너무 커서 실패할 수 있습니다. %3$s이면 맞습니다. 그래도 시도합니다</string>
+    <string name="run_refs_over">그림 %1$d장은 이 폰에서 작동할 것으로 예상되는 수(%2$d장)보다 많습니다.</string>
     <string name="run_h3_edit_raised">MiniMax H3 Image는 이렇게 작은 편집에서 뭉개집니다: %2$s 대신 %1$s(으)로 렌더합니다</string>
     <string name="feature_missing_convert">이 변환에는 %1$s이(가) 없습니다. npuforge에서 %1$s을(를) 켜고 다시 변환하세요.</string>
     <string name="feature_missing_builtin">이 모델 다운로드에는 %1$s이(가) 없습니다. 삭제하고 다시 다운로드하면 그것이 들어 있는 버전을 받습니다.</string>
@@ -1795,7 +1796,7 @@
     <string name="palette_about_face_edit">그림 속 얼굴의 미소, 눈, 시선, 입, 고개 돌리기 (LivePortrait)</string>
     <string name="palette_about_cutout">그림의 배경을 투명하게 만듭니다 (BiRefNet)</string>
     <string name="references_title">참조</string>
-    <string name="references_hint">편집이 읽지만 다시 그리지 않는 그림. 위 그림이 이미지 1이고, 프롬프트에서 이미지 2, 3, 4를 불러 쓰세요.</string>
+    <string name="references_hint">편집이 읽지만 다시 그리지 않는 그림. 위 그림이 이미지 1이고, 프롬프트에서 이미지 2처럼 번호로 불러 쓰세요.</string>
     <string name="references_full">기존 그림까지 모두 %1$d장까지.</string>
     <string name="references_add">참조 추가</string>
     <string name="references_remove">이미지 %1$d 제거</string>

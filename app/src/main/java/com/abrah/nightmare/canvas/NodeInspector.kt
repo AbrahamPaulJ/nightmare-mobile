@@ -790,16 +790,16 @@ fun NodeInspector(
             references = if (onAddReference == null || !nodeShowsReferences(node, types)) null else
                 referenceSlots(state, nodeId, state.referencePorts(nodeId, types), types, imageFor),
             characterSlots = referenceSlots(state, nodeId, com.abrah.nightmare.SnapRef.PORTS, types, imageFor).takeIf { it.size == com.abrah.nightmare.SnapRef.PORTS.size },
-            referenceRoomless = if (!nodeShowsReferences(node, types)) null else {
+            referenceRoom = if (!nodeShowsReferences(node, types)) null else {
                 val ctx = LocalContext.current
                 remember(nodeId, node.params["width"], node.params["height"], node.inputs.size, node.params["model"]) {
-                    referenceRoomless(
-                        ctx,
-                        node.params["width"]?.toIntOrNull() ?: 1024, node.params["height"]?.toIntOrNull() ?: 1024,
-                        state.referencePorts(nodeId, types).count { node.inputs[it] != null },
-                        com.abrah.nightmare.ModelCatalog.byId(node.params["model"].orEmpty())?.family,
-                        node.params["model"],
-                    )
+                    val w = node.params["width"]?.toIntOrNull() ?: 1024
+                    val h = node.params["height"]?.toIntOrNull() ?: 1024
+                    val wired = state.referencePorts(nodeId, types).count { node.inputs[it] != null }
+                    val family = com.abrah.nightmare.ModelCatalog.byId(node.params["model"].orEmpty())?.family
+                    // ⭐ Only MiniMax H3 Image refuses one more: its run would ([com.abrah.nightmare.H3ImageEdit]). The others are told and try.
+                    if (com.abrah.nightmare.H3ImageEdit.isFor(family)) referenceRoomless(ctx, w, h, wired, family, node.params["model"]) to null
+                    else null to referenceNote(ctx, w, h, wired, wired + if (node.inputs["image"] != null) 1 else 0, family, node.params["model"])
                 }
             },
             onAddReference = onAddReference?.let { f -> { uri: String -> f(nodeId, uri) } },
@@ -1317,7 +1317,8 @@ internal fun NodeInspectorBody(
     references: List<ReferenceSlot>? = null,
     /** ⭐ Anima's two characters, once both are wired ([characterTiles]); null with one. */
     characterSlots: List<ReferenceSlot>? = null,
-    referenceRoomless: String? = null,
+    /** ⭐ Why another reference cannot be added, and what to say of those there are ([ReferencesRow]). */
+    referenceRoom: Pair<String?, String?>? = null,
     onAddReference: ((String) -> Unit)? = null,
     onRemoveReference: ((String) -> Unit)? = null,
     /** ⭐⭐ Download the segmenter from the Tap-select row; null hides the button. */
@@ -2284,7 +2285,9 @@ internal fun NodeInspectorBody(
         if (!nodeActions && references != null && onAddReference != null && onRemoveReference != null) {
             ReferencesRow(
                 slots = references,
-                roomless = referenceRoomless,
+                roomless = referenceRoom?.first,
+                most = com.abrah.nightmare.SdSampler.maxPictures((type as com.abrah.nightmare.SdSampler).family),
+                note = referenceRoom?.second,
                 onAdd = onAddReference,
                 onReplace = { src, uri -> onSetParam(src, "uri", uri) },
                 onRemove = onRemoveReference,

@@ -76,6 +76,8 @@ object RunFacts {
         val pictureTimes: List<String> = emptyList(),
         /** ⭐ The lowest free memory of the run, MB ([CrashReport.lowestFreeMb]); null = not sampled. */
         val lowestFreeMb: Long? = null,
+        /** ⭐ GitHub #259: an edit with more pictures than this phone is expected to hold, in one fixed line at the report's top. */
+        val overReferences: String? = null,
     )
 
     private val parts = mutableListOf<Part>()
@@ -83,6 +85,7 @@ object RunFacts {
     private val engineLog = ArrayDeque<String>()
     private var lowestMb: Long? = null
     private var decode: String? = null
+    private var over: Triple<String, String, String>? = null
     private var flat: String? = null
     private var engineFlat: String? = null
     private val times = ArrayDeque<PictureTimes>()
@@ -94,6 +97,7 @@ object RunFacts {
         engineLog.clear()
         lowestMb = null
         decode = null
+        over = null
         flat = null
         engineFlat = null
         times.clear()
@@ -109,6 +113,18 @@ object RunFacts {
         parts += part
         return part.line
     }
+
+    /** ⭐ GitHub #259: [node] reads more pictures than expected to work here: [line] for the report, [words] for the person if it fails. */
+    @Synchronized
+    fun overReferences(node: String, line: String, words: String) {
+        over = Triple(node, line, words)
+        engineLine(line)
+    }
+
+    /** ⭐ [message] of the failed [node], with the words of [overReferences] when that node was the one. */
+    @Synchronized
+    fun withReferences(node: String, message: String): String =
+        over?.takeIf { it.first == node && it.third !in message }?.let { "${message.trimEnd()}\n${it.third}" } ?: message
 
     /** ⭐ The run ends: its lowest free memory is kept for the report, and said for one the backend drew. */
     @Synchronized
@@ -279,7 +295,7 @@ object RunFacts {
         val engine = engineFlat
         return Snapshot(
             parts.toList(), decode, engineLog.toList(), if (engine != null) engine.takeIf { it != decode } else flat,
-            times.mapNotNull { it.words() }, CrashReport.lowestFreeMb() ?: lowestMb,
+            times.mapNotNull { it.words() }, CrashReport.lowestFreeMb() ?: lowestMb, over?.second,
         )
     }
 

@@ -165,7 +165,7 @@ open class EmptyPicturesScreenshotTest {
     @Test fun imageRow() = image("picture-row", "/x/335011.jpg", true)
 
     @Test @AlsoNarrow fun referencesEmpty() = drawGolden(filePath = goldenPath(this, "references-empty")) {
-        NightmareTheme(darkTheme = true) { Surface { ReferencesRow(emptyList(), null, {}, { _, _ -> }, {}) } }
+        NightmareTheme(darkTheme = true) { Surface { ReferencesRow(emptyList(), null, 4, null, {}, { _, _ -> }, {}) } }
     }
 }
 

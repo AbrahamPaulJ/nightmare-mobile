@@ -182,9 +182,9 @@ class SdSampler(
             SnapRef.takes(family, inpaint)
         )
             Port("reference", "IMAGE") else null,
-        // ⭐ Images 3 and 4 on a DiT edit (the user's call, 2026-10-21: up to 4 in all): sent after `reference`, whole,
+        // ⭐ Image 3 and on of a DiT edit, up to what its model takes ([maxPictures]): sent after `reference`, whole,
         // bounded by [REF_MAX]. ⚠ Shown one at a time in the graph ([inputsFor]): wiring one reveals the next.
-        *(if (family.edit && family.dit && !inpaint && !onePicture(family)) EXTRA_REFS.map { Port(it, "IMAGE") }.toTypedArray() else emptyArray()),
+        *(if (family.edit && family.dit && !inpaint && !onePicture(family)) EXTRA_REFS.take(maxPictures(family) - 2).map { Port(it, "IMAGE") }.toTypedArray() else emptyArray()),
         if (SnapRef.takesMore(family, inpaint)) Port(SnapRef.SECOND, "IMAGE") else null,
         // ⭐⭐ SD 1.5 Swap's ControlNet picture — OPTIONAL: unwired, the picture
         // picked on the node is used ([CONTROL_IMAGE]). Swap only, for the same
@@ -763,9 +763,36 @@ class SdSampler(
         /** ⚠ Moved to [DitMemoryPlan.KLEIN_RESIDENT_EDIT_PX]. */
         const val KLEIN_RESIDENT_EDIT_PX = DitMemoryPlan.KLEIN_RESIDENT_EDIT_PX
 
-        /** ⭐ A DiT edit's references after `reference` (image 2): images 3 and 4 ([MAX_REFERENCES] in all). */
-        val EXTRA_REFS = listOf("reference_3", "reference_4")
-        const val MAX_REFERENCES = 4
+        /** ⭐ A DiT edit's references after `reference` (image 2): image 3 and on, as far as its model goes ([maxPictures]). */
+        val EXTRA_REFS = (3..9).map { "reference_$it" }
+
+        /**
+         * ⭐ GitHub #259: the pictures an edit of [family] takes in all, the base one included, by its maker: FLUX.2 Klein and Fibo 2.0 Edit 4,
+         * Qwen Image 2.1 and FLUX.3 Klein 10, MiniMax H3 Image 16, Ideogram 4.6 no number but 20,480 tokens, 1,024 a picture here. ⚠ The backend
+         * takes 8 beside the base (`kMaxReferences`), and H3 Image sends its base among them: so 9 and 8.
+         */
+        fun maxPictures(family: Family): Int = when (family) {
+            Family.QWEN21, Family.FLUX3, Family.IDEOGRAM46 -> 9
+            Family.H3IMAGE -> 8
+            else -> 4
+        }
+
+        /**
+         * ⭐ GitHub #259: how many pictures in all are expected to work at [w]x[h], for a run that is tried all the same. Every picture is read at
+         * the canvas's size, and one block of the model holds them all with the canvas, so it is an area: four at 1024x1024 with the canvas on a
+         * 12 GB phone with the 8 Elite's NPU or newer (the S25, 2026-12-27), and two below it (the 8 Gen 3 of GitHub #35, at 1024x1088).
+         * ⚠ Reckoned from those two, not measured for each model. Null for MiniMax H3 Image, which has its own sum ([H3ImageEdit.fit]).
+         */
+        fun expectedPictures(family: Family, arch: Int, ramBytes: Long, w: Int, h: Int): Int? {
+            if (H3ImageEdit.isFor(family)) return null
+            val most = maxPictures(family)
+            if (w <= 0 || h <= 0) return most
+            val area = (if (arch >= 79 && ramBytes >= 11_000_000_000L) 5 else 3) * 1024.0 * 1024 * 1.08
+            return ((area / (w.toDouble() * h)).toInt() - 1).coerceIn(2, most)
+        }
+
+        /** ⭐ The report's line for a run with more: one wording to look for ([RunFacts.overReferences]). */
+        internal fun overPictures(n: Int, expected: Int) = "References: $n pictures in all, more than expected to work on this phone ($expected)"
 
         /**
          * ⚠ Longest edge, aspect always preserved. [REF_ORIGINAL] is the
@@ -2992,6 +3019,16 @@ class SdSampler(
                     ModelCatalog.byId(p["model"].orEmpty())?.label ?: family.label, "${w}x$h", fit.size.toString()))
                 H3ImageEdit.Fit.TooManyPictures ->
                     throw IllegalStateException(ctx.text(R.string.h3_edit_no_room, "MiniMax H3 Image cannot fit these pictures on this phone. Use fewer references, or smaller ones."))
+            }
+        }
+        // ⭐ GitHub #259: more pictures than this phone is expected to hold are tried, and said: here, in the report and beside an error.
+        if (references.isNotEmpty() && family.edit) {
+            val n = references.size + if (png != null && !photoAsRef) 1 else 0
+            val caps = DeviceProbe.caps()
+            expectedPictures(family, caps.arch, caps.ramBytes, w, h)?.takeIf { n > it }?.let { fits ->
+                val words = ctx.text(R.string.run_refs_over, "%1\$d pictures, more than expected to work on this phone (%2\$d).", n, fits)
+                RunFacts.overReferences(node.id, overPictures(n, fits), words)
+                ctx.alert(words)
             }
         }
         // ⭐⭐ WARNED, not refused (the user's rule for Wan, 2026-10-15): a reference run over what

@@ -116,7 +116,7 @@ class DitRefLogTest {
         val files = colours.mapIndexed { i, c -> tmp.newFile("r$i.png").apply { writeBytes(ditSolidPng(16 + 8 * i, 16, c)) }.absolutePath }
         val base = graph(SdSampler.FLUX2.name, photo = photoFile())
         val sampler = base.byId.getValue("sample")
-        val ports = listOf("reference") + SdSampler.EXTRA_REFS
+        val ports = listOf("reference") + SdSampler.EXTRA_REFS.take(2)
         val g = base.copy(nodes = base.nodes.map { if (it.id == "sample") sampler.copy(inputs = sampler.inputs + ports.mapIndexed { i, p -> p to Source("r$i") }) else it } +
             files.mapIndexed { i, f -> Node("r$i", "core.image", mapOf("uri" to f)) })
         val r = run(g)
@@ -454,6 +454,9 @@ internal class WholeRenderHost : OpHost {
     var finished: Pair<Int, Int>? = null
     var renders = 0
 
+    /** Words of a whole render that fails. */
+    var fail: String? = null
+
     override suspend fun residentHandles(): Set<String> = emptySet()
 
     override suspend fun generate(
@@ -472,6 +475,7 @@ internal class WholeRenderHost : OpHost {
         this.mask = maskPng
         this.denoise = denoise
         this.image = imagePng
+        fail?.let { return Ops.Result.Err(500, it) }
         return Ops.Result.Ok(Ops.Decoded(ditSolidPng(width, height, 0xFF112233.toInt()), "sha", 1L, 2L, finished = finished.also { renders++ }))
     }
 

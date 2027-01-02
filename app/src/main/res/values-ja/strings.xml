@@ -380,6 +380,7 @@
 <string name="models_not_deleted">一部のファイルを削除できませんでした。もう一度お試しいただくか、アプリを再起動してからお試しください。</string>
 <string name="run_npu_hangs">NPU が 2 回続けて応答しなくなりました。繰り返す場合は、設定の「%1$s」をオフにしてください。次回の実行から GPU または CPU を使います。</string>
 <string name="run_ref_fit_warning">参照ありの %1$s：%2$s はこのスマートフォンには大きすぎる可能性があり、失敗するかもしれません。%3$s なら収まります。それでも実行します</string>
+<string name="run_refs_over">画像 %1$d 枚は、このスマートフォンで動作が見込まれる枚数（%2$d）を超えています。</string>
 <string name="run_h3_edit_raised">MiniMax H3 Image はこの小ささの編集ではぼやけます：%2$s ではなく %1$s でレンダリングします</string>
 <string name="feature_missing_convert">この変換には %1$s が含まれていません。npuforge で %1$s にチェックを入れて再変換してください。</string>
 <string name="feature_missing_builtin">ダウンロードしたこのモデルには %1$s が含まれていません。削除して再ダウンロードすると、それを含む版が取得できます。</string>
@@ -1812,7 +1813,7 @@
 <string name="palette_about_face_edit">画像の中の顔の笑顔、目、視線、口、頭の向きを調整します (LivePortrait)</string>
 <string name="palette_about_cutout">画像の背景を透明にします（BiRefNet）</string>
 <string name="references_title">参照画像</string>
-<string name="references_hint">編集時に読み取られますが、再描画はされない画像です。上の画像が画像 1 です；プロンプトで画像 2、3、4 と指定すると使えます。</string>
+<string name="references_hint">編集時に読み取られますが、再描画はされない画像です。上の画像が画像 1 です；プロンプトで画像 2 のように番号で指定すると使えます。</string>
 <string name="references_full">ベース画像を含めて最大 %1$d 枚までです。</string>
 <string name="references_add">参照画像を追加</string>
 <string name="references_remove">画像 %1$d を削除</string>
