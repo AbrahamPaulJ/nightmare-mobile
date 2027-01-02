@@ -294,7 +294,7 @@ class CanvasGeometryTest {
     /** ⚠ One decimal read the 0.15 floor as "0.1x" or "0.2x". */
     @Test
     fun zoomReadoutShowsTheFloor() {
-        assertEquals("0.15x", zoomLabel(CANVAS_MIN_ZOOM))
+        assertEquals("0.05x", zoomLabel(CANVAS_MIN_ZOOM))
         assertEquals("0.2x", zoomLabel(0.2f))
         assertEquals("0.3x", zoomLabel(0.28f))
         assertEquals("0.5x", zoomLabel(0.5f))

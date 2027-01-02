@@ -610,9 +610,13 @@ private const val WIRE_SAMPLES = 24
 /**
  * The zoom range a pinch can reach, and every other place that sets a scale
  * (fit-to-view, the reference fit, a loaded file) clamps to the same band.
- * 0.15 since 1.6.163: big graphs did not fit at 0.25 (GitHub #24).
+ * 0.15 since 1.6.163: big graphs did not fit at 0.25 (GitHub #24). 0.05
+ * since 1.6.502 (Abraham, "Three times further", GitHub #258).
  */
-internal const val CANVAS_MIN_ZOOM = 0.15f
+internal const val CANVAS_MIN_ZOOM = 0.05f
+
+/** ⭐ Farther out than this a card shows its name alone ([farTitle]): the far end of the zoom until 1.6.502 (GitHub #258). */
+internal const val CANVAS_FAR_ZOOM = 0.15f
 internal const val CANVAS_MAX_ZOOM = 3f
 
 data class Viewport(val offset: Pt = Pt(0f, 0f), val scale: Float = 1f) {

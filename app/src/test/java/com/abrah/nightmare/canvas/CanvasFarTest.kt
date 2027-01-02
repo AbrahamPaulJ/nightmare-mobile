@@ -35,8 +35,13 @@ class CanvasFarTest {
 
     @After fun forget() { counts -= listOf("ANIMA:$PROMPT", "ANIMA:$NEGATIVE") }
 
-    @Test
-    fun hisFlowFromFar() {
+    @Test fun hisFlowFromFar() = flow(0.2f, "canvas-far-inpaint")
+
+    /** ⭐ GitHub #258: between the old end of the zoom and the new one. */
+    @Test fun fromTwiceAsFar() = flow(0.09f, "canvas-far-names")
+    @Test fun fromTheFarEnd() = flow(CANVAS_MIN_ZOOM, "canvas-far-end")
+
+    private fun flow(zoom: Float, golden: String) {
         counts["ANIMA:$PROMPT"] = 196
         counts["ANIMA:$NEGATIVE"] = 50
         val nodes = listOf(
@@ -48,11 +53,11 @@ class CanvasFarTest {
         val places = mapOf("prompt" to Pt(0f, 0f), "image" to Pt(652f, 1130f), "generate" to Pt(1008f, 590f), "output" to Pt(1301f, 830f))
         rule.setContent {
             NightmareTheme(darkTheme = true) {
-                GraphCanvas(Workflow(Graph(nodes), places), NODE_TYPES, Viewport(Pt(24f, 24f), 0.2f), Modifier.fillMaxSize())
+                GraphCanvas(Workflow(Graph(nodes), places), NODE_TYPES, Viewport(Pt(24f, 24f), zoom), Modifier.fillMaxSize())
             }
         }
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage(goldenPath(this, "canvas-far-inpaint"))
+        rule.onRoot().captureRoboImage(goldenPath(this, golden))
     }
 
     private companion object {

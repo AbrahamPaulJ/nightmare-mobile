@@ -515,6 +515,13 @@ private fun DrawScope.drawNode(
     // cause is handled where it happens instead: every label is measured against
     // the room it has, ellipsised into it, and dropped only when there is none.
     val textZoom = maxOf(zoom, LABEL_MIN_ZOOM)
+    if (zoom < CANVAS_FAR_ZOOM) {
+        farTitle(box, viewport.scale, measurer, types, context)?.let {
+            drawText(it, topLeft = Offset(tl.x + (w - it.size.width) / 2f, tl.y + (h - it.size.height) / 2f))
+        }
+        status?.let { drawStatus(it, tl, w, h, viewport.scale) }
+        return
+    }
     val inset = 12f * viewport.scale
     val header = headerTexts(box, viewport.scale, textZoom, measurer, types, context)
     drawText(header.title, topLeft = Offset(tl.x + inset, tl.y + header.top))
@@ -775,6 +782,37 @@ internal fun headerTexts(
     val title = wholeText(plainTitle, k, room.toFloat(), headerH, ::measureTitle)
     val subtitle = wholeText(plainSub, k, room.toFloat(), headerH - title.size.height) { measureSub(subSp * it) }
     return HeaderTexts(title, subtitle, minOf(pad, (headerH - title.size.height - subtitle.size.height) / 2f).coerceAtLeast(0f))
+}
+
+/** ⚠ A name smaller than this is a smudge, and is left out. */
+internal const val FAR_MIN_SP = 5f
+
+/**
+ * ⭐ A card's name from far out ([CANVAS_FAR_ZOOM]), in the middle of the whole card: as large as fits, on up to three lines, no word broken and
+ * none cut. Null where it cannot be read, and on a card that shows a picture, which says itself what it is.
+ */
+internal fun farTitle(box: NodeBox, scale: Float, measurer: TextMeasurer, types: Map<String, NodeType>, context: android.content.Context): TextLayoutResult? {
+    if (box.preview != null || box.beforePreview != null || box.refPreview != null) return null
+    val name = localizedNodeName(box.node, types, context).primary
+    val edge = 8f * scale
+    val w = (box.width * scale - 2 * edge).toInt()
+    val h = box.height * scale - 2 * edge
+    if (w < 1) return null
+    var sp = 9f * box.text
+    while (sp >= FAR_MIN_SP) {
+        val t = measurer.measure(
+            name,
+            TextStyle(
+                color = CanvasColors.title, fontSize = sp.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.SansSerif,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            ),
+            maxLines = 3,
+            constraints = Constraints(maxWidth = w),
+        )
+        if (!t.hasVisualOverflow && t.size.height <= h && t.multiParagraph.intrinsics.minIntrinsicWidth <= w) return t
+        sp -= 0.5f
+    }
+    return null
 }
 
 /** One field of a card's prose as it is drawn, in pixels: its box from [top] under the card's top, [height] high. */

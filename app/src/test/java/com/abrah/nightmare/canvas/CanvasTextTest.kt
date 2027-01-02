@@ -113,7 +113,7 @@ class CanvasTextTest {
     fun aBoxIsFullBeforeItsTextIsCut() {
         val long = ModelCatalog.all.maxBy { it.starterPrompt.length + it.starterNegative.length }
         var cut = 0
-        for (font in listOf(1f, 1.3f)) for (size in CanvasTextSize.entries) for (zoom in listOf(CANVAS_MIN_ZOOM, 0.2f, 0.26f, 0.3f, 0.4f, 0.5f, 0.7f, 1f, 1.6f))
+        for (font in listOf(1f, 1.3f)) for (size in CanvasTextSize.entries) for (zoom in listOf(CANVAS_FAR_ZOOM, 0.2f, 0.26f, 0.3f, 0.4f, 0.5f, 0.7f, 1f, 1.6f))
             for ((prompt, negative) in listOf(long.starterPrompt to long.starterNegative, "a cat" to "")) {
             val measurer = measurer(font)
             val box = layout(Workflow(Graph(listOf(Node("p", "core.prompt", params = mapOf("prompt" to prompt, "negative" to negative)))), emptyMap()), NODE_TYPES, text = size.scale).single()
@@ -144,6 +144,27 @@ class CanvasTextTest {
         assertTrue("the control: some are cut", cut > 0)
     }
 
+    /** ⭐ GitHub #258: farther out a card has its name alone, whole and inside the card, or none. */
+    @Test
+    fun fromFarAwayANameIsWholeOrGone() {
+        var read = 0
+        for (font in listOf(1f, 1.3f, 2f)) for (size in CanvasTextSize.entries) for (zoom in listOf(CANVAS_MIN_ZOOM, 0.07f, 0.1f, 0.149f)) {
+            val measurer = measurer(font)
+            for ((type, node) in NODE_TYPES) {
+                val box = layout(Workflow(Graph(listOf(Node("n1", type, params = node.prose.associateWith { "a cat" }))), emptyMap()), NODE_TYPES, text = size.scale).single()
+                val t = farTitle(box, zoom * DENSITY, measurer, NODE_TYPES, app) ?: continue
+                read++
+                val what = "$type, font $font, $size, zoom $zoom"
+                assertTrue("$what: outside", t.size.width <= box.width * zoom * DENSITY && t.size.height <= box.height * zoom * DENSITY)
+                assertTrue("$what: cut", !t.hasVisualOverflow && !t.isLineEllipsized(t.lineCount - 1))
+                assertTrue("$what: too small", t.layoutInput.style.fontSize.value >= FAR_MIN_SP)
+            }
+        }
+        assertTrue("the control: some are there", read > 0)
+        val near = layout(Workflow(Graph(listOf(Node("n1", "core.prompt"))), emptyMap()), NODE_TYPES).single()
+        assertTrue("a prompt's is read at a tenth", farTitle(near, 0.1f * DENSITY, measurer(1f), NODE_TYPES, app) != null)
+    }
+
     /**
      * ⭐⭐ No text of a card lies on another, with the token count on ("Bit of vertical spacing needed", Abraham, 2026-12-31: `prompt` lay on
      * `196/512`): every node there is, from as far out as the canvas goes. ⚠ The pictures had no count, and nobody saw it.
@@ -153,7 +174,7 @@ class CanvasTextTest {
         val long = ModelCatalog.all.maxBy { it.starterPrompt.length + it.starterNegative.length }
         val wrong = mutableListOf<String>()
         var counted = 0
-        for (font in listOf(1f, 1.3f, 2f)) for (size in CanvasTextSize.entries) for (zoom in listOf(CANVAS_MIN_ZOOM, 0.2f, 0.26f, 0.33f, 0.4f, 0.5f, 0.7f, 1f)) {
+        for (font in listOf(1f, 1.3f, 2f)) for (size in CanvasTextSize.entries) for (zoom in listOf(CANVAS_FAR_ZOOM, 0.2f, 0.26f, 0.33f, 0.4f, 0.5f, 0.7f, 1f)) {
             val measurer = measurer(font)
             val scale = zoom * DENSITY
             val textZoom = maxOf(zoom, LABEL_MIN_ZOOM)
