@@ -120,7 +120,8 @@ class Gpu : public ::Gpu {
       picture = Linear("img_in", R("in", sum), kDim);
       if (o_.sum != 1.0f) picture = b_.Multiplication(picture, o_.sum);
       picture = R("sum", picture);
-      text = Input(BHWC(1, 1, kTextTokens, kDim), words);
+      words_at_ = Inputs();
+      text = words_in_ = Input(BHWC(1, 1, kTextTokens, kDim), words);
       ids.push_back(text.id);
       text = R("sum", text);
     } else if (from < kDouble) {
@@ -140,6 +141,9 @@ class Gpu : public ::Gpu {
   void Next(const std::vector<float>& x, const std::vector<float>& numbers) {
     Refill(0, x_in_, x);
     Refill(1, steps_in_, numbers);
+  }
+  void Words(const std::vector<float>& words) {
+    if (from_ == 0) Refill(words_at_, words_in_, words);  // the other parts get them inside the sum
   }
 
  private:
@@ -171,7 +175,8 @@ class Gpu : public ::Gpu {
     const std::vector<TH> a = Qkv(p, h);
     return Gated(x, b_.Add(R("att", Linear(p + "proj", Mix(a[0], a[1], a[2], true), kDim)), Mlp(p, h)), kJoined);
   }
-  TH x_in_, steps_in_;
+  TH x_in_, steps_in_, words_in_;
+  size_t words_at_ = 0;
   std::vector<TH> step_;
 };
 

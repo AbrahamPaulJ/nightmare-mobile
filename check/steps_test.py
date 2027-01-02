@@ -1,0 +1,132 @@
+"""gpu_steps against the program that draws a whole picture: the same bytes, and what happens when somebody stops it, leaves, or hands it nonsense.
+steps_test.py anima|klein GPU_STEPS WHOLE_PICTURE_PROGRAM ROWS_FILE DECODER TEXT.f32 FOLDER [STEPS]"""
+import json, os, select, struct, subprocess, sys, time
+import numpy as np
+
+kind, new, old, model, decoder, text, tmp = sys.argv[1:8]
+steps = int(sys.argv[8]) if len(sys.argv) > 8 else 2
+anima = kind == 'anima'
+channels, cell, parts, size = (16, 2, 2, (512, 1024)) if anima else (128, 1, 5, (512, 7680))
+common = ['type=int8f32', 'prio=normal', f'model={model}', 'sum=0.0625', f'parts={parts}']
+os.makedirs(tmp, exist_ok=True)
+words = np.fromfile(text, '<f4').reshape(size)
+other = words[::-1].copy()
+failed = []
+def check(ok, what):
+    print('ok    ' if ok else 'FAILED', what, flush=True)
+    if not ok: failed.append(what)
+
+def noise(side): return np.random.default_rng(side).standard_normal((channels, side * cell, side * cell)).astype('<f4')
+def safetensors(path, parts):
+    head, at = {}, 0
+    for n, v in parts.items():
+        head[n] = {'dtype': 'F32', 'shape': list(v.shape), 'data_offsets': [at, at + v.nbytes]}; at += v.nbytes
+    h = json.dumps(head).encode(); h += b' ' * (-len(h) % 8)
+    with open(path, 'wb') as f: f.write(struct.pack('<Q', len(h)) + h + b''.join(v.tobytes() for v in parts.values()))
+
+f = np.float32
+def times(tokens):
+    """The same sums as in the programs, in the same 32 bits."""
+    if anima:
+        at = []
+        for i in range(10):
+            u = (f(999) - f(999) / f(9) * f(i) + f(1)) / f(1000)
+            at.append(f(3) * u / (f(1) + f(2) * u))
+        return at + [f(0)]
+    import ctypes, ctypes.util
+    m = ctypes.CDLL(ctypes.util.find_library('m')); m.expf.restype, m.expf.argtypes = ctypes.c_float, [ctypes.c_float]
+    many, few = f(0.00016927) * f(tokens) + f(0.45666666), f(8.73809524e-05) * f(tokens) + f(1.89833333)
+    a = (many - few) / f(190); mu = a * f(steps) + (many - f(200) * a); e = f(m.expf(mu))
+    return [f(1)] + [e / (e + (f(1) / (f(1) - f(i) / f(steps)) - f(1))) for i in range(1, steps)] + [f(0)]
+
+class Program:
+    def __init__(self, name, *more):
+        self.log, self.have = f'{tmp}/{name}.log', b''
+        self.p = subprocess.Popen([new, *common, *more], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(self.log, 'w'))
+    def say(self, line): self.p.stdin.write(line.encode() + b'\n'); self.p.stdin.flush()
+    def line(self, seconds):
+        end = time.time() + seconds
+        while b'\n' not in self.have:
+            if not select.select([self.p.stdout], [], [], max(0, end - time.time()))[0]: return 'nothing in time'
+            b = os.read(self.p.stdout.fileno(), 4096)
+            if not b: return 'closed'
+            self.have += b
+        l, self.have = self.have.split(b'\n', 1)
+        return l.decode()
+    def hand(self, z, t, txt):
+        d = f'{tmp}/call'; os.makedirs(d, exist_ok=True)
+        z.tofile(f'{d}/x.f32'); np.array([t], '<f4').tofile(f'{d}/t.f32'); txt.tofile(f'{d}/text.f32')
+        open(f'{d}/x.shape', 'w').write(f'{z.shape[2]} {z.shape[1]} {z.shape[0]}\n')
+        open(f'{d}/out.f32', 'w').write('old')  # an answer of the step before must not be taken for this one's
+        return d
+    def step(self, z, t, txt):
+        d = self.hand(z, t, txt); self.say('dit ' + d); a = self.line(3000)
+        if not a.startswith('done '): print(open(self.log).read()[-3000:]); sys.exit(f'FAILED: the answer is "{a}"')
+        v = np.fromfile(f'{d}/out.f32', '<f4')
+        return v.reshape(z.shape)
+    def answers(self): return sum(l.startswith('output:') for l in open(self.log))
+    def gone(self, seconds):
+        try: return self.p.wait(seconds)
+        except subprocess.TimeoutExpired: self.p.kill(); return 'still there'
+
+side = 16
+z0 = noise(side)
+safetensors(f'{tmp}/words.st', {'noise': z0, 'text': words})
+png = ['seconds=6000', f'words={tmp}/words.st', f'decoder={decoder}', f'png={tmp}/old.png', f'save={tmp}/old.f32', f'tokens={side * side}', f'swap={tmp}/old.bin']
+run = [old, 'picture', *common, *png, 'steps=10', f'stop={steps}'] if anima else [old, *common, *png, f'steps={steps}']
+t0 = time.time()
+r = subprocess.run(run, stdout=open(f'{tmp}/old.log', 'w'), stderr=subprocess.STDOUT)
+if r.returncode: print(open(f'{tmp}/old.log').read()[-3000:]); sys.exit('FAILED: the whole picture program')
+whole = np.fromfile(f'{tmp}/old.f32', '<f4').reshape(z0.shape)
+print(f'the whole picture program: {steps} steps, {time.time() - t0:.0f} s', flush=True)
+
+a = Program('first', f'store={tmp}/ready.bin', 'seconds=3000')
+check(a.line(60) == 'ready', 'it says that it can be asked')
+at, z, first = times(side * side), z0.copy(), None
+for i in range(steps):
+    v = a.step(z, at[i], words)
+    if first is None: first = v
+    z = z + (at[i + 1] - at[i]) * v
+off = np.abs(z - whole).max()
+check(z.tobytes() == whole.tobytes(), f'{steps} steps, asked for one by one: the bytes of the whole picture program (at most {off:.1e} apart)')
+
+before = a.answers(); d = a.hand(z0, at[0], words); a.say('dit ' + d)
+while a.answers() == before and a.p.poll() is None: time.sleep(.05)
+t0 = time.time(); a.say('stop'); said = a.line(3000)
+check(said == 'stopped' and a.answers() - before < parts, f'stopped in the middle of a step: "{said}" after {time.time() - t0:.1f} s, {a.answers() - before} of {parts} parts done')
+check(not os.path.exists(f'{d}/out.f32'), 'a stopped step leaves no answer, and not the old one either')
+check(a.step(z0, at[0], words).tobytes() == first.tobytes(), 'the step after a stopped one: the same bytes as the first time')
+a.say('stop')  # comes when nothing runs
+b = a.step(z0, at[0], other)
+check(b.tobytes() != first.tobytes(), 'other words, another answer')
+check(a.step(z0, at[0], words).tobytes() == first.tobytes(), 'the first words again: the first answer again, and a late "stop" changed nothing')
+big = a.step(noise(20), at[0], words)
+check(big.shape[1] == 20 * cell and np.isfinite(big).all(), 'another size')
+check(a.step(z0, at[0], words).tobytes() == first.tobytes(), 'the first size again: the first answer again')
+d = a.hand(z0, at[0], words); a.say('dit ' + d); time.sleep(1); t0 = time.time(); a.p.stdin.close(); code = a.gone(60)
+check(code == 0 and time.time() - t0 < 10, f'nobody asks any more in the middle of a step: gone after {time.time() - t0:.1f} s, exit {code}')
+
+c = Program('second', f'store={tmp}/ready.bin'); c.line(60)
+check(c.step(z0, at[0], other).tobytes() == b.tobytes(), 'a new start from the stored weights, with the other words first: the same bytes')
+check('store: written' not in open(c.log).read(), 'and the store was not written again')
+c.say('quit'); check(c.gone(20) == 0, '"quit" ends it')
+
+def spoil(name, change, want):
+    p = Program(name, f'store={tmp}/ready.bin'); p.line(60)
+    d = p.hand(z0, at[0], words); change(d); p.say('dit ' + d); said = p.line(600); code = p.gone(20)
+    check(said.startswith(want) and code not in (0, 'still there') and not os.path.exists(f'{d}/out.f32'), f'{name}: "{said}", exit {code}')
+def cut(d): os.truncate(f'{d}/x.f32', z0.nbytes - 4)
+def bad(d): y = z0.copy(); y[0, 0, 0] = np.nan; y.tofile(f'{d}/x.f32')
+spoil('a latent that is cut short', cut, 'error input')
+spoil('a latent with a number that is none', bad, 'error input')
+spoil('words that are missing', lambda d: os.remove(f'{d}/text.f32'), 'error input')
+spoil('a shape the model does not have', lambda d: open(f'{d}/x.shape', 'w').write('32 32 4\n'), 'error size')
+def unknown():
+    p = Program('unknown'); p.line(60); p.say('draw'); said = p.line(20); check(said.startswith('error asked') and p.gone(20) != 0, f'a line it does not know: "{said}"')
+unknown()
+p = Program('slow', f'store={tmp}/ready.bin', 'seconds=2'); p.line(60); time.sleep(4); p.say('dit ' + p.hand(z0, at[0], words)); said = p.line(60)
+check(said.startswith('error time') and p.gone(20) == 4, f'a step over its time, after a wait that did not count: "{said}"')
+p = subprocess.run([new, *common[:2], f'model={decoder}'], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+check(p.stdout.startswith('error weights') and p.returncode != 0, f'a file of another model: "{p.stdout.strip()}"')
+print(f'{len(failed)} failed')
+sys.exit(1 if failed else 0)

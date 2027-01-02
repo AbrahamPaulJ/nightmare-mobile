@@ -358,6 +358,7 @@ class Kernels {
 // One part of a model on the GPU: how layers, weights, norms, attention and a pass work is here; which layers there are is the family's (anima.h).
 class Gpu {
  public:
+  int words = 0;  // which words are in it, for a program that changes them
   Gpu(md::cl::Environment* env, const Options& o, Swap* swap = nullptr, int part = 0) : swap_(swap), part_(part), env_(env), o_(o), info_(env->GetDevicePtr()->GetInfo()) {
     create_.precision = o.F32() ? md::CalculationsPrecision::kF32 : o.sum32 ? md::CalculationsPrecision::kF32F16 : md::CalculationsPrecision::kF16;
     create_.storage_type = md::cl::GetFastestStorageType(info_);
@@ -396,7 +397,7 @@ class Gpu {
   // 2048 x 127 x its scale; and the scales alone, multiplied by 4096. The scales run from 5e-6 to 2e-4 around 6.1e-5, the smallest normal half.
   static constexpr int kProof = 2048;
   static float ProofScale(int row) { return static_cast<float>(5e-6 * std::pow(40.0, row / (kProof - 1.0))); }
-  void Proof(int tokens) {
+  int Proof(int tokens) {  // how many rows came out wrong
     std::vector<float> scales(kProof);
     for (int i = 0; i < kProof; ++i) scales[i] = ProofScale(i);
     TH x = Input(BHWC(1, 1, tokens, kProof), Vec1(static_cast<size_t>(tokens) * kProof)), y = Input(BHWC(1, 1, 1, kProof), scales);
@@ -413,7 +414,7 @@ class Gpu {
     for (int i = 0; i < kProof; ++i) {
       if (a[i] == 0) ++gone_a, top_a = scales[i];
       else off = std::max(off, std::fabs(a[i] / (kProof * 127 * scales[i]) - 1));
-      if (scales[i] >= kLeastScale && std::fabs(a[i] / (kProof * 127 * scales[i]) - 1) > 0.02f) ++lost;
+      if (scales[i] >= kLeastScale && !(std::fabs(a[i] / (kProof * 127 * scales[i]) - 1) <= 0.02f)) ++lost;  // so that "not a number" counts
       if (c[i] == 0) ++gone_c, top_c = scales[i];
       const bool near = std::fabs(scales[i] - 6.1035e-5f) < 1.5e-7f;
       if (near || i % 200 == 0) Say("  scale %.3e: the layer's row gives %.3f of what it should, the scale alone %.3f", scales[i], a[i] / (kProof * 127 * scales[i]), c[i] / (4096 * scales[i]));
@@ -422,6 +423,7 @@ class Gpu {
     Say("scales alone that are 0: %d, the largest %.4e", gone_c, top_c);
     // The model's rows never go under kLeastScale (lift=1), so only what is lost from there on spoils a picture.
     Say("the small numbers over %d tokens are %s: %d rows of a size the model uses came out wrong", tokens, lost ? "WRONG" : "RIGHT", lost);
+    return lost;
   }
   static std::vector<float> Vec1(size_t n) { return std::vector<float>(n, 1.0f); }
 
@@ -554,6 +556,7 @@ class Gpu {
     external_ += d.GetMemorySizeInBytes();
     create_.external_immutable_tensors[h.id] = tensors_.back().get();
   }
+  size_t Inputs() const { return tensors_.size(); }  // the place of what comes next
   // New numbers in an input that is already bound: the next step's latent and time.
   void Refill(size_t input, const TH& h, const std::vector<float>& v) {
     md::TensorFloat32 t;
@@ -786,11 +789,13 @@ std::string KernelsKey(const md::cl::Environment& env) { return Plain("1; ML Dri
 
 // One step with the model in parts. With a swap file every part keeps its kernels and only the weights change; without one each part is loaded, run and taken off
 // the GPU before the next. x goes in as what the first part takes, each part's answer goes to the next one, and the last one's stays in x.
+// `stop` is asked between two parts: true ends the step there, and the answer is -1.
 template <typename Model>
 double InParts(md::cl::Environment* env, const Options& o, int units, Swap* swap, std::vector<std::unique_ptr<Model>>* kept, std::vector<float>* x,
-               const std::function<void(Model&, int, int)>& load, const std::function<void(Model&)>& next) {
+               const std::function<void(Model&, int, int)>& load, const std::function<void(Model&)>& next, const std::function<bool()>& stop = nullptr) {
   double ms = 0;
   for (int k = 0; k < o.parts; ++k) {
+    if (stop && stop()) return -1;
     std::unique_ptr<Model> once;
     if (!swap || static_cast<int>(kept->size()) == k) {
       auto part = std::make_unique<Model>(env, o, swap, k);

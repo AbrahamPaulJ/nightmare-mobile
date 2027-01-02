@@ -73,6 +73,7 @@ class AnimaGpu : public Gpu {
     const int n = o_.tokens;
     from_ = from;
     TH x = Input(BHWC(1, 1, n, o_.real && from == 0 ? 68 : kDim), in.x), text = Input(BHWC(1, 1, kTextTokens, kText), in.text);
+    text_in_ = text;
     TH t = Input(BHWC(1, 1, 1, kDim), in.t), temb;
     x_in_ = x, t_in_ = t;  // the first and the third input
     cos_ = Input(BHWC(1, 1, n, kHead / 2), rope.c);
@@ -119,6 +120,7 @@ class AnimaGpu : public Gpu {
     Refill(0, x_in_, x);
     Refill(2, t_in_, t);
   }
+  void Words(const std::vector<float>& text) { Refill(1, text_in_, text); }
 
  private:
   TH AdaNorm(const std::string& p, const TH& x, const TH& act, const TH& temb, TH* gate) {
@@ -133,7 +135,7 @@ class AnimaGpu : public Gpu {
     TH v = Watch("value", R("qkv", Linear(p + ".v", context, kDim)));
     return Watch("attention out", R("att", Linear(p + ".o", Attend(p + ".qn", p + ".kn", q, k, v, rope), kDim)));
   }
-  TH x_in_, t_in_;
+  TH x_in_, t_in_, text_in_;
 };
 
 // ---------------------------------------------------------------- the same block on the CPU, in 32 bit

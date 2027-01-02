@@ -4,6 +4,7 @@
 #include <sys/system_properties.h>
 #endif
 #include <fcntl.h>
+#include <poll.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
 
@@ -71,10 +72,21 @@ void Say(const char* f, ...) {
   printf("\n");
   fflush(stdout);
 }
+// For a program that answers another one line by line (gpu_steps.cc): where the answers go. Everything that is said goes to the log then.
+int g_answer = -1;
+void Answer(const std::string& line) {
+  const std::string l = line + "\n";
+  for (size_t done = 0; g_answer >= 0 && done < l.size();) {
+    const ssize_t n = write(g_answer, l.data() + done, l.size() - done);
+    if (n <= 0) return;
+    done += n;
+  }
+}
 // Exit codes: 2 something could not be built, 3 memory, 4 time, 5 not run for lack of memory, 6 the GPU failed while working.
 bool g_working = false;
 [[noreturn]] void Stop(const char* what, const std::string& why) {
   Say("STOPPED %s: %s", what, why.c_str());
+  Answer(std::string("error ") + what + ": " + why);
   _exit(g_working ? 6 : 2);
 }
 #define MUST(x)                                             \
@@ -88,7 +100,10 @@ T Get(absl::StatusOr<T> v, const char* what) {
   return *std::move(v);
 }
 double Ms(Clock::time_point a) { return std::chrono::duration<double, std::milli>(Clock::now() - a).count(); }
-double LeftMs() { return g_max_seconds * 1000 - Ms(g_start); }
+// The time limit counts from the start, or from the last thing that was asked for; while nothing is asked for it does not run.
+std::atomic<double> g_since{0};
+std::atomic<bool> g_idle{false};
+double LeftMs() { return g_idle ? 1e12 : g_max_seconds * 1000 - (Ms(g_start) - g_since); }
 
 long ProcMb(const char* file, const char* key) {
   FILE* f = fopen(file, "r");
@@ -107,22 +122,31 @@ long ProcMb(const char* file, const char* key) {
 
 // Watches free memory and the clock on its own thread, and ends the program itself when either runs out.
 std::atomic<long> g_min_free{1 << 30};
-void Guard() {
-  std::thread([] {
+// `asker`: the program that asks is at the other end of the input, and when it is gone nobody waits for an answer.
+void Guard(bool asker = false) {
+  std::thread([asker] {
     for (int blind = 0;;) {
+      pollfd in = {0, 0, 0};
+      if (asker && poll(&in, 1, 0) > 0 && (in.revents & (POLLHUP | POLLERR))) {
+        Say("nobody is asking any more");
+        _exit(0);
+      }
       const long mb = ProcMb("/proc/meminfo", "MemAvailable:");
       if (mb >= 0 && mb < g_min_free) g_min_free = mb;
       blind = mb < 0 ? blind + 1 : 0;
       if (blind > 20) {
         Say("STOPPED: the free memory cannot be read any more");
+        Answer("error memory: it cannot be read");
         _exit(3);
       }
       if (mb >= 0 && mb < g_floor_mb) {
         Say("STOPPED: only %ld MB of memory left", mb);
+        Answer("error memory: only " + std::to_string(mb) + " MB left");
         _exit(3);
       }
       if (LeftMs() < 0) {
         Say("STOPPED: %.0f seconds are over", g_max_seconds);
+        Answer("error time: " + std::to_string(static_cast<int>(g_max_seconds)) + " seconds are over");
         _exit(4);
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -232,7 +256,7 @@ double SnrDb(const Vec& want, const Vec& got, const Vec& in) {
   return 10 * std::log10(s / std::max(e, 1e-30));
 }
 
-void Looks(const Vec& v) {
+bool Looks(const Vec& v) {
   size_t bad = 0, zero = 0;
   double s = 0;
   for (float x : v) {
@@ -245,6 +269,7 @@ void Looks(const Vec& v) {
   }
   Say("output: %zu values, %zu not finite, %zu zero, size %.3f: %s", v.size(), bad, zero, std::sqrt(s / v.size()),
       bad == 0 && zero < v.size() / 2 ? "ok" : "BAD");
+  return bad == 0 && zero < v.size() / 2;
 }
 
 std::string Prop(const char* k) {
