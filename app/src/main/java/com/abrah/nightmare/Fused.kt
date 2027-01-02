@@ -2940,7 +2940,7 @@ class SdSampler(
         ModelCatalog.byId(p["model"].orEmpty())?.takeIf { BackendProcess.launchedGpuSteps && BackendProcess.isRunning && GpuSteps.wants(it) }?.let { m ->
             val free = ErrorReport.availableRamBytes()
             if (free in 1 until GpuSteps.MIN_FREE_RAM) throw IllegalStateException(
-                ctx.text(R.string.gpu_steps_memory, "%1\$s needs %2\$s GB of free memory on this phone and %3\$s GB is free. Close other apps and try again",
+                ctx.text(R.string.gpu_steps_memory, "%1\$s needs %2\$s GB of free memory on this phone and %3\$s GB is free. Close other apps or restart the phone, then try again",
                     m.label, BackendProcess.freeGb(GpuSteps.MIN_FREE_RAM), BackendProcess.freeGb(free))
             )
         }

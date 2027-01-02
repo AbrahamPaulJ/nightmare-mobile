@@ -370,6 +370,13 @@ class GpuStepsTest {
         assertFalse(GpuSteps.says(ctx, ctx.getString(R.string.gpu_steps_driver)))
     }
 
+    /** Measured 2027-01-02: 1.1 to 1.3 GB a picture, engine included, in four parts. ⚠ The limit, the line and the parts belong together. */
+    @Test fun `the program works in quarters and stops itself before Android closes apps`() {
+        val args = GpuSteps.env(ctx, turbo, tmp.root)["NM_GPU_ARGS"]!!.split("|")
+        assertTrue(args.toString(), "parts=4" in args && "floor=900" in args)
+        assertEquals(1_300_000_000.0, GpuSteps.MIN_FREE_RAM - 900.0 * (1 shl 20), 50_000_000.0)
+    }
+
     /** ⚠ "Run again" in an error starts the Run once more by itself: short of memory it met the same refusal. */
     @Test fun `short of memory the Run is not repeated by itself`() = assertFalse("Run again" in ctx.getString(R.string.gpu_steps_memory))
 

@@ -71,8 +71,18 @@ object GpuSteps {
     private fun kernels(context: Context, id: String) = File(File(context.filesDir, "gpu-kernels"), "$id.bin")
     internal const val STORE_BYTES = 1_945_539_426L
 
-    /** What a picture at 512x512 needs free when it starts, also with the engine up: the program loads the model for each one (an 8 GB phone, 2027-01-02: 2.65 GB was enough, 1.3 GB stayed). */
-    internal const val MIN_FREE_RAM = 2_650_000_000L
+    /**
+     * What a picture at 512x512 needs free when it starts, also with the engine up: the program loads the model for each one. What it takes, and [FLOOR_MB].
+     * ⚠ The number of the phone that needs least (an 8 GB one of 2021, 2027-01-02). Other chips may need more, and then the program stops itself
+     * and says so; a limit that is too high would refuse pictures that come. ⚠ Android's own number is the right one: closing ten apps gave 0.2 GB.
+     */
+    internal const val MIN_FREE_RAM = 2_200_000_000L
+
+    /** Where the program stops itself. Android begins to close apps at about 750. ⚠ The program takes no lower one than 900. */
+    private const val FLOOR_MB = 900
+
+    /** ⭐ A quarter of the model on the GPU at a time: 0.2 GB less than halves, in the same time, with the same numbers. 7 gain nothing more, 14 need more again. */
+    private const val PARTS = 4
 
     /** ⚠ A test's answer, and `nightmare-gpu-steps.txt` on a phone of ours: a Snapdragon takes the route too. */
     @Volatile
@@ -472,7 +482,7 @@ object GpuSteps {
     private const val STEP_SECONDS = 840
 
     private fun args(context: Context, id: String, model: File): List<String> = listOfNotNull(
-        "model=${File(model, ROWS).absolutePath}", "type=int8", "lift=1", "sum32=1", "sum=0.0625", "parts=2", "floor=1024", "seconds=$STEP_SECONDS",
+        "model=${File(model, ROWS).absolutePath}", "type=int8", "lift=1", "sum32=1", "sum=0.0625", "parts=$PARTS", "floor=$FLOOR_MB", "seconds=$STEP_SECONDS",
         "store=${File(model, STORE).absolutePath}", "kernels=${kernels(context, id).apply { parentFile?.mkdirs() }.absolutePath}",
         "i8conv=0".takeIf { verdict == Verdict.PLAIN },
     )
