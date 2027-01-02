@@ -43,6 +43,9 @@ object LoraLibrary {
 
             /** ⭐ [of], but an Anima 2.9B model ([ModelSpec.anima29]) takes the 2.9B's LoRAs. */
             fun of(spec: ModelSpec?): Base? = if (spec?.anima29 == true) ANIMA29 else of(spec?.family)
+
+            /** ⭐ Every base whose LoRAs work on a node that takes [base]'s, its own first: a 2.9B takes the 2B's too ([LoraAnima29]). */
+            fun takenBy(base: Base?): List<Base> = if (base == ANIMA29) listOf(ANIMA29, ANIMA) else listOfNotNull(base)
         }
     }
 

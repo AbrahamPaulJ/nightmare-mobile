@@ -267,7 +267,8 @@ fun LoraPickerContent(
     var query by remember { mutableStateOf("") }
     var favourites by remember { mutableStateOf(com.abrah.nightmare.LoraLibrary.favourites(ctx)) }
     val uses = remember { com.abrah.nightmare.LoraLibrary.uses(ctx) }
-    val bases = items.map { it.base }.distinct().sortedBy { if (it == nodeBase) -1 else it.ordinal }
+    val fits = com.abrah.nightmare.LoraLibrary.Base.takenBy(nodeBase)
+    val bases = items.map { it.base }.distinct().sortedBy { b -> fits.indexOf(b).let { if (it >= 0) it - fits.size else b.ordinal } }
     val arranged = com.abrah.nightmare.LoraLibrary.arrange(items, sort, base, query, favourites, uses)
     val installedNames = items.map { it.name }.toSet()
     val rows = chosen.map { it.name }.distinct() + arranged.map { it.name }.filter { name -> chosen.none { it.name == name } }

@@ -699,7 +699,7 @@ data class ModelSpec(
     val ownLoraOlder: String? = null,
     /**
      * ⭐ Anima 2.9B (40 blocks), built-in or imported ([CustomModels.ANIMA29_MARK]): its LoRAs are filed apart from
-     * Anima 2B's ([LoraLibrary.Base.ANIMA29], Telegram #8323, 2026-11-20: 2B LoRAs do not all work on it).
+     * Anima 2B's ([LoraLibrary.Base.ANIMA29], Telegram #8323); one of the 2B's has its blocks moved for it ([LoraAnima29]).
      */
     val anima29: Boolean = false,
     /** ⭐ INT8 can make this model faster ([DitWeights]): false for an import whose DiT is 16-bit or a K-quant. */

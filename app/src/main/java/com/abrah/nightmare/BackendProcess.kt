@@ -580,8 +580,14 @@ object BackendProcess {
         val key = launchedKey ?: return picked
         val ctx = appContext ?: return picked
         val spec = ModelCatalog.byId(key.model) ?: return picked
-        return MossSpeed.sent(spec, spec.dir(ctx), cfg, picked, launchedHexMoss, ownLoraWeight())
+        return MossSpeed.sent(spec, spec.dir(ctx), cfg, lorasFitted(ctx, spec, launchedHexAnima, picked), launchedHexMoss, ownLoraWeight())
     }
+
+    /** ⭐ GitHub #261: [picked] as [spec] needs them, an Anima 2B LoRA's blocks moved for a 2.9B ([LoraAnima29]). [hex]: the 8 Gen 1 route runs it. */
+    internal fun lorasFitted(ctx: Context, spec: ModelSpec, hex: Boolean, picked: List<Pair<String, Double>>): List<Pair<String, Double>> =
+        LoraAnima29.fit(picked, spec.anima29 && !hex, ctx.cacheDir, LoraLibrary.baseOverrides(ctx)).also { fitted ->
+            for ((was, now) in picked.zip(fitted)) if (was.first != now.first) Log.i("Backend", "${java.io.File(was.first).name}: an Anima 2B LoRA, its blocks moved for ${spec.id}")
+        }
 
     /** ⭐ [LoraLibrary.rewriting], for a caller with no context of its own. */
     fun <T> rewritingLora(f: java.io.File, block: () -> T): T = LoraLibrary.rewriting(appContext, f, block)
