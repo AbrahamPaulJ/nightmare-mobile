@@ -44,7 +44,7 @@ class ResultsFilterStaysTest {
 
     private val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
 
-    private fun show(filter: ResultFilter, favourites: Boolean) {
+    private fun show(filter: ResultFilter, favourites: Boolean, selected: Set<String> = emptySet()) {
         val results = (0 until 6).map { Result(id = "r$it", savedAt = 100L - it, seed = "$it", model = null, prompt = "picture $it", width = 64, height = 64, favourite = it == 2) }
         val thumb = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF3A6EA5.toInt()) }.asImageBitmap()
         val state = mutableStateOf(filter)
@@ -53,7 +53,7 @@ class ResultsFilterStaysTest {
             NightmareTheme(darkTheme = true) {
                 ResultsScreen(
                     groups = results.map { ResultGroup(null, listOf(it)) }, results = results, thumbnailFor = { thumb },
-                    onOpenFlow = {}, onView = { _, _ -> }, onDelete = {}, onDiskBytes = 0, favouritesOnly = favs, onFavouritesOnly = { favs = it },
+                    onOpenFlow = {}, onView = { _, _ -> }, onDelete = {}, onDiskBytes = 0, favouritesOnly = favs, onFavouritesOnly = { favs = it }, selected = selected,
                     tagsOf = { ResultTags(emptySet(), it.prompt.orEmpty(), it.prompt.orEmpty()) }, filterState = state,
                 )
             }
@@ -84,6 +84,10 @@ class ResultsFilterStaysTest {
     @Test @Config(qualifiers = "w780dp-h360dp-xhdpi") fun looksSideways() { show(ResultFilter(prompt = "picture 2"), false); shot("results-hidden-sideways") }
 
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun looksWithNothingLeft() { show(ResultFilter(prompt = "nothing"), false); shot("results-hidden-empty-320") }
+
+    @Test @Config(qualifiers = "ru-w320dp-h640dp-xhdpi") fun looksWhileSelecting() { show(ResultFilter(prompt = "picture 2"), false, setOf("r2")); shot("results-hidden-selecting-320-ru") }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun looksWhileSelectingUpright() { show(ResultFilter(prompt = "picture 2"), false, setOf("r2")); shot("results-hidden-selecting") }
 
     private fun shot(name: String) = rule.onRoot().captureRoboImage(goldenPath(this, name))
 

@@ -122,7 +122,7 @@ class LookKeeper(
                                 ?: if (key in binned) null else p.keepNew()
                         } ?: continue
                         // ⚠ Binned while its item was being written: that item goes too, unless it was opened from Results.
-                        if (key in binned) { if (!keeps(r.id)) store.delete(r.id) } else items[key] = r.id
+                        if (key in binned) { if (!keeps(r.id)) withContext(Dispatchers.IO) { store.deleteAutosaved(r.id) } } else items[key] = r.id
                         written(r)
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e

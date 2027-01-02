@@ -124,7 +124,7 @@ data class Result(
     val triangles: Int? = null,
     /**
      * ⭐ Its own details would not open ([ResultsStore.listed]): only the files beside them are known. ⚠ [auto] is false then, so
-     * nothing but the person's own bin ever deletes it.
+     * nothing but the bin in Results ever deletes it ([ResultsStore.deleteAutosaved] refuses it).
      */
     val detailsUnread: Boolean = false,
 ) {
@@ -828,7 +828,7 @@ class ResultsStore(
         val f = meta(id)
         if (!f.isFile) return null
         return try {
-            val j = JSONObject(f.readText())
+            val j = JSONObject(KeptDetails.open(f))
             val loaded = workflowFromJson(j.getString("flow"))
             // ⚠ A sweep's picture kept up to 1.6.493 has the sweep still armed in its flow: Run on it drew all of them again.
             val swept = !j.isNull("batchId") || j.optString("batchLabel").isNotEmpty()
@@ -896,6 +896,18 @@ class ResultsStore(
         glb(id).delete()
         log(id).delete()
         for (f in listOf(nextPng(id), nextMeta(id))) f.delete()
+    }
+
+    /**
+     * ⭐⭐ What a bin on the CANVAS deletes: the item only if its own file says autosave made it and nobody starred or kept it.
+     * ⚠⚠ Never by the list on screen: that one is older than the file while a reading fails or waits, and a picture starred a moment
+     * ago went with the node's. ⚠ Details that will not open are a no. True when it was deleted.
+     */
+    fun deleteAutosaved(id: String): Boolean = synchronized(KEEP_LOCK) {
+        val j = try { JSONObject(KeptDetails.open(meta(id))) } catch (e: Exception) { return false }
+        if (!j.optBoolean("auto", false) || j.optBoolean("favourite", false)) return false
+        delete(id)
+        true
     }
 
     /** Bytes on disk, for a line that tells the user what this is costing. */

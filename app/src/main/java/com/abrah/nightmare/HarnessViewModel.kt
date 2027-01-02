@@ -4053,7 +4053,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun dropChatPicture(p: com.abrah.nightmare.agent.ChatItem.Picture) {
         val id = p.image ?: return
-        kept.filter { it.auto && !it.favourite && it.id !in fromResults && it.imageId == id }.map { it.id }.takeIf { it.isNotEmpty() }?.let(::dropResults)
+        kept.filter { it.auto && !it.favourite && it.id !in fromResults && it.imageId == id }.map { it.id }.takeIf { it.isNotEmpty() }?.let { dropResults(it, autosaved = true) }
         agent.remove(id)
     }
 
@@ -10332,7 +10332,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val made = canvas.previews[nodeId]?.first ?: canvas.rendered[nodeId]
         val dropped = kept.filter { it.auto && !it.favourite && it.id !in fromResults && it.imageId == made }
         if (dropped.isNotEmpty()) {
-            dropResults(dropped.map { it.id })
+            dropResults(dropped.map { it.id }, autosaved = true)
         }
         canvas = canvas.copy(
             // ⚠ The received picture IS the node's output now. Nothing else
@@ -10387,7 +10387,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         val dropped = kept.filter { it.auto && !it.favourite && it.id !in fromResults && (it.imageId in shownIds || it.id in items) }
         if (dropped.isNotEmpty()) {
-            dropResults(dropped.map { it.id })
+            dropResults(dropped.map { it.id }, autosaved = true)
         }
         canvas = canvas.copy(
             previews = canvas.previews.filterKeys { !downstream(it) },
@@ -10695,6 +10695,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         fullImages.remove(id); fullBudget.remove(id)
         unreadable.remove(id)
         resultTagCache.remove(id)
+        tagsUnread.remove(id)
     }
 
     /**
@@ -10730,6 +10731,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     thumbLoading.remove(id)
                     val bmp = got.getOrNull()
                     if (bmp != null) {
+                        unreadable.remove(id)
                         // ⚠ Bounded like [fullImages]: unbounded, a long scroll of a
                         // big library pinned hundreds of MB the model needed.
                         thumbOrder.addLast(id)
@@ -10785,33 +10787,34 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * ⭐ Audit V2-10: the folder is read on IO (one JSON per result, on every star, keep and delete) and shown on Main.
      * Returns with [kept] at least as new as this call: a caller that reads [kept] next waits here.
+     * ⚠ What could not be read is asked for again up to [tries] times, a second apart, and nobody waits for that: what CAN be shown is.
      */
-    internal suspend fun refreshResultsNow() {
+    internal suspend fun refreshResultsNow(tries: Int = 2) {
         val turn = ++resultsAsked
+        resultsAgain?.cancel()
         // ⚠ ONE listing: `grouped()` used to list and parse every result's JSON a second time.
-        // ⚠ A listing that fails is not an empty folder: the old list stays on screen and the folder is asked again.
-        suspend fun listing() = withContext(Dispatchers.IO) { runCatching { results.listed() to results.bytes() } }
-        var read = listing()
-        for (again in 1..2) {
-            // ⚠ An item whose own details would not open is asked for again too, but not at every later reading: that one may stay so.
-            val whole = read.getOrNull()?.first?.none { it.detailsUnread && it.id !in neverOpened } ?: false
-            if (whole || turn < resultsShown) break
-            kotlinx.coroutines.delay(1_000)
-            read = listing()
-        }
+        val read = withContext(Dispatchers.IO) { runCatching { results.listed() to results.bytes() } }
         // ⚠ An older read landing late must not undo a newer one. Not "only the newest", as [refreshModels]: a caller
         // waiting for its own item would then return before anything showed it.
         if (turn < resultsShown) return
+        // ⚠ A listing that fails is not an empty folder: the old list stays on screen.
         val (all, bytes) = read.getOrElse { why ->
+            listBehind = true
+            if (tries > 0) { readAgain(tries - 1); return }
             say("results: ${why.message ?: why.javaClass.simpleName}", bad = true)
-            if (kept.isEmpty()) failed(com.abrah.nightmare.ui.Failure.RESULTS, text(R.string.results_not_read), why)
+            ErrorReport.record(why)
+            resultsFailed = true
             return
         }
-        worked(com.abrah.nightmare.ui.Failure.RESULTS)
+        resultsFailed = false
         resultsShown = turn
-        neverOpened = all.filter { it.detailsUnread }.mapTo(HashSet()) { it.id }
+        val shut = all.filter { it.detailsUnread }.mapTo(HashSet()) { it.id }
+        listBehind = shut.any { it !in neverOpened }
+        // ⚠ Not at every later reading: a file that is broken for good would cost three of each.
+        if (tries > 0 && shut.any { it !in neverOpened }) readAgain(tries - 1) else neverOpened = shut
         // ⭐ What was known of such an item before is still true; with nothing known it stays as its picture alone.
-        val before = if (neverOpened.isEmpty()) emptyMap() else kept.associateBy { it.id }
+        val before = if (shut.isEmpty()) emptyMap() else kept.associateBy { it.id }
+        if (tagsUnread.isNotEmpty()) { tagsUnread.clear(); tagsTurn++ }
         showResults(all.filter { it.id !in goingResults }.map { if (it.detailsUnread) before[it.id] ?: it else it })
         keptBytes = bytes
         resultsRead = true
@@ -10832,6 +10835,24 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun readAgain(tries: Int) {
+        resultsAgain = viewModelScope.launch {
+            kotlinx.coroutines.delay(1_000)
+            // ⚠ Let go of first: the reading stops a waiting one, and this is the one it would stop.
+            resultsAgain = null
+            refreshResultsNow(tries)
+        }
+    }
+
+    private var resultsAgain: kotlinx.coroutines.Job? = null
+
+    /** ⚠ The last reading failed, or held an item it could not open: [kept] says nothing about what was saved ([settleBatch]). */
+    private var listBehind = false
+
+    /** ⭐ The last reading failed for good: with nothing to show, the page says so and not "Loading". */
+    var resultsFailed by mutableStateOf(false)
+        private set
+
     private var resultsAsked = 0
     private var resultsShown = 0
 
@@ -10845,16 +10866,27 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⚠ Main thread only: results whose files are being deleted, which a listing under way may still hold. */
     private val goingResults = mutableSetOf<String>()
 
-    /** ⭐ Results leave the screen NOW; their files go on IO. */
-    private fun dropResults(ids: Collection<String>) {
+    /**
+     * ⭐ Results leave the screen NOW; their files go on IO. ⚠ [autosaved]: a bin on the canvas, which takes only what autosave made.
+     * The item's file has the last word ([com.abrah.nightmare.canvas.ResultsStore.deleteAutosaved]), and one it refused is shown again.
+     */
+    private fun dropResults(ids: Collection<String>, autosaved: Boolean = false) {
         if (ids.isEmpty()) return
         val gone = ids.toSet()
         goingResults += gone
         gone.forEach(::forgetCached)
+        val were = kept.filter { it.id in gone }
         showResults(kept.filter { it.id !in gone })
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { gone.forEach { runCatching { results.delete(it) } } }
-            goingResults -= gone
+            val left = withContext(Dispatchers.IO) {
+                gone.forEach { runCatching { if (autosaved) results.deleteAutosaved(it) else results.delete(it) } }
+                gone.filter { results.imageFile(it).isFile }.toSet()
+            }
+            // ⚠ Only what is still there: a listing begun before the delete may land after it, and it holds the deleted ones.
+            goingResults -= left
+            val stay = were.filter { autosaved && it.id in left }
+            // ⚠ Not left to the next reading: that one may be the one that fails.
+            if (stay.isNotEmpty()) showResults((kept + stay.filter { s -> kept.none { it.id == s.id } }).sortedByDescending { it.savedAt })
             refreshResultsNow()
         }
     }
@@ -11023,7 +11055,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (!withContext(Dispatchers.IO) { results.setAuto(stays.id, true) }) { say("could not give this look back to autosave", bad = true); return }
         if (node != null && original != null && stays.videoPath == null) lookKeeper.bind(node, stays.id, original)
         // ⚠ Autosave's own may be one opened from Results: only Results deletes that.
-        dropResults((same + listOfNotNull(own.takeIf { node != null })).map { it.id }.filter { it != stays.id && it !in fromResults }.distinct())
+        val (byHand, autosaves) = (same + listOfNotNull(own.takeIf { node != null })).distinctBy { it.id }
+            .filter { it.id != stays.id && it.id !in fromResults }.partition { it.byHand }
+        dropResults(byHand.map { it.id })
+        dropResults(autosaves.map { it.id }, autosaved = true)
         say("autosave keeps this picture again")
     }
 
@@ -12555,6 +12590,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     fullImageLoading.remove(id)
                     val decoded = got.getOrNull()
                     if (decoded != null) {
+                        unreadable.remove(id)
                         // ⚠⚠ Evict the OLDEST entries, not the whole map.
                         // `clear()` here used to wipe every cached bitmap the
                         // moment a 13th distinct result was viewed, so paging
@@ -12616,10 +12652,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⚠ The model's LABEL, not its id: it is what the checkbox will say, and
      * two ids can share a label only if the catalogue does.
      */
-    fun resultTags(r: com.abrah.nightmare.canvas.Result): ResultTags =
-        resultTagCache.getOrPut(r.id) {
+    fun resultTags(r: com.abrah.nightmare.canvas.Result): ResultTags {
+        // ⚠ Read, so that a page with a filter on is drawn again once the tags it got without a flow are thrown away.
+        tagsTurn
+        tagsUnread[r.id]?.let { return it }
+        return resultTagCache.getOrPut(r.id) {
+            // ⚠⚠ A flow that would not open is not one without a prompt or a model: kept with the others, a filter hid the picture until
+            // the app was restarted. Held until the next good reading only.
             val g = results.flow(r.id)?.workflow?.graph
-                ?: return@getOrPut ResultTags(emptySet(), r.batchLabel)
+                ?: return ResultTags(emptySet(), r.batchLabel).also { tagsUnread[r.id] = it }
             val types = typesFor(g)
             val order = (topoSort(g) as? Order.Ok)?.nodes ?: g.nodes
             val samplers = order.filter { isSampler(it.type) }
@@ -12661,8 +12702,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 reference = samplers.any { s -> s.inputs.keys.any { it.startsWith("reference") } },
             )
         }
+    }
 
     private val resultTagCache = java.util.concurrent.ConcurrentHashMap<String, ResultTags>()
+
+    /** ⚠ Of results whose flow would not open, until the next good reading ([refreshResultsNow]). */
+    private val tagsUnread = java.util.concurrent.ConcurrentHashMap<String, ResultTags>()
+    private var tagsTurn by androidx.compose.runtime.mutableIntStateOf(0)
 
     /** ⭐ Audit A14-5: the stored flows of [all], read on IO before the filter opens; it parsed every one of them while drawing. */
     suspend fun readResultTags(all: List<com.abrah.nightmare.canvas.Result>) {
@@ -15265,7 +15311,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val items = countKept(batchId, started)
         say("batch: $done of $total done. ${items.size} are in Results")
         if (waited) statusLine.stopped() else if (runError == null) runLog.totalMs?.let(statusLine::done)
-        if (items.size < done && runError == null) runError = text(R.string.save_failed, "${done - items.size} / $done")
+        // ⚠ Not by a list that could not be read: a keep that failed has said so itself ([keepResult]).
+        if (items.size < done && runError == null && !listBehind) runError = text(R.string.save_failed, "${done - items.size} / $done")
         // ⭐ GitHub #101: a popup when a batch is complete, to go through it and keep or delete each picture.
         if (done >= 2) reviewOffer = items.takeIf { it.size >= 2 }
     }

@@ -67,6 +67,17 @@ class ThumbnailThrowTest {
         org.junit.Assert.assertEquals(2, calls.get())
     }
 
+    /** ⭐ …until it decodes: the mark went on inviting a person to delete a good picture each time the small ones were dropped. */
+    @Test
+    fun theMarkGoesWithTheFirstDecodeThatWorks() {
+        vm.thumbnailOf = { throw java.io.IOException("no free file handle") }
+        assertNull(vm.thumbnailFor("r1"))
+        until("said") { vm.resultUnreadable("r1") }
+        vm.thumbnailOf = { Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888) }
+        until("shown") { vm.thumbnailFor("r1") != null }
+        org.junit.Assert.assertFalse(vm.resultUnreadable("r1"))
+    }
+
     @Test
     fun aDecodeThatThrowsIsTriedAgainAtTheNextAsk() {
         var calls = 0

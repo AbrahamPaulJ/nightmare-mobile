@@ -24,6 +24,28 @@ class ResultsUnreadTest {
 
     private val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
 
+    /** ⭐ Not read and not being read: the page says so by itself, and never "Loading" or "nothing kept". */
+    @Test
+    fun aListThatCouldNotBeReadSaysSo() {
+        // ⚠ Also when an earlier reading had found the folder empty: "Every picture you make is kept here" stood over pictures it could not list.
+        val read = mutableStateOf(false)
+        rule.setContent {
+            NightmareTheme {
+                ResultsScreen(
+                    filterState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.abrah.nightmare.ui.ResultFilter()) },
+                    groups = emptyList(), results = emptyList(), thumbnailFor = { null },
+                    onOpenFlow = {}, onView = { _, _ -> }, onDelete = {}, onDiskBytes = 0, read = read.value, readFailed = true,
+                )
+            }
+        }
+        for (before in listOf(false, true)) {
+            rule.runOnUiThread { read.value = before }
+            rule.onNodeWithText(app.getString(R.string.results_not_read)).assertExists()
+            rule.onNodeWithText(app.getString(R.string.load_loading)).assertDoesNotExist()
+            rule.onNodeWithText(app.getString(R.string.results_empty)).assertDoesNotExist()
+        }
+    }
+
     @Test
     fun anUnreadListDoesNotSayNothingIsKept() {
         val read = mutableStateOf(false)

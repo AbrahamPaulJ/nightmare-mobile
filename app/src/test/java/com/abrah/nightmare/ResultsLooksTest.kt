@@ -347,6 +347,53 @@ class ResultsLooksTest {
         assertNotNull(s.read(id))
     }
 
+    /**
+     * ⚠⚠ The list on screen is older than the files while a reading fails: it still says "autosave's, not starred" of a picture starred
+     * a moment ago, and the node's bin deleted it. The file has the last word.
+     */
+    @Test
+    fun theBinLeavesAPictureStarredWhileTheListCouldNotBeRead() = onTheCanvas(autosave = true) { vm, s, id ->
+        vm.fromResults.clear()
+        try {
+            com.abrah.nightmare.canvas.KeptDetails.open = { throw java.io.FileNotFoundException("Too many open files") }
+            vm.toggleResultFavourite(vm.kept.single())
+            filesSettle()
+            assertFalse("the list does not know of the star", vm.kept.single().favourite)
+            // ⚠ The bin itself reads the file: with the details open again, and the list still the old one.
+            com.abrah.nightmare.canvas.KeptDetails.open = { it.readText() }
+            vm.clearOutput(out)
+            assertNull("the node is cleared", vm.canvas.previews[out])
+            until("back in the list") { vm.kept.singleOrNull()?.favourite == true }
+            assertNotNull(s.read(id))
+        } finally {
+            com.abrah.nightmare.canvas.KeptDetails.open = { it.readText() }
+        }
+    }
+
+    /** ⚠ …and details that will not open at all are no leave to delete: the picture stays, and stays in the list. */
+    @Test
+    fun theBinLeavesAPictureWhoseDetailsWillNotOpen() = onTheCanvas(autosave = true) { vm, s, id ->
+        vm.fromResults.clear()
+        try {
+            com.abrah.nightmare.canvas.KeptDetails.open = { throw java.io.FileNotFoundException("Too many open files") }
+            vm.clearOutput(out); filesSettle()
+            assertEquals(listOf(id), vm.kept.map { it.id })
+        } finally {
+            com.abrah.nightmare.canvas.KeptDetails.open = { it.readText() }
+        }
+        assertNotNull(s.read(id))
+    }
+
+    @Test
+    fun theStoreDeletesOnlyWhatAutosaveMade() {
+        val starred = keep(); store.setFavourite(starred.id, true)
+        val hand = keep(auto = false)
+        val own = keep()
+        assertFalse(store.deleteAutosaved(starred.id)); assertFalse(store.deleteAutosaved(hand.id)); assertFalse(store.deleteAutosaved("gone"))
+        assertTrue(store.deleteAutosaved(own.id))
+        assertEquals(setOf(starred.id, hand.id), store.all().map { it.id }.toSet())
+    }
+
     /** ⭐ The normal case, unchanged: the picture shown goes with its item, a look tried a moment ago too, and neither comes back. */
     @Test
     fun theBinTakesThePictureItShowsAndALookNotWrittenYet() = onTheCanvas(autosave = true) { vm, s, id ->

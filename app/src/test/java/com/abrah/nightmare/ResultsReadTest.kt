@@ -10,6 +10,7 @@ import com.abrah.nightmare.canvas.defaultWorkflow
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,6 +79,56 @@ class ResultsReadTest {
         assertEquals("it came back", setOf(listOf(b)), seen)
     }
 
+    /** ⚠ A listing that began before the delete and lands right after it still holds the picture: its card came back for a moment. */
+    @Test
+    fun aListingFromBeforeTheDeleteDoesNotBringTheCardBack() {
+        val a = keep("a")
+        val b = keep("b")
+        vm.refreshResults()
+        until("both") { vm.kept.size == 2 }
+        val aRead = java.util.concurrent.CountDownLatch(1)
+        val goOn = java.util.concurrent.CountDownLatch(1)
+        val hold = java.util.concurrent.CountDownLatch(1)
+        val once = java.util.concurrent.atomic.AtomicBoolean()
+        val aFile = File(app.filesDir, "results/$a.json")
+        try {
+            KeptDetails.open = { f ->
+                val text = f.readText()
+                if (f == aFile) { aRead.countDown(); goOn.await(20, TimeUnit.SECONDS) }
+                // The reading after the delete: it lets the old one go first.
+                if (f.name == "$b.json" && !aFile.exists() && once.compareAndSet(false, true)) { goOn.countDown(); hold.await(20, TimeUnit.SECONDS) }
+                text
+            }
+            vm.refreshResults()
+            until("the old listing has it") { aRead.count == 0L }
+            vm.deleteResult(a)
+            until("the files gone, the next reading begun") { once.get() }
+            val seen = mutableSetOf<List<String>>()
+            repeat(40) { shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.MILLISECONDS); seen += vm.kept.map { it.id }; Thread.sleep(10) }
+            assertEquals("it came back", setOf(listOf(b)), seen)
+        } finally {
+            goOn.countDown(); hold.countDown()
+            KeptDetails.open = { it.readText() }
+        }
+    }
+
+    /** ⚠ A batch's end counts its pictures in the list: one that could not be read is no sign that a picture was not saved. */
+    @Test
+    fun aBatchDoesNotSayItLostPicturesWhenTheListCouldNotBeRead() {
+        fun settled(): String? {
+            var over = false
+            vm.viewModelScope.launch { vm.settleBatch("b", done = 1, total = 1, started = 0L); over = true }
+            until("the batch's end") { over }
+            return vm.runError
+        }
+        val dir = File(app.filesDir, "results")
+        dir.deleteRecursively()
+        dir.writeText("no folder")
+        assertEquals(null, settled())
+        assertTrue(dir.delete())
+        assertTrue("read, and not there: that one is said", settled() != null)
+    }
+
     /** ⭐ A folder that will not be listed is not an empty one: the pictures stay, and the next reading brings the truth. */
     @Test
     fun aFailedListingKeepsTheList() {
@@ -90,7 +141,6 @@ class ResultsReadTest {
         dir.writeText("no folder")
         vm.refreshResults()
         until("the failure noted") { assertEquals("the pictures left the screen", 2, vm.kept.size); vm.log.any { it.bad && "results:" in it.text } }
-        assertEquals("nothing to tell while the list is there", null, vm.failure)
         assertTrue(dir.delete() && aside.renameTo(dir))
         keep("c")
         vm.refreshResults()
@@ -104,14 +154,14 @@ class ResultsReadTest {
         dir.deleteRecursively()
         dir.writeText("no folder")
         vm.refreshResults()
-        until("said") { vm.failure?.text == app.getString(R.string.results_not_read) }
+        until("said") { vm.resultsFailed }
         assertFalse("read, though it was not", vm.resultsRead)
         vm.refreshResults()
         Thread.sleep(300)
         assertTrue(dir.delete())
         keep("a")
         until("read at the next try") { vm.resultsRead && vm.kept.size == 1 }
-        assertEquals("the error is over", null, vm.failure)
+        assertFalse("the error is over", vm.resultsFailed)
     }
 
     /** ⭐ An item whose own details will not open stays, by what is known of it, and its bin works. */
@@ -146,6 +196,48 @@ class ResultsReadTest {
         }
     }
 
+    /** ⭐ One file that will not open holds nobody up: the list is there after ONE reading, and later readings do not ask three times. */
+    @Test
+    fun oneShutItemDoesNotHoldTheListBack() {
+        keep("a")
+        val b = keep("b")
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        try {
+            KeptDetails.open = { if (it.name == "$b.json") { asked.incrementAndGet(); throw java.io.IOException("Too many open files") } else it.readText() }
+            vm.refreshResults()
+            until("shown") { vm.resultsRead }
+            assertEquals("shown at the first reading", 1, asked.get())
+            assertEquals(2, vm.kept.size)
+            until("asked again twice") { asked.get() == 3 }
+            repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS); Thread.sleep(5) }
+            assertEquals("and no more", 3, asked.get())
+            vm.refreshResults()
+            until("read once") { asked.get() == 4 }
+            repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS); Thread.sleep(5) }
+            assertEquals("known to stay shut", 4, asked.get())
+        } finally {
+            KeptDetails.open = { it.readText() }
+        }
+    }
+
+    /** ⚠⚠ A filter asks for an item's tags while its flow will not open: what it got then must not outlive the trouble. */
+    @Test
+    fun theFilterKnowsAnItemAgainOnceItOpens() {
+        val a = keep("a")
+        try {
+            vm.refreshResults()
+            until("read") { vm.resultsRead }
+            KeptDetails.open = { throw java.io.IOException("Too many open files") }
+            val blind = vm.resultTags(vm.kept.single())
+            KeptDetails.open = { it.readText() }
+            vm.refreshResults()
+            until("its tags") { vm.resultTags(vm.kept.single { it.id == a }) != blind }
+            assertEquals("as one that was always open", HarnessViewModel(app).let { o -> o.resultTags(vm.kept.single()).also { o.viewModelScope.cancel() } }, vm.resultTags(vm.kept.single()))
+        } finally {
+            KeptDetails.open = { it.readText() }
+        }
+    }
+
     /** ⭐ …and a moment's trouble is over at the next try, with no one asking. */
     @Test
     fun detailsThatOpenAtTheSecondTryAreWhole() {
@@ -154,8 +246,8 @@ class ResultsReadTest {
         try {
             KeptDetails.open = { if (tries.incrementAndGet() == 1) throw java.io.IOException("Too many open files") else it.readText() }
             vm.refreshResults()
-            until("read") { vm.resultsRead }
-            assertEquals(listOf(a to "a cat"), vm.kept.map { it.id to it.prompt })
+            until("read, and read again") { vm.kept.singleOrNull()?.prompt == "a cat" }
+            assertEquals(listOf(a), vm.kept.map { it.id })
         } finally {
             KeptDetails.open = { it.readText() }
         }

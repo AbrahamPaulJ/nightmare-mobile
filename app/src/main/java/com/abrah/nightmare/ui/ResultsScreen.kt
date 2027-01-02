@@ -141,6 +141,8 @@ fun ResultsScreen(
     readTags: suspend (List<Result>) -> Unit = {},
     /** ⚠ False while the first listing is still being read: an empty list is then not "nothing kept". */
     read: Boolean = true,
+    /** ⭐ …and it could not be read at all ([com.abrah.nightmare.HarnessViewModel.resultsFailed]). */
+    readFailed: Boolean = false,
     /**
      * ⭐⭐ Ids the user has long-pressed into a selection. Empty means normal
      * browsing — the mode is the SET being non-empty rather than a flag, so
@@ -252,9 +254,10 @@ fun ResultsScreen(
 
     Column(modifier.fillMaxSize()) {
         if (results.isEmpty()) {
-            if (!read) {
-                // ⚠ Not under the error that says it was not read ([Failure.RESULTS]): nothing is on its way then.
-                if (LocalFailure.current?.now?.of != Failure.RESULTS) Text(
+            if (!read || readFailed) {
+                // ⚠ The page's own, with no ✕: closed, it said "Loading" with nothing on its way.
+                if (readFailed) ErrorNotice(stringResource(R.string.results_not_read), Modifier.padding(top = 16.dp), reportable = true)
+                else Text(
                     stringResource(R.string.load_loading),
                     style = NoteTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
