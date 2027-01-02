@@ -1,0 +1,49 @@
+# TRELLIS.2-Turbo's two shape flows (voyager-so, MIT) in the layout and 8 bits of the files the app uses, and steps for each flow alone. A test, nothing is published.
+name: engine-3d-turbo
+on:
+  push: { branches: ["engine-3d-turbo"] }
+permissions: { contents: read }
+env: { PORT: 6b9d57f, TURBO: "https://huggingface.co/voyager-so/TRELLIS.2-Turbo/resolve/8e7a565b9d7f931e77b329bf21daf916c1763485", REF: "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8" }
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { size: ["512", "1024"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Convert, make 8-bit, compare the layout
+        run: |
+          set -euo pipefail; sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          git clone -q https://github.com/pwilkin/trellis.cpp src; git -C src checkout -q $PORT; pip install -q numpy gguf
+          N=slat_flow_img2shape_dit_1_3B_${{ matrix.size }}_bf16; mkdir -p t/ckpts f out
+          for e in json safetensors; do curl -fsSL --retry 5 -o t/ckpts/$N.$e $TURBO/ckpts/$N.$e; done; sha256sum t/ckpts/*; cat t/ckpts/$N.json
+          TRELLIS_MODELS=$PWD/t TRELLIS_GGUF_OUT=$PWD/f python src/tools/convert.py shape_flow_${{ matrix.size }}; ls -la f
+          python src/tools/quantize_gguf.py f/shape_flow_${{ matrix.size }}.gguf out/shape_flow_${{ matrix.size }}.gguf Q8_0
+          python step/same_layout.py out/shape_flow_${{ matrix.size }}.gguf $REF/shape_flow_${{ matrix.size }}.gguf
+          curl -fsSL -o out/LICENSE $TURBO/LICENSE; echo "TRELLIS.2-Turbo by voyager-so (MIT), $TURBO, converted to GGUF and 8 bits" > out/SOURCE.txt; ls -la out; sha256sum out/*.gguf
+      - uses: actions/upload-artifact@v4
+        with: { name: "turbo-shape-${{ matrix.size }}", path: out/, retention-days: 7, compression-level: 0 }
+  runs:
+    needs: files
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "turbo-shape-*", path: w, merge-multiple: true }
+      - name: Build
+        run: |
+          set -euo pipefail; sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; sudo apt-get update -qq; sudo apt-get install -y -qq ninja-build > /dev/null; pip install -q pillow
+          git clone -q https://github.com/pwilkin/trellis.cpp src; git -C src checkout -q $PORT; git -C src submodule update -q --init --recursive --depth 1
+          git -C src apply --whitespace=nowarn $PWD/step/src.patch; bash step/plain_ggml.sh src
+          cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF; cmake --build build --target trellis-cli painter
+      - name: The counts of each flow, and both shape files
+        run: |
+          set -uo pipefail; python step/mug.py; for f in dinov3 ss_flow ss_dec shape_dec tex_flow_512 tex_dec; do curl -fsSL --retry 5 -o w/$f.gguf $REF/$f.gguf; done
+          B=$(find build -maxdepth 2 -type f -name trellis-cli | head -1); mkdir -p out; df -h / | tail -1
+          $B mug.png x.glb --steps-shape 0 > out/no.txt 2>&1 && { echo "0 steps were taken"; exit 1; }
+          for r in 512 640; do stdbuf -oL $B mug.png out/$r.glb --models w --res $r --tex-res 512 --steps-form 2 --steps-shape 4 --steps-colour 1 --gsh 1 --seed 42 --backend CPU > out/$r.txt 2>&1; echo "$r exit $?"; grep -E '\[flow\].* (2/2|4/4|1/1) ' out/$r.txt | cut -c1-120; tail -3 out/$r.txt; done
+          [ -s out/512.glb ] && [ -s out/640.glb ] && [ "$(grep -cE '\[flow\].* 4/4 ' out/512.txt)" = 1 ] && [ "$(grep -cE '\[flow\].* 4/4 ' out/640.txt)" = 2 ] && grep -qE ' 2/2 ' out/512.txt && grep -qE ' 1/1 ' out/512.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: runs, path: out/, retention-days: 7 }
