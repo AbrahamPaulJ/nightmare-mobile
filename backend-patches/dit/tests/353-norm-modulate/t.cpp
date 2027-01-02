@@ -53,6 +53,7 @@ int main(int argc, char** argv) {
         memcpy(&rope[4 * (t * d / 2 + j)], r, sizeof(r));
     }
     ggml_backend_tensor_set(pe, rope.data(), 0, ggml_nbytes(pe));
+    auto one = ggml_new_tensor_1d(gc, GGML_TYPE_F32, 1); ggml_set_name(one, "ggml_runner_build_in_tensor:one");  // the runner's constant: a Krea norm is 1 + its scale
     GGMLRunnerContext ctx;
     ctx.backend = cpu; ctx.ggml_ctx = gc; ctx.flash_attn_enabled = true;
     ggml_tensor* out = nullptr;
@@ -67,7 +68,9 @@ int main(int argc, char** argv) {
     ggml_cgraph* graph = ggml_new_graph(gc);
     ggml_build_forward_expand(graph, out);
     ggml_gallocr_t ga = ggml_gallocr_new(ggml_backend_cpu_buffer_type());  // as the engine does: a tensor's memory is given away after its last use
-    if (!ggml_gallocr_alloc_graph(ga, graph) || ggml_backend_graph_compute(cpu, graph) != GGML_STATUS_SUCCESS) return 1;
+    if (!ggml_gallocr_alloc_graph(ga, graph)) return 1;
+    const float v1 = 1.f; if (one->buffer) ggml_backend_tensor_set(one, &v1, 0, sizeof(v1));
+    if (ggml_backend_graph_compute(cpu, graph) != GGML_STATUS_SUCCESS) return 1;
     int mods = 0, rms = 0, mean = 0, weighted = 0, left = 0, gates = 0;
     for (int i = 0; i < ggml_graph_n_nodes(graph); ++i) {
         auto t = ggml_graph_node(graph, i);
