@@ -1,4 +1,4 @@
-// dit/352 on the Hexagon simulator: op_modulation that norms its input itself against the norm's own kernel on every row, the product with the weights as
+// dit/353 on the Hexagon simulator: op_modulation that norms its input itself against the norm's own kernel on every row, the product with the weights as
 // MUL does it, and then the plain op: the same bytes, for both norms, with weights and without, one set of values and two, in VTCM sizes that give one and
 // several rows a block, and with the output lying on the input. A wrong epsilon, a left out weight and the other norm must be seen.
 #define main main_of_335

@@ -153,11 +153,11 @@ jobs:
         run: |
           if ! grep -q '/347-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
           bash backend-patches/dit/tests/347-time-once-more/run.sh /tmp/k253
-      - name: 352, norms done inside the modulation, six kinds of block, no model file
+      - name: 353, norms done inside the modulation, six kinds of block, no model file
         if: ${{ !cancelled() }}
         run: |
-          if ! grep -q '/352-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
-          bash backend-patches/dit/tests/352-norm-modulate/run.sh /tmp/k253
+          if ! grep -q '/353-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          bash backend-patches/dit/tests/353-norm-modulate/run.sh /tmp/k253
       - name: 327, Anima's empty text rows as a few with a weight, no model file
         if: ${{ !cancelled() }}
         run: |

@@ -1,10 +1,10 @@
 #!/bin/bash
-# dit/352 without any model file: a block of Krea 2 (a picture, and an edit with two sets of values), Anima, Klein, Z-Image and MOSS, its norms done inside the
+# dit/353 without any model file: a block of Krea 2 (a picture, and an edit with two sets of values), Anima, Klein, Z-Image and MOSS, its norms done inside the
 # modulation against the separate ops. usage: run.sh <folder of tests/253-wan-fused/run.sh: its KEEP, with the built tree t in it>
 # Must hold: nothing changes unless NM_NORM_MODULATE=1; with it every norm in front of a modulation is taken in, with its weights, and the block's output stays
 # the same to 0.01 %; and three broken copies are caught in the models they touch: a wrong epsilon, the weights left out, the mean left in.
 set -uo pipefail
-here=$(cd "$(dirname "$0")" && pwd); w=$(cd "$1" && pwd); cd "$w/t" || exit 1; o=$w/352; mkdir -p "$o"
+here=$(cd "$(dirname "$0")" && pwd); w=$(cd "$1" && pwd); cd "$w/t" || exit 1; o=$w/353; mkdir -p "$o"
 libs=$(find bc -name '*.a' | sort | tr '\n' ' '); D="-DGGML_MAX_NAME=160"; I="-I. -Isrc -Isrc/core -Iinclude -Iggml/include -Iggml/src -Ithirdparty"
 python3 - "$o" <<'P' || exit 1
 import sys

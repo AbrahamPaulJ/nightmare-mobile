@@ -1,12 +1,12 @@
 diff --git a/src/ggml-cpu/binary-ops.cpp b/src/ggml-cpu/binary-ops.cpp
-index 98ba009..5be4314 100644
+index 98ba009..650c180 100644
 --- a/src/ggml-cpu/binary-ops.cpp
 +++ b/src/ggml-cpu/binary-ops.cpp
 @@ -173,6 +173,8 @@ void ggml_compute_forward_modulate(const ggml_compute_params * params, ggml_tens
      const ggml_tensor * scale1 = dst->src[3];
      const ggml_tensor * shift1 = dst->src[4];
      const int64_t split        = ggml_get_op_params_i32(dst, 0);
-+    const int32_t norm         = ggml_get_op_params_i32(dst, 1);  // dit/352
++    const int32_t norm         = ggml_get_op_params_i32(dst, 1);  // dit/353
 +    const float * weight       = dst->src[5] ? (const float *) dst->src[5]->data : nullptr;
  
      GGML_ASSERT(x->type == GGML_TYPE_F32 && dst->type == GGML_TYPE_F32);
@@ -15,7 +15,7 @@ index 98ba009..5be4314 100644
          const float * sv = token_param_row(scale, i2, i3);
          const float * bv = token_param_row(shift, i2, i3);
          float * yv = (float *) ((char *) dst->data + i1*dst->nb[1] + i2*dst->nb[2] + i3*dst->nb[3]);
-+        if (norm != 0) {  // dit/352
++        if (norm != 0) {  // dit/353
 +            const int64_t n = x->ne[0];
 +            double sum = 0.0, sum2 = 0.0;
 +            for (int64_t i0 = 0; i0 < n; ++i0) {
@@ -37,14 +37,14 @@ index 98ba009..5be4314 100644
              yv[i0] = (xv[i0] + xv[i0]*sv[i0]) + bv[i0];
          }
 diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
-index 60d8016..d608686 100644
+index 60d8016..483977f 100644
 --- a/src/ggml-hexagon/ggml-hexagon.cpp
 +++ b/src/ggml-hexagon/ggml-hexagon.cpp
 @@ -7182,6 +7182,10 @@ static bool ggml_hexagon_supported_modulation(const struct ggml_tensor * op) {
      } else {
          const ggml_tensor * scale1 = op->src[3];
          const ggml_tensor * shift1 = op->src[4];
-+        const ggml_tensor * weight = op->src[5];  // dit/352
++        const ggml_tensor * weight = op->src[5];  // dit/353
 +        if (weight && (weight->type != GGML_TYPE_F32 || !ggml_is_contiguous(weight) || ggml_nelements(weight) != src0->ne[0])) {
 +            return false;
 +        }
@@ -52,14 +52,14 @@ index 60d8016..d608686 100644
              return false;
          }
 diff --git a/src/ggml-hexagon/htp/modulation-ops.c b/src/ggml-hexagon/htp/modulation-ops.c
-index 55738d9..e199b58 100644
+index 55738d9..c4779d1 100644
 --- a/src/ggml-hexagon/htp/modulation-ops.c
 +++ b/src/ggml-hexagon/htp/modulation-ops.c
 @@ -24,6 +24,8 @@ struct modulation_context {
      uint32_t spad_size_per_thread;
      bool has_second;
      bool normed;  // dit/335: the branch is RMS normed with params[1] first
-+    uint32_t norm;  // dit/352: modulate's input is normed first: 1 rms, 2 mean and variance
++    uint32_t norm;  // dit/353: modulate's input is normed first: 1 rms, 2 mean and variance
 +    const float * weight;
      float epsilon;
      const float * params[4];
@@ -68,7 +68,7 @@ index 55738d9..e199b58 100644
      }
  }
  
-+// dit/352: the norm's own kernel, then the product with its weights as MUL does it, so that the row has the bytes of the separate ops
++// dit/353: the norm's own kernel, then the product with its weights as MUL does it, so that the row has the bytes of the separate ops
 +static inline void norm_row(float * dst, const float * src, const struct modulation_context * mctx) {
 +    if (mctx->norm == 2u) {
 +        hvx_fast_norm_f32((const uint8_t *) src, (uint8_t *) dst, (int) mctx->features, mctx->epsilon);
@@ -143,14 +143,14 @@ index 55738d9..e199b58 100644
      asm volatile("syncht" ::: "memory");
  
 diff --git a/src/ggml.c b/src/ggml.c
-index 3942a65..5c46b24 100644
+index 3942a65..afc5eb9 100644
 --- a/src/ggml.c
 +++ b/src/ggml.c
 @@ -3414,6 +3414,37 @@ static bool ggml_can_repeat_token_param(
             x->ne[2] % param->ne[2] == 0 && x->ne[3] % param->ne[3] == 0;
  }
  
-+// nightmare (dit/352): NM_NORM_MODULATE=1: when x is the result of a norm over its rows (rms_norm, rms_norm * weight row, norm), the modulation does
++// nightmare (dit/353): NM_NORM_MODULATE=1: when x is the result of a norm over its rows (rms_norm, rms_norm * weight row, norm), the modulation does
 +// the norm itself and reads the norm's input: one pass over main memory for two or three. op_params: 1 the norm (1 rms, 2 mean and variance), 2 eps;
 +// src[5] the weight row. The caller still holds x, so a backend that refuses this op gets the separate ones as before.
 +static void ggml_modulate_take_norm(struct ggml_tensor * m) {

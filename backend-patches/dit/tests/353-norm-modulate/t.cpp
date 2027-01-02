@@ -1,4 +1,4 @@
-// dit/352: one block of each model whose input is normed and then modulated, random weights, on the CPU. usage: t <model> <out.bin>; prints how many
+// dit/353: one block of each model whose input is normed and then modulated, random weights, on the CPU. usage: t <model> <out.bin>; prints how many
 // modulations the graph has, how many of them norm by rms, by mean and variance, with weights, and how many norms of whole rows are left beside them.
 #include <cstdio>
 #include <random>
