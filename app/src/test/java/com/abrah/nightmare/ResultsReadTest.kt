@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.os.Looper
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.canvas.KeptDetails
 import com.abrah.nightmare.canvas.ResultsStore
 import com.abrah.nightmare.canvas.defaultWorkflow
 import java.io.File
@@ -111,6 +112,53 @@ class ResultsReadTest {
         keep("a")
         until("read at the next try") { vm.resultsRead && vm.kept.size == 1 }
         assertEquals("the error is over", null, vm.failure)
+    }
+
+    /** ⭐ An item whose own details will not open stays, by what is known of it, and its bin works. */
+    @Test
+    fun anItemWhoseDetailsWillNotOpenStaysAndCanBeDeleted() {
+        val a = keep("a")
+        val b = keep("b")
+        fun shut(id: String) { KeptDetails.open = { if (it.name == "$id.json") throw java.io.FileNotFoundException("Too many open files") else it.readText() } }
+        try {
+            shut(b)
+            vm.refreshResults()
+            until("both, one without its details") { vm.kept.size == 2 }
+            assertTrue(vm.kept.single { it.id == b }.detailsUnread)
+            assertEquals("the other is whole", "a cat", vm.kept.single { it.id == a }.prompt)
+            assertTrue("nothing deletes it by itself", vm.kept.single { it.id == b }.byHand)
+            assertTrue("its files stay", File(app.filesDir, "results/$b.json").isFile && File(app.filesDir, "results/$b.png").isFile)
+
+            KeptDetails.open = { it.readText() }
+            vm.refreshResults()
+            until("whole again") { vm.kept.none { it.detailsUnread } }
+
+            shut(b)
+            vm.toggleResultFavourite(vm.kept.single { it.id == a })
+            until("read again") { vm.kept.single { it.id == a }.favourite }
+            assertEquals("what was known of it is still shown", "a cat", vm.kept.single { it.id == b }.prompt)
+
+            vm.deleteResult(b)
+            until("its files gone") { !File(app.filesDir, "results/$b.json").exists() && !File(app.filesDir, "results/$b.png").exists() }
+            assertEquals(listOf(a), vm.kept.map { it.id })
+        } finally {
+            KeptDetails.open = { it.readText() }
+        }
+    }
+
+    /** ⭐ …and a moment's trouble is over at the next try, with no one asking. */
+    @Test
+    fun detailsThatOpenAtTheSecondTryAreWhole() {
+        val a = keep("a")
+        val tries = java.util.concurrent.atomic.AtomicInteger()
+        try {
+            KeptDetails.open = { if (tries.incrementAndGet() == 1) throw java.io.IOException("Too many open files") else it.readText() }
+            vm.refreshResults()
+            until("read") { vm.resultsRead }
+            assertEquals(listOf(a to "a cat"), vm.kept.map { it.id to it.prompt })
+        } finally {
+            KeptDetails.open = { it.readText() }
+        }
     }
 
     /** ⭐ Old clips are opened one by one for their lengths: the list must not wait for that. */

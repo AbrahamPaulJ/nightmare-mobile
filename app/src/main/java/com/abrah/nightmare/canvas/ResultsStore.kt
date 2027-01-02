@@ -122,6 +122,11 @@ data class Result(
     val isSong: Boolean = false,
     /** ⭐ Of a 3D object, for its pill and Info. */
     val triangles: Int? = null,
+    /**
+     * ⭐ Its own details would not open ([ResultsStore.listed]): only the files beside them are known. ⚠ [auto] is false then, so
+     * nothing but the person's own bin ever deletes it.
+     */
+    val detailsUnread: Boolean = false,
 ) {
     /** ⭐ What the picture [original] took: this item's own when it shows it, else what its looks are counted from. Null: not known here. */
     fun timesOf(original: String): Map<String, Long>? =
@@ -162,6 +167,11 @@ data class ClipLength(val ms: Long, val frames: Int? = null) {
         /** ⚠ What a store reads a clip with: a test puts its own here (no media reader runs off a phone). */
         @Volatile internal var reader: (File) -> ClipLength? = { of(it) }
     }
+}
+
+/** ⚠ What an item's details are opened with: a test puts one here that fails, as a phone with no free file handle does. */
+internal object KeptDetails {
+    @Volatile var open: (File) -> String = { it.readText() }
 }
 
 /**
@@ -646,7 +656,11 @@ class ResultsStore(
         val files = dir.listFiles() ?: if (dir.exists()) throw java.io.IOException("the folder of the kept pictures was not listed") else emptyArray()
         return files.toList()
             .filter { it.isFile && it.name.endsWith(".json") }
-            .mapNotNull { read(it.name.removeSuffix(".json")) }
+            .mapNotNull { f ->
+                val id = f.name.removeSuffix(".json")
+                // ⚠ Would not OPEN is not "gone" and not "broken": left out, the picture vanished without a word.
+                try { opened(id) } catch (e: java.io.IOException) { unopened(id, f) } catch (e: Exception) { null }
+            }
             .sortedByDescending { it.savedAt }
     }
 
@@ -658,50 +672,57 @@ class ResultsStore(
         "\"${com.abrah.nightmare.music.MusicNode.name}\"" in flow &&
             com.abrah.nightmare.VIDEO_SAMPLER_TYPES.none { it != com.abrah.nightmare.music.MusicNode.name && "\"$it\"" in flow }
 
+    /** ⭐ What is known of an item without its details; null when it was deleted meanwhile. */
+    private fun unopened(id: String, f: File): Result? =
+        if (!f.isFile || !png(id).isFile) null
+        else Result(
+            id = id, savedAt = f.lastModified(), imageId = null, seed = null, model = null, prompt = null, width = 0, height = 0,
+            videoPath = beside(id)?.path, detailsUnread = true,
+        )
+
     /** ⭐ One item, or null when it is gone or will not read. */
-    fun read(id: String): Result? {
+    fun read(id: String): Result? = try { opened(id) } catch (e: Exception) { null }
+
+    /** ⚠ [read], throwing what its details threw: an IOException when they would not open. */
+    private fun opened(id: String): Result? {
         val f = meta(id)
         // ⚠ Both halves or neither: a metadata file whose PNG is gone
         // would draw an empty card that cannot be opened.
         if (!png(id).isFile) return null
-        return try {
-            val j = JSONObject(f.readText())
-            Result(
-                id = id,
-                savedAt = j.optLong("savedAt", f.lastModified()),
-                imageId = j.optString("imageId").takeIf { it.isNotBlank() && it != "null" },
-                seed = j.optString("seed").takeIf { it.isNotBlank() && it != "null" },
-                model = j.optString("model").takeIf { it.isNotBlank() && it != "null" },
-                prompt = j.optString("prompt").takeIf { it.isNotBlank() && it != "null" },
-                width = j.optInt("width"),
-                height = j.optInt("height"),
-                batchId = j.optString("batchId").takeIf { it.isNotBlank() && it != "null" },
-                batchLabel = j.optString("batchLabel"),
-                favourite = j.optBoolean("favourite", false),
-                auto = j.optBoolean("auto", false),
-                lookBase = j.optJSONObject("lookBase")?.let { it.optString("imageId") to longs(it.optJSONObject("times")) },
-                times = j.optJSONObject("times")?.let { t ->
-                    t.keys().asSequence().associateWith { k -> t.optLong(k) }
-                }.orEmpty(),
-                // ⚠ Read off the DISK rather than out of the metadata:
-                // the file is the fact, and a `hasVideo` flag in the
-                // JSON could outlive the clip it names.
-                videoPath = beside(id)?.path,
-                version = j.optString("version").takeIf { !j.isNull("version") && it.isNotBlank() },
-                ranOn = j.optJSONObject("ranOn")?.let { t ->
-                    t.keys().asSequence().associateWith { k -> t.optString(k) }.filterValues { it.isNotBlank() }
-                }.orEmpty(),
-                fixedPrompts = j.optJSONObject("fixedPrompts")?.let { t ->
-                    t.keys().asSequence().associateWith { k -> t.optString(k) }.filterValues { it.isNotBlank() }
-                }.orEmpty(),
-                clipMs = j.optLong("clipMs", 0L).takeIf { it > 0 },
-                clipFrames = j.optInt("clipFrames", 0).takeIf { it > 0 },
-                triangles = j.optInt("triangles", 0).takeIf { it > 0 },
-                isSong = mp4(id).isFile && songFlow(j.optString("flow")),
-            )
-        } catch (e: Exception) {
-            null
-        }
+        val j = JSONObject(KeptDetails.open(f))
+        return Result(
+            id = id,
+            savedAt = j.optLong("savedAt", f.lastModified()),
+            imageId = j.optString("imageId").takeIf { it.isNotBlank() && it != "null" },
+            seed = j.optString("seed").takeIf { it.isNotBlank() && it != "null" },
+            model = j.optString("model").takeIf { it.isNotBlank() && it != "null" },
+            prompt = j.optString("prompt").takeIf { it.isNotBlank() && it != "null" },
+            width = j.optInt("width"),
+            height = j.optInt("height"),
+            batchId = j.optString("batchId").takeIf { it.isNotBlank() && it != "null" },
+            batchLabel = j.optString("batchLabel"),
+            favourite = j.optBoolean("favourite", false),
+            auto = j.optBoolean("auto", false),
+            lookBase = j.optJSONObject("lookBase")?.let { it.optString("imageId") to longs(it.optJSONObject("times")) },
+            times = j.optJSONObject("times")?.let { t ->
+                t.keys().asSequence().associateWith { k -> t.optLong(k) }
+            }.orEmpty(),
+            // ⚠ Read off the DISK rather than out of the metadata:
+            // the file is the fact, and a `hasVideo` flag in the
+            // JSON could outlive the clip it names.
+            videoPath = beside(id)?.path,
+            version = j.optString("version").takeIf { !j.isNull("version") && it.isNotBlank() },
+            ranOn = j.optJSONObject("ranOn")?.let { t ->
+                t.keys().asSequence().associateWith { k -> t.optString(k) }.filterValues { it.isNotBlank() }
+            }.orEmpty(),
+            fixedPrompts = j.optJSONObject("fixedPrompts")?.let { t ->
+                t.keys().asSequence().associateWith { k -> t.optString(k) }.filterValues { it.isNotBlank() }
+            }.orEmpty(),
+            clipMs = j.optLong("clipMs", 0L).takeIf { it > 0 },
+            clipFrames = j.optInt("clipFrames", 0).takeIf { it > 0 },
+            triangles = j.optInt("triangles", 0).takeIf { it > 0 },
+            isSong = mp4(id).isFile && songFlow(j.optString("flow")),
+        )
     }
 
     private fun putLength(j: JSONObject, c: ClipLength) {
@@ -717,7 +738,7 @@ class ResultsStore(
      * its item. ⚠ Opens files: off the main thread, as [all] is.
      */
     fun withClipLengths(list: List<Result>): List<Result> = list.map { r ->
-        if (r.videoPath == null || r.isObject || r.clipMs != null || !lengthAsked.add(r.id)) return@map r
+        if (r.videoPath == null || r.isObject || r.detailsUnread || r.clipMs != null || !lengthAsked.add(r.id)) return@map r
         val c = mp4(r.id).takeIf { it.isFile }?.let { runCatching { clipLength(it) }.getOrNull() } ?: return@map r
         runCatching {
             synchronized(KEEP_LOCK) {

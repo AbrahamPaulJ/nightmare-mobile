@@ -45,6 +45,18 @@ class ThumbnailThrowTest {
         org.junit.Assert.assertFalse(vm.resultUnreadable("r1"))
     }
 
+    /** ⭐ The same when the decoder gave no picture and threw nothing, as it does with memory short. */
+    @Test
+    fun oneAskIsEnoughWhenADecodeGaveNothingOnce() {
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        vm.thumbnailOf = { if (calls.incrementAndGet() == 1) null else Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888) }
+        assertNull(vm.thumbnailFor("r1"))
+        until("decoded again") { calls.get() == 2 }
+        until("shown") { vm.thumbnailFor("r1") != null }
+        org.junit.Assert.assertEquals(2, calls.get())
+        org.junit.Assert.assertFalse(vm.resultUnreadable("r1"))
+    }
+
     /** ⭐ …and one that throws both times says so, in place of an empty square. */
     @Test
     fun aDecodeThatThrowsTwiceIsUnreadable() {

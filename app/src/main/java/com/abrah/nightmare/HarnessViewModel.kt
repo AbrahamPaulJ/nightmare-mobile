@@ -10762,13 +10762,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * ⚠ Audit V2-13: a result deleted under its decode throws (the file is checked, then opened), and the scope has no
-     * handler: the app closed. ⭐ A throw may be a moment's trouble (no memory, no free file handle), so it is tried once
-     * more a second later. ⚠ Thrown twice it must still be SAID ([markUnreadable]): nothing else draws the card again, and
+     * handler: the app closed. ⭐ A throw, or no picture at all, may be a moment's trouble (no memory, no free file handle), so
+     * it is tried once more a second later. ⚠ Failed twice it must still be SAID ([markUnreadable]): nothing else draws the card again, and
      * the grid asks only when it is drawn.
      */
     private suspend fun <T> decodeTwice(decode: () -> T): kotlin.Result<T> {
         val first = runCatching(decode)
-        if (first.isSuccess) return first
+        if (first.getOrNull() != null) return first
         kotlinx.coroutines.delay(1_000)
         return runCatching(decode)
     }
@@ -10790,11 +10790,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val turn = ++resultsAsked
         // ⚠ ONE listing: `grouped()` used to list and parse every result's JSON a second time.
         // ⚠ A listing that fails is not an empty folder: the old list stays on screen and the folder is asked again.
-        var read = withContext(Dispatchers.IO) { runCatching { results.listed() to results.bytes() } }
+        suspend fun listing() = withContext(Dispatchers.IO) { runCatching { results.listed() to results.bytes() } }
+        var read = listing()
         for (again in 1..2) {
-            if (read.isSuccess || turn < resultsShown) break
+            // ⚠ An item whose own details would not open is asked for again too, but not at every later reading: that one may stay so.
+            val whole = read.getOrNull()?.first?.none { it.detailsUnread && it.id !in neverOpened } ?: false
+            if (whole || turn < resultsShown) break
             kotlinx.coroutines.delay(1_000)
-            read = withContext(Dispatchers.IO) { runCatching { results.listed() to results.bytes() } }
+            read = listing()
         }
         // ⚠ An older read landing late must not undo a newer one. Not "only the newest", as [refreshModels]: a caller
         // waiting for its own item would then return before anything showed it.
@@ -10806,7 +10809,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         worked(com.abrah.nightmare.ui.Failure.RESULTS)
         resultsShown = turn
-        showResults(all.filter { it.id !in goingResults })
+        neverOpened = all.filter { it.detailsUnread }.mapTo(HashSet()) { it.id }
+        // ⭐ What was known of such an item before is still true; with nothing known it stays as its picture alone.
+        val before = if (neverOpened.isEmpty()) emptyMap() else kept.associateBy { it.id }
+        showResults(all.filter { it.id !in goingResults }.map { if (it.detailsUnread) before[it.id] ?: it else it })
         keptBytes = bytes
         resultsRead = true
         readClipLengths(all)
@@ -10828,6 +10834,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     private var resultsAsked = 0
     private var resultsShown = 0
+
+    /** Results whose details would not open at the last reading. */
+    private var neverOpened: Set<String> = emptySet()
 
     /** False until the first listing landed: the tab must not say "nothing kept yet" while it reads. */
     var resultsRead by mutableStateOf(false)
