@@ -993,6 +993,7 @@
     <string name="run_download_named">%1$s 다운로드 중입니다. 끝나면 실행하세요</string>
     <string name="run_download_video">비디오 모델 다운로드 중입니다. 끝나면 실행하세요</string>
     <string name="run_download_other">모델 다운로드 중입니다. 끝나면 실행하세요</string>
+    <string name="run_gpu_testing">모델에 쓸 GPU를 테스트하고 있습니다. 끝나면 다시 실행하세요</string>
     <string name="run_models_moving">모델을 옮기는 중입니다. 끝나면 실행하세요</string>
     <string name="models_finish_move">%1$s의 일부가 아직 다른 모델 폴더에 있습니다. 설정 → 모델 → 모델 폴더에서 이동을 마치세요</string>
     <string name="models_use_named">%1$s 사용</string>
@@ -2325,7 +2326,7 @@
     <string name="gpu_cpu_storage">GPU에 필요한 저장 공간이 부족하여 이 그림은 CPU로 그립니다. 시간이 더 걸립니다.</string>
     <string name="gpu_cpu_slow">GPU가 제때 응답하지 않아 이 그림은 CPU로 그립니다. 시간이 더 걸립니다.</string>
     <string name="gpu_cpu_failed">GPU가 이 그림을 끝내지 못하여 CPU로 그립니다. 시간이 더 걸립니다.</string>
-    <string name="gpu_cpu_test">GPU 테스트가 끝나지 않아 이 그림은 CPU로 그립니다. 나중에 GPU를 다시 시도합니다.</string>
+    <string name="gpu_cpu_test">GPU 테스트가 끝나지 않아 이 그림은 CPU로 그립니다. 앱을 다시 시작하면 GPU를 다시 시도합니다.</string>
     <string name="gpu_cpu_size">이 크기는 GPU에서 두 번 실패하여 CPU로 그립니다. 시간이 더 걸립니다.</string>
     <string name="gpu_cpu_lora">프롬프트에 LoRA가 있어 이 그림은 CPU로 그립니다. 시간이 더 걸립니다.</string>
 </resources>

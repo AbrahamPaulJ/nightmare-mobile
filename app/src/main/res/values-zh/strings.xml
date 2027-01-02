@@ -994,6 +994,7 @@
     <string name="run_download_named">%1$s 正在下载，完成后再运行</string>
     <string name="run_download_video">视频模型正在下载，完成后再运行</string>
     <string name="run_download_other">有模型正在下载，完成后再运行</string>
+    <string name="run_gpu_testing">正在为模型测试 GPU，完成后再运行</string>
     <string name="run_models_moving">正在移动模型，完成后再运行</string>
     <string name="models_finish_move">%1$s 仍有部分位于另一个模型文件夹，请在“设置 → 模型 → 模型文件夹”中完成移动</string>
     <string name="models_use_named">使用 %1$s</string>
@@ -2331,7 +2332,7 @@
     <string name="gpu_cpu_storage">存储空间不足以使用 GPU，因此这张图片由 CPU 生成，耗时更长。</string>
     <string name="gpu_cpu_slow">GPU 未及时响应，因此这张图片由 CPU 生成，耗时更长。</string>
     <string name="gpu_cpu_failed">GPU 未能完成这张图片，因此由 CPU 生成，耗时更长。</string>
-    <string name="gpu_cpu_test">GPU 测试未完成，因此这张图片由 CPU 生成。稍后会再次尝试 GPU。</string>
+    <string name="gpu_cpu_test">GPU 测试未完成，因此这张图片由 CPU 生成。重启应用后会再次尝试 GPU。</string>
     <string name="gpu_cpu_size">此尺寸在 GPU 上失败了两次，因此由 CPU 生成，耗时更长。</string>
     <string name="gpu_cpu_lora">提示词中包含 LoRA，因此这张图片由 CPU 生成，耗时更长。</string>
 </resources>

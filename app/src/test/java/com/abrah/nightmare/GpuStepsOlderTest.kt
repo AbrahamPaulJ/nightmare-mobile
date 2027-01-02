@@ -190,6 +190,7 @@ class GpuStepsOlderTest {
         assertNull(begin(4_000_000_000L))
         assertEquals("its test is not run before every picture", 1, tries)
         assertEquals("still said", R.string.gpu_cpu_test, GpuSteps.reason)
+        assertEquals("what it was, for the run log", "the GPU's test", GpuSteps.cause)
         assertFalse(GpuSteps.stale(asked = true, onProgram = false))
         GpuSteps.passed()
         assertNull("a download's check was right", begin(4_000_000_000L))
@@ -286,12 +287,14 @@ class GpuStepsOlderTest {
             Node("prompt", "core.prompt", mapOf("prompt" to prompt, "negative" to "")),
             Node("s", type, mapOf("model" to turbo.id, "width" to "$side", "height" to "$side", "seed" to "${++seed}", "steps" to "4"), mapOf("prompt" to Source("prompt", "prompt"))),
         ))
-        val start = { k: ContextKey -> if (k != launched) { starts += k; launched = k; BackendProcess.launchedGpuSteps = k.gpuSteps
-            BackendProcess.launched = BackendProcess.Launched(k.model, if (k.gpuSteps) GpuSteps.WHERE else "CPU", "e", emptyList()) }; true }
+        val start = { k: ContextKey -> if (!k.gpuSteps && noCpu != null) { BackendProcess.lastRefusal = noCpu; false } else { if (k != launched) { starts += k; launched = k; BackendProcess.launchedGpuSteps = k.gpuSteps
+            BackendProcess.launched = BackendProcess.Launched(k.model, if (k.gpuSteps) GpuSteps.WHERE else "CPU", "e", emptyList()) }; true } }
         val ex = Executor(host, android = ctx, loadedKey = { launched }, switchKey = { k -> start(k) })
         return kotlinx.coroutines.runBlocking { ex.run(g, onLog = { _, l -> notes += l }) }.error to onGpu
     }
     private var seed = 0
+    /** Why the processor's start fails too, or null where it comes up. */
+    private var noCpu: String? = null
     private fun said(res: Int) = notes.count { ctx.getString(res) in it }
     private fun engineSays(why: String) = Ops.Result.Err(500, "no").also { synchronized(BackendProcess.output) { BackendProcess.output.clear(); listOf("Req Rcvd", "[ERROR] gpu steps: $why; its log: /x").forEach { l -> BackendProcess.output.addFirst(l) } } }
 
@@ -304,6 +307,7 @@ class GpuStepsOlderTest {
             assertEquals("Run $n", null to 1, run(1024, fails = memory))
             assertFalse("the processor is up", BackendProcess.launchedGpuSteps)
             assertEquals("said once a Run", n, said(R.string.gpu_cpu_memory))
+            assertEquals("and the engine's own words", n, notes.count { "GPU: 500: no" in it })
             assertEquals("what drew it", "CPU", RunFacts.snapshot().parts.last().where)
             assertEquals("the run log too", 1, notes.takeLastWhile { ctx.getString(R.string.gpu_cpu_memory) !in it }.count { turbo.label in it && " CPU " in it })
         }
@@ -313,6 +317,22 @@ class GpuStepsOlderTest {
         assertTrue(BackendProcess.launchedGpuSteps)
         assertEquals("an engine that is gone, with no word of the program", null to 1, run(512, fails = { Ops.Result.Err(0, "gone") }))
         assertEquals(1, said(R.string.gpu_cpu_failed))
+        noCpu = "the engine's file is gone"
+        try { assertTrue("no picture from either: the real reason", noCpu!! in run(512, fails = { Ops.Result.Err(0, "gone") }).first.orEmpty()) } finally { BackendProcess.lastRefusal = null }
+    }
+
+    @Test fun `a test that did not finish is said with its real reason, and a Run beside a download's test says it is a test`() {
+        oldCopy(); gpuPart()
+        GpuSteps.stand = GpuSteps.Stand({ _, _, _, _ -> 0L }, prepare = { throw IOException("no space left") })
+        assertNull(begin(4_000_000_000L))
+        launched = key().also { BackendProcess.launchedGpuSteps = false; BackendProcess.launched = BackendProcess.Launched(it.model, "CPU", "e", emptyList()) }
+        assertEquals(null to 0, run(512))
+        assertEquals(1, said(R.string.gpu_cpu_test))
+        assertEquals(1, notes.count { "GPU: no space left" in it })
+        assertFalse(GpuSteps.testing)
+        assertTrue(GpuSteps.whileTesting { GpuSteps.testing })
+        runCatching { GpuSteps.whileTesting { throw IOException("it failed") } }
+        assertFalse("over, however it ends", GpuSteps.testing)
     }
 
     @Test fun `memory that falls after the start, and a LoRA in the prompt, go to the processor`() {

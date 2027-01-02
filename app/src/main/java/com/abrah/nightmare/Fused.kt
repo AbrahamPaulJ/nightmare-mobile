@@ -1466,7 +1466,8 @@ class SdSampler(
     /** ⭐ An older Snapdragon's processor takes this picture from here on, and [why] is said. */
     private suspend fun toProcessor(ctx: NodeCtx, node: Node, why: Int, named: Boolean = true) {
         ctx.note(ctx.text(why, "the CPU draws this picture"))
-        if (ctx.switchKey?.invoke(contextKey(node).copy(gpuSteps = false)) != true) throw IllegalStateException(ctx.text(why, "the CPU draws this picture"))
+        if (ctx.switchKey?.invoke(contextKey(node).copy(gpuSteps = false)) != true)
+            throw IllegalStateException(BackendProcess.lastRefusal ?: BackendProcess.failureReason() ?: ctx.text(why, "the CPU draws this picture"))
         // ⚠ The run log and Info name what drew it, not what was to ([sayModel] stands before; [named] false where it comes after).
         if (named) RunFacts.movedTo(BackendProcess.launched)?.let { ctx.log(it) }
     }
@@ -1569,7 +1570,10 @@ class SdSampler(
                 "This phone runs %1\$s on its CPU: its NPU cannot run this model and the GPU route does not take it. Each step can take minutes, a large picture over an hour (a tester's 18 steps at 1024x1024 took 96 min). A smaller canvas or fewer steps finish sooner.",
                 spec.label))
             null -> {}
-            else -> cpuWords(node, spec, DeviceProbe.caps())?.let { ctx.note(ctx.text(it, "the CPU draws this picture")) }
+            else -> cpuWords(node, spec, DeviceProbe.caps())?.let {
+                ctx.note(ctx.text(it, "the CPU draws this picture"))
+                if (it == GpuSteps.reason) GpuSteps.cause?.let { c -> ctx.log("GPU: $c") }
+            }
         } }
         // ⭐⭐ The picture under the fix, remembered without the fix's own params ([com.abrah.nightmare.detail.Detailer.PARAMS]): Fix faces
         // switched on, or a new Fix strength or Fix seed, redraws the faces on the picture already made (Saved #7072,
@@ -3172,6 +3176,7 @@ class SdSampler(
         // ⭐ An older Snapdragon: whatever went wrong on the GPU, the processor draws this one, in the same Run. ⚠ A Cancel is none of it.
         if (GpuSteps.besideNow && drawn is Ops.Result.Err) {
             kotlinx.coroutines.yield()
+            (drawn as Ops.Result.Err).let { ctx.log("GPU: ${it.code}: ${it.body.take(600)}") }  // ⚠ The picture still comes, so no error shows it.
             toProcessor(ctx, node, ctx.android?.let { GpuSteps.fell(it, BackendProcess.newestLaunch(), rw * rh, before, askedSize(node)) } ?: R.string.gpu_cpu_failed)
             drawn = draw()
         } else if (onGpu) when (drawn) {

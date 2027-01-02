@@ -1008,6 +1008,7 @@
 <string name="run_download_named">%1$s をダウンロード中です。終わってから実行してください</string>
 <string name="run_download_video">動画モデルをダウンロード中です。終わってから実行してください</string>
 <string name="run_download_other">モデルをダウンロード中です。終わってから実行してください</string>
+<string name="run_gpu_testing">モデルのために GPU をテスト中です。終わってからもう一度実行してください</string>
 <string name="run_models_moving">モデルを移動中です。終わってから実行してください</string>
 <string name="models_finish_move">%1$s はまだ一部がもう一方のモデルフォルダにあります。設定 → モデル → モデルのフォルダで移動を完了してください</string>
 <string name="models_use_named">%1$s を使う</string>
@@ -2345,7 +2346,7 @@
 <string name="gpu_cpu_storage">GPU に必要な空き容量が足りないため、この画像は CPU で生成します。時間が長くかかります。</string>
 <string name="gpu_cpu_slow">GPU が時間内に応答しなかったため、この画像は CPU で生成します。時間が長くかかります。</string>
 <string name="gpu_cpu_failed">GPU でこの画像を完成できなかったため、CPU で生成します。時間が長くかかります。</string>
-<string name="gpu_cpu_test">GPU のテストが完了しなかったため、この画像は CPU で生成します。GPU は後でもう一度試します。</string>
+<string name="gpu_cpu_test">GPU のテストが完了しなかったため、この画像は CPU で生成します。GPU はアプリを再起動した後にもう一度試します。</string>
 <string name="gpu_cpu_size">このサイズは GPU で 2 回失敗したため、CPU で生成します。時間が長くかかります。</string>
 <string name="gpu_cpu_lora">プロンプトに LoRA があるため、この画像は CPU で生成します。時間が長くかかります。</string>
 </resources>

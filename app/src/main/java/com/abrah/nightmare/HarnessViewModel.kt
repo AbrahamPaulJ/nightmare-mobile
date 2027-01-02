@@ -16614,7 +16614,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ Review four: as with a download above, not on the run bar for the check a rotation or an app open
             // fires. Nobody pressed Run, and the bar said in red to run again when the API finishes.
             // ⚠ …or an update is putting its file in place, seconds while the engine stops: no render to wait for.
-            val why = text(if (RunLock.heldBy == ModelInstaller.UPDATE) R.string.run_download_other else R.string.api_busy_rendering)
+            val why = text(if (GpuSteps.testing) R.string.run_gpu_testing else if (RunLock.heldBy == ModelInstaller.UPDATE) R.string.run_download_other else R.string.api_busy_rendering)
             if (label != "health") runError = why
             return why
         }

@@ -146,6 +146,15 @@ object GpuSteps {
     @Volatile var reason: Int? = null
         private set
 
+    /** ⭐ ...and what really went wrong there, for the run log: [reason] is one sentence for many things. */
+    @Volatile var cause: String? = null
+        private set
+
+    /** ⭐ A download has the GPU under test, minutes long: nothing is downloading then, and a Run says so. */
+    @Volatile var testing = false
+        private set
+    fun <T> whileTesting(work: () -> T): T { testing = true; try { return work() } finally { testing = false } }
+
     /** ⭐ The sizes that failed on the GPU since the app started, and how often: twice, and the processor keeps that size. */
     private val fellAt = java.util.concurrent.ConcurrentHashMap<String, Int>()
     fun skips(size: String): Boolean = (fellAt[size] ?: 0) >= 2
@@ -166,7 +175,7 @@ object GpuSteps {
     }
 
     /** ⭐ The engine did not start this way: the next start is the processor's. */
-    fun startFailed() { startWrong = true; reason = R.string.gpu_cpu_failed }
+    fun startFailed() { startWrong = true; reason = R.string.gpu_cpu_failed; cause = BackendProcess.lastRefusal ?: BackendProcess.failureReason() }
 
     /**
      * ⭐ A start on the program that did not come up: once more, which goes to the processor ([begin]), or null where there is no other way.
@@ -193,6 +202,7 @@ object GpuSteps {
         short = false
         if (!draws(spec) || !made(model) || startWrong) return null
         reason = null
+        cause = null
         // ⚠ A face or depth model that is still warm is no reason for the processor.
         if (free() in 1 until MIN_FREE_RAM) PictureModels.releaseAll()
         short = DitMemoryPlan.settledFree(MIN_FREE_RAM, free(), free, isCancelled) in 1 until MIN_FREE_RAM
@@ -206,6 +216,7 @@ object GpuSteps {
         } catch (e: Exception) {
             Log.w(TAG, "the processor draws it: ${e.message}")
             startWrong = true
+            cause = e.message ?: e.toString()
             reason = if (verdict.refuses) whyNot() else R.string.gpu_cpu_test
             null
         }
@@ -242,7 +253,7 @@ object GpuSteps {
     /** ⚠ A test's, in place of the two programs, which run on a phone alone. */
     internal class Stand(val convert: Converter, val prepare: () -> Unit = {}, val check: () -> Unit = {})
     @Volatile internal var stand: Stand? = null
-    internal fun freshForTest() { startWrong = false; short = false; reason = null; fellAt.clear(); boths.clear() }
+    internal fun freshForTest() { startWrong = false; short = false; reason = null; cause = null; fellAt.clear(); boths.clear() }
 
     /** ⚠ Files this GPU cannot use go; an older Snapdragon's model itself stays, for the processor. */
     internal fun reject(context: Context, spec: ModelSpec, model: File) { if (older()) dropPart(context, spec, model) else ModelInstaller.remove(context, spec) }

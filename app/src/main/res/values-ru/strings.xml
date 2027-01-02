@@ -1012,6 +1012,7 @@
     <string name="run_download_named">%1$s скачивается: запустите, когда загрузка закончится</string>
     <string name="run_download_video">Видеомодели скачиваются: запустите, когда загрузка закончится</string>
     <string name="run_download_other">Модель скачивается: запустите, когда загрузка закончится</string>
+    <string name="run_gpu_testing">GPU проверяется для модели: запустите снова, когда проверка закончится</string>
     <string name="run_models_moving">Модели перемещаются: запустите, когда перенос закончится</string>
     <string name="models_finish_move">%1$s частично осталась в другой папке моделей: завершите перенос в разделе «Настройки → Модели → Папка моделей»</string>
     <string name="models_use_named">Использовать %1$s</string>
@@ -2377,7 +2378,7 @@
     <string name="gpu_cpu_storage">Для GPU не хватает места на телефоне, поэтому эту картинку рисует CPU. Это дольше.</string>
     <string name="gpu_cpu_slow">GPU не ответил вовремя, поэтому эту картинку рисует CPU. Это дольше.</string>
     <string name="gpu_cpu_failed">GPU не закончил эту картинку, поэтому её рисует CPU. Это дольше.</string>
-    <string name="gpu_cpu_test">Проверка GPU не завершилась, поэтому эту картинку рисует CPU. Позже GPU будет проверен снова.</string>
+    <string name="gpu_cpu_test">Проверка GPU не завершилась, поэтому эту картинку рисует CPU. GPU будет проверен снова после перезапуска приложения.</string>
     <string name="gpu_cpu_size">Этот размер дважды не удался на GPU, поэтому его рисует CPU. Это дольше.</string>
     <string name="gpu_cpu_lora">В промпте есть LoRA, поэтому эту картинку рисует CPU. Это дольше.</string>
 </resources>
