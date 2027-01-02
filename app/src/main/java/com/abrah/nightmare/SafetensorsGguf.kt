@@ -263,20 +263,27 @@ object SafetensorsGguf {
             for (i in 0 until real) System.arraycopy(raw, i * rowIn * 2, outB, i * rowOut * 2, rowIn * 2)
             return outB
         }
-        val bb = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
-        val x = FloatArray(n * rowOut)
-        for (i in 0 until real) for (j in 0 until rowIn) {
-            val k = (i * rowIn + j)
-            x[i * rowOut + j] = when (t.dtype) {
-                "BF16" -> java.lang.Float.intBitsToFloat((bb.getShort(k * 2).toInt() and 0xFFFF) shl 16)
-                "F16" -> Half.toFloat(bb.getShort(k * 2))
-                "I8" -> raw[k].toFloat()
-                "F8_E4M3" -> Fp8Widen.LUT[raw[k].toInt() and 0xFF]
-                else -> bb.getFloat(k * width)
-            }
-        }
+        val x = floats(t.dtype, raw, real, n, rowIn, rowOut, width)
         rule.decoded(t.name, firstRow, x, real, rowIn, rowOut)
         return when (t.type) { F32 -> f32Bytes(x); Q4_0 -> q4_0(x); else -> q8_0(x) }
+    }
+
+    /** [raw] as numbers, [n] rows of [rowOut]. ⚠ The type is asked once a call: asked per number, a phone compared two texts for each of two billion weights. */
+    internal fun floats(dtype: String, raw: ByteArray, real: Int, n: Int, rowIn: Int, rowOut: Int, width: Int): FloatArray {
+        val bb = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+        val x = FloatArray(n * rowOut)
+        when (dtype) {
+            "BF16" -> eachOf(real, rowIn, rowOut) { k, o -> x[o] = java.lang.Float.intBitsToFloat((bb.getShort(k * 2).toInt() and 0xFFFF) shl 16) }
+            "F16" -> eachOf(real, rowIn, rowOut) { k, o -> x[o] = Half.toFloat(bb.getShort(k * 2)) }
+            "I8" -> eachOf(real, rowIn, rowOut) { k, o -> x[o] = raw[k].toFloat() }
+            "F8_E4M3" -> eachOf(real, rowIn, rowOut) { k, o -> x[o] = Fp8Widen.LUT[raw[k].toInt() and 0xFF] }
+            else -> eachOf(real, rowIn, rowOut) { k, o -> x[o] = bb.getFloat(k * width) }
+        }
+        return x
+    }
+
+    private inline fun eachOf(real: Int, rowIn: Int, rowOut: Int, put: (Int, Int) -> Unit) {
+        for (i in 0 until real) for (j in 0 until rowIn) put(i * rowIn + j, i * rowOut + j)
     }
 
     private fun pad(n: Long) = (n + ALIGN - 1) / ALIGN * ALIGN
