@@ -1,0 +1,97 @@
+# Does the small inpainting net (dit/312, kohya-ss/Anima-LLLite) make what is painted in a mask fit what lies around it? The same start picture, mask, words and
+# seed with it and without, drawn by the engine's own code on the processor. The start pictures are drawn here from words. Weights: for the run only.
+name: anima-inpaint-fix
+on:
+  push:
+    branches: [gpu-kinds]
+    paths: [".github/workflows/anima-inpaint-fix.yml"]
+permissions:
+  contents: read
+env:
+  WORK: /tmp/work
+  T: main/backend-patches/dit/tests/312-anima-lllite
+  ANIMA: https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files
+  SCENE: https://huggingface.co/kohya-ss/Anima-LLLite/resolve/36ba7f2f498a1ca63cc77fc7a1298652f72d4524/anima-lllite-inpainting-v2.safetensors
+  POSE: https://huggingface.co/toyxyz/Anima_ControlNet-LLLite/resolve/37f3a4b6574f1dce3dfe3b5440285a39b11b3d8d/anima_3dpose_outline_7000.safetensors
+  DRAW: /tmp/up/sd-cli --diffusion-model turbo.safetensors --llm te.safetensors --vae vae.safetensors -W 512 -H 512 --steps 10 --cfg-scale 1 --sampling-method euler --rng cpu --diffusion-fa -t 4
+  LIGHTHOUSE: masterpiece, best quality, safe, a white lighthouse on a cliff above the sea at sunset, waves, scenery, no humans
+  WALL: masterpiece, best quality, safe, an old stone wall covered with ivy beside a cobblestone street, sunlight and leaf shadows, scenery, no humans
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, path: main }
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "inpaint-fix-${{ github.sha }}", restore-keys: "inpaint-fix-" }
+      - name: sd-cli with the engine's patches
+        run: |
+          set -euo pipefail; sudo apt-get install -qq -y ninja-build ccache > /dev/null
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld; cd /tmp/ld
+          git submodule update -q --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp; D=/tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          for p in $(grep -v '^#' "$GITHUB_WORKSPACE/main/backend-patches/dit/series" | tr -d '\r'); do
+            case $p in *.ggml.patch) r=$D/ggml;; *.sdcpp.patch) r=$D;; *) continue;; esac; patch -s -p1 -d $r < "$GITHUB_WORKSPACE/main/$p"; done
+          cmake -S $D -B /tmp/b -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_BUILD_EXAMPLES=ON -DGGML_CCACHE=OFF -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON > /dev/null
+          cmake --build /tmp/b -j "$(nproc)" --target sd-cli | tail -1; mkdir /tmp/up; cp "$(find /tmp/b -type f -name sd-cli | head -1)" /tmp/up/
+      - uses: actions/upload-artifact@v4
+        with: { name: inpaint-cli, path: /tmp/up/, retention-days: 3 }
+  start:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { scene: [lighthouse, wall] } }
+    steps:
+      - &code { uses: actions/checkout@v4, with: { ref: main, path: main } }
+      - &cli { uses: actions/download-artifact@v4, with: { name: inpaint-cli, path: /tmp/up } }
+      - name: The picture to paint in
+        run: |
+          set -euo pipefail; bash $T/get.sh; cd $WORK; P="$LIGHTHOUSE"; [ ${{ matrix.scene }} = lighthouse ] || P="$WALL"
+          mkdir out; $DRAW -s 77 -p "$P" -o out/${{ matrix.scene }}.png > log.txt 2>&1 || { tail -30 log.txt; exit 1; }; grep -aE 'sampling completed|ERROR' log.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: "start-${{ matrix.scene }}", path: /tmp/work/out/, retention-days: 7 }
+  paint:
+    needs: start
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy: { fail-fast: false, matrix: { scene: [lighthouse, wall], seed: [77, 78, 79] } }
+    steps:
+      - *code
+      - *cli
+      - uses: actions/download-artifact@v4
+        with: { name: "start-${{ matrix.scene }}", path: /tmp/start }
+      - name: Without the net, and with it
+        run: |
+          set -euo pipefail; TT=$GITHUB_WORKSPACE/$T; bash $T/get.sh; pip install -q numpy pillow; cd $WORK; mkdir out; N=${{ matrix.scene }}-${{ matrix.seed }}
+          python3 $TT/pack.py net.safetensors --inpaint scene.safetensors
+          python3 - ${{ matrix.scene }} <<'P'
+          import sys
+          from PIL import Image, ImageDraw
+          m = Image.new('L', (512, 512), 0); d = ImageDraw.Draw(m)
+          if sys.argv[1] == 'lighthouse': d.rounded_rectangle((297, 26, 502, 287), radius=102, fill=255)
+          else: d.ellipse((154, 144, 358, 348), fill=255)
+          m.save('mask.png')
+          P
+          P="masterpiece, best quality, safe, a red hot air balloon in the evening sky above the sea, scenery, no humans"
+          [ ${{ matrix.scene }} = lighthouse ] || P="masterpiece, best quality, safe, a small round window with a blue wooden frame in an old stone wall covered with ivy, sunlight and leaf shadows, scenery, no humans"
+          I="-i /tmp/start/${{ matrix.scene }}.png --mask mask.png --strength 1 -s ${{ matrix.seed }}"
+          $DRAW $I -p "$P" -o out/$N-without.png > a.txt 2>&1 || { tail -30 a.txt; exit 1; }
+          NM_ANIMA_LLLITE=$WORK/net.safetensors $DRAW $I --extra-sample-args nm_inpaint_strength=1 -p "$P" -o out/$N-with.png > b.txt 2>&1 || { tail -30 b.txt; exit 1; }
+          ! grep -a lllite a.txt || exit 1; grep -a 'lllite: the scene picture' b.txt; grep -ahE 'sampling completed|ERROR' a.txt b.txt; cp mask.png out/$N-mask.png
+          python3 - $N /tmp/start/${{ matrix.scene }}.png <<'P'
+          # The colour's jump over the mask's edge, 8 pixels apart, against the start picture's own at the same place: 1.0 is an edge that cannot be told from the picture.
+          import sys
+          import numpy as np
+          from PIL import Image, ImageFilter
+          n, s = sys.argv[1:]; rgb = lambda p: np.asarray(Image.open(p).convert('RGB').filter(ImageFilter.GaussianBlur(1.5)), float)
+          m = np.asarray(Image.open('mask.png'), float) / 255; gy, gx = np.gradient(np.asarray(Image.open('mask.png').filter(ImageFilter.GaussianBlur(3)), float))
+          ys, xs = np.where((m > .5) & (np.hypot(gx, gy) > 15)); k = np.hypot(gx, gy)[ys, xs]; dy, dx = gy[ys, xs] / k * 4, gx[ys, xs] / k * 4
+          at = lambda a, q: a[np.clip((ys + q * dy).round().astype(int), 0, 511), np.clip((xs + q * dx).round().astype(int), 0, 511)]
+          jump = lambda p: np.abs(at(rgb(p), 1) - at(rgb(p), -1)).mean(); a, b, c = jump(s), jump(f'out/{n}-without.png'), jump(f'out/{n}-with.png')
+          out = m < .5; near = lambda p: np.abs(rgb(p) - rgb(s))[out].mean()
+          print(f'EDGE {n}: start {a:.1f}, without {b:.1f} ({b / a:.2f}), with {c:.1f} ({c / a:.2f}); outside the mask, from the start: {near(f"out/{n}-without.png"):.1f} and {near(f"out/{n}-with.png"):.1f} of 255')
+          P
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: "paint-${{ matrix.scene }}-${{ matrix.seed }}", path: /tmp/work/out/, retention-days: 7 }
