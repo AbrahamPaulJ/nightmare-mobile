@@ -41,3 +41,4 @@
 339-krea-time-once not timed on a GPU yet
 340-time-once-qwen21-wan not timed on a GPU yet
 341-decode-twice the faults it looks for are seen on the NPU only
+342-h3-tile-check the same
