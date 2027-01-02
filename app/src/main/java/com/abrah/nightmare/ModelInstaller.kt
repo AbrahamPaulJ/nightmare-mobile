@@ -351,6 +351,7 @@ object ModelInstaller {
         kept.forEach { android.util.Log.i("ModelInstaller", "kept ${it.name} for ${it.by.joinToString()} (deleting ${spec.id})") }
         spec.dir(context).deleteRecursively()
         GpuSteps.forget(context, spec.id)
+        DitRoute.dropAppPick(context, spec.id)
         SharedFiles.dropLaunchDirs(context, spec.dir(context).name)
         // ⚠ EVERY tier's archive, not just the one we would pick today: a
         // half-finished download of a different tier is still gigabytes, and it

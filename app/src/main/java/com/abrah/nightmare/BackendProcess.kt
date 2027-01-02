@@ -863,10 +863,24 @@ object BackendProcess {
         "the NPU process stopped" in it || "dsp-rsp MMAP-FAILED" in it || "dsp-rsp VTCM-ACQUIRE-FAILED" in it
     }
 
-    /** ⭐ GitHub #104: the HexAnima route's runner failed in this launch (engine `dit/109`'s error lines). */
-    internal fun hexAnimaFailed(lines: Iterable<String>): Boolean = lines.any { l ->
-        ROUTE_FAILED.any { it in l } && RUNNER_GONE.none { it in l }
+    /** ⚠ The newest request's lines: the engine stays up after a failure, and an old one (the Chat's, the API's) was blamed on a later Run. */
+    private fun newestRequest(lines: Iterable<String>): List<String> = lines.toList().takeLastWhile { "Req Rcvd: P:" !in it }
+
+    /** ⭐ GitHub #104: the HexAnima route's runner failed in the newest request (engine `dit/109`'s error lines). */
+    internal fun hexAnimaFailed(lines: Iterable<String>): Boolean = newestRequest(lines).any { l ->
+        ROUTE_FAILED.any { it in l } && RUNNER_GONE.none { it in l } && NO_BUFFER.none { it in l }
     }
+
+    /** ⭐ …or could not get its text model's buffers: the phone is short of memory, and neither the chip nor the model failed. */
+    internal fun hexNoMemory(lines: Iterable<String>): Boolean = newestRequest(lines).any { l -> NO_BUFFER.any { it in l } }
+
+    /** ⚠ …or only said "error gen": a picture's buffer it did not get reads the same as a DSP call that failed (`mossrun.cpp`, `generate`). */
+    internal fun hexUnclear(lines: Iterable<String>): Boolean = newestRequest(lines).any { "(mossrun: error gen)" in it }
+
+    /** ⭐ What the engine's log gives as the reason, without the log's own path: "the render failed (mossrun: error gen)". Null when it gives none. */
+    internal fun hexWhy(lines: Iterable<String>): String? = newestRequest(lines)
+        .lastOrNull { l -> "extern: " in l && (ROUTE_FAILED + RUNNER_GONE).any { it in l } }
+        ?.substringAfter("extern: ")?.replace(Regex("; (its|animad's|mossrun's) log: .*"), "")?.trim()
 
     /**
      * ⭐ …or its runner was simply gone. Android ending it for memory reads the same as a runner that cannot run at all, so one
@@ -874,7 +888,7 @@ object BackendProcess {
      * lines only: the runner is started again for the next picture, and the old line is still in the log.
      */
     internal fun hexRunnerGone(lines: Iterable<String>): Boolean =
-        lines.toList().takeLastWhile { "Req Rcvd: P:" !in it }.any { l -> "extern:" in l && RUNNER_GONE.any { it in l } }
+        newestRequest(lines).any { l -> "extern:" in l && RUNNER_GONE.any { it in l } }
 
     /**
      * ⭐ `dit/109`'s and `dit/110`'s lines for a runner that failed. ⚠ Not every `extern:` line: a normal render logs several
@@ -891,6 +905,8 @@ object BackendProcess {
         "animad did not start ()", "animad is gone", "animad died or timed out",
     )
 
+    private val NO_BUFFER = listOf("(mossrun: error tebuf)", "(mossrun: error teblob)")
+
     /** ⭐ The newest launch ran Anima's DiT on HexAnima's kernels ([HexAnima]). */
     @Volatile
     var launchedHexAnima: Boolean = false
@@ -902,8 +918,13 @@ object BackendProcess {
     /** ⭐ ...or MOSS's, whose runner reads fewer knobs than our engine ([HexMossKnobs]). ⚠ What was launched: an import's Speed-up may have been switched since. */
     val launchedHexMoss: Boolean get() = launchedHexAnima && launchedDitModel?.let { ModelCatalog.byId(it) }?.family == Family.MOSS
 
-    /** ⭐ ...and the MOSS was an import (TG-109): one file's failure is not the built-in models'. */
-    val launchedHexImport: ModelSpec? get() = launchedDitModel?.let { ModelCatalog.byId(it) }?.takeIf { launchedHexMoss && it.isCustom }
+    /** ⭐ ...and the MOSS was an import (TG-109): one file's failure is not the built-in models'. ⚠ Kept from the launch: its folder can be gone by then. */
+    @Volatile
+    var launchedHexImport: ModelSpec? = null
+        private set
+
+    @androidx.annotation.VisibleForTesting
+    internal fun hexLaunchForTest(onRoute: Boolean, import: ModelSpec?) { launchedHexAnima = onRoute; launchedHexImport = import }
 
     /** What [DitRoute.hexAnima] said of the newest launch's model; null where no model was launched. */
     @Volatile
@@ -1236,7 +1257,7 @@ object BackendProcess {
             gpuRoute -> if (DitGpu.offSnapdragon(caps)) "CPU" else if (DitGpu.failed) "CPU (this GPU would not start)" else "GPU"
             // ⭐ HexAnima's route first, as the run log and the card's badge ask it (`docs/HEXANIMA-V69.md` §11): the engine's
             // backend is the CPU there while HexAnima's runners put the DiT on the NPU. TG-001: an 8 Gen 1 MOSS report said "CPU (Auto)".
-            !ownEngine && HexAnima.wants(spec, caps) -> "NPU (HexAnima's 8 Gen 1 kernels)"
+            !ownEngine && DitRoute.hexAnima(spec, caps) -> "NPU (HexAnima's 8 Gen 1 kernels)"
             DitRoute.cpu(spec, caps) || ditOnCpu(caps) || !caps.qualcomm -> "CPU"
             spec.i8HmxOn(caps) || spec.v73VideoInt8(caps) || DitRoute.int8(spec, caps) -> "NPU, INT8 HMX"
             spec.noHmxOn(caps) -> "NPU without HMX"
@@ -1471,6 +1492,7 @@ object BackendProcess {
             launchedHexAnima = false
             launchedGpuSteps = false
             launchedHexRoute = null
+            launchedHexImport = null
             // ⭐ GitHub #154 on 1.6.369: the launch after a Cancel or a crash carries the doubt ([restartCleanInstead]).
             // ⚠ Kept pending until a render finishes or a clean restart spends it: on the S25 (1.6.370) a launch after a
             // Cancel served a cached picture and was released without rendering, and cleared here it took the doubt along.
@@ -1597,7 +1619,9 @@ object BackendProcess {
                 // the tiles. A failure here is said and the switch goes off, so the next Run takes the GPU or CPU.
                 // ⭐ MOSS-Image SFT too: its pack (`mossconv`, minutes once) and the decoder context ([HexAnima.prepareMoss]).
                 val hexWan = HexAnima.wantsWan(spec)
-                val hexTiles = if (dit && !diagnosing && !ownEngine && DitRoute.hexAnima(spec)) {
+                // ⚠ Asked once: the copy takes minutes, and a Run on changed in them left the engine recorded on a route it is not on.
+                val hexRoute = dit && DitRoute.hexAnima(spec)
+                val hexTiles = if (!diagnosing && !ownEngine && hexRoute) {
                     // ⚠ Before minutes of work, and on every launch: short of this Android closes the app mid clip.
                     if (hexWan && ditDevice.availBytes in 1 until HexAnima.WAN_MIN_FREE_RAM) return@withContext Start.Failed(
                         "${spec?.label} needs 3 GB of free memory on this phone and ${freeGb(ditDevice.availBytes)} GB is free. " +
@@ -1621,7 +1645,8 @@ object BackendProcess {
                 } else null
                 launchedHexAnima = hexTiles != null
                 launchedGpuSteps = onProgram
-                launchedHexRoute = spec?.takeIf { dit }?.let { DitRoute.hexAnima(it) }
+                launchedHexRoute = hexRoute.takeIf { dit && spec != null }
+                launchedHexImport = spec?.takeIf { launchedHexAnima && it.family == Family.MOSS && it.isCustom }
                 // ⭐ Anima on the GPU of a phone without a Snapdragon ([GpuSteps]), which has no other way.
                 if (onProgram && besides == null) {
                     if (ditDevice.availBytes in 1 until GpuSteps.MIN_FREE_RAM) return@withContext Start.Failed(

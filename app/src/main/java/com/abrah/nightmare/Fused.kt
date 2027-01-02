@@ -1566,6 +1566,7 @@ class SdSampler(
             R.string.run_moss_off_npu -> ctx.note(ctx.text(R.string.run_moss_off_npu,
                 "%1\$s runs on this phone's NPU from text only. Fix faces, Fix hands or a picture or mask going in moves it to the CPU, where each step can take minutes. Without them it renders on the NPU.",
                 spec.label))
+            R.string.run_on_cpu_detail -> ctx.note(ctx.text(R.string.run_on_cpu_detail, "Every part on the CPU: slow, but it runs anywhere."))
             R.string.run_dit_all_cpu -> ctx.note(ctx.text(R.string.run_dit_all_cpu,
                 "This phone runs %1\$s on its CPU: its NPU cannot run this model and the GPU route does not take it. Each step can take minutes, a large picture over an hour (a tester's 18 steps at 1024x1024 took 96 min). A smaller canvas or fewer steps finish sooner.",
                 spec.label))
@@ -1612,6 +1613,8 @@ class SdSampler(
         // ⚠ One step at 512x512 on its card already: the words are of an NPU, a GPU and minutes a step of another model.
         spec.anyPhone && DitGpu.offSnapdragon(caps) -> null
         offHexAnima(node, spec) -> R.string.run_moss_off_npu
+        // ⚠ Its NPU can run this model: it is on the CPU by its Run on.
+        HexAnima.wants(spec, caps) && DitRoute.cpu(spec, caps) -> R.string.run_on_cpu_detail
         else -> R.string.run_dit_all_cpu
     }
 
@@ -1623,8 +1626,8 @@ class SdSampler(
      */
     internal fun ditAllOnCpu(spec: ModelSpec, caps: DeviceProbe.Caps, ownEngine: Boolean = false): Boolean {
         // ⭐ GitHub #104 Round 2: on the HexAnima route the engine's backend reads "CPU" while `animad` runs the DiT on the
-        // NPU; a tester's 8 Gen 1 was told "its NPU cannot run this model" over a 3 s step. [HexAnima.wants] decides.
-        if (!spec.isDit || (HexAnima.wants(spec, caps) && !ownEngine) || GpuSteps.wants(spec, caps)) return false
+        // NPU; a tester's 8 Gen 1 was told "its NPU cannot run this model" over a 3 s step. [DitRoute.hexAnima] decides: a CPU pick is the CPU.
+        if (!spec.isDit || (DitRoute.hexAnima(spec, caps) && !ownEngine) || GpuSteps.wants(spec, caps)) return false
         val gpu = DitGpu.runs(spec, caps)
         return (BackendProcess.ditOnCpu(caps) && !(gpu && !DitGpu.onCpu(caps))) || (gpu && DitGpu.onCpu(caps))
     }

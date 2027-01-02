@@ -189,7 +189,7 @@ object HexAnima {
     fun unusedCopies(model: File, on: Boolean = routeOn()): List<File> = when {
         converter != null || mossSlimmed(model) -> emptyList()
         // ⭐ An import whose speed-up was switched off, or whose Run on is the CPU, does not use its 12 GB copy.
-        on -> halfMade(model) + listOfNotNull(File(model, MOSS_PACK).takeIf { isMossImport(model) && mossPack(model) != null && (!CustomModels.mossOnGen1(model) || DitRoute.choice(model.name) in setOf(RunOn.GPU, RunOn.CPU)) })
+        on -> halfMade(model) + listOfNotNull(File(model, MOSS_PACK).takeIf { isMossImport(model) && mossPack(model) != null && (!CustomModels.mossOnGen1(model) || DitRoute.choice(model.name) == RunOn.CPU) })
         else -> COPIES.map { File(model, it) }.filter { it.isDirectory }
     }
 

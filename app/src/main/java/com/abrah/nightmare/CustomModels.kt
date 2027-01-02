@@ -884,7 +884,7 @@ object CustomModels {
         fun said(t: Throwable, missing: Long? = null): Throwable = storageSaid(context, dir.name, t, missing, replaces = aside != null)
         fun failed() { dir.deleteRecursively(); if (aside?.isDirectory == true) aside.renameTo(dir); replacing.remove(dir.name) }
         // ⚠ The mark first: deleting gigabytes takes seconds, and killed in them the whole model stayed "unfinished" for good.
-        fun done() { landed(dir); aside?.let { keepOwn(it, dir); dropAside(dir.parentFile!!, it) }; replacing.remove(dir.name) }
+        fun done() { DitRoute.dropAppPick(context, dir.name); landed(dir); aside?.let { keepOwn(it, dir); dropAside(dir.parentFile!!, it) }; replacing.remove(dir.name) }
     }
 
     /**
