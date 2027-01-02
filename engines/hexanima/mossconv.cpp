@@ -10,6 +10,7 @@
 //   mossconv check MODELDIR
 //       -> "ok dit_blocks=42 te_layers=32 steps=8 out_bytes=<n> ..." or "error <text>"
 //   mossconv convert MODELDIR OUTDIR [--strength S] [--threads N] [--resume] [--only LIST]
+//   mossconv lora PACKDIR LORA.safetensors [--strength S] [--threads N]     a finished pack at another strength (relora)
 //       -> "progress <done> <total>" lines, then "done"; or "error <text>" (exit 1)
 //
 // MODELDIR (our install's names): dit.gguf (MOSS-Image SFT), llm.gguf (Qwen3.5-9B), tokenizer.json, vae.safetensors (only its
@@ -465,6 +466,15 @@ static Bytes tiles(const Mat& m, const Mat* lo, bool q4a) {
 }
 
 // ---- the model directory -------------------------------------------------------------------------------------------------------------
+static std::string lora_key(int block, int j) { static const char* n[6] = {"q", "k", "v", "o", "ffn_up_gate", "ffn_down"}; return fmt("diffusion_model.layers.%d.proj.%s.", block, n[j]); }
+static void check_lora(const ST& lora, int block) {
+  for (int j = 0; j < 6; j++) {
+    const std::string k = lora_key(block, j); const int64_t in = j == 5 ? 8192 : 3072, out = j == 4 ? 16384 : 3072;
+    if (lora.get(k + "lora_down.weight").shape != std::vector<int64_t>{128, in}) fail(k + "lora_down.weight: the turbo slot takes rank 128");
+    if (lora.get(k + "lora_up.weight").shape != std::vector<int64_t>{out, 128}) fail(k + "lora_up.weight has the wrong shape");
+    lora.get(k + "alpha");
+  }
+}
 struct Model {
   std::string dir; GG dit, llm; ST lora, temb, ds, vae; int blocks = 0, layers = 0, steps = 0; double strength = 0.7;
   void open(const std::string& d) {
@@ -504,12 +514,7 @@ struct Model {
       shp(dit, p + "proj.o.weight", {3072, 3072});
       shp(dit, p + "proj.ffn_up_gate.weight", {3072, 16384}); shp(dit, p + "proj.ffn_down.weight", {8192, 3072});
       shp(dit, p + "q_norm.weight", {128}); shp(dit, p + "k_norm.weight", {128}); shp(dit, p + "norm1.weight", {3072}); shp(dit, p + "norm2.weight", {3072});
-      for (const char* n : {"q", "k", "v", "o", "ffn_up_gate", "ffn_down"}) {
-        std::string k = fmt("diffusion_model.layers.%d.proj.%s.", i, n); const int64_t in = !strcmp(n, "ffn_down") ? 8192 : 3072, out = !strcmp(n, "ffn_up_gate") ? 16384 : 3072;
-        if (lora.get(k + "lora_down.weight").shape != std::vector<int64_t>{128, in}) fail(k + "lora_down.weight: the turbo slot takes rank 128");
-        if (lora.get(k + "lora_up.weight").shape != std::vector<int64_t>{out, 128}) fail(k + "lora_up.weight has the wrong shape");
-        lora.get(k + "alpha");
-      }
+      check_lora(lora, i);
     }
     for (int i = 0; i < 2; i++) {
       std::string p = fmt("text_embedder.blocks.%d.", i);
@@ -692,33 +697,59 @@ static void put_gain(Out& o, const GG& g, const std::string& p) {   // q gain / 
   for (const char* n : {"k_norm.weight", "norm1.weight", "norm2.weight"}) { auto v = gfloats(g, p + n); gain.insert(gain.end(), v.begin(), v.end()); }
   o.put(gain.data(), gain.size() * 4); o.zeros(8192 * 4 - gain.size() * 4);
 }
+// The speed-up LoRA's two halves are stored apart as q8 tiles, and B's columns are so small (0.02 of the scale floor of 6.2e-5) that 5 to 27 % of the
+// product was lost. B times 8 and A through 8 is the same product and loses 1 to 4 % (30 of lora_latest's 252 pairs, at 0.7). A power of two: exact.
+static const float LORA_SHIFT = 8;
+static const int64_t W_K[6] = {3072, 3072, 3072, 3072, 3072, 8192}, W_N[6] = {3072, 3072, 3072, 3072, 16384, 3072};
+struct Lora6 {   // one block's speed-up as the pack holds it: B scaled by alpha/rank*strength as float32 (torch's scalar multiply)
+  std::vector<float> A[6]; std::unique_ptr<Mat> B[6];
+  Lora6(const ST& f, int i, double strength) {
+    for (int j = 0; j < 6; j++) {
+      std::string k = lora_key(i, j); std::vector<float> al = f.f32(k + "alpha"); if (al.size() != 1) fail(k + "alpha is not a scalar");
+      A[j] = f.f32(k + "lora_down.weight"); for (float& x : A[j]) x /= LORA_SHIFT;
+      std::vector<float> b = f.f32(k + "lora_up.weight"); const float s = (float)((double)al[0] / 128.0 * strength); for (float& x : b) x = s * x * LORA_SHIFT;
+      B[j].reset(new FMat(std::move(b), W_N[j], 128));
+    }
+  }
+  Bytes a_tiles() const {   // A_qkv [in][384] = lora_down q, k, v as rows; then A_o, A_up_gate, A_down (no strength: make_lora8.py scales B only)
+    FMat q(A[0], 128, W_K[0]), k(A[1], 128, W_K[1]), v(A[2], 128, W_K[2]); CatMat c({&q, &k, &v}); Bytes t = tiles(c, nullptr, false);
+    for (int j = 3; j < 6; j++) { FMat a(A[j], 128, W_K[j]); Bytes u = tiles(a, nullptr, false); t.insert(t.end(), u.begin(), u.end()); }
+    return t;
+  }
+};
 static void write_block(const Model& M, int i, const std::string& path) {
-  const std::string p = fmt("layers.%d.", i); Out o(path);
-  auto lora = [&](const char* n, std::vector<float>& A, int64_t& in) -> std::unique_ptr<Mat> {   // B scaled by alpha/rank*strength as float32 (torch's scalar multiply)
-    std::string k = fmt("diffusion_model.layers.%d.proj.%s.", i, n); std::vector<float> al = M.lora.f32(k + "alpha"); if (al.size() != 1) fail(k + "alpha is not a scalar");
-    const STensor& d = M.lora.get(k + "lora_down.weight"); in = d.shape[1]; A = M.lora.f32(k + "lora_down.weight");
-    std::vector<float> B = M.lora.f32(k + "lora_up.weight"); const int64_t rank = d.shape[0]; const float s = (float)((double)al[0] / (double)rank * M.strength);
-    for (float& x : B) x = s * x;
-    const int64_t out = (int64_t)(B.size() / 128);
-    return std::unique_ptr<Mat>(new FMat(std::move(B), out, 128));
-  };
-  std::vector<float> A[6]; int64_t in[6];
-  const char* names[6] = {"q", "k", "v", "o", "ffn_up_gate", "ffn_down"};
+  const std::string p = fmt("layers.%d.", i); Out o(path); Lora6 l(M.lora, i, M.strength);
   for (int j = 0; j < 6; j++) {
-    TMat w = M.proj(i, j); std::unique_ptr<Mat> b = lora(names[j], A[j], in[j]);
-    Bytes t;
-    if (j == 4) { IlvMat wi(&w), bi(b.get()); t = tiles(wi, &bi, false); } else t = tiles(w, b.get(), false);
+    TMat w = M.proj(i, j); Bytes t;
+    if (j == 4) { IlvMat wi(&w), bi(l.B[j].get()); t = tiles(wi, &bi, false); } else t = tiles(w, l.B[j].get(), false);
     o.put(t.data(), t.size());
   }
   if (o.n != W_AQKV) fail("internal: block layout");
-  {   // A_qkv [in][384] = lora_down q, k, v as rows; then A_o, A_up_gate, A_down (no strength: make_lora8.py scales B only)
-    FMat aq(A[0], 128, in[0]), ak(A[1], 128, in[1]), av(A[2], 128, in[2]); CatMat c({&aq, &ak, &av}); Bytes t = tiles(c, nullptr, false); o.put(t.data(), t.size());
-    for (int j = 3; j < 6; j++) { FMat a(A[j], 128, in[j]); Bytes u = tiles(a, nullptr, false); o.put(u.data(), u.size()); }
-  }
+  { Bytes t = l.a_tiles(); o.put(t.data(), t.size()); }
   if (o.n != W_GAIN) fail("internal: block layout");
   put_gain(o, M.dit, p);
   if (o.n != PACK) fail("internal: block size");
   o.close();
+}
+static void pwrite_all(int fd, const void* src, uint64_t len, uint64_t off, const std::string& what) {
+  const char* p = (const char*)src;
+  while (len) { ssize_t r = pwrite(fd, p, len, off); if (r < 0 && errno == EINTR) continue; if (r <= 0) fail("cannot write " + what + ": " + strerror(errno)); p += r; len -= r; off += r; }
+}
+// The speed-up of a finished block once more, at another strength: the bytes write_block gives, 8 MB of the 135, in place.
+static void rewrite_lora(const ST& lora, int i, double strength, const std::string& path) {
+  Lora6 l(lora, i, strength); int fd = ::open(path.c_str(), O_WRONLY); if (fd < 0) fail("cannot open " + path);
+  try {
+    uint64_t off = 0;
+    for (int j = 0; j < 6; j++) {
+      const uint64_t kb = W_K[j] / 32, nb = W_N[j] / 32; Bytes t;
+      if (j == 4) { IlvMat bi(l.B[j].get()); t = tiles(bi, nullptr, false); } else t = tiles(*l.B[j], nullptr, false);
+      for (uint64_t n = 0; n < nb; n++) pwrite_all(fd, t.data() + n * 4 * Q8, 4 * Q8, off + (n * (kb + 4) + kb) * Q8, path);
+      off += nb * (kb + 4) * Q8;
+    }
+    Bytes t = l.a_tiles(); if (off != W_AQKV || off + t.size() != W_GAIN) fail("internal: block layout");
+    pwrite_all(fd, t.data(), t.size(), off, path); if (fsync(fd)) fail("cannot write " + path);
+  } catch (...) { ::close(fd); throw; }
+  ::close(fd);
 }
 static void write_refiner(const Model& M, int i, const std::string& path) {   // export_moss.pack_refiner: biases ride as LoRA row 0
   const std::string p = fmt("text_embedder.blocks.%d.", i); Out o(path);
@@ -807,15 +838,33 @@ static bool picked(const std::string& only, const Unit& u) {   // --only glue,to
   }
   return false;
 }
+static void put_text(const std::string& path, const std::string& s) { Out o(path); o.put(s.data(), s.size()); o.close(); }
+static void put_ok(const std::string& pack, double strength, int steps, const std::string& embd) {
+  put_text(pack + "/mossconv.ok", fmt("mossconv 1\nstrength %.4f\nsteps %d\nembd %s\nlora_shift %d\n", strength, steps, embd.c_str(), (int)LORA_SHIFT)); unlink((pack + "/lora.part").c_str());
+}
+// mossconv lora PACKDIR LORA.safetensors [--strength S]: another strength for a finished pack, without its original. lora.part stands beside mossconv.ok
+// from before the first byte changed until after the last: with it there the blocks may be mixed, and the same command runs again; it reads none of them.
+static int relora(const std::string& pack, const std::string& file, double strength) {
+  std::string embd; int steps = 0, blocks = 0; char k[64], v[64]; struct stat st;
+  FILE* f = fopen((pack + "/mossconv.ok").c_str(), "r"); if (!f) fail("no finished pack in " + pack);
+  while (fscanf(f, "%63s %63s", k, v) == 2) { if (!strcmp(k, "steps")) steps = atoi(v); else if (!strcmp(k, "embd")) embd = v; }
+  fclose(f); if (steps < 1 || embd.empty()) fail("mossconv.ok cannot be read");
+  for (; stat((pack + fmt("/dit/blk%02d.bin", blocks)).c_str(), &st) == 0; blocks++) if ((uint64_t)st.st_size != PACK) fail(fmt("dit/blk%02d.bin has the wrong size", blocks));
+  if (getenv("MOSSCONV_ANY") ? blocks < 1 : blocks != 42) fail(fmt("the pack has %d blocks, MOSS-Image has 42", blocks));
+  ST lora; lora.open(file); for (int i = 0; i < blocks; i++) check_lora(lora, i);
+  put_text(pack + "/lora.part", fmt("strength %.4f\n", strength)); printf("progress 0 %d\n", blocks);
+  for (int i = 0; i < blocks; i++) { rewrite_lora(lora, i, strength, pack + fmt("/dit/blk%02d.bin", i)); printf("progress %d %d\n", i + 1, blocks); }
+  put_ok(pack, strength, steps, embd); printf("done\n"); return 0;
+}
 #ifndef MOSSCONV_AS_HEADER   // wanconv.cpp takes the readers above
 int main(int argc, char** argv) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
-  if (argc < 3) { fprintf(stderr, "usage: mossconv check MODELDIR | convert MODELDIR OUTDIR [--strength S] [--threads N] [--resume] [--only LIST]\n"); return 2; }
+  if (argc < 3) { fprintf(stderr, "usage: mossconv check MODELDIR | convert MODELDIR OUTDIR [--strength S] [--threads N] [--resume] [--only LIST] | lora PACKDIR LORA.safetensors [--strength S]\n"); return 2; }
   const std::string cmd = argv[1];
   try {
     Model M; std::string out, only; bool resume = false;
     g_threads = (int)std::max(1u, std::min(8u, std::thread::hardware_concurrency()));
-    for (int a = cmd == "convert" ? 4 : 3; a < argc; a++) {
+    for (int a = cmd == "check" ? 3 : 4; a < argc; a++) {
       std::string s = argv[a];
       if (s == "--strength" && a + 1 < argc) M.strength = atof(argv[++a]);
       else if (s == "--threads" && a + 1 < argc) g_threads = std::max(1, atoi(argv[++a]));
@@ -824,6 +873,7 @@ int main(int argc, char** argv) {
       else fail("unknown argument " + s);
     }
     if (!(M.strength > 0 && M.strength <= 4)) fail("--strength must be in (0, 4]");
+    if (cmd == "lora") { if (argc < 4) fail("usage: mossconv lora PACKDIR LORA.safetensors [--strength S]"); return relora(argv[2], argv[3], M.strength); }
     M.open(argv[2]);
     if (cmd == "check") {
       uint64_t total = 0; for (auto& u : units(M, ".")) total += u.bytes;
@@ -852,7 +902,7 @@ int main(int argc, char** argv) {
       }
       printf("progress %d %d\n", ++done, total);
     }
-    if (only.empty()) { Out o(out + "/mossconv.ok"); std::string s = fmt("mossconv 1\nstrength %.4f\nsteps %d\nembd %s\n", M.strength, M.steps, embd_name(M).c_str()); o.put(s.data(), s.size()); o.close(); }
+    if (only.empty()) put_ok(out, M.strength, M.steps, embd_name(M));
     printf("done\n");
     return 0;
   } catch (const Fail& f) {

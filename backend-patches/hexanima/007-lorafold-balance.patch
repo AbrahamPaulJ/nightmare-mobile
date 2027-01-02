@@ -1,0 +1,27 @@
+diff --git a/moss/mossrun/lorafold.cpp b/moss/mossrun/lorafold.cpp
+index 8577c95..36c1675 100644
+--- a/moss/mossrun/lorafold.cpp
++++ b/moss/mossrun/lorafold.cpp
+@@ -220,6 +220,14 @@ static void fold(const std::vector<float>& BT, const std::vector<float>& AM, int
+   for (int k = 0; k < K; k++) { float* o = &Ao[(size_t)k * I]; for (int c = 0; c < R; c++) { float f = Ta[(size_t)k * R + c]; if (f == 0) continue; const float* x = &AM[(size_t)c * I]; for (size_t n = 0; n < I; n++) o[n] += f * x[n]; } }
+ }
+ 
++// The two halves are rounded apart, with a scale floor of 6.2e-5: a B far smaller than its A lies under it and loses much of the product. B times f and
++// A through f is the same product; f is the power of two that brings the two closest (mossconv stores its turbo LoRA at 8).
++static void balance(std::vector<float>& B, std::vector<float>& A) {
++  double b = 0, a = 0; for (float x : B) b += (double)x * x; for (float x : A) a += (double)x * x;
++  b = sqrt(b / B.size()); a = sqrt(a / A.size()); float f = 1; while (f < 64 && b > 0 && b * f * f * 2 <= a) f *= 2;
++  if (f > 1) { for (float& x : B) x *= f; for (float& x : A) x /= f; }
++}
++
+ // ---------------------------------------------------------------- pack geometry
+ struct MatG { const char* name; int K, N; };   // pack order
+ static const MatG MG[] = {{"q", 3072, 3072}, {"k", 3072, 3072}, {"v", 3072, 3072}, {"o", 3072, 3072}, {"ffn_up_gate", 3072, 16384}, {"ffn_down", 8192, 3072}};
+@@ -266,6 +274,7 @@ static bool fold_block(const ST& st, const Scan& sc, const std::string& pack, in
+       std::vector<float> Bo, Ao;
+       if (g_replace) { Bo.assign((size_t)128 * N, 0); Ao.assign((size_t)128 * I, 0); memcpy(Bo.data(), BT.data(), sizeof(float) * (size_t)R * N); memcpy(Ao.data(), AM.data(), sizeof(float) * (size_t)R * I); }
+       else fold(BT, AM, R, N, I, Bo, Ao);
++      balance(Bo, Ao);
+       // B' tiles: matrix [128][N]; only the 4 LoRA tiles of every panel
+       std::vector<int> cmap; if (mi == 4) { cmap.resize(NB); for (int nb = 0; nb < NB; nb++) cmap[nb] = ((nb & 1) ? NB / 2 + nb / 2 : nb / 2) * 32; }
+       std::vector<u8> tiles((size_t)NB * 4 * TILE); quant(Bo.data(), N, 1, 128, g.N, mi == 4 ? cmap.data() : nullptr, tiles.data());

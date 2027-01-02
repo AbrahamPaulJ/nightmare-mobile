@@ -123,9 +123,14 @@ if "ref" not in skip or "dit" not in skip:
             b, _ = pack_refiner(g, i); assert len(b) == 135397376; open(f"{O}/ref/ref{i}.bin", "wb").write(b)
         print("ref refiner", flush=True)
     if "dit" not in skip:
+        # mossconv.cpp, LORA_SHIFT: B times 8, A through 8. Theirs keeps both as they are, which loses 5 to 27 % of the product under the scale floor.
+        class Eighth:
+            def __init__(self, f): self.f = f
+            def get_tensor(self, k): t = self.f.get_tensor(k); return t / 8 if k.endswith("lora_down.weight") else t
         class Lodestones(Lora):
+            def __init__(self, path): super().__init__(path); self.f = Eighth(self.f)
             def __call__(self, i, n):
-                A, B, s = super().__call__(i, n); return A, B, s * a.strength
+                A, B, s = super().__call__(i, n); return A, B, s * a.strength * 8
         lo = Lodestones(M + "/lora_latest.safetensors")
         n = 0
         while f"layers.{n}.proj.q.weight" in g.t: n += 1

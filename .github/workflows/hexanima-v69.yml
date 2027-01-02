@@ -23,7 +23,7 @@ on:
         default: ""
   # A push to the work branch builds too: a workflow_dispatch workflow is only dispatchable once it is on main.
   push:
-    branches: [hexanima-v69, v69-wan, v69-moss-imports]
+    branches: [hexanima-v69, v69-wan, v69-moss-imports, v69-moss-lora]
     paths: [".github/workflows/hexanima-v69.yml", "engines/hexanima/**", "backend-patches/hexanima/**"]
 
 permissions:

@@ -38,6 +38,24 @@ MOSSCONV_ANY=1 "$H/mossconv" convert "$M2" "$G/moss_cpp2" --only tok | grep -v '
 for f in tok_vocab.txt tok_merges.txt tok_special.txt; do
   if cmp -s "$R/$f" "$G/moss_cpp2/$f"; then echo "golden mossconv $f (raw UTF-8 JSON): identical"; else echo "::error::golden mossconv $f (raw UTF-8 JSON) differs"; fail=1; fi
 done
+# Another strength for the finished pack (mossconv lora) gives what a fresh conversion at that strength gives, also over a rewrite that was cut off,
+# and the way back gives the first pack again. A LoRA file that does not fit leaves the pack alone.
+L="$G/moss_10"; X="$M/lora_latest.safetensors"; lora() { MOSSCONV_ANY=1 "$H/mossconv" lora "$C" "$@" | grep -v '^progress' || true; }
+say() { if [ "$1" = "$2" ]; then echo "golden mossconv lora: $3"; else echo "::error::golden mossconv lora, $3: '$1' is not '$2'"; fail=1; fi; }
+sums() { (cd "$1" && sha256sum dit/blk00.bin dit/blk01.bin); }
+was=$(sums "$C"); okwas=$(cat "$C/mossconv.ok")
+MOSSCONV_ANY=1 "$H/mossconv" convert "$M" "$L" --strength 1.0 --only dit | grep -v '^progress' || true
+[ "$was" != "$(sums "$L")" ] || { echo "::error::the strength changes nothing"; fail=1; }
+say "$(lora "$M/vae.safetensors" --strength 1.0 | cut -c1-37)" "error vae.safetensors has no diffusio" "a file that is no speed-up is refused"
+say "$(sums "$C") $(ls "$C" | grep -c lora.part)" "$was 0" "and the pack is as it was"
+cp "$L/dit/blk00.bin" "$C/dit/blk00.bin"; echo "strength 0.3000" > "$C/lora.part"   # as a rewrite cut off after one block leaves it
+say "$(lora "$X" --strength 1.0)" "done" "a second start finishes"
+say "$(sums "$C")" "$(sums "$L")" "a pack at 1.0 is the fresh conversion at 1.0"
+say "$(grep -E 'strength|shift' "$C/mossconv.ok" | tr '\n' ' ')$(ls "$C" | grep -c lora.part)" "strength 1.0000 lora_shift 8 0" "the strength stands in mossconv.ok and the mark is gone"
+say "$(lora "$X" --strength 0.7)$(sums "$C")$(cat "$C/mossconv.ok")" "done$was$okwas" "and back at 0.7 it is the first pack again"
+rm -rf "$L"
+# What the pack makes of a speed-up as small as the real one, and lorafold of that and a LoRA of the user's.
+cp -r "$C" "$G/moss_small"; python3 "$D/golden_moss_lora.py" "$H" "$G/moss_small" || fail=1; rm -rf "$G/moss_small"
 # a check that cannot fail is no check: one flipped byte in the input must change the output
 cp "$C/dit/blk00.bin" "$G/blk00.keep"; cp -L "$M/lora_latest.safetensors" "$G/lora.keep"
 python3 - "$M/lora_latest.safetensors" <<'EOF'
