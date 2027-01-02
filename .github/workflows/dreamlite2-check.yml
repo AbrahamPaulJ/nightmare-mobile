@@ -41,8 +41,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: x86, os: ubuntu-latest, flags: "-DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON", types: "f16", cases: "teapot teapot-blue" }
-          - { name: arm, os: ubuntu-24.04-arm, flags: "-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16", types: "f16 f16-disk q8_0-disk", cases: "teapot sign teapot-blue" }  # what a phone of 2021 can do
+          - { name: x86, os: ubuntu-latest, flags: "-DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON", types: "f16-files", cases: "teapot teapot-blue" }
+          - { name: arm, os: ubuntu-24.04-arm, flags: "-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16", types: "f16-files mix-files q8_0-files", cases: "teapot sign teapot-blue" }  # what a phone of 2021 can do
     name: ours ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -79,9 +79,13 @@ jobs:
           bad=0
           for type in ${{ matrix.types }}; do
             echo "##### $type"
-            # -disk: nothing stays loaded between the text, the steps and the decoder: the least memory a phone can do with.
-            disk=; case "$type" in *-disk) disk="--params-backend all=disk";; esac
-            EXTRA="--type ${type%-disk} --vae-conv-direct $disk" bash backend-patches/dit/tests/dreamlite2/run.sh /tmp/original /tmp/w /tmp/cli "/tmp/ours/$type" ${{ matrix.cases }} || bad=1
+            # Converted beforehand, as a phone would have them: weights converted at load lie in memory twice. mix: the text in 8 bit, the picture in 16.
+            # Nothing stays loaded between the text, the steps and the decoder: the least memory a phone can do with.
+            q=${type%-files}; lq=$q; [ $q = mix ] && { q=f16; lq=q8_0; }
+            for f in "transformer/diffusion_pytorch_model dit-$q $q" "text_encoder/model llm-$lq $lq"; do set -- $f
+              [ -f /tmp/$2.gguf ] || /tmp/cli -M convert -m /tmp/w/$1.safetensors -o /tmp/$2.gguf --type $3 > /tmp/convert.txt 2>&1 || { tail -20 /tmp/convert.txt; exit 1; }; done
+            ls -l /tmp/*.gguf; export DIT=/tmp/dit-$q.gguf LLM=/tmp/llm-$lq.gguf
+            EXTRA="--vae-conv-direct --params-backend all=disk" bash backend-patches/dit/tests/dreamlite2/run.sh /tmp/original /tmp/w /tmp/cli "/tmp/ours/$type" ${{ matrix.cases }} || bad=1
           done
           exit $bad
       - if: always()

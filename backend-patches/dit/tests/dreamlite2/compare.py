@@ -20,7 +20,7 @@ if sys.argv[1] == "text":
 theirs, ours = sys.argv[1:]
 bad = 0
 # Weights rounded to 8 bits are off from the first value on (0.03 to 0.05 in the text, 0.02 to 0.10 in the first step) and make a close, not the same picture.
-limit = 0.15 if Path(ours).name.startswith("q") else 0.03
+limit = 0.15 if Path(ours).name.startswith(("q", "mix")) else 0.03
 for name in sorted(p.stem for p in Path(ours).glob("*.txt")):
     source = name.split("+")[0]; want = load_file(f"{theirs}/{source}.safetensors"); line = []
     try:

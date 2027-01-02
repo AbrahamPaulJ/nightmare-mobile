@@ -11,7 +11,7 @@ c = {c['name']: c for c in json.load(open('$original/cases.json'))}['$name']; pr
   ref=(); [ "$source" != - ] && ref=(-r "$original/$source.png")
   unset NM_DL2_TEXT; [ "$run" != "$name" ] && { python "$here/compare.py" text "$original" "$name" /tmp/text.bin; export NM_DL2_TEXT=/tmp/text.bin; }
   echo "== $run"
-  NM_DL2_DUMP="$out/$run" /usr/bin/time -v "$cli" --diffusion-model "$w/transformer/diffusion_pytorch_model.safetensors" --llm "$w/text_encoder/model.safetensors" \
+  NM_DL2_DUMP="$out/$run" /usr/bin/time -v "$cli" --diffusion-model "${DIT:-$w/transformer/diffusion_pytorch_model.safetensors}" --llm "${LLM:-$w/text_encoder/model.safetensors}" \
     --tae "$w/vae/diffusion_pytorch_model.safetensors" -W "$width" -H "$height" --steps 4 --cfg-scale 1 -s 42 -t 4 --diffusion-fa -v ${EXTRA:-} "${ref[@]}" \
     -p "$prompt" -o "$out/$run.png" < /dev/null > "$out/$run.txt" 2>&1 || tail -30 "$out/$run.txt"
   grep -aE '^OP|ERROR|sampling completed|decode_first_stage completed|Maximum resident|condition graph|compute buffer' "$out/$run.txt" | cut -c1-190
