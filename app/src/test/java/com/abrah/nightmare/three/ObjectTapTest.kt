@@ -163,14 +163,59 @@ class ObjectTapTest {
         assertEquals(listOf(mapOf("edit" to mapOf("seed" to "1234"), "beside" to mapOf("seed" to "12"), "object" to mapOf("seed" to "7"))), asked)
     }
 
-    private fun editThenObject(stopped: Boolean = false, told: Boolean = true, edit: Map<String, String> = mapOf("seed" to "0"), more: List<Node> = emptyList(), ended: (Graph, Value.Object) -> Unit) {
+    /** ⭐ A song in the same flow stays the one that is there, and a song whose seed is gone is not made anew behind the person's back. */
+    @Test
+    fun aSongInTheSameFlowStays() {
+        val song = Node("song", "music.sample", mapOf("seed" to "0"))
+        editThenObject(more = listOf(song)) { g, plain ->
+            vm.noteNodeRun(NodeRun("song", "music.sample", Outcome.RAN, 1_000, "seed 77  3:00"))
+            vm.noteObjects(g, mapOf("object" to plain, "output" to plain))
+        }
+        assertEquals(listOf(mapOf("edit" to mapOf("seed" to "1234"), "song" to mapOf("seed" to "77"), "object" to mapOf("seed" to "7"))), asked)
+        asked.clear()
+        val set = mapOf("seed" to "5")
+        editThenObject(told = false, edit = set, more = listOf(song)) { _, _ -> }
+        assertEquals("control: no song was made, so none is lost", 1, asked.size)
+        asked.clear()
+        editThenObject(told = false, edit = set, more = listOf(song), shows = { it.copy(videos = it.videos + ("song" to value("song.mp4").path)) }) { _, _ -> }
+        assertTrue("$asked", asked.isEmpty()); assertTrue(isOn())
+    }
+
+    /** ⭐ The next Run was cancelled: a song it had not made yet is still the last one, and a picture that had landed beside the object is the new one. */
+    @Test
+    fun aCancelledRunLeavesEachNodeTheSeedOfWhatItShows() {
+        val more = listOf(Node("song", "music.sample", mapOf("seed" to "0")), Node("beside", "flux2.sample", mapOf("seed" to "0"), sources("image" to "image")))
+        editThenObject(more = more, stopped = true, first = {
+            vm.noteNodeRun(NodeRun("song", "music.sample", Outcome.RAN, 1_000, "seed 77  3:00"))
+            vm.noteNodeRun(NodeRun("beside", "flux2.sample", Outcome.RAN, 1_000, "seed 11  4st"))
+            vm.aRunStarts()
+        }, shows = { it.copy(videos = it.videos + ("song" to value("song.mp4").path)) }) { _, _ -> vm.noteNodeRun(NodeRun("beside", "flux2.sample", Outcome.RAN, 1_000, "seed 12  4st")) }
+        assertEquals(
+            listOf(mapOf("edit" to mapOf("seed" to "1234"), "song" to mapOf("seed" to "77"), "beside" to mapOf("seed" to "12"), "object" to mapOf("seed" to "7"))), asked,
+        )
+    }
+
+    /** ⚠ A picture beside it whose Output alone is still known, its seed gone: it is not drawn anew either. */
+    @Test
+    fun aPictureBesideItWhoseSeedIsGoneWaitsToo() {
+        val more = listOf(Node("beside", "flux2.sample", mapOf("seed" to "0"), sources("image" to "image")), Node("shown", "core.output", inputs = sources("media" to "beside")))
+        editThenObject(told = false, edit = mapOf("seed" to "5"), more = more) { _, _ -> }
+        assertEquals("control: nothing is shown there", 1, asked.size)
+        asked.clear()
+        editThenObject(told = false, edit = mapOf("seed" to "5"), more = more, shows = { it.copy(rendered = it.rendered + ("shown" to "p1")) }) { _, _ -> }
+        assertTrue("$asked", asked.isEmpty()); assertTrue(isOn())
+    }
+
+    /** [shows]: what else stands on the canvas. ⚠ Given as the flow opens: of a node that is there already it is not taken ([HarnessViewModel.updateCanvas]). */
+    private fun editThenObject(stopped: Boolean = false, told: Boolean = true, edit: Map<String, String> = mapOf("seed" to "0"), more: List<Node> = emptyList(), first: () -> Unit = {}, shows: (CanvasState) -> CanvasState = { it }, ended: (Graph, Value.Object) -> Unit) {
         val w = imageTo3dWorkflow()
         val edit = Node("edit", "flux2.sample", edit, sources("image" to "image"))
         val g = Graph(w.graph.nodes.flatMap { if (it.id == "object") listOf(edit, it.copy(inputs = sources("image" to "edit"))) else listOf(it) } + more)
             .withParams("output", mapOf(ObjectNode.DETAILS to "false"))
         val plain = value("solid_10.glb")
         vm.openWorkflow(Workflow(Graph(emptyList()), emptyMap()))
-        vm.updateCanvas(CanvasState(w.copy(graph = g)).copy(videos = mapOf("object" to plain.path, "output" to plain.path)))
+        vm.updateCanvas(shows(CanvasState(w.copy(graph = g)).copy(videos = mapOf("object" to plain.path, "output" to plain.path))))
+        first()
         // As a Run's lines say it (HarnessOps.runRolled).
         if (told) vm.noteNodeRun(NodeRun("edit", "flux2.sample", Outcome.RAN, 1_000, "seed 1234  4st"))
         vm.noteNodeRun(NodeRun("object", ObjectNode.name, Outcome.RAN, 1_000, "seed 7"))

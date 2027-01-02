@@ -1743,6 +1743,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ The look he leaves is the one its item keeps.
         lookKeeper.flush()
         canvasStatus.clear()
+        desk.newestSeeds.clear()
         runError = null
         clearRunLog()
         // ⚠ A recipe or a hand-built graph is not a saved workflow, so Save
@@ -9446,6 +9447,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             after.workflow.graph.nodes.map { it.id }.toSet()
         for (id in gone) {
             canvasStatus.remove(id)
+            desk.newestSeeds.remove(id)
             pendingAutoFrame.remove(id)
             previewSigs.remove(id)
             framedSigs.remove(id)
@@ -9480,6 +9482,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun followRename(from: String, to: String, live: CanvasState) {
         canvasStatus.remove(from)?.let { canvasStatus[to] = it }
         nodeMs.remove(from)?.let { nodeMs[to] = it }
+        desk.newestSeeds.remove(from)?.let { desk.newestSeeds[to] = it }
         nodeRanOn.remove(from)?.let { nodeRanOn[to] = it }
         nodeRanOn.remove(HexMossKnobs.mark(from))?.let { nodeRanOn[HexMossKnobs.mark(to)] = it }
         nodeRanOn.remove(FinishNow.mark(from))?.let { nodeRanOn[FinishNow.mark(to)] = it }
@@ -14539,6 +14542,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         canvasStatus[n.id] = NodeStatus(outcome = n.outcome, detail = n.detail)
         if (n.outcome == Outcome.RAN) {
             nodeMs[n.id] = n.ms
+            com.abrah.nightmare.canvas.rolledSeedsIn(n.detail).let { if (it.isEmpty()) desk.newestSeeds.remove(n.id) else desk.newestSeeds[n.id] = it }
             nodeRanOn[com.abrah.nightmare.canvas.ResultNotes.CHIP] = DeviceProbe.caps().name
             nodeRanOn[com.abrah.nightmare.canvas.ResultNotes.DEVICE] = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
             // ⭐ …and where: the run log's newest model part is this sampler's ([RunFacts.add] is called as it starts).
@@ -15797,12 +15801,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ A seed typed since wins over a pinned one: that is another object too.
         val typed = g.byId.getValue(source).params["seed"]?.trim().orEmpty()
         if (typed.isNotEmpty() && typed != "0" && typed != seed) return false
-        // ⚠ What came before the object rolled a seed nobody has any more (the app was closed since): this Run would make another object, so the switch waits for the next one.
-        val others = objectLooks.others[plain].orEmpty() - source
-        val before = HashSet<String>().also { seen -> val todo = ArrayDeque(listOf(source)); while (todo.isNotEmpty()) g.byId[todo.removeFirst()]?.inputs?.values?.forEach { if (seen.add(it.node)) todo += it.node } }
-        if (ops.rollsSeeds(Graph(g.nodes.filter { it.id in before }.map { it.copy(params = it.params + others[it.id].orEmpty()) }))) return false
+        // ⭐ What came before the object keeps the object's own seeds, what stands beside it those of what it shows now.
+        fun feeding(from: Collection<String>): Set<String> = LinkedHashSet<String>().also { seen ->
+            val todo = ArrayDeque(from)
+            while (todo.isNotEmpty()) todo.removeFirst().let { if (it != source && it != out && seen.add(it)) g.byId[it]?.inputs?.values?.forEach { i -> todo += i.node } }
+        }
+        val before = feeding(g.byId.getValue(source).inputs.values.map { it.node })
+        val pins = objectLooks.others[plain].orEmpty().filterKeys { it in before } + desk.newestSeeds.filterKeys { it in g.byId && it !in before && it != source }
+        // ⚠ One nobody has any more (the app was closed since): this Run would make another object, or anew what is there beside it, a song of minutes. The switch waits for the next one.
+        val there = before + feeding(canvas.videos.keys + canvas.rendered.keys)
+        if (ops.rollsSeeds(Graph(g.nodes.filter { it.id in there }.map { it.copy(params = it.params + pins[it.id].orEmpty()) }))) return false
         runStartsOn = canvas.editing
-        if (repaintRuns(others + (source to mapOf("seed" to seed))) != null) return false
+        if (repaintRuns(pins + (source to mapOf("seed" to seed))) != null) return false
         repainting = out
         repaintFor = want
         repaintAgain = false
@@ -15840,12 +15850,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** ⭐ The seeds this Run rolled, for a repainting of the object in [plain]. ⚠ Added to what is known, the newest winning: with the object locked, a branch beside it has drawn another picture since. */
+    /** ⭐ The seeds this Run rolled, for a repainting of the object in [plain]. */
     private fun noteRolled(g: Graph, plain: String) {
-        val rolled = g.nodes.filter { isSampler(it.type) || it.type == com.abrah.nightmare.three.ObjectNode.name }.associate { n ->
-            val told = canvasStatus[n.id]?.detail
-            n.id to (com.abrah.nightmare.SameRun.seedsOf(g, n, told, rolledVariationIn(told.orEmpty())) - n.params.filterValues { it.isNotBlank() && it.trim() != "0" }.keys)
-        }.filterValues { it.isNotEmpty() }
+        val rolled = g.nodes.associate { it.id to com.abrah.nightmare.canvas.rolledSeedsIn(canvasStatus[it.id]?.detail) }.filterValues { it.isNotEmpty() }
         objectLooks.others[plain] = objectLooks.others[plain].orEmpty() + rolled
     }
 

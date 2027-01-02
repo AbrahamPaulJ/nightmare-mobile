@@ -59,6 +59,8 @@ class FlowDesk(
     val nodeMs = mutableStateMapOf<String, Long>()
     /** Where each sampler ran. */
     val nodeRanOn = mutableStateMapOf<String, String>()
+    /** ⭐ The seeds each node's newest finished result was rolled. ⚠ Not cleared as a Run starts: one cancelled before a node leaves that node's last result there. */
+    val newestSeeds = HashMap<String, Map<String, String>>()
     var runLog by mutableStateOf(RunLogState())
     val statusLine = StatusTeller(ctx)
     var runError by mutableStateOf<String?>(null)

@@ -74,16 +74,15 @@ internal object SameRun {
         if (g.nodes.any { n -> n.params.values.any { "content://" in it || "file://" in it } }) return null
         return Graph(g.nodes.map { n ->
             if (!isSampler(n.type)) return@map n
-            n.copy(params = n.params + seedsOf(g, n, detail(n.id), ranOn[variationMark(n.id)]))
+            val told = detail(n.id)
+            val rolled = listOfNotNull(
+                com.abrah.nightmare.canvas.seedFor(g, n.id) { told.takeIf { _ -> it == n.id } }?.let { "seed" to it },
+                com.abrah.nightmare.canvas.fixSeedFor(g, n.id) { told }?.let { com.abrah.nightmare.detail.Detailer.FIX_SEED to it },
+                ranOn[variationMark(n.id)]?.takeIf { seedOf(n.params[SdSampler.SUBSEED]) == 0 }?.let { SdSampler.SUBSEED to it },
+            )
+            n.copy(params = n.params + rolled)
         })
     }
-
-    /** ⭐ The seeds [n] of [g] ran on, rolled or set: its picture's, its fix's and its variation's. [told]: what its Run said of it. */
-    fun seedsOf(g: Graph, n: Node, told: String?, variation: String?): Map<String, String> = listOfNotNull(
-        com.abrah.nightmare.canvas.seedFor(g, n.id, setOf(n.type)) { told.takeIf { _ -> it == n.id } }?.let { "seed" to it },
-        com.abrah.nightmare.canvas.fixSeedFor(g, n.id) { told }?.let { com.abrah.nightmare.detail.Detailer.FIX_SEED to it },
-        variation?.takeIf { seedOf(n.params[SdSampler.SUBSEED]) == 0 }?.let { SdSampler.SUBSEED to it },
-    ).toMap()
 
     /** ⭐ A seed a person can unlock is why the result would stay. A flow with none runs as it always did. */
     fun hasLockedSeed(g: Graph): Boolean = g.nodes.any { isSampler(it.type) && !it.params["seed"].isNullOrBlank() && it.params["seed"]?.trim() != "0" }

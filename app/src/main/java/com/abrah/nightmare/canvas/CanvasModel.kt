@@ -1178,6 +1178,13 @@ private val ROLLED_SEED = Regex("""^seed (\d+)""")
 /** ⭐ The fix pass's rolled seed, written after the picture's (`HarnessOps.runRolled`): `"seed 1  fix seed 2  …"`. */
 private val ROLLED_FIX_SEED = Regex("""(?:^|\s)fix seed (\d+)""")
 
+/** ⭐ Every seed a Run rolled for the node whose line is [told], by its setting: what pins it to the same result. A song's too, which is no sampler ([samplerFor]). */
+internal fun rolledSeedsIn(told: String?): Map<String, String> = listOfNotNull(
+    ROLLED_SEED.find(told.orEmpty())?.let { "seed" to it.groupValues[1] },
+    ROLLED_FIX_SEED.find(told.orEmpty())?.let { com.abrah.nightmare.detail.Detailer.FIX_SEED to it.groupValues[1] },
+    com.abrah.nightmare.rolledVariationIn(told.orEmpty())?.let { com.abrah.nightmare.SdSampler.SUBSEED to it },
+).toMap()
+
 /**
  * ⭐ The Fix seed of the sampler [nodeId] ([com.abrah.nightmare.detail.Detailer.FIX_SEED]): its pinned value, or the one
  * its last run rolled, or null with neither. The fix seed's [seedFor], for the run bar's second lock.
