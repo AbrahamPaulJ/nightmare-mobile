@@ -32,17 +32,17 @@ class ManyReferencesTest {
     private fun edit(pictures: Int, size: Int = 1024, photo: Int = 64): GraphRun = runBlocking {
         val from = java.io.File(tmp.root, "p$photo.png").apply { writeBytes(ditSolidPng(photo, 64, 0xFF3366AA.toInt())) }.absolutePath
         val ports = (listOf("image", "reference") + SdSampler.EXTRA_REFS).take(pictures)
-        Executor(host, android = app).run(
-            Graph(
+        val graph = Graph(
                 ports.map { Node("n_$it", "core.image", mapOf("uri" to from)) } + Node("prompt", "core.prompt", mapOf("prompt" to "a cat", "negative" to "")) +
                     Node(
                         "sample", SdSampler.QWEN21.name,
                         mapOf("model" to "m", "width" to "$size", "height" to "$size", "steps" to "4", "cfg" to "1.0", "seed" to "1"),
                         ports.associateWith { Source("n_$it") } + ("prompt" to Source("prompt")),
                     ),
-            ),
-            onLog = { _, text -> said += text },
-        )
+            )
+        // ⚠ As the app begins every Run ([HarnessOps.runWorkflow]).
+        RunFacts.begin(graph)
+        Executor(host, android = app).run(graph, onLog = { _, text -> said += text })
     }
 
     private fun report(message: String?) = ErrorReport.build(app, message, emptyList(), emptyList())

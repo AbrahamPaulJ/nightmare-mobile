@@ -28,7 +28,6 @@ import org.robolectric.RuntimeEnvironment
 
 /** ⭐ GitHub #255: a time that rolls its prompts says so wherever the time stands, or a typed prompt is not used and nobody is told. */
 @RunWith(RobolectricTestRunner::class)
-@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class TimedWordsTest {
     @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER) val fastIdle = com.abrah.nightmare.FastIdle()
     @get:Rule val rule = createComposeRule()
@@ -60,7 +59,12 @@ class TimedWordsTest {
         rule.onAllNodesWithText("new prompts", substring = true).assertCountEquals(2)
         rule.onAllNodesWithText("Pictures for", substring = true).assertCountEquals(4)
     }
+}
 
+/** ⭐ …and as it looks. */
+@RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+class TimedWordsLooksTest {
     /** The bar and its card's line on a narrow phone, in the longest language. */
     @Test
     @org.robolectric.annotation.Config(qualifiers = "ru-w320dp-h640dp-xxhdpi")
