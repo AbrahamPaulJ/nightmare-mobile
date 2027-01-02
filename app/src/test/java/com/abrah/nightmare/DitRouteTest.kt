@@ -235,7 +235,7 @@ class DitRouteTest {
             )
             if (c.int8) assertEquals(c.what, "NPU INT8", com.abrah.nightmare.ui.routeOf(c.spec, c.caps))
             // ⚠ Wan's files hold Q4_1 parts too, with a switch of their own.
-            val env = mapOf(BackendProcess.W8A8_KEY to "1") + if (c.spec == ModelCatalog.WAN22 || c.spec == ideogram46 || c.spec == ideogram4) mapOf(BackendProcess.W8A8_Q4_1_KEY to "1") else emptyMap()
+            val env = mapOf(BackendProcess.W8A8_KEY to "1") + if (c.spec == ModelCatalog.WAN22 || c.spec == ideogram46 || c.spec == ideogram4) mapOf(BackendProcess.W8A8_Q4_1_KEY to "1") else if (c.spec.family == Family.KREA2 && c.caps.arch == 79) mapOf(BackendProcess.W8A8_MIN_COLS_KEY to "64") else emptyMap()
             assertEquals(c.what, c.int8, BackendProcess.hmxEnv(c.spec, c.caps) == env)
             if (c.int8) {
                 assertEquals(c.what, "route: NPU, INT8 HMX (Auto)", BackendProcess.routeLine(c.spec, false, c.caps))
@@ -339,6 +339,23 @@ class DitRouteTest {
         assertEquals("v73: no", DitRoute.No.INT8_CHIP, DitRoute.whyNot(flux3, RunOn.NPU_INT8, s25.copy(arch = 73, soc = "SM8550")))
         DitRoute.setForTest(mapOf(klein4.id to RunOn.NPU_INT8))
         assertEquals("another INT8 model hears of neither", mapOf(BackendProcess.W8A8_KEY to "1"), BackendProcess.hmxEnv(klein4, s25))
+    }
+
+    /** ⭐ Engine next22: Krea 2 alone gets the quicker products, in INT8 on the 8 Elite alone. */
+    @Test
+    fun kreasQuickerProductsAreItsOwn() {
+        val key = BackendProcess.W8A8_MIN_COLS_KEY
+        val krea = ModelCatalog.byId(ModelCatalog.KREA2_TURBO)!!
+        for (m in ModelCatalog.builtIn.filter { it.isDit && DitRoute.whyNot(it, RunOn.NPU_INT8, s25) == null }) {
+            DitRoute.setForTest(mapOf(m.id to RunOn.NPU_INT8))
+            assertEquals(m.id, if (m.family == Family.KREA2) "64" else null, BackendProcess.hmxEnv(m, s25)[key])
+        }
+        DitRoute.setForTest(mapOf(krea.id to RunOn.NPU_INT8))
+        assertEquals("the control", "64", BackendProcess.hmxEnv(krea, s25)[key])
+        for ((arch, soc) in listOf(75 to "SM8650", 81 to "SM8850"))
+            assertEquals("$soc: not measured", null, BackendProcess.hmxEnv(krea, s25.copy(arch = arch, soc = soc))[key])
+        DitRoute.setForTest(mapOf(krea.id to RunOn.NPU))
+        assertEquals("in 16 bit", null, BackendProcess.hmxEnv(krea, s25)[key])
     }
 
     /** ⭐ The Krea edits: the row is there on every chip with INT8, Auto stays in 16-bit until a phone has made their pair, and the pick turns on no other family's switch. */

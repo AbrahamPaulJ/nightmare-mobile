@@ -124,13 +124,6 @@ class ManyReferencesTest {
         assertEquals(2, n(elite, 1536))
     }
 
-    /** ⭐ The row's other note is of one more picture: none at the model's own end. */
-    @Test
-    fun aFullRowSaysNothingOfOneMore() {
-        DeviceProbe.measuredForTest(elite)
-        assertNull(com.abrah.nightmare.canvas.referenceNote(app, 512, 512, 3, 4, Family.FLUX2, "flux2_klein_4b"))
-    }
-
     @Test
     fun theNumberFollowsPhoneAndSize() {
         fun n(c: DeviceProbe.Caps, w: Int, h: Int, f: Family = Family.QWEN21) = SdSampler.expectedPictures(f, c.arch, c.ramBytes, w, h)

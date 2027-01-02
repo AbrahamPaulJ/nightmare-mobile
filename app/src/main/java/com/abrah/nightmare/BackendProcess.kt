@@ -101,6 +101,13 @@ object BackendProcess {
     /** ⭐ Engine `dit/211`: Q4_1 weights through INT8 HMX too. Wan alone sets it ([hmxEnv]). */
     const val W8A8_Q4_1_KEY = "GGML_HEXAGON_W8A8_Q4_1"
 
+    /**
+     * ⭐ Engine `dit/331` (next22): in INT8 a product of this many columns and more goes to the matrix unit in the quicker way, about 7 % off Krea 2's
+     * steps on the S25 with the same picture. ⚠ Krea 2 on v79 alone: on other chips it has not
+     * run, and Klein was slower with it. Not its edits; with a person's own LoRA the engine keeps its old rule by itself.
+     */
+    const val W8A8_MIN_COLS_KEY = "GGML_HEXAGON_W8A8_MIN_COLS"
+
     /** ⭐ The families measured with it: Wan's DiT, and both Ideograms, whose text encoder has four Q4_1 weights. */
     private val Q4_1_IN_INT8 = setOf(Family.WAN, Family.IDEOGRAM, Family.IDEOGRAM46)
 
@@ -221,7 +228,8 @@ object BackendProcess {
     private fun unitEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, tinyDecoder: String?): Map<String, String> = when {
         spec == null -> emptyMap()
         // Auto's or the person's pick: INT8 products, fp16 HMX for the rest. ⭐ Wan's Q4_1 weights go with them.
-        DitRoute.int8(spec, caps) -> mapOf(W8A8_KEY to "1") + (if (spec.family in Q4_1_IN_INT8) mapOf(W8A8_Q4_1_KEY to "1") else emptyMap())
+        DitRoute.int8(spec, caps) -> mapOf(W8A8_KEY to "1") + (if (spec.family in Q4_1_IN_INT8) mapOf(W8A8_Q4_1_KEY to "1") else emptyMap()) +
+            (if (spec.family == Family.KREA2 && caps.arch == 79) mapOf(W8A8_MIN_COLS_KEY to "64") else emptyMap())
         spec.v73VideoInt8(caps) -> mapOf(W8A8_KEY to "1", W8A8_Q4_1_KEY to "1")  // Wan on the 8 Gen 2: the same, its Q4_1 weights too
         !spec.noHmxOn(caps) -> emptyMap()
         spec.i8HmxOn(caps) -> buildMap {
