@@ -158,12 +158,14 @@ class ChatOwnFlowTest {
     /** ⚠ The sweep deletes what no flow names. */
     @Test
     fun aPhotoOnlyTheChatsFlowNamesIsKept() {
-        fun sent(name: String) = File(File(app.filesDir, PickedFiles.SENT).apply { mkdirs() }, name).apply { writeBytes(byteArrayOf(1)); setLastModified(1L) }
+        fun sent(name: String) = File(File(app.filesDir, PickedFiles.SENT).apply { mkdirs() }, name).apply { writeBytes(byteArrayOf(1)) }
         val named = sent("agent_0123456789abcdef01234567.png")
         val nobodys = sent("agent_fedcba98765432100123456f.png")
         call("new_flow", """{"flow":"img2img"}""")
         vm.on(vm.chatDesk) { vm.editCanvas { s -> s.setParam(s.workflow.graph.nodes.first { it.type == LoadImageNode.name }.id, "uri", named.absolutePath) } }
         vm.flushAutosave()
+        // ⚠ Old only now: the sweep this app began at its start may still be at work, and took both while no flow named one.
+        for (f in listOf(named, nobodys)) assertTrue(f.setLastModified(1L))
         PickedFiles.sweep(app)
         assertTrue(named.isFile)
         assertFalse("the control", nobodys.isFile)
