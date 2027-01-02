@@ -14626,7 +14626,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     com.abrah.nightmare.three.ObjectNode.DETAILS + if (com.abrah.nightmare.three.ObjectNode.repaints(n)) "+" + com.abrah.nightmare.three.ObjectNode.REPAINT else ""
                 MediaOutputNode.autoUpscales(n) -> "upscale:" + MediaOutputNode.effectiveParams(n)[MediaOutputNode.UPSCALER]
                 else -> null
-            }?.let { com.abrah.nightmare.canvas.Ahead(n.id, it, whole = true, usualMs = com.abrah.nightmare.three.SolidLine.ALL_MS.takeIf { n.type == com.abrah.nightmare.three.ObjectNode.name }) }
+            }?.let { com.abrah.nightmare.canvas.Ahead(n.id, it, whole = true, usualMs = if (n.type == com.abrah.nightmare.three.ObjectNode.name) com.abrah.nightmare.three.SolidLine.allMs(com.abrah.nightmare.three.ObjectNode.stepsFor(n)) else null) }
         }
         statusLine.starts(nodes.firstNotNullOfOrNull { ModelCatalog.byId(it.key)?.label }, nodes, goesOn)
     }

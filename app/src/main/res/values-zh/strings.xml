@@ -2292,6 +2292,8 @@
     <string name="results_save_selected_body_objects">图片会以完整尺寸写入 Pictures/%1$s，视频写入 Movies/%1$s，3D 物体写入 Download/%1$s。大量选择可能需要较长时间和较多空间。</string>
     <string name="knob_object_details">从图片添加细节</string>
     <string name="hint_object_details">让物体使用图片的颜色，并为正面加上图片中的细节。关闭后显示 3D 模型原本做出的样子。</string>
+    <string name="hint_object_steps">物体的每个部分（大致形状、精细形状、颜色）各处理多少次。更少会更快，但细小的部分可能变差。</string>
+    <string name="hint_object_triangles">物体最多有多少个三角形。更少时文件更小，适合游戏或打印，但眼睛等小细节会变平。</string>
     <string name="knob_repaint_object">用 Klein 4B 重新上色</string>
     <string name="hint_repaint_object">FLUX.2 Klein 4B 会从多个角度为做好的物体上色。需要更长时间。</string>
     <string name="status_view">上色\u00A0%1$d/%2$d</string>

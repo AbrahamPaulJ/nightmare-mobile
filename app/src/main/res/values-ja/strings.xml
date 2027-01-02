@@ -2306,6 +2306,8 @@
     <string name="results_save_selected_body_objects">画像は Pictures/%1$s に、クリップは Movies/%1$s に、3Dオブジェクトは Download/%1$s に、それぞれフルサイズのファイルとして書き込まれます。大量に選択すると時間がかかり、容量も多く使います。</string>
     <string name="knob_object_details">画像の細部を加える</string>
     <string name="hint_object_details">画像の色を物体に移し、正面には細部も加えます。オフにすると、3D モデルが作ったままの物体になります。</string>
+    <string name="hint_object_steps">大まかな形、細かい形、色のそれぞれを何回処理するか。少ないほど速くなりますが、細い部分が崩れることがあります。</string>
+    <string name="hint_object_triangles">物体の三角形の数の上限。少なくするとファイルが小さくなり、ゲームや印刷に向きますが、目などの細部は平らになります。</string>
     <string name="knob_repaint_object">Klein 4B で塗り直す</string>
     <string name="hint_repaint_object">FLUX.2 Klein 4B が完成した物体を複数の方向から塗り直します。時間は長くなります。</string>
     <string name="status_view">塗り直し\u00A0%1$d/%2$d</string>

@@ -2338,6 +2338,8 @@
     <string name="results_save_selected_body_objects">Изображения будут записаны в полном размере в Pictures/%1$s, клипы в Movies/%1$s, а 3D-объекты в Download/%1$s. Большая выборка может занять много времени и места.</string>
     <string name="knob_object_details">Добавить детали с изображения</string>
     <string name="hint_object_details">Переносит на объект цвета вашего изображения, а на переднюю сторону ещё и мелкие детали. Если выключено, объект остаётся таким, каким его создала 3D-модель.</string>
+    <string name="hint_object_steps">Сколько проходов получает каждая часть работы: грубая форма, точная форма и цвета. Меньше: быстрее, но могут пострадать мелкие части.</string>
+    <string name="hint_object_triangles">Сколько треугольников может быть у объекта, не больше. Меньше: файл меньше, удобно для игр и печати, но мелкие детали, например глаза, становятся плоскими.</string>
     <string name="knob_repaint_object">Перекрасить с Klein 4B</string>
     <string name="hint_repaint_object">FLUX.2 Klein 4B раскрашивает готовый объект с нескольких сторон. Занимает больше времени.</string>
     <string name="status_view">Раскраска\u00A0%1$d\u00A0из\u00A0%2$d</string>

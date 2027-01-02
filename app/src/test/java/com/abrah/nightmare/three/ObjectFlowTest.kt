@@ -121,6 +121,19 @@ class ObjectFlowTest {
         assertEquals("the pill shows what was rolled", "1521459070", seedFor(g, "output") { if (it == "object") "seed 1521459070" else null })
     }
 
+    /** ⭐ GitHub #250. ⚠ Untouched, the program is started word for word as before there were the two settings. */
+    @Test
+    fun stepsAndTrianglesReachTheProgramOnlyWhenTheyWereChanged() {
+        val before = listOf("p.png", "o.glb", "--models", "m", "--seed", "7", "--res", "512", "--backend", "HTP", "--progress", "--ask")
+        fun started(vararg set: Pair<String, String>): List<String> = imageTo3dWorkflow().graph.byId.getValue("object").let { it.copy(params = it.params + set) }
+            .let { SolidEngine.arguments("p.png", "o.glb", "m", 7, ObjectNode.stepsFor(it), ObjectNode.trianglesFor(it)) }
+        assertEquals(before, started())
+        assertEquals("the values on the page", before, started("steps" to ObjectNode.widgets.first { it.name == "steps" }.default!!, "triangles" to ObjectNode.widgets.first { it.name == "triangles" }.default!!))
+        assertEquals(before + listOf("--steps", "8"), started("steps" to "8"))
+        assertEquals(before + listOf("--faces", "50000"), started("triangles" to "50000"))
+        assertEquals("within what the page offers", before + listOf("--steps", "1", "--faces", "300000"), started("steps" to "0", "triangles" to "9000000"))
+    }
+
     @Test
     fun aSeedTheProgramCannotReadIsFoldedNotLost() {
         assertEquals(1521459070L, ObjectNode.seedFor("1521459070"))

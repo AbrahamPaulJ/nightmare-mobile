@@ -2337,6 +2337,8 @@
     <string name="results_save_selected_body_objects">Pictures are written to Pictures/%1$s, clips to Movies/%1$s and 3D objects to Download/%1$s, each as a full-size file. A large selection can take a while and a lot of space.</string>
     <string name="knob_object_details">Add details from image</string>
     <string name="hint_object_details">Gives the object your picture\'s colours, and its front the fine details. Off shows it as the 3D model made it.</string>
+    <string name="hint_object_steps">How many passes each part of the object gets: its rough form, its shape and its colours. Fewer is quicker, and fine parts can suffer.</string>
+    <string name="hint_object_triangles">How many triangles the object has at most. Fewer makes a smaller file, for games or printing, and small details such as eyes go flat.</string>
     <string name="knob_repaint_object">Repaint with Klein 4B</string>
     <string name="hint_repaint_object">FLUX.2 Klein 4B paints the finished object from several sides. Takes longer.</string>
     <string name="status_view">Painting\u00A0%1$d\u00A0of\u00A0%2$d</string>

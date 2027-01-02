@@ -1328,6 +1328,7 @@ internal val KNOB_RESOURCES = mapOf(
     "autosave" to com.abrah.nightmare.R.string.knob_autosave,
     "only_masked" to com.abrah.nightmare.R.string.knob_only_masked,
     com.abrah.nightmare.InpaintFix.PARAM to com.abrah.nightmare.R.string.knob_inpaint_fix,
+    com.abrah.nightmare.three.ObjectNode.TRIANGLES to com.abrah.nightmare.R.string.info_triangles,
     com.abrah.nightmare.three.ObjectNode.DETAILS to com.abrah.nightmare.R.string.knob_object_details,
     com.abrah.nightmare.three.ObjectNode.REPAINT to com.abrah.nightmare.R.string.knob_repaint_object,
     "tap_select" to com.abrah.nightmare.R.string.knob_tap_select,

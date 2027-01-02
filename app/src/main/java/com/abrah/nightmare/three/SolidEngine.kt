@@ -88,14 +88,23 @@ object SolidEngine {
      * ⭐ [picture] (a PNG, cut out: [ObjectCut]) as a 3D object. Throws [CancellationException] on cancel, [NeedsDownload] without the model, else
      * an error in words to show. ⚠ One at a time: a second one waits.
      */
-    suspend fun make(context: Context, picture: File, seed: Long, onStretch: (Long, Long) -> Unit = { _, _ -> }, onProgress: (Ops.Progress) -> Unit): Solid = one.withLock {
+    suspend fun make(context: Context, picture: File, seed: Long, steps: Int = STEPS, triangles: Int = TRIANGLES, onStretch: (Long, Long) -> Unit = { _, _ -> }, onProgress: (Ops.Progress) -> Unit): Solid = one.withLock {
         making = true
         try {
-            SongHold.during(context, R.string.notification_making_solid) { withContext(Dispatchers.IO) { makeNow(context, picture, seed, onStretch, onProgress) } }
+            SongHold.during(context, R.string.notification_making_solid) { withContext(Dispatchers.IO) { makeNow(context, picture, seed, steps, triangles, onStretch, onProgress) } }
         } finally { making = false }
     }
 
-    private suspend fun makeNow(context: Context, picture: File, seed: Long, onStretch: (Long, Long) -> Unit, onProgress: (Ops.Progress) -> Unit): Solid {
+    /** ⭐ What the engine takes when it is told nothing, at 512. */
+    const val STEPS = 12
+    const val TRIANGLES = 150_000
+
+    /** ⚠ Pure: what the program is started with. ⚠ A setting at its start is not written, so that run is word for word the one before there was a setting. */
+    internal fun arguments(picture: String, out: String, models: String, seed: Long, steps: Int, triangles: Int): List<String> =
+        listOf(picture, out, "--models", models, "--seed", seed.toString(), "--res", "512", "--backend", "HTP", "--progress", "--ask") +
+            (if (steps == STEPS) emptyList() else listOf("--steps", "$steps")) + if (triangles == TRIANGLES) emptyList() else listOf("--faces", "$triangles")
+
+    private suspend fun makeNow(context: Context, picture: File, seed: Long, steps: Int, triangles: Int, onStretch: (Long, Long) -> Unit, onProgress: (Ops.Progress) -> Unit): Solid {
         val command = standIn(context) ?: engine(context)
         val root = File(context.cacheDir, "solid").apply { mkdirs() }
         // ⚠ Left by an app that was killed in the middle: nothing else runs here ([one]).
@@ -107,11 +116,8 @@ object SolidEngine {
         try {
             MusicNode.freeMemoryFor(context, { Log.i(TAG, it); RunFacts.engineLine(it) }, MOST + FLOOR)
             val out = File(work, "model.glb")
-            RunFacts.add(RunFacts.Part(model = Trellis.LABEL, where = "NPU", params = listOf("512", "seed $seed"), engine = PACK?.build ?: "stand-in"))
-            val args = listOf(
-                picture.absolutePath, out.absolutePath, "--models", Trellis.dir(context).absolutePath, "--seed", seed.toString(),
-                "--res", "512", "--backend", "HTP", "--progress", "--ask",
-            )
+            RunFacts.add(RunFacts.Part(model = Trellis.LABEL, where = "NPU", params = listOf("512", "seed $seed", "$steps steps", "$triangles triangles"), engine = PACK?.build ?: "stand-in"))
+            val args = arguments(picture.absolutePath, out.absolutePath, Trellis.dir(context).absolutePath, seed, steps, triangles)
             val dir = PACK?.dir(context) ?: work
             val dsp = listOf(dir.absolutePath, "/vendor/lib/rfsa/adsp", "/vendor/dsp/cdsp", "/system/lib/rfsa/adsp", "/dsp").joinToString(";")
             val say: (String) -> Unit = { Log.i(TAG, it); RunFacts.engineLine(it) }
@@ -141,6 +147,7 @@ object SolidEngine {
                 log = say,
                 onProgress = onProgress,
                 onStretch = onStretch,
+                steps = steps,
                 unit = unit,
                 text = { id, args -> context.getString(id, *args) },
               )
@@ -270,6 +277,7 @@ object SolidEngine {
         end: (Process) -> Unit = { BackendProcess.end(it, graceMs = 2_000) },
         /** ⭐ A stage begins, with its share of the bar ([SolidLine.shareOf]). */
         onStretch: (Long, Long) -> Unit = { _, _ -> },
+        steps: Int = STEPS,
         /** ⭐ What [start] gave it for its matrix unit ([BackendProcess.programHmxEnv]): a self-test [against] that ends the run with [MusicNode.UnitWrong]. */
         unit: Map<String, String> = emptyMap(),
         /** ⭐ A string resource with its arguments, in the person's language. */
@@ -321,7 +329,7 @@ object SolidEngine {
                     is SolidLine.Start -> check(said.version == SolidLine.VERSION) { text(R.string.solid_update_app, emptyArray()) }
                     is SolidLine.Stage -> {
                         stage = said
-                        SolidLine.shareOf(said.name)?.let { (lasts, rest) -> onStretch(lasts, rest) }
+                        SolidLine.shareOf(said.name, steps)?.let { (lasts, rest) -> onStretch(lasts, rest) }
                         onProgress(Ops.Progress(0, said.steps, 0L, phase = said.words))
                         // ⭐ A second colouring is a stage it can do without: no room is a "no", and it goes on with the first. Any other ends the run here.
                         val no = noRoom(said, freeRam, roomWaitMs)

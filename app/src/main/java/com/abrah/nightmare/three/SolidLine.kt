@@ -31,12 +31,17 @@ internal sealed interface SolidLine {
         private val SECONDS = linkedMapOf(
             "look" to 9, "form" to 102, "form_decode" to 22, "shape" to 51, "shape_decode" to 46, "colour" to 32, "colour_decode" to 36, "mesh" to 37,
         )
-        val ALL_MS = SECONDS.values.sum() * 1000L
+        val ALL_MS = allMs(SolidEngine.STEPS)
 
-        /** ⭐ How long stage [name] takes and how much comes after it; null for one this version does not know. */
-        fun shareOf(name: String): Pair<Long, Long>? = SECONDS[name]?.let { s ->
-            s * 1000L to SECONDS.entries.dropWhile { it.key != name }.drop(1).sumOf { it.value } * 1000L
-        }
+        /** ⭐ The whole run with [steps]: three of its stages take as long as their steps. */
+        fun allMs(steps: Int): Long = SECONDS.keys.sumOf { msOf(it, steps) }
+
+        private fun msOf(name: String, steps: Int): Long =
+            SECONDS.getValue(name) * 1000L * (if (name == "form" || name == "shape" || name == "colour") steps else SolidEngine.STEPS) / SolidEngine.STEPS
+
+        /** ⭐ How long stage [name] takes with [steps] and how much comes after it; null for one this version does not know. */
+        fun shareOf(name: String, steps: Int = SolidEngine.STEPS): Pair<Long, Long>? = if (name !in SECONDS) null else
+            msOf(name, steps) to SECONDS.keys.dropWhile { it != name }.drop(1).sumOf { msOf(it, steps) }
 
         /** ⭐ Null for a log line and for a word this version does not know. ⚠ A line that is cut off is no line: a half number would be believed. */
         fun of(line: String): SolidLine? {

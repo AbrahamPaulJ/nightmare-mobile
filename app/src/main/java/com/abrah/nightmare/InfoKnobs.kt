@@ -152,7 +152,8 @@ object InfoKnobs {
     /** ⭐⭐ The rule: knob [w] at value [v], on a node whose params with defaults are [p]. */
     fun row(w: Widget, v: String, p: Map<String, String>, f: Facts): Row {
         val name = w.name
-        if (name in NEVER || name in CALLER_OWNED) return Row.Omit
+        // ⚠ The object's own count stands there under the same word, and is never quite the one asked for.
+        if (name in NEVER || name in CALLER_OWNED || name == com.abrah.nightmare.three.ObjectNode.TRIANGLES) return Row.Omit
         if (v.isBlank() || !partnered(name, p, f)) return Row.Omit
         if (w.type == "bool") {
             val isOn = on(v)

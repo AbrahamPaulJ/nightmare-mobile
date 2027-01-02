@@ -139,6 +139,11 @@ class StatusTellerTest {
         assertTrue("each stage moves it: $ends", ends.zipWithNext().all { (a, b) -> b > a + 0.02f })
         line.nodeEnds("object"); line.nodeStarts("output", "Output"); look()
         assertTrue("room for the details: $last", last < 0.97f)
+        // ⭐ More steps: the stages that have them take their share of the longer run, and no other.
+        val line3d = com.abrah.nightmare.three.SolidLine
+        assertEquals(102_000L * 2, line3d.shareOf("form", 24)!!.first)
+        assertEquals(37_000L, line3d.shareOf("mesh", 24)!!.first)
+        assertEquals(line3d.ALL_MS + 185_000L, line3d.allMs(24))
         assertNull("an unknown stage", com.abrah.nightmare.three.SolidLine.shareOf("polish"))
     }
 

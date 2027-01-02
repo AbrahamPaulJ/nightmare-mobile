@@ -33,6 +33,9 @@ object ObjectNode : NodeType {
     override val version = "1"
     const val MODEL = "model"
     const val SEED = "seed"
+    /** ⭐ GitHub #250: passes of each of the three drawing stages, and how many triangles the object keeps at most. At their start the run is the one it was. */
+    const val STEPS = "steps"
+    const val TRIANGLES = "triangles"
     /** ⭐ A switch of the OUTPUT this node feeds ([com.abrah.nightmare.MediaOutputNode]), under Post-processing (Abraham, 2027-01-01), off at the start. */
     const val REPAINT = "repaint"
 
@@ -88,7 +91,16 @@ object ObjectNode : NodeType {
         Widget(MODEL, "string", Trellis.ID, options = listOf(Trellis.ID)),
         // ⚠ No range, as no seed has one: with it the page drew a slider.
         Widget(SEED, "int", "0", hintRes = R.string.hint_seed),
+        Widget(STEPS, "int", "${SolidEngine.STEPS}", 1.0, com.abrah.nightmare.STEPS_MAX.toDouble(), hintRes = R.string.hint_object_steps),
+        Widget(TRIANGLES, "int", "${SolidEngine.TRIANGLES}", 10_000.0, 300_000.0, hintRes = R.string.hint_object_triangles, step = 10_000),
     )
+
+    /** ⭐ What [node] asks for: [STEPS] and [TRIANGLES], each in its range, the engine's own where it says nothing. */
+    fun stepsFor(node: Node): Int = number(node, STEPS)
+    internal fun trianglesFor(node: Node): Int = number(node, TRIANGLES)
+    private fun number(node: Node, knob: String): Int = widgets.first { it.name == knob }.let { w ->
+        (node.params[knob]?.toDoubleOrNull() ?: w.default!!.toDouble()).coerceIn(w.min!!, w.max!!).toInt()
+    }
 
     /** ⭐ A Model value by its name. */
     fun modelLabel(id: String?): String = if (id.isNullOrBlank() || id == Trellis.ID) Trellis.LABEL else id
@@ -140,7 +152,7 @@ object ObjectNode : NodeType {
                 val cut = ObjectCut.of(android, photo) { ctx.freeEngine?.let { free -> runBlocking { free() } } }
                 picture.outputStream().use { check(cut.compress(Bitmap.CompressFormat.PNG, 100, it)) { "the cut out picture could not be written" } }
             }
-            val made = SolidEngine.make(android, picture, seed, ctx.stretch, ctx.onProgress)
+            val made = SolidEngine.make(android, picture, seed, stepsFor(node), trianglesFor(node), ctx.stretch, ctx.onProgress)
             // ⚠ A phone whose OpenGL refuses still keeps its object: the picture it was made from stands for it.
             val still = objectStill(made.file, POSTER) ?: photo
             picture.renameTo(cutOf(made.file))
