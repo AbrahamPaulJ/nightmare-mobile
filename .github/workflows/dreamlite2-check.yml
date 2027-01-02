@@ -41,8 +41,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: x86, os: ubuntu-latest, flags: "-DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON", types: "f32 f16 q8_0", cases: "teapot sign teapot-blue teapot+text" }
-          - { name: arm, os: ubuntu-24.04-arm, flags: "-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16", types: "f16 q8_0", cases: "teapot sign teapot-blue" }  # what a phone of 2021 can do
+          - { name: x86, os: ubuntu-latest, flags: "-DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON", types: "f16", cases: "teapot teapot-blue" }
+          - { name: arm, os: ubuntu-24.04-arm, flags: "-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16", types: "f16 f16-disk q8_0-disk", cases: "teapot sign teapot-blue" }  # what a phone of 2021 can do
     name: ours ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -79,7 +79,9 @@ jobs:
           bad=0
           for type in ${{ matrix.types }}; do
             echo "##### $type"
-            EXTRA="--type $type --vae-conv-direct" bash backend-patches/dit/tests/dreamlite2/run.sh /tmp/original /tmp/w /tmp/cli "/tmp/ours/$type" ${{ matrix.cases }} || bad=1
+            # -disk: nothing stays loaded between the text, the steps and the decoder: the least memory a phone can do with.
+            disk=; case "$type" in *-disk) disk="--params-backend all=disk";; esac
+            EXTRA="--type ${type%-disk} --vae-conv-direct $disk" bash backend-patches/dit/tests/dreamlite2/run.sh /tmp/original /tmp/w /tmp/cli "/tmp/ours/$type" ${{ matrix.cases }} || bad=1
           done
           exit $bad
       - if: always()

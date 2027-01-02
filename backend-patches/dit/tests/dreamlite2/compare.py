@@ -19,6 +19,8 @@ if sys.argv[1] == "text":
     load_file(f"{sys.argv[2]}/{sys.argv[3]}.safetensors")["text"].astype("<f4").tofile(sys.argv[4]); raise SystemExit
 theirs, ours = sys.argv[1:]
 bad = 0
+# Weights rounded to 8 bits are off from the first value on (0.03 to 0.05 in the text, 0.02 to 0.10 in the first step) and make a close, not the same picture.
+limit = 0.15 if Path(ours).name.startswith("q") else 0.03
 for name in sorted(p.stem for p in Path(ours).glob("*.txt")):
     source = name.split("+")[0]; want = load_file(f"{theirs}/{source}.safetensors"); line = []
     try:
@@ -28,7 +30,7 @@ for name in sorted(p.stem for p in Path(ours).glob("*.txt")):
             if a.size != b.size: line.append(f"{k} SIZE {a.size} {b.size}"); bad = 1; continue
             a = a.ravel().astype("f8"); e = np.sqrt(((a - b) ** 2).mean() / (a ** 2).mean())
             line.append(f"{k} {e:.5f}")
-            if k in ("text", "reference", "t0", "v0") and not e < 0.03: bad = 1
+            if k in ("text", "reference", "t0", "v0") and not e < limit: bad = 1
         p, q = (np.asarray(Image.open(d).convert("RGB"), "f8") for d in (f"{theirs}/{source}.png", f"{ours}/{name}.png"))
         db = 10 * np.log10(255 ** 2 / max(((p - q) ** 2).mean(), 1e-9)); line.append(f"picture {db:.1f} dB")
         if not db > 25: bad = 1
