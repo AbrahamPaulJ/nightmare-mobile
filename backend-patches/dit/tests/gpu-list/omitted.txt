@@ -45,5 +45,6 @@
 343-krea-text-once goes with 339
 344-hexagon-int8-slices NPU only
 345-decode-twice-cancel goes with 341
+346-tile-check-lines goes with 342
 350-gpu-steps-klein for phones that load the NPU list's engine on the processor
 351-gpu-steps-anima the same
