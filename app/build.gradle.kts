@@ -258,6 +258,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.activity:activity-compose:1.9.3")
+    // ⚠ Newer than Compose ui 1.13 asks for (1.1.0): up to 1.1.2 a menu that closed during a back swipe crashed the app, "This input is not added
+    // to any dispatcher" (BackSwipeOnAClosedMenuTest). Goes once the BOM brings 1.2.0 or newer by itself.
+    implementation("androidx.navigationevent:navigationevent:1.2.0")
 
     // Ã¢Â­Â The inner loop of docs/UI.md: previews are the agent's cheap eyes, so
     // the tooling that renders them is a first-class dependency, not an extra.
