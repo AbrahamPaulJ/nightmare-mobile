@@ -1,0 +1,220 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 04036ad..16d3704 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -346,6 +346,11 @@ target_include_directories(${SD_LIB} PUBLIC . thirdparty)
+ target_compile_features(${SD_LIB} PUBLIC c_std_11 cxx_std_17)
+ 
+ 
++# nightmare (spike): H3's decoder alone, built by name only
++add_executable(nm-h3-decode EXCLUDE_FROM_ALL tools/nm_h3_decode.cpp)
++target_include_directories(nm-h3-decode PRIVATE . src src/core include)
++target_link_libraries(nm-h3-decode PRIVATE ${SD_LIB} ${CMAKE_THREAD_LIBS_INIT})
++
+ if (SD_BUILD_EXAMPLES)
+     add_subdirectory(examples)
+ endif()
+diff --git a/tools/nm_h3_decode.cpp b/tools/nm_h3_decode.cpp
+new file mode 100644
+index 0000000..f19ed41
+--- /dev/null
++++ b/tools/nm_h3_decode.cpp
+@@ -0,0 +1,198 @@
++// nightmare (spike, a test program and no part of any engine): MiniMax H3's video decoder alone, many times over the same latents.
++// nm-h3-decode VAE.gguf IN OUT TIMES [backend=HTP0] [threads=4] [max-vram GiB=4.5]
++// IN: "NMC1" w h frames (int32), then RGB bytes, a clip that is encoded once to OUT.lat; or "NML1" w h t c normal (int32), then floats; normal = 1: as the model makes them.
++// OUT.rgb: the first decode, "NMC1" and RGB bytes. OUT.N.rgb: a later one that differs. A line each: how far, and where by 16 px cells, and a last line.
++// As the engine does it: NM_H3_TILE_CHECK, NM_H3_COMPOSED_ROPE and GGML_HEXAGON_* are read as in a clip.
++#include <algorithm>
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <memory>
++#include <string>
++#include <vector>
++
++#include "core/ggml_extend_backend.h"
++#include "core/util.h"
++#include "model/vae/minimax_h3_vae.hpp"
++#include "model_loader.h"
++#include "model_manager.h"
++#include "stable-diffusion.h"
++
++static void say(sd_log_level_t level, const char* text, void*) {
++    if (level != SD_LOG_DEBUG) {
++        fputs(text, stdout);
++        fflush(stdout);
++    }
++}
++
++static bool put(const std::string& path, const sd::Tensor<float>& x) {
++    FILE* f = fopen(path.c_str(), "wb");
++    if (!f) {
++        return false;
++    }
++    const int W = (int)x.shape()[0], H = (int)x.shape()[1], F = (int)x.shape()[2];
++    const int head[3] = {W, H, F};
++    fwrite("NMC1", 1, 4, f);
++    fwrite(head, 4, 3, f);
++    std::vector<uint8_t> row((size_t)W * 3);
++    const float* d = x.data();
++    for (int t = 0; t < F; ++t) {
++        for (int y = 0; y < H; ++y) {
++            for (int i = 0; i < W; ++i) {
++                for (int c = 0; c < 3; ++c) {
++                    row[i * 3 + c] = (uint8_t)std::lround(std::min(std::max(d[(((size_t)c * F + t) * H + y) * W + i], 0.f), 1.f) * 255.f);
++                }
++            }
++            fwrite(row.data(), 1, row.size(), f);
++        }
++    }
++    return fclose(f) == 0;
++}
++
++int main(int argc, char** argv) {
++    if (argc < 5) {
++        printf("nm-h3-decode VAE.gguf IN OUT TIMES [backend] [threads] [max-vram]\n");
++        return 2;
++    }
++    const std::string out = argv[3], backend = argc > 5 ? argv[5] : "HTP0";
++    const int times = atoi(argv[4]), threads = argc > 6 ? atoi(argv[6]) : 4;
++    const double vram = argc > 7 ? atof(argv[7]) : 4.5;
++    sd_set_log_callback(say, nullptr);
++
++    FILE* f = fopen(argv[2], "rb");
++    char magic[4];
++    if (!f || fread(magic, 1, 4, f) != 4) {
++        printf("NO INPUT\n");
++        return 2;
++    }
++    const bool clip = !memcmp(magic, "NMC1", 4);
++    int n[5] = {};
++    if ((!clip && memcmp(magic, "NML1", 4)) || fread(n, 4, clip ? 3 : 5, f) != (size_t)(clip ? 3 : 5)) {
++        printf("NOT AN INPUT\n");
++        return 2;
++    }
++    sd::Tensor<float> in({(int64_t)n[0], (int64_t)n[1], (int64_t)n[2], (int64_t)(clip ? 3 : n[3]), 1});
++    if (clip) {
++        std::vector<uint8_t> rgb((size_t)n[0] * n[1] * n[2] * 3);
++        if (fread(rgb.data(), 1, rgb.size(), f) != rgb.size()) {
++            printf("SHORT INPUT\n");
++            return 2;
++        }
++        const size_t plane = (size_t)n[0] * n[1] * n[2];
++        for (size_t i = 0; i < plane; ++i) {
++            for (int c = 0; c < 3; ++c) {
++                in.data()[c * plane + i] = rgb[i * 3 + c] / 255.f;
++            }
++        }
++    } else if (fread(in.data(), 4, (size_t)in.numel(), f) != (size_t)in.numel()) {
++        printf("SHORT INPUT\n");
++        return 2;
++    }
++    fclose(f);
++
++    SDBackendManager backends;
++    std::string error;
++    if (!backends.init(backend.c_str(), "disk", nullptr, &error) || !backends.runtime_backend(SDBackendModule::VAE)) {
++        printf("NO BACKEND: %s\n", error.c_str());
++        return 3;
++    }
++    auto manager = std::make_shared<ModelManager>();
++    manager->set_n_threads(threads);
++    manager->set_enable_mmap(true);
++    ModelLoader loader;
++    if (!loader.init_from_file_and_convert_name(argv[1], "vae.", VERSION_MINIMAX_H3)) {
++        printf("NO WEIGHTS\n");
++        return 3;
++    }
++    auto vae = std::make_shared<MiniMaxH3VAE::MiniMaxH3VideoVAERunner>(backends.runtime_backend(SDBackendModule::VAE), loader.get_tensor_storage_map(), "first_stage_model", manager);
++    vae->set_conv2d_direct_enabled(true);
++    vae->set_max_graph_vram_bytes((size_t)(vram * 1024 * 1024 * 1024));
++    std::map<std::string, ggml_tensor*> params;
++    vae->get_param_tensors(params);
++    if (params.empty() || !manager->set_loader(loader) ||
++        !manager->register_param_tensors(ModelComponent::VAE, std::move(params),
++                                         backends.params_backend_is_disk(SDBackendModule::VAE) ? ModelManager::ResidencyMode::Disk : ModelManager::ResidencyMode::ParamBackend,
++                                         backends.runtime_backend(SDBackendModule::VAE), backends.params_backend(SDBackendModule::VAE)) ||
++        !manager->validate_registered_tensors()) {
++        printf("THE WEIGHTS DO NOT FIT\n");
++        return 3;
++    }
++
++    sd_tiling_params_t tiling{};
++    sd::Tensor<float> latents;
++    int bad = 0;
++    if (clip) {
++        const int64_t t0 = ggml_time_ms();
++        latents          = vae->encode(threads, in, tiling);
++        if (latents.empty()) {
++            printf("THE ENCODE FAILED\n");
++            bad = 4;
++        } else {
++            const auto& s     = latents.shape();
++            const int head[5] = {(int)s[0], (int)s[1], (int)s[2], (int)s[3], 0};
++            if (FILE* l = fopen((out + ".lat").c_str(), "wb")) {
++                fwrite("NML1", 1, 4, l);
++                fwrite(head, 4, 5, l);
++                fwrite(latents.data(), 4, (size_t)latents.numel(), l);
++                fclose(l);
++            }
++            printf("ENCODED %dx%d, %d frames to %dx%dx%dx%d in %.1f s\n", n[0], n[1], n[2], head[0], head[1], head[2], head[3], (ggml_time_ms() - t0) / 1000.0);
++        }
++    } else {
++        latents = n[4] ? vae->diffusion_to_vae_latents(in) : in;
++    }
++    sd::Tensor<float> first;
++    int differ = 0, done = 0;
++    for (int k = 0; k < times && !bad; ++k) {
++        const int64_t t0 = ggml_time_ms();
++        auto x           = vae->decode(threads, latents, tiling, true);
++        const double s   = (ggml_time_ms() - t0) / 1000.0;
++        if (x.empty() || x.dim() != 5 || x.shape()[3] != 3) {
++            printf("DECODE %d FAILED after %.1f s\n", k + 1, s);
++            bad = 4;
++            break;
++        }
++        done++;
++        if (k == 0) {
++            first = std::move(x);
++            if (!put(out + ".rgb", first)) {
++                bad = 5;
++            }
++            printf("DECODE 1: %.1f s, %dx%d, %d frames\n", s, (int)first.shape()[0], (int)first.shape()[1], (int)first.shape()[2]);
++            fflush(stdout);
++            continue;
++        }
++        if (!memcmp(first.data(), x.data(), (size_t)x.numel() * 4)) {
++            printf("DECODE %d: %.1f s, the same bytes\n", k + 1, s);
++            fflush(stdout);
++            continue;
++        }
++        differ++;
++        const int64_t W = x.shape()[0], H = x.shape()[1], F = x.shape()[2];
++        double most = 0;
++        size_t values = 0;
++        int64_t x0 = W, x1 = -1, y0 = H, y1 = -1, t0f = F, t1f = -1;
++        for (int64_t i = 0; i < x.numel(); ++i) {
++            const double d = std::fabs((double)first.data()[i] - x.data()[i]) * 255;
++            if (d == 0) {
++                continue;
++            }
++            values++;
++            most = std::max(most, d);
++            if (d >= 1) {
++                const int64_t px = i % W, py = i / W % H, pt = i / (W * H) % F;
++                x0 = std::min(x0, px), x1 = std::max(x1, px), y0 = std::min(y0, py), y1 = std::max(y1, py), t0f = std::min(t0f, pt), t1f = std::max(t1f, pt);
++            }
++        }
++        printf("DECODE %d: %.1f s, DIFFERS in %zu values, %.1f of 255 at most; by a level or more: x %d-%d, y %d-%d, frames %d-%d\n", k + 1, s, values, most, (int)x0, (int)x1, (int)y0, (int)y1, (int)t0f, (int)t1f);
++        fflush(stdout);
++        if (!put(out + "." + std::to_string(k + 1) + ".rgb", x)) {
++            bad = 5;
++        }
++    }
++    vae.reset();
++    manager.reset();
++    printf("END %d: %d decodes, %d unlike the first\n", bad, done, differ);
++    return bad;
++}
