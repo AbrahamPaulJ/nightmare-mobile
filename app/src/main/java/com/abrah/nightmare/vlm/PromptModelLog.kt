@@ -71,12 +71,12 @@ internal class PromptModelLog(head: List<String>) {
     /** ⭐ A chip with two ways to map a model (v81 and newer, [VisionDescriber.Route.lowMap]): each try says which it used. */
     var twoMaps = false
 
-    /** One try on [route], [took] ms; [error] null: it answered. */
-    fun tried(route: VisionDescriber.Route, picture: Boolean, took: Long, error: Throwable?, engine: List<String>) {
-        lines += "try ${++tries}: NPU sessions ${route.devices}" + (if (route.matrixOff) ", matrix unit off" else "") + (if (route.less) ", fewer layers there" else "") +
+    /** One try on [route], [took] ms; [error] null: it answered, [signs]: with [RepeatedSigns]. */
+    fun tried(route: VisionDescriber.Route, picture: Boolean, took: Long, error: Throwable?, engine: List<String>, signs: String? = null) {
+        lines += "try ${++tries}: NPU sessions ${route.devices}" + (if (route.matrixOff) ", matrix unit off" else "") + (if (route.less) ", fewer layers there" else "") + (if (route.again) ", in a new process" else "") +
             (if (!twoMaps || route.devices == "none") "" else if (route.lowMap) ", model mapped below 4 GB" else ", model mapped above 4 GB") +
             (if (picture) ", picture read on the ${if (route.visionNpu) "NPU" else "CPU"}" else "") +
-            String.format(Locale.ROOT, ", %.1f s: ", took / 1000.0) + (error?.let { it.message ?: it.javaClass.simpleName } ?: "answered")
+            String.format(Locale.ROOT, ", %.1f s: ", took / 1000.0) + (error?.let { it.message ?: it.javaClass.simpleName } ?: ("answered" + (signs?.let { ", ${VisionDescriber.REPEATED_SIGNS}: $it" } ?: "")))
         if (error is VlmEnded) lines += "  the process: " + (error.exit?.words() ?: "Android kept no reason")
         if (engine.isNotEmpty()) { lines += "  the engine's last lines:"; engine.forEach { lines += "    $it" } }
     }
