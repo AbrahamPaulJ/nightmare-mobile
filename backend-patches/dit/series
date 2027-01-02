@@ -41,6 +41,12 @@
 # 351 (engine only, sd.cpp; needs 350): the same for Anima. The text's own layers stay in the stub and are computed here, once for every prompt.
 # 352 (engine only, sd.cpp; needs 350): a request's LoRAs are named to that program, which lays them beside its layers; 350 refused them. Test: tests/350-gpu-steps.
 # 342 (engine only, sd.cpp, since next22; off unless asked for): GitHub #246, the tiles of a MiniMax-H3 clip compared where they overlap. A piece of the clip whose tiles differ by more than NM_H3_TILE_CHECK levels of 255 is decoded once more, and the better one is kept. The log names the largest difference. The limit is not measured yet: 1000 only measures. Tests: tests/342-tile-check.
+# 348 (engine only, sd.cpp, in no engine yet; off unless NM_KREA_QKV_FUSED=1): Krea 2's q, k and v leave their products in heads, normed and rotated, as flash attention takes them (163's form): no norm and rope op, no casts, no permute of v. A picture changes in its last bits. Not run on a phone, its gain is not measured. Tests: tests/348-krea-qkv-fused, sim-mm-ex 99 to 102.
+# Numbers: 352 is the GPU list's own (branch engine-next-22-gpu: LoRA files for the GPU program). Next free: 355.
+# 354 (ggml, its DSP library and sd.cpp, in no engine yet; off unless NM_SIGMOID_GATE=1): x*sigmoid(g) in one pass: the gate on Krea 2's and Iris' attention, two passes before.
+# 353 (ggml and its DSP library, in no engine yet; off unless NM_NORM_MODULATE=1): a modulation norms its input itself (rms with weights, or mean and variance): one pass over main memory for Krea 2's three, and for the two of Anima, Klein, Z-Image, MOSS and the others that modulate through ggml_modulate.
+# 349 (engine only, sd.cpp, in no engine yet; off unless NM_AUDIO_FUSED=1): MiniMax H3's sound decoder runs on the processor; its 127 activations are one threaded step each instead of about thirty small ones. Not the same bytes: ggml's convolution rounds its input to 16 bits.
+# 347 (engine only, sd.cpp, in no engine yet; off unless NM_TIME_ONCE=1): 340's rule for FLUX.3, Ideogram 4 and MOSS-Image. Only where the model runs in parts. Not run on a phone, its gain is not measured. Tests: tests/347-time-once-more.
 # 339 (engine only, sd.cpp, since next22): Krea 2 in parts makes the timestep's two vectors once a step, not in each of its 28 blocks again (260 M weights on the processor; 36 ms before each block's NPU work on the S25, by a profile). Its blocks have no work on the processor then, so 333 applies to them. NM_KREA_TIME_ONCE=0 as before. On the S25, 1024x1024, 8 steps, INT8: steps 75.5 to 69.8 s, two runs each way. Tests: tests/339-krea-time.
 # 338 (engine only, sd.cpp, since next22): of the four buffers kept between a model's parts (064) the oldest goes when a fifth comes, where the fifth went. Klein 4B made 25 new buffers a step (0.72 s of a picture on the S25, by the log); 7 by the test, its phone run is open. Needs 333. Tests: tests/338-cut-spares.
 # 337 (engine only, host side, since next22): a product with a LoRA keeps the rule as it was (with 331's batches a Krea 2 edit with a LoRA was another picture on the S25, by 0.4 of 255 on average; the cause is open). And: 331's choice leaves weights alone that are kept in INT8 (fp8 by 166, Q8_0 by 336): nothing is converted again there, and its narrower chunks made Klein 4B 16 % slower on the S25. Tests: tests/299-keep-counts.
@@ -308,6 +314,12 @@ backend-patches/dit/343-krea-text-once.sdcpp.patch
 backend-patches/dit/344-hexagon-int8-slices.ggml.patch
 backend-patches/dit/345-decode-twice-cancel.sdcpp.patch
 backend-patches/dit/346-tile-check-lines.sdcpp.patch
+backend-patches/dit/347-time-once-flux3-ideogram-moss.sdcpp.patch
+backend-patches/dit/348-krea-qkv-fused.sdcpp.patch
+backend-patches/dit/349-audio-activation.sdcpp.patch
 backend-patches/dit/350-gpu-steps-klein.sdcpp.patch
 backend-patches/dit/351-gpu-steps-anima.sdcpp.patch
 backend-patches/dit/352-gpu-steps-lora.sdcpp.patch
+backend-patches/dit/353-norm-modulate.ggml.patch
+backend-patches/dit/354-sigmoid-gate.ggml.patch
+backend-patches/dit/354-sigmoid-gate.sdcpp.patch

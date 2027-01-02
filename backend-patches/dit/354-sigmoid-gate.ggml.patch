@@ -1,0 +1,163 @@
+diff --git a/include/ggml.h b/include/ggml.h
+index f969567..a48e47f 100644
+--- a/include/ggml.h
++++ b/include/ggml.h
+@@ -1631,6 +1631,12 @@ extern "C" {
+             int64_t               split,
+             struct ggml_tensor  * gate1);
+ 
++    // nightmare (dit/354): x*sigmoid(g) in one pass over both, GGML_OP_GATED_RESIDUAL with op_params 1 = 2 and no gate row. For the HTP; the CPU computes it for tests.
++    GGML_API struct ggml_tensor * ggml_sigmoid_gate(
++            struct ggml_context * ctx,
++            struct ggml_tensor  * x,
++            struct ggml_tensor  * g);
++
+     // nightmare (dit/335): base + rms_norm(branch, eps)*norm*gate in one pass. op_params: 1 set, 2 eps; the norm's weight is src[3], so there is one gate.
+     GGML_API struct ggml_tensor * ggml_gated_residual_normed(
+             struct ggml_context * ctx,
+diff --git a/src/ggml-cpu/binary-ops.cpp b/src/ggml-cpu/binary-ops.cpp
+index 650c180..e5c6b51 100644
+--- a/src/ggml-cpu/binary-ops.cpp
++++ b/src/ggml-cpu/binary-ops.cpp
+@@ -222,6 +222,15 @@ void ggml_compute_forward_gated_residual(const ggml_compute_params * params, ggm
+     const ggml_tensor * base   = dst->src[0];
+     const ggml_tensor * branch = dst->src[1];
+     const ggml_tensor * gate0  = dst->src[2];
++    if (ggml_get_op_params_i32(dst, 1) == 2) {  // dit/354
++        GGML_ASSERT(ggml_is_contiguous(base) && ggml_is_contiguous(branch) && ggml_is_contiguous(dst));
++        const int64_t n = ggml_nelements(dst);
++        const float * xv = (const float *) base->data, * gv = (const float *) branch->data;
++        for (int64_t i = n*params->ith/params->nth; i < n*(params->ith + 1)/params->nth; ++i) {
++            ((float *) dst->data)[i] = xv[i]*(1.0f/(1.0f + expf(-gv[i])));
++        }
++        return;
++    }
+     const bool normed          = ggml_get_op_params_i32(dst, 1) != 0;  // dit/335
+     const ggml_tensor * norm   = normed ? dst->src[3] : nullptr;
+     const ggml_tensor * gate1  = normed ? nullptr : dst->src[3];
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 483977f..7fe2ffb 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -7151,6 +7151,10 @@ static bool ggml_hexagon_supported_modulation(const struct ggml_tensor * op) {
+     const bool gated = op->op == GGML_OP_GATED_RESIDUAL;
+     const ggml_tensor * src0 = op->src[0];
+     const ggml_tensor * src1 = op->src[1];
++    if (gated && ggml_get_op_params_i32(op, 1) == 2) {  // dit/354: x*sigmoid(g), no gate row
++        return src0->type == GGML_TYPE_F32 && src1->type == GGML_TYPE_F32 && op->type == GGML_TYPE_F32 && src0->ne[0] % 32 == 0 &&
++               ggml_is_contiguous(src0) && ggml_is_contiguous(src1) && ggml_is_contiguous(op);
++    }
+     const ggml_tensor * param0 = op->src[gated ? 2 : 1];
+     const ggml_tensor * param1 = op->src[gated ? 3 : 2];
+ 
+diff --git a/src/ggml-hexagon/htp/modulation-ops.c b/src/ggml-hexagon/htp/modulation-ops.c
+index c4779d1..d0ffab4 100644
+--- a/src/ggml-hexagon/htp/modulation-ops.c
++++ b/src/ggml-hexagon/htp/modulation-ops.c
+@@ -12,6 +12,8 @@
+ #include "htp-tensor.h"
+ #include "hvx-utils.h"
+ #include "hvx-norm.h"
++#include "hvx-arith.h"
++#include "hvx-sigmoid.h"
+ 
+ struct modulation_context {
+     struct htp_ops_context * octx;
+@@ -23,6 +25,7 @@ struct modulation_context {
+     uint32_t row_bytes;
+     uint32_t spad_size_per_thread;
+     bool has_second;
++    bool sigmoid;  // dit/354: src0*sigmoid(src1), no gate row
+     bool normed;  // dit/335: the branch is RMS normed with params[1] first
+     uint32_t norm;  // dit/353: modulate's input is normed first: 1 rms, 2 mean and variance
+     const float * weight;
+@@ -153,6 +156,11 @@ static void modulation_worker(unsigned int nth, unsigned int ith, void * data) {
+             const float * src0_row = (const float *) (src0_tile + (size_t) r * mctx->row_bytes);
+             if (gated) {
+                 const float * src1_row = (const float *) (src1_tile + (size_t) r * mctx->row_bytes);
++                if (mctx->sigmoid) {  // SIGMOID's and MUL's own kernels, so the row has the bytes of the two ops
++                    hvx_sigmoid_f32_aa((uint8_t *) dst_row, (const uint8_t *) src1_row, mctx->features);
++                    hvx_mul_f32_aaa((uint8_t *) dst_row, (const uint8_t *) src0_row, (const uint8_t *) dst_row, mctx->features);
++                    continue;
++                }
+                 if (mctx->normed) {  // RMS_NORM+MUL's own kernel, so the sum has the bytes of the two ops
+                     hvx_fast_rms_norm_mul_f32((const uint8_t *) src1_row, (const uint8_t *) mctx->params[1], (uint8_t *) dst_row,
+                                               (int) mctx->features, mctx->epsilon);
+@@ -191,11 +199,12 @@ static void modulation_worker(unsigned int nth, unsigned int ith, void * data) {
+ 
+ int op_modulation(struct htp_ops_context * octx) {
+     const bool gated = octx->op == HTP_OP_GATED_RESIDUAL;
+-    const bool normed = gated && octx->op_params[1] != 0;
++    const bool sigmoid = gated && octx->op_params[1] == 2;
++    const bool normed = gated && octx->op_params[1] == 1;
+     const struct htp_tensor * src0 = octx->src[0];
+     const struct htp_tensor * src1 = octx->src[1];
+-    const struct htp_tensor * param0 = octx->src[gated ? 2 : 1];
+-    const struct htp_tensor * param1 = octx->src[gated ? 3 : 2];
++    const struct htp_tensor * param0 = sigmoid ? NULL : octx->src[gated ? 2 : 1];
++    const struct htp_tensor * param1 = sigmoid ? NULL : octx->src[gated ? 3 : 2];
+     const struct htp_tensor * param2 = gated ? NULL : octx->src[3];
+     const struct htp_tensor * param3 = gated ? NULL : octx->src[4];
+     const struct htp_tensor * weight = gated ? NULL : octx->src[5];
+@@ -206,15 +215,15 @@ int op_modulation(struct htp_ops_context * octx) {
+                                  modulation_nelements(weight) != src0->ne[0]))) {
+         return HTP_STATUS_NO_SUPPORT;
+     }
+-    if (!src0 || !param0 || (!gated && !param1) || !dst ||
+-        src0->type != HTP_TYPE_F32 || param0->type != HTP_TYPE_F32 ||
++    if (!src0 || (!param0 && !sigmoid) || (!gated && !param1) || !dst ||
++        src0->type != HTP_TYPE_F32 || (param0 && param0->type != HTP_TYPE_F32) ||
+         (!gated && param1->type != HTP_TYPE_F32) || dst->type != HTP_TYPE_F32 ||
+         !htp_tensor_is_contiguous(src0, sizeof(float)) ||
+         !htp_tensor_is_contiguous(dst, sizeof(float)) ||
+-        !htp_tensor_is_contiguous(param0, sizeof(float)) ||
++        (param0 && !htp_tensor_is_contiguous(param0, sizeof(float))) ||
+         (!gated && !htp_tensor_is_contiguous(param1, sizeof(float))) ||
+         src0->ne[0] == 0 || src0->ne[0] % 32u != 0 ||
+-        modulation_nelements(param0) != src0->ne[0] ||
++        (param0 && modulation_nelements(param0) != src0->ne[0]) ||
+         (!gated && modulation_nelements(param1) != src0->ne[0])) {
+         return HTP_STATUS_NO_SUPPORT;
+     }
+@@ -269,7 +278,7 @@ int op_modulation(struct htp_ops_context * octx) {
+     }
+ 
+     const uint32_t row_bytes = src0->ne[0] * sizeof(float);
+-    const uint32_t n_params = gated ? (param1 ? 2u : 1u) : (has_second ? 4u : 2u);
++    const uint32_t n_params = sigmoid ? 0u : gated ? (param1 ? 2u : 1u) : (has_second ? 4u : 2u);
+     const uint32_t spad_count = gated ? 3u : 2u;
+     const size_t param_bytes = (size_t) (n_params + (weight ? 1u : 0u)) * row_bytes;
+     if (param_bytes >= octx->ctx->vtcm_size) {
+@@ -292,6 +301,7 @@ int op_modulation(struct htp_ops_context * octx) {
+         .row_bytes = row_bytes,
+         .spad_size_per_thread = 2u * block_rows * row_bytes,
+         .has_second = has_second,
++        .sigmoid = sigmoid,
+         .normed = normed,
+         .norm = norm,
+     };
+diff --git a/src/ggml.c b/src/ggml.c
+index afc5eb9..e20431b 100644
+--- a/src/ggml.c
++++ b/src/ggml.c
+@@ -3695,6 +3695,20 @@ struct ggml_tensor * ggml_gated_residual(
+     return result;
+ }
+ 
++struct ggml_tensor * ggml_sigmoid_gate(
++        struct ggml_context * ctx,
++        struct ggml_tensor  * x,
++        struct ggml_tensor  * g) {
++    GGML_ASSERT(x->type == GGML_TYPE_F32 && g->type == GGML_TYPE_F32 && ggml_are_same_shape(x, g));
++    struct ggml_tensor * result = ggml_dup_tensor(ctx, x);
++    ggml_set_op_params_i32(result, 0, 0);
++    ggml_set_op_params_i32(result, 1, 2);
++    result->op     = GGML_OP_GATED_RESIDUAL;
++    result->src[0] = x;
++    result->src[1] = g;
++    return result;
++}
++
+ struct ggml_tensor * ggml_gated_residual_normed(
+         struct ggml_context * ctx,
+         struct ggml_tensor  * base,

@@ -1,0 +1,144 @@
+nightmare (dit/349): the sound decoder's activation (MiniMax H3's BigVGAN, 127 times a channel stream) as one step on the processor instead of about thirty: rate
+doubled, x + sin(a x)^2 / b, rate halved. ggml's sine and repeats run on one thread. NM_AUDIO_FUSED=1; unset, the separate ops and their bytes. No DSP change.
+diff --git a/src/model/vae/ltx_audio_vae.hpp b/src/model/vae/ltx_audio_vae.hpp
+index 97c4341..df438d6 100644
+--- a/src/model/vae/ltx_audio_vae.hpp
++++ b/src/model/vae/ltx_audio_vae.hpp
+@@ -7,6 +7,7 @@
+ #include <string>
+ #include <vector>
+ 
++#include "model/vae/nm_audio_snake.hpp"
+ #include "core/ggml_extend.h"
+ #include "core/ggml_extend_backend.h"
+ #include "core/ggml_runner.h"
+@@ -623,6 +624,9 @@ namespace LTXV {
+         explicit SnakeBeta1D(int64_t channels)
+             : channels(channels) {}
+ 
++        ggml_tensor* log_alpha() { return params["alpha"]; }  // dit/349
++        ggml_tensor* log_beta() { return params["beta"]; }
++
+         void init_params(ggml_context* ctx,
+                          const String2TensorStorage& tensor_storage_map = {},
+                          const std::string prefix                       = "") override {
+@@ -670,6 +674,11 @@ namespace LTXV {
+             auto up_filter   = params["upsample.filter"];
+             auto down_filter = params["downsample.lowpass.filter"];
+ 
++            // nightmare (dit/349): all of it as one step on the processor
++            if (auto fused = nm_audio::fused_activation(ctx->ggml_ctx, sd_backend_is_cpu(ctx->backend), x, act->log_alpha(), act->log_beta(), up_filter, down_filter)) {
++                return fused;
++            }
++
+             int up_pad       = up_kernel_size / up_ratio - 1;
+             int up_pad_left  = up_pad * up_ratio + (up_kernel_size - up_ratio) / 2;
+             int up_pad_right = up_pad * up_ratio + (up_kernel_size - up_ratio + 1) / 2;
+diff --git a/src/model/vae/nm_audio_snake.hpp b/src/model/vae/nm_audio_snake.hpp
+new file mode 100644
+index 0000000..9282141
+--- /dev/null
++++ b/src/model/vae/nm_audio_snake.hpp
+@@ -0,0 +1,102 @@
++// nightmare (dit/349): the sound decoder's activation as one step on the processor: every channel doubled in rate by a 12 tap filter, x + sin(a x)^2 / b, halved
++// again by a second one. ggml has it as about thirty small ops; its sine and its repeats run on one thread. Our own code, from the ops it replaces
++// (LTXV::Activation1D) and BigVGAN's paper. NM_AUDIO_FUSED=1; unset, the separate ops. Not the same bytes: ggml's convolution rounds its input to 16 bits, this does not.
++#ifndef __NM_AUDIO_SNAKE_HPP__
++#define __NM_AUDIO_SNAKE_HPP__
++
++#include <algorithm>
++#include <cmath>
++#include <cstdlib>
++#include <cstring>
++#include <vector>
++
++#include "ggml.h"
++
++namespace nm_audio {
++    // u + sin(a u)^2 / b. sin^2 has the period pi: reduced to -pi/2..pi/2, then a polynomial (Taylor to r^13, under 1e-7 there)
++    inline void snake(float* __restrict u, int64_t n, float a, float inv_b) {
++        for (int64_t i = 0; i < n; ++i) {
++            const float z = u[i] * a;
++            const float q = floorf(z * 0.318309886183790672f + 0.5f);
++            const float r = (z - q * 3.140625f) - q * 9.67653589793e-4f;
++            const float s = r * r;
++            const float p = r * (1.f + s * (-1.6666666667e-1f + s * (8.3333333333e-3f + s * (-1.9841269841e-4f + s * (2.7557319224e-6f + s * (-2.5052108385e-8f + s * 1.6059043837e-10f))))));
++            u[i] += p * p * inv_b;
++        }
++    }
++
++    // out[t] = sum of f[j] * in[t + j], six taps
++    inline void fir6(float* __restrict out, const float* __restrict in, int64_t n, const float f[6]) {
++        const float a = f[0], b = f[1], c = f[2], d = f[3], e = f[4], g = f[5];
++        for (int64_t t = 0; t < n; ++t) {
++            out[t] = a * in[t] + b * in[t + 1] + c * in[t + 2] + d * in[t + 3] + e * in[t + 4] + g * in[t + 5];
++        }
++    }
++
++    inline bool taps(const ggml_tensor* f, float* v) {
++        if (f->type == GGML_TYPE_F16) {
++            ggml_fp16_to_fp32_row((const ggml_fp16_t*)f->data, v, 12);
++        } else {
++            memcpy(v, f->data, 12 * sizeof(float));
++        }
++        return true;
++    }
++
++    // src: x [time, channels], log alpha, log beta, the filter up, the filter down
++    inline void activation(ggml_tensor* dst, int ith, int nth, void*) {
++        const ggml_tensor* x = dst->src[0];
++        const int64_t T = x->ne[0], C = x->ne[1];
++        float up[12], down[12];
++        taps(dst->src[3], up);
++        taps(dst->src[4], down);
++        // a sample between two is made from the taps of one parity, newest sample first
++        float even_up[6], odd_up[6], from_even[6], from_odd[6];
++        for (int j = 0; j < 6; ++j) {
++            even_up[j]   = 2.f * up[2 * (5 - j) + 1];  // times the rate, as the separate ops scale it
++            odd_up[j]    = 2.f * up[2 * (5 - j)];
++            from_even[j] = down[2 * j + 1];
++            from_odd[j]  = down[2 * j];
++        }
++        std::vector<float> px(T + 8), even(T + 6), odd(T + 6), half(T);
++        for (int64_t c = C * ith / nth; c < C * (ith + 1) / nth; ++c) {
++            const float* in = (const float*)((const char*)x->data + c * x->nb[1]);
++            float* out      = (float*)((char*)dst->data + c * dst->nb[1]);
++            memcpy(px.data() + 3, in, T * sizeof(float));
++            std::fill_n(px.data(), 3, in[0]);
++            std::fill_n(px.data() + 3 + T, 5, in[T - 1]);
++            fir6(even.data() + 2, px.data(), T, even_up);     // sample 2t from x[t-3..t+2]
++            fir6(odd.data() + 3, px.data() + 1, T, odd_up);   // sample 2t+1 from x[t-2..t+3]
++            const float a = expf(((const float*)dst->src[1]->data)[c]), inv_b = 1.f / (expf(((const float*)dst->src[2]->data)[c]) + 1e-9f);
++            snake(even.data() + 2, T, a, inv_b);
++            snake(odd.data() + 3, T, a, inv_b);
++            const float first = even[2], last = odd[3 + T - 1];
++            std::fill_n(even.data(), 2, first);
++            std::fill_n(even.data() + 2 + T, 4, last);
++            std::fill_n(odd.data(), 3, first);
++            std::fill_n(odd.data() + 3 + T, 3, last);
++            fir6(out, even.data(), T, from_even);             // 2t-4 .. 2t+6
++            fir6(half.data(), odd.data(), T, from_odd);       // 2t-5 .. 2t+5
++            for (int64_t t = 0; t < T; ++t) {
++                out[t] += half[t];
++            }
++        }
++    }
++
++    inline bool on() {
++        const char* e = std::getenv("NM_AUDIO_FUSED");
++        return e != nullptr && e[0] == '1';
++    }
++
++    // nullptr where the ops stay apart
++    inline ggml_tensor* fused_activation(ggml_context* ctx, bool cpu, ggml_tensor* x, ggml_tensor* alpha, ggml_tensor* beta, ggml_tensor* up, ggml_tensor* down) {
++        auto filter = [](const ggml_tensor* f) { return ggml_nelements(f) == 12 && (f->type == GGML_TYPE_F32 || f->type == GGML_TYPE_F16); };
++        if (!cpu || !on() || x->type != GGML_TYPE_F32 || !ggml_is_contiguous(x) || x->ne[2] * x->ne[3] != 1 || alpha->type != GGML_TYPE_F32 || beta->type != GGML_TYPE_F32 ||
++            ggml_nelements(alpha) != x->ne[1] || ggml_nelements(beta) != x->ne[1] || !filter(up) || !filter(down)) {
++            return nullptr;
++        }
++        ggml_tensor* args[5] = {x, alpha, beta, up, down};
++        return ggml_custom_4d(ctx, GGML_TYPE_F32, x->ne[0], x->ne[1], 1, 1, args, 5, activation, GGML_N_TASKS_MAX, nullptr);
++    }
++}  // namespace nm_audio
++
++#endif  // __NM_AUDIO_SNAKE_HPP__

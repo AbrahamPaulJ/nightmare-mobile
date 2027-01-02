@@ -1,0 +1,194 @@
+diff --git a/src/ggml-cpu/binary-ops.cpp b/src/ggml-cpu/binary-ops.cpp
+index 98ba009..650c180 100644
+--- a/src/ggml-cpu/binary-ops.cpp
++++ b/src/ggml-cpu/binary-ops.cpp
+@@ -173,6 +173,8 @@ void ggml_compute_forward_modulate(const ggml_compute_params * params, ggml_tens
+     const ggml_tensor * scale1 = dst->src[3];
+     const ggml_tensor * shift1 = dst->src[4];
+     const int64_t split        = ggml_get_op_params_i32(dst, 0);
++    const int32_t norm         = ggml_get_op_params_i32(dst, 1);  // dit/353
++    const float * weight       = dst->src[5] ? (const float *) dst->src[5]->data : nullptr;
+ 
+     GGML_ASSERT(x->type == GGML_TYPE_F32 && dst->type == GGML_TYPE_F32);
+     GGML_ASSERT(scale0->type == GGML_TYPE_F32 && shift0->type == GGML_TYPE_F32);
+@@ -192,6 +194,24 @@ void ggml_compute_forward_modulate(const ggml_compute_params * params, ggml_tens
+         const float * sv = token_param_row(scale, i2, i3);
+         const float * bv = token_param_row(shift, i2, i3);
+         float * yv = (float *) ((char *) dst->data + i1*dst->nb[1] + i2*dst->nb[2] + i3*dst->nb[3]);
++        if (norm != 0) {  // dit/353
++            const int64_t n = x->ne[0];
++            double sum = 0.0, sum2 = 0.0;
++            for (int64_t i0 = 0; i0 < n; ++i0) {
++                sum += xv[i0];
++            }
++            const float mean = norm == 2 ? (float) (sum/n) : 0.0f;
++            for (int64_t i0 = 0; i0 < n; ++i0) {
++                const float v = xv[i0] - mean;
++                sum2 += (double) v*v;
++            }
++            const float k = 1.0f/sqrtf((float) (sum2/n) + ggml_get_op_params_f32(dst, 2));
++            for (int64_t i0 = 0; i0 < n; ++i0) {
++                const float v = (xv[i0] - mean)*k*(weight ? weight[i0] : 1.0f);
++                yv[i0] = (v + v*sv[i0]) + bv[i0];
++            }
++            continue;
++        }
+         for (int64_t i0 = 0; i0 < x->ne[0]; ++i0) {
+             yv[i0] = (xv[i0] + xv[i0]*sv[i0]) + bv[i0];
+         }
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 60d8016..483977f 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -7182,6 +7182,10 @@ static bool ggml_hexagon_supported_modulation(const struct ggml_tensor * op) {
+     } else {
+         const ggml_tensor * scale1 = op->src[3];
+         const ggml_tensor * shift1 = op->src[4];
++        const ggml_tensor * weight = op->src[5];  // dit/353
++        if (weight && (weight->type != GGML_TYPE_F32 || !ggml_is_contiguous(weight) || ggml_nelements(weight) != src0->ne[0])) {
++            return false;
++        }
+         if ((scale1 == nullptr) != (shift1 == nullptr)) {
+             return false;
+         }
+diff --git a/src/ggml-hexagon/htp/modulation-ops.c b/src/ggml-hexagon/htp/modulation-ops.c
+index 55738d9..c4779d1 100644
+--- a/src/ggml-hexagon/htp/modulation-ops.c
++++ b/src/ggml-hexagon/htp/modulation-ops.c
+@@ -24,6 +24,8 @@ struct modulation_context {
+     uint32_t spad_size_per_thread;
+     bool has_second;
+     bool normed;  // dit/335: the branch is RMS normed with params[1] first
++    uint32_t norm;  // dit/353: modulate's input is normed first: 1 rms, 2 mean and variance
++    const float * weight;
+     float epsilon;
+     const float * params[4];
+     uint8_t * src0_spad;
+@@ -65,6 +67,22 @@ static inline void modulate_row(
+     }
+ }
+ 
++// dit/353: the norm's own kernel, then the product with its weights as MUL does it, so that the row has the bytes of the separate ops
++static inline void norm_row(float * dst, const float * src, const struct modulation_context * mctx) {
++    if (mctx->norm == 2u) {
++        hvx_fast_norm_f32((const uint8_t *) src, (uint8_t *) dst, (int) mctx->features, mctx->epsilon);
++    } else {
++        hvx_fast_rms_norm_f32((const uint8_t *) src, (uint8_t *) dst, (int) mctx->features, mctx->epsilon);
++    }
++    if (mctx->weight) {
++        HVX_Vector * y = (HVX_Vector *) dst;
++        const HVX_Vector * w = (const HVX_Vector *) mctx->weight;
++        for (uint32_t i = 0; i < mctx->features / 32u; ++i) {
++            y[i] = hvx_vec_mul_f32_f32(y[i], w[i]);
++        }
++    }
++}
++
+ static inline void gated_residual_row(
+         float *       dst,
+         const float * base,
+@@ -142,6 +160,10 @@ static void modulation_worker(unsigned int nth, unsigned int ith, void * data) {
+                 }
+                 gated_residual_row(dst_row, src0_row, src1_row, mctx->params[set], mctx->features);
+             } else {
++                if (mctx->norm) {
++                    norm_row(dst_row, src0_row, mctx);
++                    src0_row = dst_row;
++                }
+                 modulate_row(dst_row, src0_row, mctx->params[2u * set],
+                              mctx->params[2u * set + 1u], mctx->features);
+             }
+@@ -176,8 +198,14 @@ int op_modulation(struct htp_ops_context * octx) {
+     const struct htp_tensor * param1 = octx->src[gated ? 3 : 2];
+     const struct htp_tensor * param2 = gated ? NULL : octx->src[3];
+     const struct htp_tensor * param3 = gated ? NULL : octx->src[4];
++    const struct htp_tensor * weight = gated ? NULL : octx->src[5];
++    const uint32_t norm = gated ? 0u : (uint32_t) octx->op_params[1];
+     const struct htp_tensor * dst = octx->dst;
+ 
++    if (norm > 2u || (weight && (!norm || weight->type != HTP_TYPE_F32 || !htp_tensor_is_contiguous(weight, sizeof(float)) ||
++                                 modulation_nelements(weight) != src0->ne[0]))) {
++        return HTP_STATUS_NO_SUPPORT;
++    }
+     if (!src0 || !param0 || (!gated && !param1) || !dst ||
+         src0->type != HTP_TYPE_F32 || param0->type != HTP_TYPE_F32 ||
+         (!gated && param1->type != HTP_TYPE_F32) || dst->type != HTP_TYPE_F32 ||
+@@ -243,7 +271,7 @@ int op_modulation(struct htp_ops_context * octx) {
+     const uint32_t row_bytes = src0->ne[0] * sizeof(float);
+     const uint32_t n_params = gated ? (param1 ? 2u : 1u) : (has_second ? 4u : 2u);
+     const uint32_t spad_count = gated ? 3u : 2u;
+-    const size_t param_bytes = (size_t) n_params * row_bytes;
++    const size_t param_bytes = (size_t) (n_params + (weight ? 1u : 0u)) * row_bytes;
+     if (param_bytes >= octx->ctx->vtcm_size) {
+         return HTP_STATUS_VTCM_TOO_SMALL;
+     }
+@@ -265,6 +293,7 @@ int op_modulation(struct htp_ops_context * octx) {
+         .spad_size_per_thread = 2u * block_rows * row_bytes,
+         .has_second = has_second,
+         .normed = normed,
++        .norm = norm,
+     };
+     memcpy(&mctx.epsilon, &octx->op_params[2], sizeof(mctx.epsilon));
+ 
+@@ -276,6 +305,11 @@ int op_modulation(struct htp_ops_context * octx) {
+         modulation_dma_push(queue, cursor, (const void *) tensors[i]->data, row_bytes, 1);
+         cursor += row_bytes;
+     }
++    if (weight) {
++        mctx.weight = (const float *) cursor;
++        modulation_dma_push(queue, cursor, (const void *) weight->data, row_bytes, 1);
++        cursor += row_bytes;
++    }
+     dma_queue_flush(queue);
+     asm volatile("syncht" ::: "memory");
+ 
+diff --git a/src/ggml.c b/src/ggml.c
+index 3942a65..afc5eb9 100644
+--- a/src/ggml.c
++++ b/src/ggml.c
+@@ -3414,6 +3414,37 @@ static bool ggml_can_repeat_token_param(
+            x->ne[2] % param->ne[2] == 0 && x->ne[3] % param->ne[3] == 0;
+ }
+ 
++// nightmare (dit/353): NM_NORM_MODULATE=1: when x is the result of a norm over its rows (rms_norm, rms_norm * weight row, norm), the modulation does
++// the norm itself and reads the norm's input: one pass over main memory for two or three. op_params: 1 the norm (1 rms, 2 mean and variance), 2 eps;
++// src[5] the weight row. The caller still holds x, so a backend that refuses this op gets the separate ones as before.
++static void ggml_modulate_take_norm(struct ggml_tensor * m) {
++    static int on = -1;
++    if (on < 0) {
++        const char * e = getenv("NM_NORM_MODULATE");
++        on = e != NULL && atoi(e) == 1;
++    }
++    struct ggml_tensor * n = m->src[0];
++    struct ggml_tensor * w = NULL;
++    if (!on) {
++        return;
++    }
++    if (n->op == GGML_OP_MUL && n->src[0]->op == GGML_OP_RMS_NORM) {
++        w = n->src[1];
++        n = n->src[0];
++        if (w->type != GGML_TYPE_F32 || ggml_nelements(w) != m->ne[0] || w->ne[0] != m->ne[0] || !ggml_is_contiguous(w)) {
++            return;
++        }
++    }
++    if ((n->op != GGML_OP_RMS_NORM && n->op != GGML_OP_NORM) || n->src[0]->type != GGML_TYPE_F32 ||
++        !ggml_are_same_shape(n->src[0], m) || !ggml_is_contiguous(n->src[0])) {
++        return;
++    }
++    ggml_set_op_params_i32(m, 1, n->op == GGML_OP_RMS_NORM ? 1 : 2);
++    ggml_set_op_params_f32(m, 2, ggml_get_op_params_f32(n, 0));
++    m->src[0] = n->src[0];
++    m->src[5] = w;
++}
++
+ struct ggml_tensor * ggml_modulate(
+         struct ggml_context * ctx,
+         struct ggml_tensor  * x,
+@@ -3442,6 +3473,7 @@ struct ggml_tensor * ggml_modulate(
+     result->src[2] = shift0;
+     result->src[3] = scale1;
+     result->src[4] = shift1;
++    ggml_modulate_take_norm(result);
+     return result;
+ }
+ 

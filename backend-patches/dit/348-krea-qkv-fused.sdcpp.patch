@@ -1,0 +1,67 @@
+diff --git a/src/model/diffusion/krea2.hpp b/src/model/diffusion/krea2.hpp
+index 35da246..0433529 100644
+--- a/src/model/diffusion/krea2.hpp
++++ b/src/model/diffusion/krea2.hpp
+@@ -196,6 +196,9 @@ namespace Krea2 {
+             return x;
+         }
+ 
++        ggml_tensor* rope_weight(GGMLRunnerContext* ctx) { return get_scale(ctx); }
++        float epsilon() const { return eps; }
++
+         ggml_tensor* try_forward_rope(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* theta) {
+             if (ctx->backend == nullptr) {
+                 return nullptr;
+@@ -291,6 +294,27 @@ namespace Krea2 {
+                                           ctx->flash_attn_enabled);
+         }
+ 
++        // nightmare (dit/348): q, k and v leave their products as flash attention takes them, in heads, normed and rotated, as FLUX.2's (dit/163). nullptr:
++        // the separate ops. Off unless NM_KREA_QKV_FUSED=1: k and v reach fp16 without a stop in f32, so a picture changes in its last bits.
++        ggml_tensor* attention_fused(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* pe, ggml_tensor* mask) {
++            static const bool on = [] {
++                const char* e = getenv("NM_KREA_QKV_FUSED");
++                return e != nullptr && strcmp(e, "1") == 0;
++            }();
++            if (!on || ctx->backend == nullptr || !ctx->flash_attn_enabled || mask != nullptr || pe == nullptr || pe->type != GGML_TYPE_F32 || !ggml_is_contiguous(pe)) {
++                return nullptr;
++            }
++            auto product = [&](const char* name, int64_t n_heads, const char* norm_name, ggml_type type) {
++                auto norm = norm_name != nullptr ? std::dynamic_pointer_cast<KreaRMSNorm>(blocks[norm_name]) : nullptr;
++                return std::dynamic_pointer_cast<Linear>(blocks[name])->forward_heads_rows(ctx, x, 0, n_heads * head_dim_, head_dim_, norm ? norm->rope_weight(ctx) : nullptr,
++                                                                                           norm ? pe : nullptr, norm ? norm->epsilon() : 0.f, type);
++            };
++            auto q = product("wq", heads, "qknorm.qnorm", GGML_TYPE_F32);
++            auto k = q != nullptr ? product("wk", kv_heads, "qknorm.knorm", GGML_TYPE_F16) : nullptr;
++            auto v = k != nullptr ? product("wv", kv_heads, nullptr, GGML_TYPE_F16) : nullptr;
++            return v != nullptr ? Flux::QKNorm::attend(ctx, q, k, v) : nullptr;
++        }
++
+     public:
+         KreaAttention(int64_t features,
+                       int64_t heads,
+@@ -332,6 +356,14 @@ namespace Krea2 {
+                 x = ggml_reshape_2d(ctx->ggml_ctx, x, x->ne[0], L * N);
+             }
+ 
++            auto gated = [&](ggml_tensor* out) {
++                out = ggml_mul(ctx->ggml_ctx, out, ggml_sigmoid(ctx->ggml_ctx, gate->forward(ctx, x)));
++                return wo->forward(ctx, out);
++            };
++            if (auto fused = attention_fused(ctx, x, pe, mask)) {
++                return gated(fused);
++            }
++
+             auto q = wq->forward(ctx, x);
+             q      = ggml_reshape_4d(ctx->ggml_ctx, q, head_dim_, heads, L, N);
+             auto k = wk->forward(ctx, x);
+@@ -362,8 +394,7 @@ namespace Krea2 {
+             if (rows) {
+                 out = ggml_reshape_2d(ctx->ggml_ctx, ggml_is_contiguous(out) ? out : ggml_cont(ctx->ggml_ctx, out), out->ne[0], L * N);
+             }
+-            out      = ggml_mul(ctx->ggml_ctx, out, ggml_sigmoid(ctx->ggml_ctx, gate->forward(ctx, x)));
+-            out      = wo->forward(ctx, out);
++            out = gated(out);
+             return rows ? ggml_reshape_3d(ctx->ggml_ctx, out, out->ne[0], L, N) : out;
+         }
+     };

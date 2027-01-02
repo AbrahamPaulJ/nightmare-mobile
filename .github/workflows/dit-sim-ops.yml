@@ -4,7 +4,7 @@ on:
   workflow_call:  # dit-engine.yml, for every engine it builds
   workflow_dispatch:
   push:
-    branches: ["engine-audit-fixes", "engine-audit-fixes-pin", "engine-gelu-*"]
+    branches: ["engine-audit-fixes", "engine-audit-fixes-pin", "engine-gelu-*", "engine-speed-*"]
     paths: ["backend-patches/dit/**", ".github/workflows/dit-sim-ops.yml"]
 permissions:
   contents: read
@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [v73, v75, v79]
-        test: [guardtest 222, normtest 335]  # gelutest 223: this list leaves 223 out
+        test: [guardtest 222, normtest 335 353 354, modtest 353 354, gatetest 354]  # the test, its patch, and a later patch written on top of that one  # gelutest 223: this list leaves 223 out
     timeout-minutes: 30
     env:
       TEST: ${{ matrix.test }}
@@ -37,12 +37,12 @@ jobs:
           git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git local-dream
           cd local-dream
           git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
-          G=$PWD/app/src/main/cpp/3rdparty/stable-diffusion.cpp/ggml
-          for p in $(tr -s ' \r' '\n' < ../nightmare/backend-patches/dit/series | grep '^backend-patches/dit/.*\.ggml\.patch$' | grep -v "/${TEST#* }-"); do
+          NUM=${TEST#* }; G=$PWD/app/src/main/cpp/3rdparty/stable-diffusion.cpp/ggml
+          for p in $(tr -s ' \r' '\n' < ../nightmare/backend-patches/dit/series | grep '^backend-patches/dit/.*\.ggml\.patch$' | grep -vE "/(${NUM// /|})-"); do
             git -C "$G" apply "$GITHUB_WORKSPACE/nightmare/$p"
           done
           cp -r "$G" "$RUNNER_TEMP/old"; echo "OLD_TREE=$RUNNER_TEMP/old" >> "$GITHUB_ENV"
-          git -C "$G" apply "$(ls "$GITHUB_WORKSPACE"/nightmare/backend-patches/dit/${TEST#* }-*.ggml.patch)"
+          git -C "$G" apply "$(ls "$GITHUB_WORKSPACE"/nightmare/backend-patches/dit/${NUM%% *}-*.ggml.patch)"
           echo "GGML_TREE=$G" >> "$GITHUB_ENV"
       - name: Simulate
         run: |
@@ -54,7 +54,7 @@ jobs:
           TI=$(ldconfig -p | grep -o '/.*libtinfo\.so\.6' | head -1 || true); [ -n "$TI" ] && ln -sf "$TI" "$RUNNER_TEMP/lib/libtinfo.so.5"
           export LD_LIBRARY_PATH="$RUNNER_TEMP/lib:${LD_LIBRARY_PATH:-}"
           R=nightmare/backend-patches/dit/sim-ops/run.sh
-          bash $R ${TEST% *} ${{ matrix.arch }} | tee new.txt
-          grep -q "${TEST% *}: PASS" new.txt
-          GGML_TREE=$OLD_TREE bash $R ${TEST% *} ${{ matrix.arch }} | tee old.txt
-          grep -q "${TEST% *}: FAIL" old.txt
+          bash $R ${TEST%% *} ${{ matrix.arch }} | tee new.txt
+          grep -q "${TEST%% *}: PASS" new.txt
+          GGML_TREE=$OLD_TREE bash $R ${TEST%% *} ${{ matrix.arch }} | tee old.txt
+          grep -q "${TEST%% *}: FAIL" old.txt

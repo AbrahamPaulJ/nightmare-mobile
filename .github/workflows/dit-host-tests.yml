@@ -148,6 +148,16 @@ jobs:
         run: |
           if ! grep -q '/340-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
           bash backend-patches/dit/tests/340-time-once/run.sh /tmp/k253
+      - name: 347, the timestep once a step for FLUX.3, Ideogram 4 and MOSS-Image, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/347-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          bash backend-patches/dit/tests/347-time-once-more/run.sh /tmp/k253
+      - name: 353, norms done inside the modulation, six kinds of block, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/353-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          bash backend-patches/dit/tests/353-norm-modulate/run.sh /tmp/k253
       - name: 327, Anima's empty text rows as a few with a weight, no model file
         if: ${{ !cancelled() }}
         run: |
@@ -176,6 +186,11 @@ jobs:
         run: |
           if ! grep -q '/317-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
           JOBS=$(nproc) bash backend-patches/dit/tests/317-ideogram-fused/run.sh /tmp/k/t
+      - name: 348, two Krea 2 blocks with q, k and v as joined products, with a LoRA and without, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/348-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          JOBS=$(nproc) bash backend-patches/dit/tests/348-krea-qkv-fused/run.sh /tmp/k/t
       # Its own build, and last: it changes what the CPU stand-in offers, and in the shared /tmp/k the steps after it found no fused ops.
       - name: 323, a LoRA of either kind on Qwen's MLP, no model file
         if: ${{ !cancelled() }}
@@ -220,3 +235,24 @@ jobs:
           cmake -S /tmp/h -B /tmp/g -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_BUILD_TESTS=OFF -DGGML_BUILD_EXAMPLES=OFF -DGGML_OPENMP=OFF > /dev/null
           cmake --build /tmp/g -j "$(nproc)" --target ggml-base | tail -1
           bash backend-patches/dit/tests/061-repack/run.sh /tmp/new/ggml "$(find /tmp/g -name libggml-base.a)"
+  arm-sound:  # dit/349: the phone's kind of processor, for the time too
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    env:
+      LIST: ${{ inputs.list || (endsWith(github.ref_name, '-gpu') && 'series-gpu' || 'series') }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 349, the sound decoder's activation in one step, no model file
+        run: |
+          set -euo pipefail
+          if ! grep -q '/349-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          command -v ninja || { sudo apt-get update -q && sudo apt-get install -y -q ninja-build; }
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          S=/tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          for p in $(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST" | tr -s ' \r' '\n'); do
+            case "$p" in
+              *.ggml.patch) patch -s -F0 -p1 -d "$S/ggml" < "$GITHUB_WORKSPACE/$p" ;;
+              *.sdcpp.patch) patch -s -F0 -p1 -d "$S" < "$GITHUB_WORKSPACE/$p" ;;
+            esac; done
+          cd "$GITHUB_WORKSPACE"; bash backend-patches/dit/tests/349-audio-activation/run.sh "$S" 123
