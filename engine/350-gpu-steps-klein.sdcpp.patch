@@ -82,7 +82,7 @@ new file mode 100644
 index 0000000..0519676
 --- /dev/null
 +++ b/src/pipeline/gpu_extern.hpp
-@@ -0,0 +1,130 @@
+@@ -0,0 +1,131 @@
 +#ifndef __SD_PIPELINE_GPU_EXTERN_HPP__
 +#define __SD_PIPELINE_GPU_EXTERN_HPP__
 +
@@ -98,6 +98,7 @@ index 0000000..0519676
 +//   NM_GPU_KEEP=1   it stays loaded after a picture; without it its memory is free for the decoder and the next prompt
 +// A LoRA on the model does not reach the program: the app does not offer one on this route.
 +
++#include <algorithm>
 +#include <functional>
 +#include <mutex>
 +#include <string>
@@ -166,7 +167,7 @@ index 0000000..0519676
 +        };
 +        // Cancelled: the program looks for a "stop" between two parts. One that does not hear it is ended.
 +        auto cancel = [&]() {
-+            const bool heard = MossExtern::write_all(s.p.to, "stop\n") && MossExtern::read_line(s.p, line, 15000, {}) == MossExtern::LINE &&
++            const bool heard = MossExtern::write_all(s.p.to, "stop\n") && MossExtern::read_line(s.p, line, std::min(limit, 15000), {}) == MossExtern::LINE &&
 +                               (MossExtern::starts(line, "stopped") || MossExtern::starts(line, "done"));
 +            LOG_INFO("gpu steps: cancelled after %.1fs, %s", (ggml_time_ms() - t0) / 1000.0, heard ? line.c_str() : "the program had to be ended");
 +            if (!heard) MossExtern::kill_now(s.p);

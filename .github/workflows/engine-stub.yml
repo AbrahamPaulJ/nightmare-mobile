@@ -37,6 +37,26 @@ jobs:
           cp "$(find "$T/b" -type f -name sd-cli | head -1)" "$T/sd-cli"
       - uses: actions/upload-artifact@v4
         with: { name: stub-sd-cli, path: "${{ runner.temp }}/sd-cli", if-no-files-found: error, retention-days: 14 }
+  cancel:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: main, path: main }
+      - name: The hand-over alone, Cancel and the program's faults, and four faults of our own
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP"; W="$GITHUB_WORKSPACE/main"
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git "$T/ld"; cd "$T/ld"
+          git submodule update -q --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          SD="$T/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp"
+          grep -vE '^\s*(#|$)' "$W/backend-patches/dit/series" | while read -r p; do
+            case $p in *.ggml.patch) r="$SD/ggml";; *.sdcpp.patch) r="$SD";; *) continue;; esac
+            git -C "$r" apply --whitespace=nowarn "$W/$p"
+          done
+          for p in "$GITHUB_WORKSPACE"/engine/*.sdcpp.patch; do git -C "$SD" apply --whitespace=nowarn "$p"; done
+          time bash "$GITHUB_WORKSPACE/engine/350-gpu-steps/run.sh" "$SD" faults
   draw:
     needs: build
     runs-on: ubuntu-24.04-arm
@@ -91,6 +111,7 @@ jobs:
           ok "and without having read them: $(mb without) MB at most, $(mb with) with them" [ $(mb without) -lt $(( $(mb with) - LESS )) ]
           ok "the program is gone after the picture" [ ! -d /proc/$(cat ref/pid) ]
           ok "the stub takes $(du -k stub.safetensors | cut -f1) KB of storage" [ $(du -k stub.safetensors | cut -f1) -lt $MOST ]
+          NM_LATENT_OUT="$T/parts.f32" draw parts stub --max-vram 1; ok "the same numbers with the engine told to work in parts of 1 GB" cmp with.f32 parts.f32
           none() { [ ! -e $1.png ] && tr "\r" "\n" < $1.log | grep -qE "$2"; }
           for how in "error|only 812 MB left" "gone|ended without a word" "silent|no answer in time"; do
             export NM_GPU_ARGS="$T/ref|${how%%|*}"; [ ${how%%|*} = silent ] && export NM_GPU_TIMEOUT=5; draw ${how%%|*} stub; ok "the program fails at the second step, ${how%%|*}: no picture, and the reason in the log" none ${how%%|*} "${how#*|}"
