@@ -298,6 +298,7 @@ object SolidEngine {
         reader.start()
         val began = System.nanoTime()
         var stage: SolidLine.Stage? = null
+        var step = 0
         var low = freeRam()
         var done: SolidLine.Done? = null
         var error: SolidLine.Error? = null
@@ -333,9 +334,11 @@ object SolidEngine {
                 when (said) {
                     is SolidLine.Start -> check(said.version == SolidLine.VERSION) { text(R.string.solid_update_app, emptyArray()) }
                     is SolidLine.Stage -> {
+                        // ⭐ Above 512 one stage comes in parts, each asking for its own memory, and its steps count through: the bar and the count go on where they stand.
+                        val goesOn = stage?.name == said.name && !said.again
                         stage = said
-                        SolidLine.shareOf(said.name, steps, pictures)?.let { (lasts, rest) -> onStretch(lasts, rest) }
-                        onProgress(Ops.Progress(0, said.steps, 0L, phase = said.words))
+                        if (!goesOn) { step = 0; SolidLine.shareOf(said.name, steps, pictures)?.let { (lasts, rest) -> onStretch(lasts, rest) } }
+                        onProgress(Ops.Progress(step, said.steps, 0L, phase = said.words))
                         // ⭐ A second colouring is a stage it can do without: no room is a "no", and it goes on with the first. Any other ends the run here.
                         val no = noRoom(said, freeRam, roomWaitMs)
                         if (no != null && !said.again) throw IllegalStateException(text(R.string.solid_needs_memory, arrayOf(Trellis.LABEL, MusicModel.gb(needed(said) + FLOOR), MusicModel.gb(no))))
@@ -344,7 +347,7 @@ object SolidEngine {
                         runCatching { p.outputStream.run { write((if (no == null) "go\n" else "no\n").toByteArray()); flush() } }
                         movedAt = System.nanoTime(); heardAt = movedAt
                     }
-                    is SolidLine.Step -> stage?.let { onProgress(Ops.Progress(said.step, said.of, 0L, phase = it.words)) }
+                    is SolidLine.Step -> stage?.let { step = said.step; onProgress(Ops.Progress(said.step, said.of, 0L, phase = it.words)) }
                     is SolidLine.Done -> { done = said; doneAt = now }
                     is SolidLine.Error -> error = said
                     SolidLine.Alive, null -> Unit

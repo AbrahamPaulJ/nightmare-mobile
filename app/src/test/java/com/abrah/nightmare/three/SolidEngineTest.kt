@@ -61,6 +61,7 @@ class SolidEngineTest {
 
     private val out by lazy { File(tmp.root, "model.glb") }
     private val seen = mutableListOf<Triple<String?, Int, Int>>()
+    private val stretches = mutableListOf<Pair<Long, Long>>()
     private val log = java.util.Collections.synchronizedList(mutableListOf<String>())
     private val free = AtomicLong(8_000_000_000L)
 
@@ -70,7 +71,7 @@ class SolidEngineTest {
 
     private suspend fun drive(program: Program, room: Long = 200, silent: Long = 60_000, stuck: Long = 60_000, unit: Map<String, String> = emptyMap()) = SolidEngine.drive(
         { program }, out, { free.get() }, { log += it }, { p: Ops.Progress -> seen += Triple(p.phase, p.step, p.total) },
-        roomWaitMs = room, silentMs = silent, stuckMs = stuck, end = { it.destroy(); it.waitFor(5, TimeUnit.SECONDS) }, unit = unit, text = { id, args -> if (id == R.string.solid_needs_memory) "needs ${args.toList()}" else "text $id" },
+        onStretch = { lasts, rest -> stretches += lasts to rest }, roomWaitMs = room, silentMs = silent, stuckMs = stuck, end = { it.destroy(); it.waitFor(5, TimeUnit.SECONDS) }, unit = unit, text = { id, args -> if (id == R.string.solid_needs_memory) "needs ${args.toList()}" else "text $id" },
     )
 
     private fun failure(room: Long = 200, silent: Long = 60_000, stuck: Long = 60_000, unit: Map<String, String> = emptyMap(), program: Program): String =
@@ -95,6 +96,23 @@ class SolidEngineTest {
         assertEquals(138870, made.triangles)
         assertEquals(listOf(Triple("finding the rough form", 0, 2), Triple("finding the rough form", 1, 2), Triple("finding the rough form", 2, 2), Triple("finding the rough form", 0, 0)), seen)
         assertTrue("the log has every line", "a line of the log" in log && log.any { it.startsWith("@3d done") } && log.last().startsWith("[trellis-cli exited 0"))
+    }
+
+    /** ⭐ Above 512 the shape comes in three parts: neither its count nor its share of the bar starts again. */
+    @Test
+    fun aStageInPartsGoesOnWhereItStands() {
+        run(program = Program {
+            say("@3d stage 4/8 shape need=1700 steps=8"); go(); for (i in 1..4) say("@3d step $i/8 seconds=$i")
+            say("@3d stage 4/8 shape need=1900 steps=8"); go(); say("@3d step 4/8 seconds=0")
+            say("@3d stage 4/8 shape need=2100 steps=8"); go(); for (i in 4..8) say("@3d step $i/8 seconds=$i")
+            say("@3d stage 5/8 shape_decode need=2200 steps=0"); go()
+            out.writeBytes("glTF0123".toByteArray())
+            say("@3d done triangles=138870 bytes=8 seconds=9 file=x"); 0
+        })
+        val counts = seen.filter { it.third == 8 }.map { it.second }
+        assertEquals("never backwards", counts.sorted(), counts)
+        assertEquals(0 to 8, counts.first() to counts.last())
+        assertEquals("one share for the shape, one for its decoder", listOf(SolidLine.shareOf("shape"), SolidLine.shareOf("shape_decode")), stretches)
     }
 
     /** ⚠ The first song engine with this fault lost every finished song (TG-017). */
