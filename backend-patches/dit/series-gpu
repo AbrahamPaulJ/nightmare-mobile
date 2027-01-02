@@ -1,5 +1,5 @@
-# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; release dit-engine-abi112-next21-gpu; CI runs 53038831823 and 53090756436, commit cd3e4003, branch engine-next21-gpu). As series, with ggml's OpenCL backend:
-#   gh workflow run dit-engine.yml --ref engine-next21-gpu -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
+# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; releases dit-engine-abi112-next22-gpu and dit-engine-abi112-next22-gpu-v82; CI runs 53276977758 and 53276984471, commit e935e463, branch engine-next-22-gpu). As series, with ggml's OpenCL backend:
+#   gh workflow run dit-engine.yml --ref engine-next-22-gpu -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
 # and for the v82 one also -f cmake_args="-DCMAKE_C_FLAGS=-march=armv8.2-a+fp16+dotprod -DCMAKE_CXX_FLAGS=-march=armv8.2-a+fp16+dotprod".
 # It has its own 067, 080, 081, 085 and no 098, 101, 105, 106 (tests/gpu-list/omitted.txt says why, and check.sh there fails on a patch left out unsaid). 115 and one of 119 are -gpu copies: the same change, other context;
 # 110 is the NPU list's file. These engines load the APK's skels, so every ggml-hexagon HOST change goes in here
@@ -22,6 +22,8 @@
 # 328 (engine only): a GGUF that notes the real shape of a tensor stored in rows of 256 is read in that shape (#242)
 # 329 (engine only, host side of ggml-hexagon): a test switch for 107, GGML_HEXAGON_WIDE_ROW_RULE=0 leaves its rule out; unset, nothing changes. Set at all, the log names where products with rows over 65,535 bytes go.
 # 330 (engine only): NM_DIT_REF_ARGS, e.g. "preset=krea2_edit,ref_boost=2", takes the place of "preset=default" for an own-files model (Krea 2). Unset: as before. The log names what every edit was sent with.
+# 350, 351 (engine only): a GPU program of its own makes the steps of Klein and Anima where one is named (NM_GPU_STEPS): an older Adreno keeps this engine for Klein and has Anima that way. Test: tests/350-gpu-steps.
+# Their -gpu copies: the same code without the LLLite line of 351, this list has no LLLite. 341 with 345: a picture decoded twice and compared, off unless asked for, for Qwen Image on this engine too.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -243,3 +245,7 @@ backend-patches/dit/324-krea2-edit-gpu.sdcpp.patch
 backend-patches/dit/328-gguf-noted-shape.sdcpp.patch
 backend-patches/dit/329-wide-row-rule-switch.ggml.patch
 backend-patches/dit/330-ref-args-from-the-app.patch
+backend-patches/dit/341-decode-twice.sdcpp.patch
+backend-patches/dit/345-decode-twice-cancel.sdcpp.patch
+backend-patches/dit/350-gpu-steps-klein-gpu.sdcpp.patch
+backend-patches/dit/351-gpu-steps-anima-gpu.sdcpp.patch

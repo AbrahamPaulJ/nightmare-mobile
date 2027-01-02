@@ -51,4 +51,20 @@ class DitEngineSeriesTest {
         val tag = url.substringAfter("/download/").substringBefore('/')
         assertTrue("series-gpu's header names $tag", File(dir, "series-gpu").readLines().takeWhile { it.startsWith("#") }.any { tag in it })
     }
+
+    /**
+     * ⚠⚠ [DitEngine.GPU_HAS_DECODE_TWICE] and the two GPU pins move together: an engine without `dit/341` takes no notice of the ask, and the
+     * check would count as done. The engines have it from next22 on, and the list they are built from names it.
+     */
+    @Test
+    fun theSecondDecodeIsSaidOfGpuEnginesThatHaveIt() {
+        val source = File("src/main/java/com/abrah/nightmare/DitEngine.kt").readText()
+        for (pin in listOf("GPU_URL", "GPU_V82_URL")) {
+            val url = Regex("const val $pin =\\s+\"([^\"]+)").find(source)!!.groupValues[1]
+            val next = Regex("-next(\\d+)").find(url)!!.groupValues[1].toInt()
+            assertEquals("$pin is next$next", next >= 22, DitEngine.GPU_HAS_DECODE_TWICE)
+        }
+        val listed = File(dir, "series-gpu").readLines().any { it.startsWith("backend-patches/dit/341-decode-twice") }
+        assertEquals("the GPU list names 341", listed, DitEngine.GPU_HAS_DECODE_TWICE)
+    }
 }
