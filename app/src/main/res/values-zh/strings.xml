@@ -356,6 +356,7 @@
     <string name="run_moss_one_lora">在此手机的 NPU 上，MOSS-Image 只支持一个 LoRA：仅使用 %1$s</string>
     <string name="run_moss_lora_inside">未添加 %1$s：此模型的加速已开启</string>
     <string name="run_import_off_npu">%1$s 在此手机的 NPU 上停止运行，因此它的“%2$s”已改为 CPU，每一步可能要几分钟。其他模型仍使用 NPU</string>
+    <string name="run_import_hangs">使用 %1$s 时，NPU 已连续两次停止响应。如果反复出现，请将此模型的“%2$s”设为 CPU，每一步可能要几分钟。其他模型仍使用 NPU</string>
     <string name="run_moss_few_steps">此 MOSS 模型至少需要 %1$d 步：步数更少时，暗部和平坦区域可能会出现色块。4 步请选择 MOSS-Image SFT 的 4 步模型。</string>
     <string name="run_moss_few_steps_trained">此 MOSS 模型最多为 %1$d 步设计。在这款芯片上步数更少也可以：图片更快完成，效果会略有不同。</string>
     <string name="run_flux1_few_steps">FLUX.1 需要 20 步或更多：步数更少时，毛发、皮肤和细节会显得未完成。</string>

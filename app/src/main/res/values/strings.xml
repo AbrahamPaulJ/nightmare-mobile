@@ -379,6 +379,7 @@
     <string name="run_moss_one_lora">MOSS-Image takes one LoRA on this phone\'s NPU: only %1$s is used</string>
     <string name="run_moss_lora_inside">%1$s was not added: this model\'s speed-up is already on</string>
     <string name="run_import_off_npu">%1$s stopped on this phone\'s NPU, so its \"%2$s\" is now CPU, where a step can take minutes. Your other models stay on the NPU</string>
+    <string name="run_import_hangs">The NPU stopped answering twice in a row with %1$s. If it keeps happening, set “%2$s” to CPU for this model, where a step can take minutes. Your other models stay on the NPU</string>
     <string name="run_moss_few_steps">This MOSS model needs %1$d steps or more: with fewer, dark and flat areas can come out in blocks. For 4 steps choose the 4-step model of MOSS-Image SFT.</string>
     <string name="run_moss_few_steps_trained">This MOSS model is made for up to %1$d steps. On this chip it also works with fewer: the picture is ready sooner and looks a little different.</string>
     <string name="run_flux1_few_steps">FLUX.1 is made for 20 steps or more: with fewer, fur, skin and fine detail come out unfinished.</string>

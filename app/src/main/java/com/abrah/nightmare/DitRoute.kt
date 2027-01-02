@@ -39,7 +39,7 @@ object DitRoute {
         if (choice(id) != on) RenderSettings.changed()
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         if (on == RunOn.AUTO) p.remove(id) else p.putString(id, on.name)
-        p.apply()
+        p.remove(BY_APP + id).apply()
         choices = if (on == RunOn.AUTO) choices - id else choices + (id to on)
     }
 
@@ -47,7 +47,18 @@ object DitRoute {
      * ⭐ TG-109: an import that failed while drawing on the 8 Gen 1's NPU leaves it by its own Run on, and the built-in models keep the route.
      * ⚠ The CPU: no MOSS runs on the GPU ([whyNot]). The pick is the one the menu shows, so the person can take it back.
      */
-    fun offHexAnima(context: Context, spec: ModelSpec) = set(context, spec.id, RunOn.CPU)
+    fun offHexAnima(context: Context, spec: ModelSpec) {
+        set(context, spec.id, RunOn.CPU)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(BY_APP + spec.id, "1").apply()
+    }
+
+    /** ⭐ The file that failed is gone, deleted or imported anew: back to Auto. ⚠ Only from the pick [offHexAnima] made, never from a person's own. */
+    fun dropAppPick(context: Context, id: String) {
+        if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(BY_APP + id)) set(context, id, RunOn.AUTO)
+    }
+
+    /** ⚠ Beside a pick the app made ([offHexAnima]). Its value is no [RunOn], so [load] passes over it; a file name has no slash. */
+    private const val BY_APP = "by_app/"
 
     /** ⚠ A test's choices in place of the stored ones. */
     @androidx.annotation.VisibleForTesting

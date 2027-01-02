@@ -269,14 +269,19 @@ internal fun engineStuck(streaming: Boolean, quietMs: Long, limitMs: Long = 30_0
 internal class RouteHangs {
     private var inARow = 0
     private var lastHang = -1
+    private var who = ""
+    /** ⚠ An import is counted by itself: one of its failures and one of Anima's are not two in a row. */
+    private fun count(of: String): Boolean { if (of != who) { inARow = 0; who = of }; return ++inARow >= 2 }
     /** An engine was stopped for not answering. True when it is time to name the switch. */
-    fun hung(onRoute: Boolean, launch: Int): Boolean {
+    fun hung(onRoute: Boolean, launch: Int, of: String = ""): Boolean {
         if (!onRoute) return false
         lastHang = launch
-        return ++inARow >= 2
+        return count(of)
     }
     /** ⭐ …and for a runner that was gone ([BackendProcess.hexRunnerGone]). ⚠ The same launch starts it again, so its next picture clears it. */
-    fun gone(): Boolean { lastHang = -1; return ++inARow >= 2 }
+    fun gone(of: String = ""): Boolean { lastHang = -1; return count(of) }
+    /** ⭐ The import left the NPU ([DitRoute.offHexAnima]): put back there, it starts from nothing. */
+    fun settled() { inARow = 0 }
     /** ⚠ Only a launch AFTER the hang clears it: a Face edit with the engine still stopped says nothing about the route. */
     fun worked(launch: Int) { if (launch != lastHang) inARow = 0 }
 }
@@ -16096,7 +16101,22 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     internal suspend fun runFailed(raw: String) {
         runError = learnFromFailure(raw)
         say("canvas: $raw", bad = true)
-        if (!autoRetry && runError.orEmpty().contains("Run again", ignoreCase = true)) retryAfterLearning = true
+        // ⚠ Not when the phone is short of memory: the same Run a moment later finds as little.
+        if (!autoRetry && runError.orEmpty().let { it.contains("Run again", ignoreCase = true) && text(R.string.run_no_memory) !in it }) retryAfterLearning = true
+    }
+
+    /** ⭐ TG-109: [import] gets the CPU as its Run on, and the NPU stays on for every other model. [why] is the engine's own reason. */
+    private suspend fun importOffNpu(import: ModelSpec, error: String, why: String?): String {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
+        backend = BackendState.DOWN
+        DitRoute.offHexAnima(getApplication(), import)
+        hangs.settled()
+        runOnEpoch++
+        DitEngine.refresh(getApplication())
+        refreshModels()
+        val moved = text(R.string.run_import_off_npu, import.label, text(R.string.mode_tab_run_on))
+        say(listOfNotNull(why, moved).joinToString(". "), bad = true)
+        return error + why?.let { " ($it)" }.orEmpty() + ". " + moved
     }
 
     /**
@@ -16129,28 +16149,26 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // used to wait for ever until Cancel, which ended the trial). It ends here the same way, and "Run again"
         // starts the Run once more on the GPU or CPU by itself.
         // ⭐ Since 1.6.370 the switch is the HexAnima route ([HexAnima]): its runner's failure ends it the same way.
-        if (Prefs.v69Npu && BackendProcess.launchedHexAnima && !BackendProcess.launchedHexWan && BackendProcess.newestLaunch().let {
-                BackendProcess.npuProcessFailed(it) || BackendProcess.hexAnimaFailed(it)
-            }
-        ) {
+        val onHex = Prefs.v69Npu && BackendProcess.launchedHexAnima && !BackendProcess.launchedHexWan
+        val lines = if (onHex) BackendProcess.newestLaunch() else emptyList()
+        if (onHex && BackendProcess.hexNoMemory(lines)) return "$error. " + text(R.string.run_no_memory)
+        val stopped = onHex && BackendProcess.npuProcessFailed(lines)
+        val failed = stopped || onHex && BackendProcess.hexAnimaFailed(lines)
+        // ⭐ An import leaves the NPU by itself: at once when its runner said why, at the second in a row when it was gone or did not say.
+        BackendProcess.launchedHexImport?.takeIf { onHex && (failed || BackendProcess.hexRunnerGone(lines)) }?.let { import ->
+            val sure = stopped || failed && !BackendProcess.hexUnclear(lines)
+            return if (sure || hangs.gone(import.id)) importOffNpu(import, error, BackendProcess.hexWhy(lines)) else error
+        }
+        if (failed) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
             backend = BackendState.DOWN
-            BackendProcess.launchedHexImport?.let { import ->
-                DitRoute.offHexAnima(getApplication(), import)
-                runOnEpoch++
-                DitEngine.refresh(getApplication())
-                refreshModels()
-                return "$error. " + text(R.string.run_import_off_npu, import.label, text(R.string.mode_tab_run_on)).also { say(it, bad = true) }
-            }
             Prefs.setLowRam(getApplication(), Prefs.KEY_V69_NPU, false)
             lowRam = Prefs.lowRam(getApplication())
             say(text(R.string.run_v69_npu_off), bad = true)
             return "$error. The NPU stopped on this chip, so the app now uses the GPU or CPU: press Run again"
         }
         // ⭐ Its runner was gone: once is Android's memory, twice in a row names the switch, for Anima and MOSS alike.
-        if (Prefs.v69Npu && BackendProcess.launchedHexAnima && !BackendProcess.launchedHexWan &&
-            BackendProcess.hexRunnerGone(BackendProcess.newestLaunch()) && hangs.gone()
-        ) return "$error. " + text(R.string.run_npu_hangs, text(R.string.dit_v69_npu)).also { say(it, bad = true) }
+        if (onHex && BackendProcess.hexRunnerGone(lines) && hangs.gone()) return "$error. " + text(R.string.run_npu_hangs, text(R.string.dit_v69_npu)).also { say(it, bad = true) }
         // ⭐ The GPU's own program failed twice in a row: closed on this phone ([GpuSteps.failed]).
         if (GpuSteps.takeClosed()) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
@@ -16694,7 +16712,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         say("the engine was not responding, so it was stopped. The next Run starts it again")
                         // ⚠ Read before the stop, which forgets the route.
                         // ⚠ Not Wan's: its steps are quiet for seconds, so a Cancel says nothing about the chip.
-                        if (hangs.hung(Prefs.v69Npu && BackendProcess.launchedHexAnima && !BackendProcess.launchedHexWan, BackendProcess.launches)) text(R.string.run_npu_hangs, text(R.string.dit_v69_npu)).let {
+                        val import = BackendProcess.launchedHexImport
+                        if (hangs.hung(Prefs.v69Npu && BackendProcess.launchedHexAnima && !BackendProcess.launchedHexWan, BackendProcess.launches, import?.id.orEmpty())) (
+                            if (import != null) text(R.string.run_import_hangs, import.label, text(R.string.mode_tab_run_on)) else text(R.string.run_npu_hangs, text(R.string.dit_v69_npu))
+                        ).let {
                             runError = it
                             say(it, bad = true)
                         }
