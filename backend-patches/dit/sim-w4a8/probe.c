@@ -43,7 +43,7 @@ static int calibrate(void) {
 static int fits(int four, int a, int lo, int hi, int n, long long * g) {
     long long s0 = 32ll * n * a * lo, s1 = 32ll * n * a * (four ? hi : lo), big = s0 < 0 ? -s0 : s0, b1 = s1 < 0 ? -s1 : s1; if (b1 > big) big = b1;
     int p = 0; while (big >> p >= 32000) p++;
-    if (p > 12) return -1;
+    if (p > 11) return -1;  // the bias of this readout is 32768 << p << 4 in 32 bits: past 11 the reading breaks, not the sum
     sums(four, a, lo, hi, n, p); g[0] = s0; g[1] = s1; g[2] = (long long) S0[0] << p; g[3] = (long long) S1[0] << p;
     for (int c = 0; c < 32; c++) if (!near(S0[c], s0 >> p) || four && !near(S1[c], s1 >> p)) { g[2] = (long long) S0[c] << p; g[3] = (long long) S1[c] << p; return 0; }
     return 1;
@@ -67,15 +67,16 @@ static void layout(void) {
             seen++; }
         printf("layout way %d: %d of %d nibbles land on byte 128p+4r+j = column r, input 4p+j, high half = column r+32\n", way, seen - wrong, seen); }
 }
-static inline unsigned long long cyc(void) { unsigned long long c; __asm__ volatile("isync\n %0 = c15:14\n" : "=r"(c)); return c; }
+#include <hexagon_sim_timer.h>
+static inline unsigned long long cyc(void) { __asm__ volatile("isync\n" : : : "memory"); return hexagon_sim_read_pcycles(); }
 static void speed(void) {
-    const int K = 96; bank(BIAS, 8, 0); bank(BIAS + 256, 16, 0); uint32_t o = 0x3Fu << 5;  // 3,072 inputs, 64 rows
+    const int K = 32; bank(BIAS, 8, 0); bank(BIAS + 256, 16, 0); uint32_t o = 0x3Fu << 5;  // 1,024 inputs, 64 rows
     for (int four = 0; four < 2; four++) for (int rep = 0; rep < 2; rep++) {
         unsigned long long t = cyc();
         for (int part = 0; part < (four ? 1 : 2); part++) { clear();  // 64 columns: one pass in 4 bit, two in 8 bit
             for (int k = 0; k < K; k += 32) { const uint8_t * a = ACT + 2048 * k, * w = WT + 1024 * (k + K * part); four ? mul4(a, w, 32) : mul8(a, w, 32); } }
         unsigned long long m = cyc(); four ? readout(1, 4) : readout(0, 4); unsigned long long e = cyc();
-        printf("cycles %s: products %llu, readout with our slow unpacking %llu\n", four ? "4-bit" : "8-bit", m - t, e - m); }
+        printf("cycles %s: products %llu, readout with our slow unpacking %llu\n", four ? "4-bit" : "8-bit", m - t, e - m); fflush(stdout); }
     (void) o;
 }
 int main(void) {
