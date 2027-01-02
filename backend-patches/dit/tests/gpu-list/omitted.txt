@@ -40,5 +40,6 @@
 338-cut-spares-oldest-goes not timed on a GPU yet
 339-krea-time-once not timed on a GPU yet
 340-time-once-qwen21-wan not timed on a GPU yet
-341-decode-twice the faults it looks for are seen on the NPU only
 342-h3-tile-check the same
+343-krea-text-once new on the NPU, not tried on a GPU yet
+344-hexagon-int8-slices new on the NPU, off unless asked for
