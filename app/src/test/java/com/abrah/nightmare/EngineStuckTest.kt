@@ -30,6 +30,15 @@ class EngineStuckTest {
         assertTrue("not responding" in stoppedWords(decoding = false, quietMs = 95_400))
     }
 
+    /** ⭐ A Cancel in a decode's first half minute leaves the engine at it: said only then, and never of an engine that was stopped. */
+    @Test
+    fun aDecodeThatGoesOnIsSaid() {
+        assertTrue(decodesOn(decoding = true, stopped = false, dit = true))
+        assertFalse(decodesOn(decoding = true, stopped = true, dit = true))
+        assertFalse(decodesOn(decoding = false, stopped = false, dit = true))
+        assertFalse(decodesOn(decoding = true, stopped = false, dit = false))
+    }
+
     /** ⭐ The picture is done and a face is next: until the face has a count, a silent engine is not one that decodes. */
     @Test
     fun aFixThatBeginsEndsThePicturesDecode() {

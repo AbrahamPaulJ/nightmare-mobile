@@ -262,6 +262,9 @@ internal fun draftFits(fresh: Graph, draft: Graph): Boolean {
  */
 internal fun engineStuck(streaming: Boolean, quietMs: Long, limitMs: Long = 30_000L): Boolean = streaming && quietMs > limitMs
 
+/** ⭐ Pure: a Cancel that lets a DiT engine finish its decode, which hears of no hang-up: the bar says so, for the next Run waits behind it, with [Prefs.decodeTwice] for up to three. */
+internal fun decodesOn(decoding: Boolean, stopped: Boolean, dit: Boolean): Boolean = decoding && !stopped && dit
+
 /**
  * ⚠ Pure: what is said when a Cancel stops a silent engine. ⭐ [decoding]: every step was done, and a decode says nothing while it works (21 s on an 8 Gen 3,
  * twice or three times that with [Prefs.decodeTwice]). It is stopped all the same: it would go on for as long, with the next Run behind it.
@@ -16686,7 +16689,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⚠ Every other label leaves the bar as it showed.
                 // ⭐ A stopped enlargement is back at the look before it: nothing went wrong, so nothing is said in red.
                 when (label) {
-                    "canvas", "batch" -> runError = text(R.string.run_cancelled)
+                    "canvas", "batch" -> runError = text(
+                        if (decodesOn(decodingAtCancel, stuckAtCancel, BackendProcess.launchedKey?.model?.let { ModelCatalog.byId(it) }?.family?.dit == true)) R.string.run_cancelled_decoding
+                        else R.string.run_cancelled
+                    )
                     POST_RUN -> runError = null
                 }
                 say("$label cancelled")
