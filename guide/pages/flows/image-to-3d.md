@@ -26,10 +26,22 @@ description: "Make a 3D model (a GLB file) from one picture on the phone with TR
 
 ## Pictures of the other sides
 
-- Use the **same thing in the same pose**, from its left, its right or its back. Less has to be made up that way. An edit model can draw them from your first picture.
+- Use the **same thing in the same pose**, from its left, its right or its back. Less has to be made up that way.
 - In the **Left** picture a figure looks to the left, in the **Right** picture to the right.
 - **Each picture adds about 2.5 minutes** on a Galaxy S25 Ultra (8 Elite).
 - In Advanced they are the ports **left**, **right** and **back** of the node.
+
+### Only one picture? Have the back drawn
+
+An edit model can draw the back from your first picture. This worked with a picture of a toy figure:
+
+1. Open [Image edit](image-edit.md) with **FLUX.2 Klein 4B** and pick your picture. Size 768 × 768, 4 steps.
+2. Use this prompt:
+
+   > Show the same figure from directly behind, standing in the same pose. Only the back of the head, the hair, the back of the clothes and the heels are visible; the face is turned away from us. Same material, same colours, same clothes, same hair, same jewellery, same proportions and same light as in the picture. Upright, feet on the ground, the camera at the same height and distance, the whole figure as tall as in the picture. Clean simple shapes, complete on every side. Plain light grey background, no shadow.
+
+3. Look at the result. It must show the same pose, from behind. If it does not, run it again with another seed.
+4. In **Image to 3D**, pick your first picture as before and the new one as **Back**.
 
 ## Turn it, save it
 
