@@ -40,17 +40,11 @@
 338-cut-spares-oldest-goes not timed on a GPU yet
 339-krea-time-once not timed on a GPU yet
 340-time-once-qwen21-wan not timed on a GPU yet
-341-decode-twice the faults it looks for are seen on the NPU only
 342-h3-tile-check the same
 343-krea-text-once goes with 339
 344-hexagon-int8-slices NPU only
-345-decode-twice-cancel goes with 341
 346-tile-check-lines goes with 342
-350-gpu-steps-klein for phones that load the NPU list's engine on the processor
-351-gpu-steps-anima the same
-352-gpu-steps-lora the same
 353-norm-modulate the NPU only: no GPU has the modulation in one op
 354-sigmoid-gate the same
 356-hexagon-mm-check the NPU's own products
 355-hexagon-dw-gelu-erf NPU kernels for DreamLite2, no model of the GPU list needs them yet
-360-dreamlite2 joins the GPU list once the graphics chip has drawn a right picture with it

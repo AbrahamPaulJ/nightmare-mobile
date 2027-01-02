@@ -18,6 +18,9 @@
 # 328 (engine only): a GGUF that notes the real shape of a tensor stored in rows of 256 is read in that shape (#242)
 # 329 (engine only, host side of ggml-hexagon): a test switch for 107, GGML_HEXAGON_WIDE_ROW_RULE=0 leaves its rule out; unset, nothing changes. Set at all, the log names where products with rows over 65,535 bytes go.
 # 330 (engine only): NM_DIT_REF_ARGS, e.g. "preset=krea2_edit,ref_boost=2", takes the place of "preset=default" for an own-files model (Krea 2). Unset: as before. The log names what every edit was sent with.
+# 360 (engine only, sd.cpp): DreamLite2, for its processor route on phones that keep this engine. Through OpenCL its steps are right and far too slow: 352 s at 512 on an Adreno 660, against 21 s on the processor.
+# 350, 351, 352 (LoRAs) (engine only): a GPU program of its own makes the steps of Klein and Anima where one is named (NM_GPU_STEPS): an older Adreno keeps this engine for Klein and has Anima that way. Test: tests/350-gpu-steps.
+# Their -gpu copies: the same code without the LLLite line of 351, this list has no LLLite. 341 with 345: a picture decoded twice and compared, off unless asked for, for Qwen Image on this engine too.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -239,3 +242,9 @@ backend-patches/dit/324-krea2-edit-gpu.sdcpp.patch
 backend-patches/dit/328-gguf-noted-shape.sdcpp.patch
 backend-patches/dit/329-wide-row-rule-switch.ggml.patch
 backend-patches/dit/330-ref-args-from-the-app.patch
+backend-patches/dit/341-decode-twice.sdcpp.patch
+backend-patches/dit/345-decode-twice-cancel.sdcpp.patch
+backend-patches/dit/350-gpu-steps-klein-gpu.sdcpp.patch
+backend-patches/dit/351-gpu-steps-anima-gpu.sdcpp.patch
+backend-patches/dit/352-gpu-steps-lora.sdcpp.patch
+backend-patches/dit/360-dreamlite2.sdcpp.patch
