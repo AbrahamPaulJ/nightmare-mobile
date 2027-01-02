@@ -76,7 +76,7 @@ class ObjectScreensTest {
     private fun page(made: Boolean, view: MainView = MainView.NODES, zoom: DefaultZoom = DefaultZoom.NORMAL) {
         if (made) state = state.copy(previews = mapOf("output" to ("p" to 1f)), rendered = mapOf("output" to "p"), videos = mapOf("output" to glb.path))
         rule.setContent {
-            NightmareTheme(darkTheme = true) {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.activity.compose.LocalActivityResultRegistryOwner provides picker) { NightmareTheme(darkTheme = true) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     CanvasScreen(
                         state = state, types = NODE_TYPES,
@@ -86,7 +86,7 @@ class ObjectScreensTest {
                         nodesVertical = true, zoom = zoom, onZoom = {}, runLog = RunLogState(),
                     )
                 }
-            }
+            } }
         }
         rule.waitForIdle()
     }
@@ -95,7 +95,8 @@ class ObjectScreensTest {
     private fun sides(name: String) {
         state = state.addReference("object", "content://back", NODE_TYPES, "back")
         page(made = true)
-        rule.onNode(androidx.compose.ui.test.hasText(text(R.string.object_sides)), useUnmergedTree = true).performScrollTo()
+        // ⚠ To the line under the boxes: to their title alone, the narrow picture ended in the middle of them.
+        rule.onNode(androidx.compose.ui.test.hasText(text(R.string.object_sides_time)), useUnmergedTree = true).performScrollTo()
         rule.waitForIdle()
         assertTrue("each side named", listOf(R.string.object_side_left, R.string.object_side_right, R.string.object_side_back).all { says(it) })
         shoot(name)
@@ -103,6 +104,34 @@ class ObjectScreensTest {
 
     @Test
     fun theOtherSides() = sides("sides")
+
+    /** ⭐ A tap on the box "Right" puts the picked picture on the right side, and on no other. */
+    @Test
+    fun aTapOnASideFillsThatSide() {
+        val photo = folder.newFile("right.png").apply { outputStream().use { Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        picks = android.net.Uri.fromFile(photo)
+        page(made = false)
+        val box = text(R.string.inspector_cd_choose_tile).format(text(R.string.object_side_right))
+        rule.onNode(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasContentDescription(box)), useUnmergedTree = true).performScrollTo().performClick()
+        rule.waitUntil(10_000) { state.workflow.graph.byId.getValue("object").inputs.keys.size > 1 }
+        assertEquals(setOf("image", "right"), state.workflow.graph.byId.getValue("object").inputs.keys)
+        assertTrue(state.workflow.graph.byId.getValue("right").params["uri"].orEmpty().isNotBlank())
+    }
+
+    /** What the picture picker hands back here; null: no picker is asked for. */
+    private var picks: android.net.Uri? = null
+    private val picker = object : androidx.activity.result.ActivityResultRegistryOwner {
+        override val activityResultRegistry = object : androidx.activity.result.ActivityResultRegistry() {
+            override fun <I, O> onLaunch(requestCode: Int, contract: androidx.activity.result.contract.ActivityResultContract<I, O>, input: I, options: androidx.core.app.ActivityOptionsCompat?) {
+                when (contract) {
+                    is androidx.activity.result.contract.ActivityResultContracts.RequestPermission -> dispatchResult(requestCode, true)
+                    is androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult ->
+                        dispatchResult(requestCode, androidx.activity.result.ActivityResult(android.app.Activity.RESULT_OK, android.content.Intent().setData(picks)))
+                    else -> dispatchResult(requestCode, picks)
+                }
+            }
+        }
+    }
 
     @Test
     @Config(qualifiers = "w320dp-h640dp-xhdpi")
@@ -182,7 +211,24 @@ class ObjectScreensTest {
             for (t in listOf("Steps   12", "Triangles   150,000")) rule.onNode(androidx.compose.ui.test.hasText(t), useUnmergedTree = true).assertExists()
             shoot("page-fold-open")
         } finally {
-            com.abrah.nightmare.Prefs.setSamplingOpen(rule.activity, false)
+            com.abrah.nightmare.Prefs.setObjectOpen(rule.activity, false)
+        }
+    }
+
+    /** ⭐ The image models' fold left open does not open this one, and a flow from a file with 60 steps shows the 50 that run. */
+    @Test
+    fun theFoldIsItsOwn() {
+        com.abrah.nightmare.Prefs.setSamplingOpen(rule.activity, true)
+        try {
+            state = state.setParam("object", "steps", "60")
+            page(made = false)
+            assertTrue("closed", rule.onAllNodes(androidx.compose.ui.test.hasText("Steps   50"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+            rule.onNode(androidx.compose.ui.test.hasText(text(R.string.object_fold)), useUnmergedTree = true).performClick()
+            rule.waitForIdle()
+            rule.onNode(androidx.compose.ui.test.hasText("Steps   50"), useUnmergedTree = true).assertExists()
+            assertTrue("the other one is left as it was", com.abrah.nightmare.Prefs.samplingOpen)
+        } finally {
+            com.abrah.nightmare.Prefs.setSamplingOpen(rule.activity, false); com.abrah.nightmare.Prefs.setObjectOpen(rule.activity, false)
         }
     }
 

@@ -48,6 +48,8 @@ object RunFacts {
         val inpaintFix: Boolean = false,
         /** ⭐ A 3D object's views painted, of how many: "5/5" ([com.abrah.nightmare.three.ObjectNode]). */
         val painted: String? = null,
+        /** ⭐ The other sides a 3D object was made from, by their ports: "left,back". */
+        val sides: String? = null,
     ) {
         /** ⭐ The live log's line. */
         val line: String get() = (listOfNotNull(model, where) + params).filter { it.isNotBlank() }.joinToString(" · ")

@@ -119,7 +119,8 @@ object SolidEngine {
         try {
             MusicNode.freeMemoryFor(context, { Log.i(TAG, it); RunFacts.engineLine(it) }, MOST + FLOOR)
             val out = File(work, "model.glb")
-            RunFacts.add(RunFacts.Part(model = Trellis.LABEL, where = "NPU", params = listOf("512", "seed $seed", "$steps steps", "$triangles triangles") + if (views.isEmpty()) emptyList() else listOf("${views.size + 1} pictures"), engine = PACK?.build ?: "stand-in"))
+            RunFacts.add(RunFacts.Part(model = Trellis.LABEL, where = "NPU", params = listOf("512", "seed $seed", "$steps steps", "$triangles triangles") + if (views.isEmpty()) emptyList() else listOf("${views.size + 1} pictures"), engine = PACK?.build ?: "stand-in",
+                sides = ObjectNode.Side.entries.filter { s -> views.any { it.second == s.degrees } }.joinToString(",") { it.port }.ifEmpty { null }))
             val args = arguments(picture.absolutePath, out.absolutePath, Trellis.dir(context).absolutePath, seed, steps, triangles, views.map { (f, d) -> f.absolutePath to d })
             val dir = PACK?.dir(context) ?: work
             val dsp = listOf(dir.absolutePath, "/vendor/lib/rfsa/adsp", "/vendor/dsp/cdsp", "/system/lib/rfsa/adsp", "/dsp").joinToString(";")

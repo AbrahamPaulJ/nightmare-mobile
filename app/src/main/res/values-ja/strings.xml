@@ -2288,7 +2288,7 @@
     </plurals>
     <string name="flow_image_to_3d_name">画像から 3D</string>
     <string name="flow_image_to_3d_about">1 枚の画像から 3D オブジェクトを、TRELLIS.2 が端末上で作り、GLB ファイルとして保存します。物が 1 つだけの画像が最適です。人の顔はぼやけます。</string>
-    <string name="palette_about_object">1 枚の画像から 3D オブジェクトを作ります（TRELLIS.2）</string>
+    <string name="palette_about_object">画像から 3D オブジェクトを作ります（TRELLIS.2）</string>
     <string name="picture_cd_keep_object">この3Dオブジェクトを結果に保持</string>
     <string name="picture_cd_save_object">この3Dオブジェクトを Download/Nightmare に保存</string>
     <string name="picture_cd_share_object">この3Dオブジェクトを共有</string>

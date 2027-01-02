@@ -159,12 +159,20 @@ class ObjectFlowTest {
         val (run, skipped) = com.abrah.nightmare.skipEmptyPictures(one.addReference("object", "", types, "right").setParam("image", "uri", "content://front").workflow.graph)
         assertEquals(listOf("right"), skipped.map { it.port })
         assertEquals(setOf("image"), run.byId.getValue("object").inputs.keys)
+        assertEquals("nor of its time", "object.sample", ObjectNode.timeKey(run.byId.getValue("object")))
         // An edit's picture fits as well as a photo.
         assertEquals(listOf("IMAGE"), ObjectNode.inputs.map { it.type }.distinct())
         val before = SolidEngine.arguments("p.png", "o.glb", "m", 7, SolidEngine.STEPS, SolidEngine.TRIANGLES)
         assertEquals(before + listOf("--blend-temp", "4", "--view", "l.png:90:0", "--view", "b.png:180:0"),
             SolidEngine.arguments("p.png", "o.glb", "m", 7, SolidEngine.STEPS, SolidEngine.TRIANGLES, listOf("l.png" to 90, "b.png" to 180)))
         assertEquals(listOf(90, 270, 180), ObjectNode.Side.entries.map { it.degrees })
+        // Each picture goes into its own side's file, and that file to the program with that side's angle.
+        val dir = java.io.File("d")
+        fun sent(vararg s: Pair<ObjectNode.Side, String>) = ObjectNode.shots(dir, "p", "F", s.toList()).let { all -> all.map { it.picture to it.file.name } to ObjectNode.views(all).map { (f, d) -> f.name to d } }
+        assertEquals(listOf("F" to "p.png") to emptyList<Pair<String, Int>>(), sent())
+        assertEquals(listOf("F" to "p.png", "B" to "p_back.png") to listOf("p_back.png" to 180), sent(ObjectNode.Side.BACK to "B"))
+        assertEquals(listOf("F" to "p.png", "L" to "p_left.png", "B" to "p_back.png") to listOf("p_left.png" to 90, "p_back.png" to 180), sent(ObjectNode.Side.LEFT to "L", ObjectNode.Side.BACK to "B"))
+        assertEquals(listOf("the front picture", "the right picture"), ObjectNode.shots(dir, "p", "F", listOf(ObjectNode.Side.RIGHT to "R")).map { it.named })
     }
 
     @Test

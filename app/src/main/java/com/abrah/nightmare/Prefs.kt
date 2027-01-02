@@ -98,6 +98,7 @@ object Prefs {
         if (p.contains(OLD_KEY_DEFAULT_ZOOM)) p.edit().remove(OLD_KEY_DEFAULT_ZOOM).apply()
         moreOptionsOpen = p.getBoolean(KEY_MORE_OPTIONS, false)
         samplingOpen = p.getBoolean(KEY_SAMPLING_OPEN, false)
+        objectOpen = p.getBoolean(KEY_OBJECT_OPEN, false)
         postOpen = p.getBoolean(KEY_POST_OPEN, false)
         negativeOpen = p.getBoolean(KEY_NEGATIVE_OPEN, false)
         compareOriginal = p.getBoolean(KEY_COMPARE_ORIGINAL, false)
@@ -184,6 +185,15 @@ object Prefs {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_SAMPLING_OPEN, value).apply()
     }
 
+    /** ⭐ Image to 3D's Steps, triangles and seed: its own key, or an open sampler fold opened this one too. */
+    @Volatile var objectOpen: Boolean = false
+        private set
+
+    fun setObjectOpen(context: Context, value: Boolean) {
+        objectOpen = value
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_OBJECT_OPEN, value).apply()
+    }
+
     /**
      * ⭐ The Output node's Post-processing fold: closed by default, remembered (the user, 2026-10-27). ⚠ Its own key:
      * it shared [moreOptionsOpen], so opening a sampler's More options opened Post-processing too.
@@ -229,6 +239,7 @@ object Prefs {
     internal const val OLD_KEY_DEFAULT_ZOOM = "default_view_zoom"
     private const val KEY_MORE_OPTIONS = "more_options_open"
     private const val KEY_SAMPLING_OPEN = "sampling_open"
+    private const val KEY_OBJECT_OPEN = "object_open"
     private const val KEY_NEGATIVE_OPEN = "negative_open"
     private const val KEY_POST_OPEN = "post_processing_open"
     private const val KEY_COMPARE_ORIGINAL = "compare_with_original"

@@ -32,17 +32,20 @@ internal sealed interface SolidLine {
             "look" to 9, "form" to 102, "form_decode" to 22, "shape" to 51, "shape_decode" to 46, "colour" to 32, "colour_decode" to 36, "mesh" to 37,
         )
 
-        /** ⭐ ⚠ Before [ALL_MS], which reads it. Passes a stage has beside one for each step and picture: those without a picture, of 12 steps (`docs/spec/30-multiview.md` of the port). */
-        private val PLAIN = mapOf("form" to 10, "shape" to 8, "colour" to 0)
+        /**
+         * ⭐ Seconds one more picture adds to a stage at 12 steps, [PER_PICTURE_S] in all, as the page says. Four pictures on the S25 Ultra took 446 s more than one
+         * (784 and 338 s), by stage 10, 53, 47 and 50 a picture; the last two are a little less here, for the stages that took less in that run. ⚠ Before [ALL_MS], which reads it.
+         */
+        private val MORE = mapOf("look" to 10, "form" to 53, "shape" to 43, "colour" to 44)
+        const val PER_PICTURE_S = 150
         val ALL_MS = allMs(SolidEngine.STEPS)
 
         /** ⭐ The whole run with [steps] and [pictures]: three of its stages take as long as their steps. */
         fun allMs(steps: Int, pictures: Int = 1): Long = SECONDS.keys.sumOf { msOf(it, steps, pictures) }
 
         private fun msOf(name: String, steps: Int, pictures: Int): Long {
-            val ms = SECONDS.getValue(name) * 1000L
-            val plain = PLAIN[name] ?: return if (name == "look") ms * pictures else ms
-            return ms * steps * (SolidEngine.STEPS * pictures + plain) / (SolidEngine.STEPS * (SolidEngine.STEPS + plain))
+            val ms = (SECONDS.getValue(name) + (MORE[name] ?: 0) * (pictures - 1)) * 1000L
+            return if (name == "form" || name == "shape" || name == "colour") ms * steps / SolidEngine.STEPS else ms
         }
 
         /** ⭐ How long stage [name] takes with [steps] and [pictures], and how much comes after it; null for one this version does not know. */

@@ -192,4 +192,31 @@ class ObjectRepaintTest {
             assertNull("it stayed as it was", row(null))
         } finally { vm.viewModelScope.cancel() }
     }
+
+    /** ⭐ …and which other sides an object was made from, and the steps that ran: 60 from a file are 50. */
+    @Test
+    fun infoSaysWhichSidesAndStepsItWasMadeFrom() {
+        val vm = HarnessViewModel(app)
+        try {
+            fun rows(sides: String?): Map<String, String> {
+                vm.openWorkflow(flow(false)); vm.canvas = vm.canvas.setParam("object", "steps", "60")
+                RunFacts.begin(vm.canvas.workflow.graph)
+                RunFacts.add(RunFacts.Part("TRELLIS.2", sides = sides))
+                vm.noteNodeRun(NodeRun("object", ObjectNode.name, Outcome.RAN, 1000, ""))
+                val glb = File(app.cacheDir, "s_${sides.hashCode()}.glb").apply { writeBytes(SmallGlb.bytes()) }
+                val id = vm.ops.images.put(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(sides.hashCode() or 0xFF000000.toInt()) })
+                vm.keepLanded(mapOf("output" to Value.Object(glb.path, 2, 8, 8, id)), vm.canvas.workflow)
+                for (k in 1..200) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    if (vm.kept.any { it.imageId == id }) break
+                    Thread.sleep(10)
+                }
+                return vm.detailsOf(vm.kept.first { it.imageId == id }).toMap()
+            }
+            val two = rows("left,back")
+            assertEquals("Left, Back", two[app.getString(R.string.object_sides)])
+            assertEquals("50", two["Steps"])
+            assertNull("one picture", rows(null)[app.getString(R.string.object_sides)])
+        } finally { vm.viewModelScope.cancel() }
+    }
 }

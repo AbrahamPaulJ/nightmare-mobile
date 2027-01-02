@@ -29,9 +29,9 @@ object ObjectCut {
 
     /**
      * ⭐ [photo] ready for the program: as it is when it has see-through parts, else cut out. ⚠ Blocking, seconds; never on the main thread.
-     * [freeEngine] is called when a loaded engine leaves the cut too little memory ([Cutout.ROOM]), as in Remove background.
+     * [named] is what the refusal calls it, where there are several. [freeEngine] is called when a loaded engine leaves the cut too little memory ([Cutout.ROOM]), as in Remove background.
      */
-    fun of(context: Context, photo: Bitmap, freeEngine: () -> Unit = {}): Bitmap {
+    fun of(context: Context, photo: Bitmap, named: String = "the picture", freeEngine: () -> Unit = {}): Bitmap {
         val small = within(photo)
         val out = if (seeThrough(small)) small else {
             val first = matteOf(context, photo, freeEngine)
@@ -39,7 +39,7 @@ object ObjectCut {
             val near = if (Cutout.isInstalled(context)) closer(photo, first) { matteOf(context, it, freeEngine) } else null
             near ?: Matte.cut(small, first)
         }
-        check(holdsObject(pixels(out))) { "no object was found in the picture. Try one with a single object that stands out from its background" }
+        check(holdsObject(pixels(out))) { "no object was found in $named. Try one with a single object that stands out from its background" }
         return out
     }
 

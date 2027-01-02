@@ -2319,7 +2319,7 @@
     </plurals>
     <string name="flow_image_to_3d_name">Image to 3D</string>
     <string name="flow_image_to_3d_about">A 3D object from one picture, made on the phone by TRELLIS.2 and saved as a GLB file. Best with a single thing; faces of people come out soft.</string>
-    <string name="palette_about_object">a 3D object made from one picture (TRELLIS.2)</string>
+    <string name="palette_about_object">a 3D object made from pictures of it (TRELLIS.2)</string>
     <string name="picture_cd_keep_object">keep this 3D object in Results</string>
     <string name="picture_cd_save_object">save this 3D object to Download/Nightmare</string>
     <string name="picture_cd_share_object">share this 3D object</string>

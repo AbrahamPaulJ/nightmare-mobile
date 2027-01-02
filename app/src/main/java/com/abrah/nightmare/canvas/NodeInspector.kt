@@ -2665,7 +2665,8 @@ internal fun NodeInspectorBody(
         }
         // ⚠ In the title's order (Scheduler, seed and CFG), inside and in the closed summary.
         val samplingWidgets = samplingUnsorted.sortedBy { SAMPLING_KNOBS.indexOf(it.name) }
-        var samplingOpen by remember { mutableStateOf(com.abrah.nightmare.Prefs.samplingOpen) }
+        val isObject = node.type == com.abrah.nightmare.three.ObjectNode.name
+        var samplingOpen by remember(isObject) { mutableStateOf(if (isObject) com.abrah.nightmare.Prefs.objectOpen else com.abrah.nightmare.Prefs.samplingOpen) }
         val samplingSummary = samplingWidgets.filterNot { hiddenKnob(node, it.name) }.mapNotNull { w ->
             val v = (node.params[w.name] ?: w.default).orEmpty()
             armedSummary(node, w.name)?.let { return@mapNotNull it }
@@ -2706,10 +2707,10 @@ internal fun NodeInspectorBody(
                 on = emptyList(),
                 onToggle = {
                     samplingOpen = !samplingOpen
-                    com.abrah.nightmare.Prefs.setSamplingOpen(prefsContext, samplingOpen)
+                    if (isObject) com.abrah.nightmare.Prefs.setObjectOpen(prefsContext, samplingOpen) else com.abrah.nightmare.Prefs.setSamplingOpen(prefsContext, samplingOpen)
                 },
                 // ⚠ The seed alone (MOSS on the 8 Gen 1) is not "Scheduler, seed and CFG".
-                title = if (node.type == com.abrah.nightmare.three.ObjectNode.name) R.string.object_fold
+                title = if (isObject) R.string.object_fold
                     else if (samplingWidgets.all { it.name == "seed" || hiddenKnob(node, it.name) }) R.string.knob_seed else R.string.sampling_fold,
                 summary = samplingSummary,
             )

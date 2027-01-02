@@ -20,6 +20,7 @@ import com.abrah.nightmare.clipSeedOf
 import com.abrah.nightmare.detail.PartDetector
 import com.abrah.nightmare.text
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -93,7 +94,7 @@ object ObjectNode : NodeType {
 
     fun side(port: String): Side? = Side.entries.firstOrNull { it.port == port }
 
-    /** ⭐ How many pictures [node] is made from. */
+    /** ⭐ How many pictures [node] is made from. ⚠ Of the flow as it runs: an emptied side is still wired on the page ([com.abrah.nightmare.skipEmptyPictures]). */
     fun pictures(node: Node): Int = 1 + Side.entries.count { it.port in node.inputs }
 
     override val inputs = listOf(Port("image", "IMAGE")) + Side.entries.map { Port(it.port, "IMAGE") }
@@ -101,7 +102,7 @@ object ObjectNode : NodeType {
     override val category = "generate"
     override val paletteName = "Image to 3D"
     override val defaultId = "object"
-    override val about = "a 3D object made from one picture (TRELLIS.2)"
+    override val about = "a 3D object made from pictures of it (TRELLIS.2)"
     override fun titleFor(node: Node) = paletteName
 
     /** ⭐ The object belongs to the Output, as a clip does. */
@@ -111,8 +112,8 @@ object ObjectNode : NodeType {
         // ⚠ No range, as no seed has one: with it the page drew a slider.
         Widget(SEED, "int", "0", hintRes = R.string.hint_seed),
         // ⚠ Not under 12: with 8 both objects tried came out broken (one without a face, one with a loose rod, S25 Ultra).
-        Widget(STEPS, "int", "${SolidEngine.STEPS}", SolidEngine.STEPS.toDouble(), SolidEngine.STEPS_MAX.toDouble(), hintRes = R.string.hint_object_steps),
-        Widget(TRIANGLES, "int", "${SolidEngine.TRIANGLES}", 10_000.0, 300_000.0, hintRes = R.string.hint_object_triangles, step = 10_000),
+        Widget(STEPS, "int", "${SolidEngine.STEPS}", SolidEngine.STEPS.toDouble(), SolidEngine.STEPS_MAX.toDouble(), hintRes = R.string.hint_object_steps, cutsPastMax = true),
+        Widget(TRIANGLES, "int", "${SolidEngine.TRIANGLES}", 10_000.0, 300_000.0, hintRes = R.string.hint_object_triangles, step = 10_000, cutsPastMax = true),
     )
 
     /** ⭐ What [node] asks for: [STEPS] and [TRIANGLES], each in its range, the engine's own where it says nothing. */
@@ -136,6 +137,21 @@ object ObjectNode : NodeType {
 
     /** ⭐ How many views were painted ("5/5"), in the run's record under this name of the Output's ([com.abrah.nightmare.RunFacts.Part.painted]), for Info. */
     fun paintedMark(id: String) = "$id#painted"
+
+    /** ⭐ …and the other sides an object was made from ("left,back", [com.abrah.nightmare.RunFacts.Part.sides]), under this name of its own node's. */
+    fun sidesMark(id: String) = "$id#sides"
+
+    /** ⭐ One picture on its way to the program: [file] gets it cut out. [side] is null for the front, which is never in "--view". */
+    internal class Shot<T>(val side: Side?, val picture: T, val file: File) {
+        val named: String get() = "the ${side?.port ?: "front"} picture"
+    }
+
+    /** ⚠ Pure: the front first, then each side there is, its picture with its own file. */
+    internal fun <T> shots(folder: File, stamp: String, front: T, sides: List<Pair<Side, T>>): List<Shot<T>> =
+        listOf(Shot(null, front, File(folder, "$stamp.png"))) + sides.map { (s, p) -> Shot(s, p, File(folder, "${stamp}_${s.port}.png")) }
+
+    /** ⚠ Pure: what "--view" gets, each file with the angle of its side. */
+    internal fun views(shots: List<Shot<*>>): List<Pair<File, Int>> = shots.mapNotNull { s -> s.side?.let { s.file to it.degrees } }
 
     /** ⭐ The Output [node] asks for it and this phone can ([ObjectBrush.offeredOn]): a flow from another phone runs here without. */
     fun repaints(node: Node, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
@@ -169,23 +185,24 @@ object ObjectNode : NodeType {
         ctx.log("seed $seed")
         val folder = File(android.cacheDir, "solid").apply { mkdirs() }
         dropOldPictures(folder)
-        val picture = File(folder, "$OURS${System.nanoTime()}.png")
-        val views = sides.map { (s, _) -> File(folder, "$OURS${System.nanoTime()}_${s.port}.png") to s.degrees }
+        val shots = shots(folder, "$OURS${System.nanoTime()}", photo, sides)
+        val picture = shots.first().file
         try {
             withContext(Dispatchers.Default) {
-                for ((bitmap, file) in listOf(photo to picture) + sides.map { it.second }.zip(views.map { it.first })) {
-                    val cut = ObjectCut.of(android, bitmap) { ctx.freeEngine?.let { free -> runBlocking { free() } } }
-                    file.outputStream().use { check(cut.compress(Bitmap.CompressFormat.PNG, 100, it)) { "the cut out picture could not be written" } }
+                for (shot in shots) {
+                    // ⚠ A cut takes seconds and cannot be stopped: a Cancel waits for one, not for all four.
+                    ensureActive()
+                    val cut = ObjectCut.of(android, shot.picture, if (shots.size == 1) "the picture" else shot.named) { ctx.freeEngine?.let { free -> runBlocking { free() } } }
+                    shot.file.outputStream().use { check(cut.compress(Bitmap.CompressFormat.PNG, 100, it)) { "the cut out picture could not be written" } }
                 }
             }
-            val made = SolidEngine.make(android, picture, seed, stepsFor(node), trianglesFor(node), views, ctx.stretch, ctx.onProgress)
+            val made = SolidEngine.make(android, picture, seed, stepsFor(node), trianglesFor(node), views(shots), ctx.stretch, ctx.onProgress)
             // ⚠ A phone whose OpenGL refuses still keeps its object: the picture it was made from stands for it.
             val still = objectStill(made.file, POSTER) ?: photo
             picture.renameTo(cutOf(made.file))
             return Value.Object(made.file.absolutePath, made.triangles, still.width, still.height, ctx.images.put(still, id = objectPosterId(made.file)))
         } finally {
-            picture.delete()
-            views.forEach { it.first.delete() }
+            shots.forEach { it.file.delete() }
         }
     }
 

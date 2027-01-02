@@ -2268,7 +2268,7 @@
     </plurals>
     <string name="flow_image_to_3d_name">그림을 3D로</string>
     <string name="flow_image_to_3d_about">그림 한 장으로 3D 물체를, 폰에서 TRELLIS.2가 만들어 GLB 파일로 저장합니다. 물건 하나만 있는 그림이 가장 좋고, 사람 얼굴은 흐릿하게 나옵니다.</string>
-    <string name="palette_about_object">그림 한 장으로 3D 물체를 만듭니다 (TRELLIS.2)</string>
+    <string name="palette_about_object">그림으로 3D 물체를 만듭니다 (TRELLIS.2)</string>
     <string name="picture_cd_keep_object">이 3D 물체를 결과에 보관</string>
     <string name="picture_cd_save_object">이 3D 물체를 Download/Nightmare에 저장</string>
     <string name="picture_cd_share_object">이 3D 물체 공유</string>

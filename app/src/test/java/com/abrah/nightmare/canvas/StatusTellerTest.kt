@@ -144,10 +144,11 @@ class StatusTellerTest {
         assertEquals(102_000L * 2, line3d.shareOf("form", 24)!!.first)
         assertEquals(37_000L, line3d.shareOf("mesh", 24)!!.first)
         assertEquals(line3d.ALL_MS + 185_000L, line3d.allMs(24))
-        // ⭐ Four pictures, by the passes counted in the engine's own log (58, 56 and 48 against 22, 20 and 12).
-        assertEquals(102_000L * 58 / 22, line3d.shareOf("form", 12, 4)!!.first)
-        assertEquals(51_000L * 56 / 20, line3d.shareOf("shape", 12, 4)!!.first)
-        assertEquals(32_000L * 4, line3d.shareOf("colour", 12, 4)!!.first)
+        // ⭐ One more picture adds what the page says, 2.5 minutes, and the stages that draw take as long as their steps.
+        assertEquals(line3d.PER_PICTURE_S * 1000L, line3d.allMs(12, 2) - line3d.ALL_MS)
+        assertEquals(3 * line3d.PER_PICTURE_S * 1000L, line3d.allMs(12, 4) - line3d.ALL_MS)
+        assertEquals((102_000L + 3 * 53_000L) * 2, line3d.shareOf("form", 24, 4)!!.first)
+        assertEquals("mesh is made once", 37_000L, line3d.shareOf("mesh", 12, 4)!!.first)
         assertNull("an unknown stage", com.abrah.nightmare.three.SolidLine.shareOf("polish"))
     }
 

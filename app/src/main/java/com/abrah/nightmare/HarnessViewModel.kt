@@ -9487,6 +9487,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         nodeRanOn.remove(PoseWords.mark(from))?.let { nodeRanOn[PoseWords.mark(to)] = it }
         nodeRanOn.remove(InpaintFix.mark(from))?.let { nodeRanOn[InpaintFix.mark(to)] = it }
         nodeRanOn.remove(com.abrah.nightmare.three.ObjectNode.paintedMark(from))?.let { nodeRanOn[com.abrah.nightmare.three.ObjectNode.paintedMark(to)] = it }
+        nodeRanOn.remove(com.abrah.nightmare.three.ObjectNode.sidesMark(from))?.let { nodeRanOn[com.abrah.nightmare.three.ObjectNode.sidesMark(to)] = it }
         nodeRanOn.remove(OwnBody.mark(from))?.let { nodeRanOn[OwnBody.mark(to)] = it }
         nodeRanOn.remove(com.abrah.nightmare.canvas.ResultNotes.mark(from))?.let { nodeRanOn[com.abrah.nightmare.canvas.ResultNotes.mark(to)] = it }
         nodeRanOn.remove(com.abrah.nightmare.canvas.ResultNotes.scoreMark(from))?.let { nodeRanOn[com.abrah.nightmare.canvas.ResultNotes.scoreMark(to)] = it }
@@ -12977,7 +12978,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ A song lists only what its page shows for its model ([com.abrah.nightmare.music.MusicNode.unusedKnobs]):
             // no Tempo or Key for YuE2, no Planner or LoRAs for ACE-Music V1 Flash, a Score and Cover for YuE2 only.
             if (song && com.abrah.nightmare.canvas.hiddenKnob(s, w.name)) continue
-            val v = p[w.name] ?: continue
+            // ⭐ A number the run cut into its range reads as what ran, as on its slider ([Widget.cutsPastMax]).
+            val v = (p[w.name] ?: continue).let { v -> if (!w.cutsPastMax) v else v.toDoubleOrNull()?.coerceIn(w.min!!, w.max!!)?.toInt()?.toString() ?: v }
             when (w.name) {
                 // ⚠ Music's `model` is turbo / xl / yue2 / flash, not a catalogue id: [modelOf] names the model.
                 "model" -> if (samplers.size == 1) out += text(R.string.knob_model) to (modelOf(s, types) ?: v)
@@ -13015,6 +13017,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (w.name == "steps") FinishNow.read(ranOn, s.id)?.let { (at, of) ->
                 out += text(R.string.info_finished_early) to text(R.string.info_finished_step, at, of)
             }
+        }
+        // ⭐ A 3D object's other pictures, by their sides: those it was made from, not those wired now.
+        ranOn[com.abrah.nightmare.three.ObjectNode.sidesMark(s.id)]?.split(',')?.mapNotNull { com.abrah.nightmare.three.ObjectNode.side(it)?.title }?.takeIf { it.isNotEmpty() }?.let { names ->
+            out += text(R.string.object_sides) to names.joinToString(", ") { text(it) }
         }
         // ⭐ The Output's repainting of a 3D object: what was painted, not what was asked for.
         if (s.type == com.abrah.nightmare.three.ObjectNode.name) g.nodes.filter { it.type == MediaOutputNode.name && it.inputs["media"]?.node == s.id }
@@ -14550,6 +14556,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (part?.plainBody == true) nodeRanOn[OwnBody.mark(n.id)] = "true" else nodeRanOn.remove(OwnBody.mark(n.id))
             val painted = com.abrah.nightmare.three.ObjectNode.paintedMark(n.id)
             RunFacts.snapshot().parts.lastOrNull()?.painted?.takeIf { n.type == MediaOutputNode.name }?.let { nodeRanOn[painted] = it } ?: nodeRanOn.remove(painted)
+            val sides = com.abrah.nightmare.three.ObjectNode.sidesMark(n.id)
+            RunFacts.snapshot().parts.lastOrNull()?.sides?.takeIf { n.type == com.abrah.nightmare.three.ObjectNode.name }?.let { nodeRanOn[sides] = it } ?: nodeRanOn.remove(sides)
             RunFacts.takeFixesLeft().let { if (sampler) fixesLeft[n.id] = it.joinToString(",") }
             val notes = com.abrah.nightmare.canvas.ResultNotes.mark(n.id)
             noted.remove(n.id)?.let { nodeRanOn[notes] = it.joinToString("\n") } ?: nodeRanOn.remove(notes)
@@ -14617,7 +14625,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         noted.clear()
         // ⚠ Not between two pictures of a batch: what broke in the first is still to be read.
         if (!goesOn) worked(RUN_PART)
-        val nodes = graph.nodes.mapNotNull { n ->
+        // ⚠ As the run takes it: a picture left empty is no part of it, nor of its time.
+        val nodes = skipEmptyPictures(graph).first.nodes.mapNotNull { n ->
             progressKeyOf(n)?.let { com.abrah.nightmare.canvas.Ahead(n.id, it, decodes = ModelCatalog.byId(it)?.isDit == true, fixes = fixesOf(n)) } ?: when {
                 n.type == com.abrah.nightmare.music.MusicNode.name -> "music:" + com.abrah.nightmare.music.MusicNode.effectiveParams(n)[com.abrah.nightmare.music.MusicNode.MODEL]
                 n.type == com.abrah.nightmare.portrait.AnimatePortraitNode.name -> n.type
