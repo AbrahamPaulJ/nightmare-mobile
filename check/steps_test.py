@@ -107,7 +107,7 @@ check(a.step(z0, at[0], words).tobytes() == first.tobytes(), 'the first size aga
 d = a.hand(z0, at[0], words); a.say('dit ' + d); time.sleep(1); t0 = time.time(); a.p.stdin.close(); code = a.gone(60)
 check(code == 0 and time.time() - t0 < 10, f'nobody asks any more in the middle of a step: gone after {time.time() - t0:.1f} s, exit {code}')
 
-c = Program('second', f'store={tmp}/ready.bin'); c.line(60)
+c = Program('second', f'store={tmp}/ready.bin', 'seconds=3000'); c.line(60)
 check(c.step(z0, at[0], other).tobytes() == b.tobytes(), 'a new start from the stored weights, with the other words first: the same bytes')
 check('store: written' not in open(c.log).read(), 'and the store was not written again')
 c.say('quit'); check(c.gone(20) == 0, '"quit" ends it')
