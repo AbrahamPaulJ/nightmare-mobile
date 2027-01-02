@@ -350,6 +350,7 @@ object ErrorReport {
                 if (f.run.parts.any { it.dit }) appendLine(
                     "  decode check: " + listOfNotNull(f.run.decodeCheck, f.run.flatClip).joinToString("; ").ifEmpty { "nothing to redo" },
                 )
+                f.run.tileChecks.forEach { appendLine("  $it") }
                 f.run.pictureTimes.forEach { appendLine("  picture times: $it") }
                 f.run.lowestFreeMb?.let { appendLine("  " + RunFacts.lowestWords(it)) }
                 appendLine()

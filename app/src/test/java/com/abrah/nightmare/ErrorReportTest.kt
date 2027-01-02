@@ -257,6 +257,10 @@ class ErrorReportTest {
             facts(emptyList()).copy(run = RunFacts.Snapshot(listOf(wan), decodeCheck = "wan 320x320: static in 3 cells", flatClip = flat)), emptyList(),
         )
         assertTrue(both, both.contains("decode check: wan 320x320: static in 3 cells; $flat"))
+        // ⭐ GitHub #246
+        val tiles = "tile check: worst 74 of 255 (limit 60), 1 piece decoded again, taken"
+        val h3 = ErrorReport.render(facts(emptyList()).copy(run = RunFacts.Snapshot(listOf(wan), tileChecks = listOf(tiles))), emptyList())
+        assertTrue(h3, h3.contains("  decode check: nothing to redo\n  $tiles\n"))
     }
 
     /** ⚠ A song's report named the last PICTURE model and carried that model's backend log, with nothing of the music engine's. */
