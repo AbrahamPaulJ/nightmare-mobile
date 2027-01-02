@@ -10,7 +10,7 @@ link() { g++ -std=c++17 -O3 -w -DGGML_MAX_NAME=160 -I"$1" -Isrc -Isrc/core -Iinc
 H=model/vae/nm_audio_snake.hpp
 broken() { mkdir -p "p349/$1/model/vae"; sed "$2" src/$H > p349/$1/$H; cp src/model/vae/*.hpp p349/$1/model/vae/; sed "$2" src/$H > p349/$1/$H; ! cmp -s p349/$1/$H src/$H || { echo "FAIL: $1 changed nothing"; exit 1; }; link p349/$1 b_$1; }
 link src t349 & p=$!; broken mirrored 's/up\[2 \* (5 - j) + 1\]/up[2 * j + 1]/'; broken shifted 's/px.data() + 1, T, odd_up/px.data() + 2, T, odd_up/'; broken nobeta 's/p \* p \* inv_b/p * p/'; wait $p
-run() { env "${@:2}" > "$1.txt"; }
+run() { env "${@:2}" > "$1.txt" || { echo "$1 ended badly, again with an address check"; g++ -std=c++17 -O1 -g -fsanitize=address -w -DGGML_MAX_NAME=160 -Isrc -Isrc/core -Iinclude -Iggml/include -Iggml/src -Ithirdparty "$here/t.cpp" -o asan -Wl,--start-group $libs -Wl,--end-group -lpthread -ldl; if [ "$1" = sep ]; then ./asan 12 4 x.bin; else NM_AUDIO_FUSED=1 ./asan 12 4 x.bin; fi 2>&1 | head -40; exit 1; }; }
 run sep -u NM_AUDIO_FUSED ./t349 12 4 sep.bin; run fus NM_AUDIO_FUSED=1 ./t349 12 4 fus.bin; for k in 1 3; do run f$k NM_AUDIO_FUSED=1 ./t349 12 $k f$k.bin; cmp fus.bin f$k.bin; done
 for b in mirrored shifted nobeta; do run $b NM_AUDIO_FUSED=1 ./b_$b 12 4 $b.bin; done
 cat sep.txt fus.txt
