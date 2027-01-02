@@ -53,7 +53,7 @@ jobs:
           set -euo pipefail; T="$RUNNER_TEMP"; cd $T; mv $GITHUB_WORKSPACE/tools .; chmod +x tools/*; python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
           sudo apt-get update -q > /dev/null & get() { curl -sfL --retry 5 -o "$1" "$2"; }
           get in.st "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors" & A=$!; get one.st "$ONE" & B=$!; get two.st "$TWO" & C=$!; wait $A; wait $B; wait $C; wait
-          sudo apt-get install -yq ocl-icd-libopencl1 pocl-opencl-icd > /dev/null
+          sudo apt-get install -yq ocl-icd-opencl-dev pocl-opencl-icd > /dev/null
           tools/neutral in.st rows.st; echo "e922fdbf73d91e8058a79d7ed3acf1a0471fadafdf74ed6688663c04ace43923  rows.st" | sha256sum -c  # the file of before, byte for byte
       - name: ${{ matrix.part }}
         run: |
