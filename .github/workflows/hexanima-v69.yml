@@ -129,6 +129,11 @@ jobs:
         run: |
           set -euo pipefail
           ZIP=$(find out -name "$REL_TAG.zip"); test -f "$ZIP"
+          # The app asks for every one of these (HexAnima.kt's RUNNERS). vaerun and vaetile come from hexanima-vae.yml, so this archive alone is
+          # never whole: a release is the one before it with the changed files replaced, made by hand.
+          lacks=; for r in animad megarun animaconv mossrun lorafold mossconv vaerun vaetile wanrun wanconv; do
+            unzip -l "$ZIP" | grep -q " bin/lib$r\.so$" || lacks="$lacks $r"; done
+          if [ -n "$lacks" ]; then echo "::error::not published, the app would find these missing:$lacks"; exit 1; fi
           gh release create "$REL_TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" --prerelease \
             --target "$GITHUB_SHA" --title "$REL_TAG" \
             --notes "HexAnima's v69 route (github.com/ayanoby/hexanima at $HX_REF, MIT, by ayanoby; Anima LoRA folding by GrimmDev-Glitch), built from source by run ${{ github.run_id }}. Downloaded only by Snapdragon 8 Gen 1 / 8+ Gen 1 phones."
