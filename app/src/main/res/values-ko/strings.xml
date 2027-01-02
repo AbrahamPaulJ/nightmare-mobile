@@ -715,6 +715,7 @@
     <string name="results_search_prompts">프롬프트 검색</string>
     <string name="results_no_models">여기 보관된 것 중 모델을 지정한 것이 아직 없습니다.</string>
     <string name="results_filter_shown">%2$d개 중 %1$d개 표시</string>
+    <string name="results_show_all">모두 표시</string>
     <string name="results_filter_kind">종류</string>
     <string name="results_kind_pictures">그림</string>
     <string name="results_kind_clips">클립</string>

@@ -372,7 +372,7 @@ fun ResultsScreen(
                 StudioTextButton(
                     onClick = { filter = ResultFilter(); if (favouritesOnly) onFavouritesOnly(false) },
                     modifier = Modifier.testTag(RESULTS_SHOW_ALL_TAG),
-                ) { Text(stringResource(R.string.all)) }
+                ) { Text(stringResource(R.string.results_show_all)) }
             }
         } }
         // ⚠ Sideways the row moves into the right pane, unless no picture passed the filter: it holds the way out.

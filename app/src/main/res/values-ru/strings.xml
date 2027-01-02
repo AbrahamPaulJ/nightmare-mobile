@@ -734,6 +734,7 @@
     <string name="results_search_prompts">Поиск по промптам</string>
     <string name="results_no_models">Сохранённые здесь результаты пока не называют модель.</string>
     <string name="results_filter_shown">Показано %1$d из %2$d</string>
+    <string name="results_show_all">Показать все</string>
     <string name="results_filter_kind">Тип</string>
     <string name="results_kind_pictures">Картинки</string>
     <string name="results_kind_clips">Клипы</string>

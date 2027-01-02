@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.abrah.nightmare.canvas.Result
 import com.abrah.nightmare.canvas.ResultGroup
@@ -65,8 +65,7 @@ class ResultsFavouritesTest {
         fun thumbs() = rule.onAllNodesWithTag(RESULT_THUMB_TAG)
 
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
-        // ⚠ The first of them: with Favourites on, the line under the pills has an "All" of its own.
-        fun chip(fav: Boolean) = rule.onAllNodesWithText(app.getString(if (fav) R.string.results_favourites else R.string.all))[0]
+        fun chip(fav: Boolean) = rule.onNodeWithText(app.getString(if (fav) R.string.results_favourites else R.string.all))
         // The last picture in view, then starred: the one favourite sits at index 0 of a one-item list.
         thumbs()[7].performClick()
         rule.waitForIdle()

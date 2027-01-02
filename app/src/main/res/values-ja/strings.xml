@@ -730,6 +730,7 @@
 <string name="results_search_prompts">プロンプトを検索</string>
 <string name="results_no_models">ここに保存されているものには、まだモデル名が付いていません。</string>
 <string name="results_filter_shown">%2$d 件中 %1$d 件を表示</string>
+<string name="results_show_all">すべて表示</string>
 <string name="results_filter_kind">種類</string>
 <string name="results_kind_pictures">画像</string>
 <string name="results_kind_clips">クリップ</string>

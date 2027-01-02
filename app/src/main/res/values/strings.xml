@@ -749,6 +749,7 @@
     <string name="results_search_prompts">Search prompts</string>
     <string name="results_no_models">Nothing kept here names a model yet.</string>
     <string name="results_filter_shown">%1$d of %2$d shown</string>
+    <string name="results_show_all">Show all</string>
     <string name="results_filter_kind">Kind</string>
     <string name="results_kind_pictures">Pictures</string>
     <string name="results_kind_clips">Clips</string>

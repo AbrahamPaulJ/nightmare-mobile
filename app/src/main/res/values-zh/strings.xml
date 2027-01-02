@@ -716,6 +716,7 @@
     <string name="results_search_prompts">搜索提示词</string>
     <string name="results_no_models">这里保留的结果尚未标明模型。</string>
     <string name="results_filter_shown">显示 %1$d / %2$d</string>
+    <string name="results_show_all">显示全部</string>
     <string name="results_filter_kind">类型</string>
     <string name="results_kind_pictures">图片</string>
     <string name="results_kind_clips">视频</string>
