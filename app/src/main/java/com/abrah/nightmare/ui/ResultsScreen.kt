@@ -128,6 +128,8 @@ fun ResultsScreen(
     /** ⭐ Whether the Favourites chip is the one selected. */
     favouritesOnly: Boolean = false,
     onFavouritesOnly: (Boolean) -> Unit = {},
+    /** ⭐ The filter beside it, kept by the caller so it outlives this screen (GitHub #253). */
+    filterState: androidx.compose.runtime.MutableState<ResultFilter> = remember { mutableStateOf(ResultFilter()) },
     /**
      * ⭐⭐ What a result can be filtered by — `HarnessViewModel.resultTags`.
      * Defaulted so a golden and a preview need no view model.
@@ -260,7 +262,7 @@ fun ResultsScreen(
         }
         val all = groups.flatMap { it.items }
         // ⭐⭐⭐ **The filter, beside Favourites**, asked for 2026-09-22; every field since GitHub #117 ([ResultFilter]).
-        var filter by remember { mutableStateOf(ResultFilter()) }
+        var filter by filterState
         var filtering by remember { mutableStateOf(false) }
         // ⚠ The FIRST opening waits for the read. A picture kept later is one small flow, read where it is asked for.
         var tagsRead by remember { mutableStateOf(false) }

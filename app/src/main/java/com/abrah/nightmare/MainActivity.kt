@@ -1152,6 +1152,7 @@ fun HarnessScreen(
                         results = vm.kept,
                         favouritesOnly = vm.favouritesOnly,
                         onFavouritesOnly = vm::showFavouritesOnly,
+                        filterState = vm.resultFilter,
                         onToggleFavourite = vm::toggleResultFavourite,
                         thumbnailFor = vm::thumbnailFor,
                         onOpenFlow = { vm.openResultFlow(it.id) },

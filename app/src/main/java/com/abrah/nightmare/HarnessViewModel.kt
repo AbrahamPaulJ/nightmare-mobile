@@ -10945,6 +10945,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun showFavouritesOnly(on: Boolean) { favouritesOnly = on }
 
+    /** ⭐ GitHub #253: what the funnel beside it hides, here for the same reason. The tab and a turned phone each drop the screen's own state. */
+    val resultFilter = mutableStateOf(com.abrah.nightmare.ui.ResultFilter())
+
     // ---- swapping a sampler's checkpoint, in the node ---------------------
 
     /**
