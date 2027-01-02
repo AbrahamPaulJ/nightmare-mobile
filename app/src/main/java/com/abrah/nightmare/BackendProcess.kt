@@ -549,6 +549,11 @@ object BackendProcess {
     var launchedKey: ContextKey? = null
         private set
 
+    /** ⭐ The engine that held [launchedKey] last ended by itself, not by [stop]. ⚠ Written before the key is cleared; [lastExit] is not there yet when [stop] clears it. */
+    @Volatile
+    var endedAlone = false
+        private set
+
     /**
      * ⭐⭐ The running launch's backend token, sent by [Backend] on every request (backend-patches
      * 042). ⚠ Never logged or put in a report. Null before the first launch: a hand-run backend
@@ -2017,6 +2022,7 @@ object BackendProcess {
                 lastExit = Exit(code, System.currentTimeMillis(), byApp, System.identityHashCode(p))
                 if (process === p) {
                     process = null
+                    endedAlone = !byApp
                     launchedKey = null
                     upscalerServer = false
                     restorerServer = false
@@ -2077,6 +2083,8 @@ object BackendProcess {
         val p = synchronized(this) {
             val was = process
             process = null
+            // ⚠ Nothing running: how the last one ended stands.
+            if (was != null) endedAlone = false
             launchedKey = null
             upscalerServer = false
             restorerServer = false

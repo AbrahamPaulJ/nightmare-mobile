@@ -928,6 +928,8 @@ class Executor(
      * launch and the schedule disagree and pay a relaunch between them.
      */
     private val loadedKey: () -> ContextKey? = { null },
+    /** ⭐ With [loadedKey] gone: the engine ended by itself. ⚠ That one is not started again within the Run: what the app learns is read off its last launch. */
+    private val endedAlone: () -> Boolean = { false },
     /**
      * ⭐ Why the last [switchKey] that failed did, in words for a person, or null. Review graph-runner-3: with the
      * loaded key kept before a Run, the first model's launch can be the executor's switch, and its refusal (not
@@ -1133,6 +1135,9 @@ class Executor(
         // ⚠ Tracks what the BACKEND holds, so a group boundary is a change of
         // key rather than "this node names one".
         var loaded: ContextKey? = null
+        // ⭐ The engine was seen up with it. Gone since, something stopped it that had no way to say so: Image to 3D and Music make room for
+        // themselves ([com.abrah.nightmare.music.MusicNode.freeMemoryFor]), and the next node on that model asked an engine that was not there.
+        var seen = false
         try {
             for (node in scheduled) {
                 val type = nodeTypes.getValue(node.id)
@@ -1221,6 +1226,7 @@ class Executor(
                 } catch (e: IllegalArgumentException) {
                     null
                 }
+                if (want != null && seen && loadedKey() == null && !endedAlone()) { loaded = null; seen = false }
                 if (want != null && want != loaded) {
                     // ⚠⚠ A failed switch stops the graph. Carrying on would run the
                     // rest against whatever is still loaded and produce plausible
@@ -1237,6 +1243,7 @@ class Executor(
                         }
                     }
                     loaded = want
+                    seen = loadedKey() != null
                 }
 
                 // ⭐ The one place every model of the picture server passes, a picture, a clip or an inpaint ([LastUse]).
@@ -1274,7 +1281,7 @@ class Executor(
                         ancestorTypes = ancestorTypes(node.id, order),
                         fixed = fixed,
                         switchKey = switchKey?.let { sw ->
-                            val tracked: suspend (ContextKey) -> Boolean = { k -> sw(k).also { ok -> if (ok) { loaded = k; android?.let { LastUse.mark(it, k.model) } } } }
+                            val tracked: suspend (ContextKey) -> Boolean = { k -> sw(k).also { ok -> if (ok) { loaded = k; seen = loadedKey() != null; android?.let { LastUse.mark(it, k.model) } } } }
                             tracked
                         },
                         freeEngine = stopEngine?.takeIf {

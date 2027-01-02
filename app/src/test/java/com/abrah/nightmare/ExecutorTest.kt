@@ -402,6 +402,54 @@ class ExecutorTest {
     }
 
     /**
+     * ⭐ One edit feeds an Image to 3D and a second edit on its model. The 3D program stops the engine itself when memory is short, as a song
+     * does, and not through [NodeCtx.freeEngine]: the second edit then asked an engine that was gone.
+     */
+    @Test
+    fun aModelStoppedBehindTheRunIsLoadedAgain() = runBlocking {
+        val a = ContextKey("t", "picture", 512, 512)
+        var engine: ContextKey? = null
+        var alone = false
+        val loads = mutableListOf<ContextKey>()
+        fun node(typeName: String, key: ContextKey?, ins: List<Port>, act: () -> Unit = {}) = object : NodeType {
+            override val name = typeName
+            override val version = "1"
+            override val category = "image"
+            override val inputs = ins
+            override val outputs = listOf(Port("image", "IMAGE"))
+            override fun contextKey(node: Node) = key
+            override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value {
+                if (key != null) check(engine == key) { "no engine" }
+                act()
+                return Value.Image(typeName, 8, 8)
+            }
+        }
+        val port = listOf(Port("image", "IMAGE"))
+        suspend fun ran(solid: () -> Unit, edit: () -> Unit = {}): GraphRun {
+            engine = null; alone = false; loads.clear()
+            val types = EXECUTOR_TEST_TYPES + ("pic" to node("pic", a, emptyList())) + ("solid" to node("solid", null, port, solid)) +
+                ("edit" to node("edit", a, port, edit)) + ("edit2" to node("edit2", a, port))
+            return Executor(FakeHost(), types = types, switchKey = { k -> loads += k; engine = k; true }, loadedKey = { engine }, endedAlone = { alone }).run(Graph(listOf(
+                Node("p", "pic"), Node("s", "solid", inputs = sources("image" to "p")), Node("e", "edit", inputs = sources("image" to "p")),
+                Node("e2", "edit2", inputs = sources("image" to "p")),
+            )))
+        }
+        assertNull("control: nothing stopped", ran({}).error)
+        assertEquals("loaded once", listOf(a), loads)
+        assertNull(ran({ engine = null }).error)
+        assertEquals("loaded again, once", listOf(a, a), loads)
+        // ⭐ The 3D failing after it is no reason to leave the edits without their model.
+        val failed = ran({ engine = null; error("no memory") })
+        assertEquals("s: no memory", failed.error)
+        assertEquals(1, failed.failed)
+        // ⚠ An engine that ended by itself is not started again, whether its node failed or went on without it, as the fix of faces does.
+        assertEquals("e: the engine ended", ran({}, edit = { engine = null; alone = true; error("the engine ended") }).error)
+        assertEquals(listOf(a), loads)
+        assertEquals("e2: no engine", ran({}, edit = { engine = null; alone = true }).error)
+        assertEquals(listOf(a), loads)
+    }
+
+    /**
      * ⭐ Review graph-runner-3: a node whose upstream failed is BLOCKED without loading its own checkpoint, and
      * the run's error is the upstream's reason. It loaded first, and a failed load said "could not load" instead.
      */
