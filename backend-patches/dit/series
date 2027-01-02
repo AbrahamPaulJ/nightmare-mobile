@@ -42,7 +42,7 @@
 # 352 (engine only, sd.cpp; needs 350): a request's LoRAs are named to that program, which lays them beside its layers; 350 refused them. Test: tests/350-gpu-steps.
 # 342 (engine only, sd.cpp, since next22; off unless asked for): GitHub #246, the tiles of a MiniMax-H3 clip compared where they overlap. A piece of the clip whose tiles differ by more than NM_H3_TILE_CHECK levels of 255 is decoded once more, and the better one is kept. The log names the largest difference. The limit is not measured yet: 1000 only measures. Tests: tests/342-tile-check.
 # 348 (engine only, sd.cpp, in no engine yet; off unless NM_KREA_QKV_FUSED=1): Krea 2's q, k and v leave their products in heads, normed and rotated, as flash attention takes them (163's form): no norm and rope op, no casts, no permute of v. A picture changes in its last bits. Not run on a phone, its gain is not measured. Tests: tests/348-krea-qkv-fused, sim-mm-ex 99 to 102.
-# Numbers: 352 is the GPU list's own (branch engine-next-22-gpu: LoRA files for the GPU program). Next free: 355.
+# Numbers: 352 is the LoRA files for the GPU program. 347 to 349 are written but in no list. Next free: 357.
 # 354 (ggml, its DSP library and sd.cpp, in no engine yet; off unless NM_SIGMOID_GATE=1): x*sigmoid(g) in one pass: the gate on Krea 2's and Iris' attention, two passes before.
 # 353 (ggml and its DSP library, in no engine yet; off unless NM_NORM_MODULATE=1): a modulation norms its input itself (rms with weights, or mean and variance): one pass over main memory for Krea 2's three, and for the two of Anima, Klein, Z-Image, MOSS and the others that modulate through ggml_modulate.
 # 349 (engine only, sd.cpp, in no engine yet; off unless NM_AUDIO_FUSED=1): MiniMax H3's sound decoder runs on the processor; its 127 activations are one threaded step each instead of about thirty small ones. Not the same bytes: ggml's convolution rounds its input to 16 bits.
@@ -314,9 +314,6 @@ backend-patches/dit/343-krea-text-once.sdcpp.patch
 backend-patches/dit/344-hexagon-int8-slices.ggml.patch
 backend-patches/dit/345-decode-twice-cancel.sdcpp.patch
 backend-patches/dit/346-tile-check-lines.sdcpp.patch
-backend-patches/dit/347-time-once-flux3-ideogram-moss.sdcpp.patch
-backend-patches/dit/348-krea-qkv-fused.sdcpp.patch
-backend-patches/dit/349-audio-activation.sdcpp.patch
 backend-patches/dit/350-gpu-steps-klein.sdcpp.patch
 backend-patches/dit/351-gpu-steps-anima.sdcpp.patch
 backend-patches/dit/352-gpu-steps-lora.sdcpp.patch

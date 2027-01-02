@@ -46,9 +46,6 @@
 344-hexagon-int8-slices NPU only
 345-decode-twice-cancel goes with 341
 346-tile-check-lines goes with 342
-347-time-once-flux3-ideogram-moss not timed on a GPU yet
-348-krea-qkv-fused NPU only
-349-audio-activation in no engine yet; processor only, so it can go into this list too
 350-gpu-steps-klein for phones that load the NPU list's engine on the processor
 351-gpu-steps-anima the same
 352-gpu-steps-lora the same
