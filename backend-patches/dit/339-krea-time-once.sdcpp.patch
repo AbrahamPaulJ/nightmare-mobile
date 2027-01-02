@@ -1,0 +1,24 @@
+diff --git a/src/model/diffusion/krea2.hpp b/src/model/diffusion/krea2.hpp
+index adce7ed..ccce1f9 100644
+--- a/src/model/diffusion/krea2.hpp
++++ b/src/model/diffusion/krea2.hpp
+@@ -755,6 +755,19 @@ namespace Krea2 {
+                 tvec_0          = tproj->forward(ctx, t_0);
+             }
+ 
++            // nightmare (dit/339): every block reads these, and in parts each of them made them again from the timestep, with 260 M weights
++            // on the processor, while the NPU waited: 36 ms a block on the S25, 28 blocks a step. Made once a step, as Klein and Z-Image do.
++            // No part but the first has work on the processor then, so dit/333 applies. NM_KREA_TIME_ONCE=0 makes them in every part.
++            static const bool time_once = [] {
++                const char* e = getenv("NM_KREA_TIME_ONCE");
++                return !(e != nullptr && e[0] == '0');
++            }();
++            if (time_once) {
++                sd::ggml_graph_cut::mark_graph_cut(t, "krea2.prelude", "t");
++                sd::ggml_graph_cut::mark_graph_cut(tvec, "krea2.prelude", "tvec");
++                sd::ggml_graph_cut::mark_graph_cut(tvec_0, "krea2.prelude", "tvec_0");
++            }
++
+             // nightmare (dit/153): the text half before the blocks reads the prompt only, not the timestep, and it ran in full
+             // every step: four blocks over 12 encoder layers a token, on the CPU for a file with NVFP4 text weights. It is
+             // kept for the run's later steps, one entry a prompt (a CFG run has two).

@@ -135,6 +135,11 @@ jobs:
         run: |
           if ! grep -q '/338-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
           bash backend-patches/dit/tests/338-cut-spares/run.sh /tmp/k253
+      - name: 339, Krea 2's timestep once a step, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/339-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          bash backend-patches/dit/tests/339-krea-time/run.sh /tmp/k253
       - name: 327, Anima's empty text rows as a few with a weight, no model file
         if: ${{ !cancelled() }}
         run: |
