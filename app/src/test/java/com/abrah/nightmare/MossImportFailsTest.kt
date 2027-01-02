@@ -100,8 +100,20 @@ class MossImportFailsTest {
         val h = RouteHangs()
         assertFalse(h.gone(mine.id))
         assertFalse(h.gone())
-        assertFalse(h.hung(onRoute = true, launch = 3, of = mine.id))
+        assertFalse(h.gone(mine.id))
         assertTrue(h.gone(mine.id))
+    }
+
+    /** ⚠ A Cancel of a slow first stage and one crash are not two crashes, in either order. */
+    @Test
+    fun aStuckCancelAndACrashAreNotTwoInARow() {
+        val h = RouteHangs()
+        assertFalse(h.hung(onRoute = true, launch = 1, of = mine.id))
+        assertFalse(h.gone(mine.id))
+        assertFalse(h.hung(onRoute = true, launch = 2, of = mine.id))
+        assertTrue("two stuck Cancels still name its Run on", h.hung(onRoute = true, launch = 3, of = mine.id))
+        assertFalse("the built-in models: one count, as before", h.hung(onRoute = true, launch = 4))
+        assertTrue(h.gone())
     }
 
     /** ⚠ Too little memory for the text model's buffers is no fault of the file or the chip, however often. */

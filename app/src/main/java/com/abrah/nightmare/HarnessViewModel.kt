@@ -279,7 +279,8 @@ internal class RouteHangs {
         return count(of)
     }
     /** ⭐ …and for a runner that was gone ([BackendProcess.hexRunnerGone]). ⚠ The same launch starts it again, so its next picture clears it. */
-    fun gone(of: String = ""): Boolean { lastHang = -1; return count(of) }
+    // ⚠ An import's crashes are counted apart from its stuck Cancels: two crashes move it to the CPU, and a Cancel may only be a slow first stage.
+    fun gone(of: String = ""): Boolean { lastHang = -1; return count(if (of.isEmpty()) of else "$of gone") }
     /** ⭐ The import left the NPU ([DitRoute.offHexAnima]): put back there, it starts from nothing. */
     fun settled() { inARow = 0 }
     /** ⚠ Only a launch AFTER the hang clears it: a Face edit with the engine still stopped says nothing about the route. */
