@@ -484,7 +484,7 @@ private fun DrawScope.drawNode(
     // ⚠ The resize corner, drawn so the handle is discoverable. Without a mark
     // the only way to learn a node can be resized is to be told.
     val grip = 5f * viewport.scale
-    for (i in 1..2) {
+    if (zoom >= CANVAS_FAR_ZOOM) for (i in 1..2) {
         drawCircle(
             color = CanvasColors.label,
             radius = grip * 0.35f,

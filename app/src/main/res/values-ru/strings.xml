@@ -2304,6 +2304,7 @@
     <string name="timed_heat">При такой долгой работе телефон сильно греется, а нагрев изнашивает аккумулятор.</string>
     <string name="timed_cooling">У меня есть охлаждение</string>
     <string name="timed_armed">Картинки: %1$s</string>
+    <string name="timed_armed_prompts">Картинки: %1$s, новые промпты</string>
     <string name="timed_progress">Картинка %1$d\n%2$s · ещё\u00A0%3$s</string>
     <string name="timed_no_space">На телефоне меньше 1 ГБ свободного места.</string>
     <string name="time_min">%1$d\u00A0мин</string>

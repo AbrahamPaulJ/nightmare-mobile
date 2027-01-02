@@ -3029,8 +3029,8 @@ internal fun NodeInspectorBody(
             // ⚠ A sweep whose values all end at the same number is one ordinary run: the slider says which ([Widget.cutsPastMax]).
             val vals = armedSpec?.let { com.abrah.nightmare.BatchParams.valuesOf(w.name, it, node) }.orEmpty()
             if (armedSpec != null && (vals.isNotEmpty() || !w.cutsPastMax)) {
-                ArmedSweepRow(w.name.localizedKnobLabel(), vals, armedSpec, com.abrah.nightmare.BatchParams.joined(w.name, vals)) { batching = w }
-                if (w.name == "steps") SpectrumRow(com.abrah.nightmare.ModelCatalog.byId(node.params["model"].orEmpty()), vals)
+                ArmedSweepRow(w.name.localizedKnobLabel(), vals, armedSpec, com.abrah.nightmare.BatchParams.joined(w.name, vals), newPrompts(node, armedSpec)) { batching = w }
+                if (w.name == "steps") SpectrumRow(node, type, vals)
                 continue
             }
             if (why == null && w.numeric && w.min != null && w.max != null) {
@@ -3051,7 +3051,7 @@ internal fun NodeInspectorBody(
                         )
                     }
                 }
-                if (w.name == "steps") SpectrumRow(com.abrah.nightmare.ModelCatalog.byId(node.params["model"].orEmpty()), listOf(node.params[w.name] ?: w.default.orEmpty()))
+                if (w.name == "steps") SpectrumRow(node, type, listOf(node.params[w.name] ?: w.default.orEmpty()))
                 continue
             }
             // ⭐ The model's own negative, folded in the Default view ([foldsNegative]). ⚠ Drawing only: the text stays in the

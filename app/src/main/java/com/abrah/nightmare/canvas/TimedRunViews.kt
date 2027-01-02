@@ -43,7 +43,16 @@ internal fun timeWords(r: android.content.res.Resources, minutes: Int): String =
 
 /** ⭐ What a set time says wherever a set count does: the Seed's line, the bar, the closed fold. */
 @Composable
-internal fun timeArmed(minutes: Int): String = stringResource(R.string.timed_armed, timeWords(LocalContext.current.resources, minutes))
+internal fun timeArmed(minutes: Int, newPrompts: Boolean): String =
+    stringResource(if (newPrompts) R.string.timed_armed_prompts else R.string.timed_armed, timeWords(LocalContext.current.resources, minutes))
+
+/** ⭐ [TimedRun.newPrompts] of [node] armed with [spec], in the flow the page is of. */
+@Composable
+internal fun newPrompts(node: Node, spec: String): Boolean {
+    if (!TimedRun.rolls(spec)) return false
+    val room = com.abrah.nightmare.LocalBatchRoom.current ?: return false
+    return TimedRun.dice(room.graph(), node.id) != null
+}
 
 /** ⭐ "Picture 7", the time gone and the time left. ⚠ Still under Robolectric and under a sheet, as [RunClockFrom]. */
 @Composable
@@ -112,7 +121,7 @@ internal fun TimeAsksAgain(node: Node?, types: Map<String, NodeType>, onDismiss:
 @Composable
 internal fun armedSummary(node: Node, param: String): String? {
     val spec = BatchParams.armed(node, param) ?: return null
-    if (param == BatchParams.SEED && TimedRun.fits(node.type)) TimedRun.minutesOf(spec)?.let { return timeArmed(it) }
+    if (param == BatchParams.SEED && TimedRun.fits(node.type)) TimedRun.minutesOf(spec)?.let { return timeArmed(it, newPrompts(node, spec)) }
     val values = BatchParams.valuesOf(param, spec, node).ifEmpty { return null }
     return when (param) {
         BatchParams.SEED -> pluralStringResource(R.plurals.log_batching_seeds, values.size, values.size)

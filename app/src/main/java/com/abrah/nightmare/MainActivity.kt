@@ -590,8 +590,11 @@ fun HarnessScreen(
             com.abrah.nightmare.ui.CrashNotice(r, onDismiss = vm::dismissCrashReport, resumable = vm.resumePending, words = { vm.crashWords(r) })
         }
         vm.missingModel?.let { m -> MissingModelDialog(m, vm) }
+        // ⚠ With the dice as on the canvas: the window asks for their list where the phone has none (GitHub #255).
+        androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.canvas.LocalPromptRolls provides vm.promptRolls) {
         vm.timeAsks?.let { t -> com.abrah.nightmare.canvas.TimeAsksAgain(vm.canvas.workflow.graph.byId[t.nodeId], vm.nodeTypes, vm::dismissTimeAsks) { vm.runTimeTicked(t.nodeId, it) } }
         vm.batchAsks?.let { b -> com.abrah.nightmare.canvas.TimeAsksAgain(vm.canvas.workflow.graph.byId[b.nodeId], vm.nodeTypes, vm::dismissTimeAsks, b.param) { vm.runTimeTicked(b.nodeId, it, b.param) } }
+        }
         // ⭐ Saved #8051: the face editor a Results picture asked for, once its model landed ([HarnessViewModel.askFaceModel]).
         vm.faceEditReady?.let { r ->
             com.abrah.nightmare.ui.FaceEditFor(r, vm::resultImage, vm::faceEditResult, vm::toast) { vm.faceEditShown() }

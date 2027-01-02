@@ -104,6 +104,29 @@ class TimedDiceTest {
         assertEquals("the box is the person's", "a red fox", g().byId.getValue(prompt()).params["prompt"])
     }
 
+    /** ⚠ A prompt rolled for a picture that the time did not allow any more counted as shown, and the next round left it out. */
+    @Test
+    fun onlyThePromptsThatWereDrawnCountAsShown() {
+        val eight = PromptPacks.read(PromptListServer.pack("anima", 1, "a", "b", "c", "d", "e", "f", "g", "h"), "anima")
+        PromptPacks.put("anima", eight)
+        val made = run(TimedRun.specOf(1, dice = true))
+        assertEquals(5, made.size)
+        val shown = app.getSharedPreferences("prompt_packs", 0).getString("anima", "")!!.split(',').filter { it.isNotEmpty() }
+        assertEquals("$made\n$shown", made.size, shown.size)
+    }
+
+    /** ⭐ The run bar says that the prompt in the box is not used, and only while that is so. */
+    @Test
+    fun theRunBarSaysNewPrompts() {
+        fun said() = vm.armedSweeps.single { it.minutes > 0 }.newPrompts
+        set(sampler(), BatchParams.keyFor("seed") to "45 min")
+        assertEquals(false, said())
+        set(sampler(), BatchParams.keyFor("seed") to "45 min dice")
+        assertEquals(true, said())
+        set(prompt(), BatchParams.keyFor(BatchParams.PROMPT) to "a fox\na whale")
+        assertEquals("its own list of prompts", false, vm.armedSweeps.filter { it.minutes > 0 }.any { it.newPrompts })
+    }
+
     @Test
     fun withoutTheSwitchThePromptInTheBoxStays() {
         assertEquals(setOf("a red fox"), run(TimedRun.specOf(1)).map { it.first }.toSet())

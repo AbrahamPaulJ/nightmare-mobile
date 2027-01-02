@@ -732,12 +732,12 @@ internal fun pictureCap(pair: Boolean = false): androidx.compose.ui.unit.Dp {
  */
 /** ⭐ An ARMED knob's row: its name, what it will sweep, and the toggle. ONE function for the choice and the range. */
 @Composable
-internal fun ArmedSweepRow(label: String, values: List<String>, armed: String, shown: String = values.joinToString(", "), onClick: () -> Unit) {
+internal fun ArmedSweepRow(label: String, values: List<String>, armed: String, shown: String = values.joinToString(", "), newPrompts: Boolean = false, onClick: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyMedium)
             Text(
-                com.abrah.nightmare.TimedRun.minutesOf(armed)?.let { timeArmed(it) } ?: stringResource(R.string.inspector_batching_values, values.size, shown),
+                com.abrah.nightmare.TimedRun.minutesOf(armed)?.let { timeArmed(it, newPrompts) } ?: stringResource(R.string.inspector_batching_values, values.size, shown),
                 style = NoteTextStyle,
                 color = MaterialTheme.studio.accentText,
             )

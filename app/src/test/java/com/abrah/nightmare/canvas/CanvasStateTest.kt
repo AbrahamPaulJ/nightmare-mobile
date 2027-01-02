@@ -87,6 +87,24 @@ class CanvasStateTest {
         assertTrue(next.selection.isEmpty())
     }
 
+    /** ⭐ GitHub #258: from far out neither a corner nor a port is drawn, so a finger there means the card. */
+    @Test
+    fun fromFarOutACardHasNoCornerAndNoPort() {
+        val s = box("s")
+        for ((scale, near) in listOf(CANVAS_FAR_ZOOM to true, 0.14f to false)) {
+            val st = state.copy(viewport = Viewport(Pt(0f, 0f), scale))
+            assertEquals("corner at $scale", near, st.press(Pt(s.right - 1f, s.bottom - 1f), types).gesture is Gesture.ResizingNode)
+            assertEquals("port at $scale", near, st.press(s.outputPort(0), types).gesture is Gesture.DraggingWire)
+        }
+    }
+
+    /** ⭐ …and a flow opens as before: only a pinch goes farther than that. */
+    @Test
+    fun aWideFlowOpensNoFartherThanBefore() {
+        val wide = CanvasState(Workflow(graph, mapOf("s" to Pt(0f, 0f), "d" to Pt(20_000f, 0f))))
+        assertEquals(CANVAS_FAR_ZOOM, wide.framedIn(types, 1080f, 2340f, 2.625f).viewport.scale, 0.0001f)
+    }
+
     @Test
     fun aPressOnEmptySpacePans() =
         assertEquals(Gesture.Panning(), state.press(Pt(-500f, -500f), types).gesture)

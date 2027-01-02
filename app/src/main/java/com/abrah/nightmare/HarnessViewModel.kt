@@ -14808,7 +14808,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 it.nodeId, it.param, it.values.size, it.values,
             )
         } + listOfNotNull(TimedRun.on(canvas.workflow.graph)?.let {
-            com.abrah.nightmare.canvas.ArmedSweep(it.nodeId, BatchParams.SEED, count = 1, minutes = it.minutes)
+            com.abrah.nightmare.canvas.ArmedSweep(
+                it.nodeId, BatchParams.SEED, count = 1, minutes = it.minutes, newPrompts = TimedRun.newPrompts(canvas.workflow.graph, it.nodeId),
+            )
         })
 
     /** ⚠ Releasing is clearing the param — the same one place the arming lives. */
@@ -15011,13 +15013,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val rng = java.util.Random()
         val pictures = if (timed == null) combos.asSequence() else generateSequence(0) { it + 1 }.map { n ->
             val at = combos[n % combos.size]
-            val seeded = at + (timed.nodeId to at[timed.nodeId].orEmpty() + (BatchParams.SEED to (rng.nextInt(Int.MAX_VALUE - 1) + 1).toString()))
-            val (box, dice) = diced ?: return@map seeded
-            val pack = dice.pack ?: return@map seeded
-            seeded + (box to seeded[box].orEmpty() + (BatchParams.PROMPT to PromptPacks.roll(getApplication(), pack)))
-                .also { if (PromptPacks.roundOver(getApplication(), pack)) promptLists.look() }
+            at + (timed.nodeId to at[timed.nodeId].orEmpty() + (BatchParams.SEED to (rng.nextInt(Int.MAX_VALUE - 1) + 1).toString()))
         }
-        try { sweeping { row -> timedNow = clock; for ((i, overrides) in pictures.withIndex()) {
+        try { sweeping { row -> timedNow = clock; for ((i, asked) in pictures.withIndex()) {
             if (cancelBatch) {
                 say("batch: stopped after $done" + if (timed == null) " of ${combos.size}" else "", bad = true)
                 break
@@ -15041,6 +15039,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 if (!runLog.running) runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime())
                 if (cancelBatch || timeOver()) break
             }
+            // ⚠ Rolled only for a picture that is made: one rolled before the time was up counted as shown.
+            val overrides = diced?.let { (box, dice) -> dice.pack?.let { pack ->
+                asked + (box to asked[box].orEmpty() + (BatchParams.PROMPT to PromptPacks.roll(getApplication(), pack)))
+                    .also { if (PromptPacks.roundOver(getApplication(), pack)) promptLists.look() }
+            } } ?: asked
             runLog = com.abrah.nightmare.canvas.RunLogState(
                 startedAtMs = android.os.SystemClock.elapsedRealtime()
             )

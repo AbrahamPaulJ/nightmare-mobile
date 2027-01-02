@@ -2275,6 +2275,7 @@
     <string name="timed_heat">これだけ長く動かすとスマホが熱くなり、熱はバッテリーを劣化させます。</string>
     <string name="timed_cooling">冷却手段があります</string>
     <string name="timed_armed">%1$s 画像を生成</string>
+    <string name="timed_armed_prompts">%1$s 画像を生成、毎回新しいプロンプト</string>
     <string name="timed_progress">画像 %1$d\n%2$s · 残り\u00A0%3$s</string>
     <string name="timed_no_space">空き容量が 1 GB 未満です。</string>
     <string name="time_min">%1$d\u00A0分</string>

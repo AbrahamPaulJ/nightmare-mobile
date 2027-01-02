@@ -28,6 +28,10 @@ object TimedRun {
         return PromptPacks.diceFor(graph, box.id)?.let { box.id to it }
     }
 
+    /** ⭐ Whether the time armed on sampler [nodeId] rolls a prompt for each picture: switched on, and the box still has its dice. */
+    fun newPrompts(graph: Graph, nodeId: String): Boolean =
+        rolls(graph.byId[nodeId]?.let { BatchParams.armed(it, BatchParams.SEED) }) && dice(graph, nodeId) != null
+
     fun minutesOf(spec: String?): Int? = spec?.let { SPEC.find(it.trim()) }?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..MOST }
 
     /** ⭐ Single minutes up to an hour, then fives. */

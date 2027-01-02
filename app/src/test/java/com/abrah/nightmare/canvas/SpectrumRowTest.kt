@@ -1,15 +1,11 @@
 package com.abrah.nightmare.canvas
 
 import android.content.Context
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -60,9 +56,9 @@ class SpectrumRowTest {
     private fun page() = rule.setContent {
         NightmareTheme(darkTheme = true) {
             CompositionLocalProvider(LocalSpectrum provides SpectrumSwitch(on) { asked += it; on = it }) {
-                Surface { Column(Modifier.verticalScroll(rememberScrollState())) {
+                Surface {
                     NodeInspectorBody(nodeId = "s", node = node, type = NODE_TYPES[node.type], onSetParam = { _, k, v -> node = node.copy(params = node.params + (k to v)) }, onDelete = {}, canSweep = true)
-                } }
+                }
             }
         }
     }
@@ -84,6 +80,42 @@ class SpectrumRowTest {
         assertEquals(1, count(label)); assertEquals(1, count(few))
         node = anima("steps" to "4", BatchParams.keyFor("steps") to "4, 12")
         assertEquals(1, count(label)); assertEquals(0, count(few))
+    }
+
+    /** ⭐ From a picture at a low denoise the engine draws fewer steps than the knob says. */
+    @Test fun aPictureToStartFromCounts() {
+        assertEquals(listOf(12, 12, 8, 7, 1, 8, 1), listOf(12 to 1.0, 12 to 0.99, 10 to 0.7, 12 to 0.5, 12 to 0.0, 8 to 0.95, 1 to 0.5).map { (s, d) -> stepsDrawn(s, d) })
+        fun from(denoise: String, vararg p: Pair<String, String>) = anima("steps" to "12", "denoise" to denoise, *p).copy(inputs = mapOf("image" to com.abrah.nightmare.Source("p")))
+        node = from("0.5")
+        page()
+        assertEquals("7 steps drawn", 1, count(few))
+        node = from("0.6")
+        assertEquals("8 steps drawn", 0, count(few))
+        node = from("0.5", BatchParams.keyFor("denoise") to "0.4, 0.8")
+        assertEquals("one of the sweep is long enough", 0, count(few))
+        node = anima("steps" to "12", "denoise" to "0.5")
+        assertEquals("no picture", 0, count(few))
+    }
+
+    /** ⚠ An 8 Gen 1's own runner never gets the switch, so it is not there; where our engine draws, it is. */
+    @Test fun notOnTheEightGen1Route() {
+        com.abrah.nightmare.Prefs.hexAnimaForce = true
+        try {
+            node = anima("steps" to "12")
+            page()
+            assertEquals("Anima on the route", 0, count(label))
+            val moss = Node("s", SdSampler.MOSS.name, params = mapOf("model" to com.abrah.nightmare.HexAnima.MOSS_ID))
+            node = moss
+            assertEquals("MOSS on the route", 0, count(label))
+            node = moss.copy(inputs = mapOf("image" to com.abrah.nightmare.Source("p")))
+            assertEquals("MOSS from a picture leaves it", 1, count(label))
+            com.abrah.nightmare.Prefs.v69Npu = false
+            node = anima("steps" to "14")
+            assertEquals("the route switched off", 1, count(label))
+        } finally {
+            com.abrah.nightmare.Prefs.hexAnimaForce = false
+            com.abrah.nightmare.Prefs.v69Npu = true
+        }
     }
 
     @Test fun onlyTheModelsItReaches() {

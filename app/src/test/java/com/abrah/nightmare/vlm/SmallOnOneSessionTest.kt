@@ -381,6 +381,7 @@ class SmallOnOneSessionTest {
     /** ⭐ No crash at all, and each way refused: the same sentence, not the engine's line with the file's path. */
     @Test
     fun threeRefusalsAreSaidInTheSentence() {
+        sparseFile(File(ModelCatalog.root(app), "krea2_turbo/llm.gguf"), PromptSources.VL4B.bytes)
         engine { refused() }
         val e = enhance().exceptionOrNull()!!
         assertEquals(listOf(two, "HTP0", "none"), tries.map { it.devices })

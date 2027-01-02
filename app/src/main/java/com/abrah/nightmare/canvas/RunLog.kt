@@ -52,6 +52,8 @@ data class ArmedSweep(
     val values: List<String> = emptyList(),
     /** ⭐ Not a count but a time ([com.abrah.nightmare.TimedRun]): pictures for so many minutes. 0 = a count. */
     val minutes: Int = 0,
+    /** ⭐ …each with a new random prompt (GitHub #255), so the one in the box is not used. */
+    val newPrompts: Boolean = false,
 )
 
 /** One finished node, as the run log shows it. */
@@ -331,7 +333,7 @@ internal fun RunRows(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            if (a.minutes > 0) timeArmed(a.minutes) else if (a.values.isEmpty() || a.count > com.abrah.nightmare.BatchParams.MAX_PER_AXIS) {
+                            if (a.minutes > 0) timeArmed(a.minutes, a.newPrompts) else if (a.values.isEmpty() || a.count > com.abrah.nightmare.BatchParams.MAX_PER_AXIS) {
                                 stringResource(R.string.log_batching_knob, a.count, a.param.knobWord(context))
                             } else {
                                 stringResource(
@@ -505,7 +507,7 @@ private fun SeedState.sweepIn(sweeps: List<ArmedSweep>) = sweeps.firstOrNull { i
 /** ⭐ What several seeds say as one: "Seeds", or the batch Run is about to make of them. */
 @Composable
 private fun seedsWord(seeds: List<SeedState>, sweeps: List<ArmedSweep>): String {
-    sweeps.firstOrNull { s -> s.minutes > 0 && seeds.any { it.nodeId == s.nodeId } }?.let { return timeArmed(it.minutes) }
+    sweeps.firstOrNull { s -> s.minutes > 0 && seeds.any { it.nodeId == s.nodeId } }?.let { return timeArmed(it.minutes, it.newPrompts) }
     val swept = sweeps.filter { s -> seeds.any { it.nodeId == s.nodeId } }.fold(1) { n, s -> n * s.count }
     return if (swept > 1) pluralStringResource(R.plurals.log_batching_seeds, swept, swept) else stringResource(R.string.log_seeds_title)
 }
@@ -530,7 +532,7 @@ private fun seedWords(st: SeedState, sweep: ArmedSweep?): Pair<String, String> {
     // ⚠⚠ A batch outranks both other states: "random" is wrong when four specific seeds are about to run, and a
     // lock cannot coexist with a sweep of the same knob.
     val said = when {
-        sweep != null && sweep.minutes > 0 -> timeArmed(sweep.minutes)
+        sweep != null && sweep.minutes > 0 -> timeArmed(sweep.minutes, sweep.newPrompts)
         sweep != null -> pluralStringResource(R.plurals.log_batching_seeds, sweep.count, sweep.count)
         st.isFix && st.value != null -> stringResource(R.string.log_fix_seed_locked, st.value)
         st.isFix -> stringResource(R.string.log_fix_seed_random)

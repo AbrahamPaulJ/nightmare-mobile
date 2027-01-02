@@ -2255,6 +2255,7 @@
     <string name="timed_heat">이렇게 오래 작동하면 폰이 뜨거워지고, 열은 배터리를 닳게 합니다.</string>
     <string name="timed_cooling">냉각 수단이 있습니다</string>
     <string name="timed_armed">%1$s 동안 이미지 생성</string>
+    <string name="timed_armed_prompts">%1$s 동안 이미지 생성, 매번 새 프롬프트</string>
     <string name="timed_progress">이미지 %1$d\n%2$s · %3$s\u00A0남음</string>
     <string name="timed_no_space">폰의 여유 공간이 1 GB 미만입니다.</string>
     <string name="time_min">%1$d분</string>
