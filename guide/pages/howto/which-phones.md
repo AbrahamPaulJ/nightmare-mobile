@@ -82,7 +82,7 @@ experimental. Tell us how it goes on [GitHub](https://github.com/AbrahamPaulJ/ni
 
 - **Anima Turbo 1.1 and 1.2b:** [Text to image](../flows/text-to-image.md) on the graphics chip. You need 8 GB of RAM or more and a download of about 5 GB, with about 7.3 GB free while it is made ready. About 5 GB stay on the phone. The app tests the
   graphics chip before the download and the model after it. If one of them does not pass, it says so. If the results are wrong, the model is removed and stays off. New pictures start at 512x512. So far it has made pictures on the graphics
-  chip of a Galaxy S21 FE with a Snapdragon 888, where one at that size took about 2 min 20 s in 10 steps. On a Google Tensor G3 the app's test calculation came out right; we have no picture from a phone without a Snapdragon yet. LoRAs, a start picture and a mask do not work there yet. If the app says that too little memory is
+  chip of a Galaxy S21 FE with a Snapdragon 888, where one at that size took about 2 min 25 s (3 minutes for the first picture) in 10 steps. On a Google Tensor G3 the app's test calculation came out right; we have no picture from a phone without a Snapdragon yet. LoRAs, a start picture and a mask do not work there yet. If the app says that too little memory is
   free, close other apps or restart the phone.
 - **What works with Stable Diffusion 1.5:** [Text to image](../flows/text-to-image.md), [Image to image](../flows/image-to-image.md) and [Inpaint](../flows/inpaint.md), up to 512x512. On a phone with 6 GB of memory or less it starts at 384x384, and you can change the size.
   [Remove background](../flows/remove-background.md) and some [upscalers](../flows/upscale.md) run there too.
