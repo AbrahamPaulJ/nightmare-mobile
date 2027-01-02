@@ -33,5 +33,7 @@ play slow; go; tap Start; sleep 14; shot 8-drawing; adb shell input keyevent HOM
 seen "left while drawing"; ok "left while drawing: stopped" "grep -q 'the app was left' '$O/8-left.txt'"
 tap Start; sleep 9; adb shell am force-stop $P; go; shot 9-after-a-kill; seen "after a kill"
 ok "after a kill the text says so" "at '[^\"]*The last run ended here[^\"]*' | grep -q ended"
-adb shell cmd uimode night yes; sleep 2; run 10-dark ''
+adb shell settings put system font_scale 1.5; adb shell am force-stop $P; go; shot 11-large; adb shell uiautomator dump /sdcard/b.xml > /dev/null; adb shell cat /sdcard/b.xml | grep -oE 'text="(Copy|Share text|Share picture)"[^>]*bounds="[^"]*"' | grep -oE '[0-9]+,[0-9]+' | cut -d, -f2 | paste - - | tee "$O/11-large.txt"
+ok "with large letters the three buttons stand in one line" "[ \$(wc -l < '$O/11-large.txt') = 3 ] && [ \$(sort -u '$O/11-large.txt' | wc -l) = 1 ]"
+adb shell settings put system font_scale 1.0; adb shell cmd uimode night yes; sleep 2; run 10-dark ''
 adb logcat -d | grep -E 'FATAL|AndroidRuntime' | head; kill $S; cat "$O/server.txt" "$O/4-right.txt"; [ $R = 0 ] && echo "all passed"; exit $R

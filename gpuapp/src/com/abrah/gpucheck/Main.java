@@ -127,6 +127,12 @@ public class Main extends Activity {
             startActivity(Intent.createChooser(i, null));
         });
         row.addView(sharePicture, new LinearLayout.LayoutParams(0, dp(52), 1.3f));
+        row.setBaselineAligned(false);
+        for (Button one : new Button[] {copy, share, sharePicture}) {  // large letters: smaller before they are cut off
+            one.setMaxLines(1);
+            one.setPadding(dp(6), 0, dp(6), 0);
+            one.setAutoSizeTextTypeUniformWithConfiguration(8, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
         root.addView(row);
         TextView licence = line(13);
         licence.setText("Uses ML Drift by Google (Apache License 2.0) and downloads Anima by CircleStone Labs (non-commercial licence). Tap for the licences.");
