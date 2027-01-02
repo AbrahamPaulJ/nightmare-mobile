@@ -7,6 +7,8 @@ H=$(cd "$(dirname "$0")" && pwd); B=$(mktemp -d); S="$1/src/ggml-hexagon"; tr -d
   sed -n '/^struct ggml_hexagon_tensor_extra {/,/^};/p' $B/h.cpp
   sed -n '/^static bool ggml_hexagon_keep_name(/,/^}/p' $B/h.cpp  # dit/336
   sed -n '/^static size_t ggml_hexagon_keep_tail_size(/,/^}/p' $B/h.cpp
+  sed -n '/^static bool ggml_hexagon_keeps(/,/^}/p' $B/h.cpp  # dit/337
+  grep -q '^static bool ggml_hexagon_keeps(' $B/h.cpp && echo '#define HAS_KEEPS 1'
   sed -n '/^static void ggml_hexagon_keep_weights(/,/^}/p' $B/h.cpp; } > $B/keep.inc
 [ "$(grep -c 'drop_kept()\|HTP_MM_W8A8_KEEP_STORE\|^static size_t ggml_hexagon_keep_tail_size' $B/keep.inc)" -ge 4 ] || { echo "the host's code was not found"; exit 3; }
 cp "$H/t.cpp" $B; ${CXX:-g++} -std=c++17 -O1 -w -fpermissive -I$B -I"$1/include" -I"$S" -I"$S/htp" $B/t.cpp ${CFLAGS_EXTRA:-} -o $B/t || exit 3

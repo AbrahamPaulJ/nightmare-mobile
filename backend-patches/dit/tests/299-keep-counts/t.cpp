@@ -158,6 +158,21 @@ int main() {
     }
     { Weight w(16384, 6144, "model.diffusion_model.blocks.3.mlp.down.weight"); is("Q8_0, 65,536 bytes a row (HVX below v75 with a LoRA): stays as it was", use(w, 4096) == 0 && w.extra->kept.empty()); }
     opt_w8a8_keep = 1;
+#ifdef HAS_KEEPS  // dit/337: whose chunks does dit/331 leave alone?
+    {
+        Weight f(3072, 9216), q(2048, 8192, "model.diffusion_model.blocks.3.mlp.layer1.weight"), text(2048, 8192, "model.diffusion_model.blocks.3.cross_attn.k_proj.weight");
+        ggml_tensor rows = f.t; rows.view_src = &f.t; rows.ne[1] = 4608;
+        is("an fp8 weight and rows of it are kept", ggml_hexagon_keeps(&f.t) && ggml_hexagon_keeps(&rows));
+        is("a Q8_0 weight is not, KEEP=1", !ggml_hexagon_keeps(&q.t));
+        opt_w8a8_keep = 2;
+        is("a Q8_0 weight of a block is, KEEP=2; one the text passes is not", ggml_hexagon_keeps(&q.t) && !ggml_hexagon_keeps(&text.t));
+        opt_w8a8_keep = 0;
+        is("none is, KEEP=0", !ggml_hexagon_keeps(&f.t) && !ggml_hexagon_keeps(&q.t));
+        opt_w8a8_keep = 1;
+    }
+#else
+    is("dit/337's rule is there", false);
+#endif
 
     fresh();
     opt_w8a8_keep = 0;

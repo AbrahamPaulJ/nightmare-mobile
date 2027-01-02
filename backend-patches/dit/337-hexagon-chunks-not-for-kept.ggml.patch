@@ -1,0 +1,48 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 30e0761..d966b48 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -440,6 +440,12 @@ static size_t ggml_hexagon_keep_tail_size(const struct ggml_tensor * t) {
+     return (size_t) (t->ne[1] / 32) * htp_mm_w8a8_keep_tail_bytes((uint32_t) t->ne[0]);
+ }
+ 
++// dit/337: does this weight (or the one it is rows of) wait in INT8 from the first batch of rows on? Then taller batches save no conversion.
++static bool ggml_hexagon_keeps(const struct ggml_tensor * t) {
++    const struct ggml_tensor * w = t->view_src ? t->view_src : t;
++    return ggml_hexagon_keep_tail_size(w) != 0 && ggml_hexagon_keep_name(w);
++}
++
+ static inline bool ggml_hexagon_tensor_is_fuseable(const struct ggml_tensor * t) {
+     if (!t->extra) return false;
+     auto extra = (const struct ggml_hexagon_tensor_extra *) t->extra;
+@@ -5271,6 +5277,12 @@ static struct htp_mm_w8a8_choice nm_w8a8_choice() {
+     return by;
+ }
+ 
++// nightmare (dit/337): not for a weight that is kept in INT8: dit/331's taller batches are paid with narrower chunks (Klein 4B fp8 on the S25: steps
++// 14.0 s with the rule as it was, 16.3 s with 64 columns).
++static struct htp_mm_w8a8_choice nm_w8a8_choice_for(const struct ggml_tensor * w) {
++    return ggml_hexagon_keeps(w) ? htp_mm_w8a8_choice{ 0, 0 } : nm_w8a8_choice();
++}
++
+ // nightmare (dit/334): GGML_HEXAGON_W8A8_ONCE = N, 2 or more: an INT8 product of N or more row batches, its weight no fp8 (those have dit/166),
+ // makes the weight's INT8 tiles in the first batch only. They wait in the DSP's own memory, one buffer as large as the largest such weight,
+ // which stays until the engine ends: beside the budget. The log says how large; GGML_HEXAGON_W8A8_ONCE_MB (256) leaves larger weights as they were.
+@@ -5336,7 +5348,7 @@ static bool ggml_hexagon_precompute_w8a8_mm_params(
+     uint32_t mc = 0, nc = 0;
+     bool     pipeline = false;
+     size_t   total    = 0;
+-    if (!htp_mm_w8a8_solve_by(k, m, n, ats, sess->n_threads, vtcm_budget, nm_w8a8_choice(), &mc, &nc, &pipeline, &total)) {
++    if (!htp_mm_w8a8_solve_by(k, m, n, ats, sess->n_threads, vtcm_budget, nm_w8a8_choice_for(src0), &mc, &nc, &pipeline, &total)) {
+         return false;
+     }
+     // The self-test checks the matrix unit, not the rotation (HVX only): FWHT off there. Its uniform random weights
+@@ -5923,7 +5935,7 @@ static bool ggml_hexagon_precompute_mul_mat_ex_params(
+     const uint32_t unit = act == GGML_MUL_MAT_EX_SITU || swiglu ? 64 : act == GGML_MUL_MAT_EX_NONE || act == GGML_MUL_MAT_EX_GELU_QUICK || act == GGML_MUL_MAT_EX_GELU ? 32 : (uint32_t) op->ne[0];
+     const bool i8 = opt_w8a8 != 0 && ggml_hexagon_mul_mat_w8a8_shape_ok(w, x) &&
+                     htp_mm_ex_i8_solve_by(k, r_tot, n, unit, m, sess->n_threads, ats, sess->vtcm_size,
+-                                          act == GGML_MUL_MAT_EX_HEADS_ROWNORM ? htp_mm_w8a8_choice{ 0, 0 } : nm_w8a8_choice(),  // dit/252 sums a row chunk by chunk: other chunks, other rounding
++                                          act == GGML_MUL_MAT_EX_HEADS_ROWNORM ? htp_mm_w8a8_choice{ 0, 0 } : nm_w8a8_choice_for(w),  // dit/252 sums a row chunk by chunk: other chunks, other rounding
+                                           &mc, &nc, &vtcm_size);
+     if (i8) {
+         act_threads = (int) sess->n_threads;
