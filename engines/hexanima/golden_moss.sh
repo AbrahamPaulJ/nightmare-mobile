@@ -39,7 +39,7 @@ for f in tok_vocab.txt tok_merges.txt tok_special.txt; do
   if cmp -s "$R/$f" "$G/moss_cpp2/$f"; then echo "golden mossconv $f (raw UTF-8 JSON): identical"; else echo "::error::golden mossconv $f (raw UTF-8 JSON) differs"; fail=1; fi
 done
 # a check that cannot fail is no check: one flipped byte in the input must change the output
-cp "$C/dit/blk00.bin" "$G/blk00.keep"
+cp "$C/dit/blk00.bin" "$G/blk00.keep"; cp -L "$M/lora_latest.safetensors" "$G/lora.keep"
 python3 - "$M/lora_latest.safetensors" <<'EOF'
 import sys, json, struct
 p = sys.argv[1]; b = bytearray(open(p, "rb").read()); n = struct.unpack("<Q", b[:8])[0]; h = json.loads(b[8:8 + n])
@@ -49,10 +49,11 @@ MOSSCONV_ANY=1 "$H/mossconv" convert "$M" "$C" --strength 0.7 --only dit:0 | gre
 if cmp -s "$G/blk00.keep" "$C/dit/blk00.bin"; then echo "::error::golden mossconv: a changed LoRA weight did not change blk00.bin"; fail=1
 else echo "golden mossconv control: a changed LoRA weight changes blk00.bin (as it must)"; fi
 rm -rf "$M2" "$R" "$C" "$G/moss_cpp2" "$G/blk00.keep"
+mv -f "$G/lora.keep" "$M/lora_latest.safetensors"   # the changed weight is past fp16: with it both sides divide infinities
 # An imported fine-tune: other names, one proj.qkv, no rope.bands, scales. Their exporters read the same values from a split file.
 I="$G/moss_imp"; S="$G/moss_split"; ONLY=glue,ref,dit
 python3 "$D/golden_moss_import.py" "$M" "$I" "$S"
-python3 "$D/golden_moss_ref.py" "$HX" "$S" "$R" --strength 0.7 --skip embd,tok,te
+python3 -W error::RuntimeWarning "$D/golden_moss_ref.py" "$HX" "$S" "$R" --strength 0.7 --skip embd,tok,te
 MOSSCONV_ANY=1 "$H/mossconv" check "$I"
 for of in "$I" "$S"; do   # the import, and the split file through the path our own model takes
   echo "golden mossconv, $(basename "$of"):"
