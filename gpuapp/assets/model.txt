@@ -1,0 +1,4 @@
+https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/diffusion_models/anima-turbo-v1.1.safetensors
+4182230656
+fba11953276b57edf59d1dc4f1857ac05aa079c56f982b4d7c20298d57d3f7eb
+e922fdbf73d91e8058a79d7ed3acf1a0471fadafdf74ed6688663c04ace43923

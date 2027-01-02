@@ -1,16 +1,34 @@
 #!/bin/bash
-# Installs the stub build, presses Start, and looks at the screen, the crash line, and the text after a kill.
-set -x
-P=com.abrah.gpucheck; O=$RUNNER_TEMP/shots; mkdir -p "$O"
-adb install -r "$RUNNER_TEMP/stub-signed.apk"
+# The app with a stand-in for its programs and a small file for the model: each way a run can end, by its text, its files and its screen.
+P=com.abrah.gpucheck; O=$RUNNER_TEMP/shots; D=/data/data/$P/files; mkdir -p "$O"; R=0
+python3 gpuapp/test/server.py "$RUNNER_TEMP/serve" "$O/server.txt" & S=$!
+adb root; sleep 3; adb wait-for-device; adb install -r "$RUNNER_TEMP/stub-signed.apk" || exit 1
 shot() { adb exec-out screencap -p > "$O/$1.png"; }
-tap() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; B=$(adb shell cat /sdcard/u.xml | grep -oiE "text=\"$1\"[^>]*bounds=\"[^\"]*\"" | head -1 | grep -oE '[0-9]+' | tail -4 | tr '\n' ' '); set -- $B; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); }
-go() { adb shell am start -W -n $P/.Main; sleep 2; }
-go; shot 1-first; tap Start; sleep 5; shot 2-running; sleep 22; shot 3-done
-adb shell run-as $P cat files/result.txt || adb root && sleep 3 && adb shell cat /data/data/$P/files/result.txt | tee "$O/result.txt"
-adb shell am force-stop $P; go; shot 4-last-result
-tap Start; sleep 4; adb shell am force-stop $P; go; shot 5-after-a-kill
-tap Start; sleep 4; adb shell input keyevent HOME; sleep 2; go; shot 6-app-left
-adb shell am force-stop $P; adb shell cmd uimode night yes; sleep 2; go; shot 7-dark
-adb logcat -d | grep -E 'FATAL|AndroidRuntime' | head
-head -1 "$O/result.txt" | grep -qx 'Result: right answers, quicker way right, 0.90 s a step at 512, 1024 not measured' && grep -q 'STUB driver: loaded' "$O/result.txt" && grep -q 'crashed (signal 6)' "$O/result.txt" && grep -q 'End of the test' "$O/result.txt" && grep -c RIGHT "$O/result.txt"
+at() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -oiE "text=\"$1\"[^>]*bounds=\"[^\"]*\"" | head -1; }
+tap() { B=$(at "$1" | grep -oE '[0-9]+' | tail -4 | tr '\n' ' '); set -- $B; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); }
+go() { adb shell am start -W -n $P/.Main >/dev/null; sleep 2; }
+ended() { for i in $(seq 60); do adb shell cat $D/result.txt 2>/dev/null | grep -q 'End of the test' && break; sleep 1; done; sleep 2; adb shell cat $D/result.txt > "$O/$1.txt"; }
+ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; R=1; fi; }
+files() { adb shell ls $D | tr '\r\n' '  '; }
+play() { adb shell "setprop debug.gpucheck '$1'"; }
+run() { play "$2"; go; tap Start; ended "$1"; shot "$1"; head -1 "$O/$1.txt"; }
+go; shot 0-first
+run 1-wrong wrong;   ok "wrong answers: said, both ways tried" "head -1 '$O/1-wrong.txt' | grep -q 'wrong answers' && grep -q 'another way' '$O/1-wrong.txt'"
+run 2-small small;   ok "lost small numbers: said" "head -1 '$O/2-small.txt' | grep -q 'loses small numbers'"
+run 3-build build;   ok "programs that cannot be built: said, with the reason" "head -1 '$O/3-build.txt' | grep -q 'could not build the programs' && grep -q 'a reason in many words' '$O/3-build.txt'"
+ok "none of them fetched anything" "[ ! -s '$O/server.txt' ] && ! files | grep -q model"
+run 4-right '';      ok "a picture, with the time and both comparisons" "head -1 '$O/4-right.txt' | grep -qx 'Result: a picture was drawn in 67 seconds, step 1 45.1 dB, step 10 45.1 dB.'"
+ok "the download went on after a break and after 'busy'" "[ \"\$(grep -c asked '$O/server.txt')\" = 3 ] && grep -q 'bytes=[1-9]' '$O/server.txt' && grep -q downloaded '$O/4-right.txt'"
+ok "the whole model is gone, the 8-bit one stays" "files | grep -q rows.safetensors && ! files | grep -q model.part"
+ok "the picture is the one that was drawn" "[ \"\$(adb shell sha256sum $D/picture.png | cut -c1-64)\" = \"\$(sha256sum '$RUNNER_TEMP/assets/words.safetensors' | cut -c1-64)\" ]"
+ok "a program started by the app finds the driver" "grep -q 'STUB driver: loaded' '$O/4-right.txt'"
+ok "nothing about the phone's maker or model" "! grep -qiE \"\$(adb shell getprop ro.product.model | tr -d '\r')|\$(adb shell getprop ro.product.manufacturer | tr -d '\r')\" '$O/4-right.txt'"
+tap 'Share picture'; sleep 3; shot 5-share; adb shell input keyevent BACK; sleep 1
+run 6-noint8 noint8; ok "the other way, where only that is right, and no second download" "head -1 '$O/6-noint8.txt' | grep -q 'picture was drawn' && grep -q 'picture .*i8conv=0' '$O/6-noint8.txt' && grep -q 'earlier run' '$O/6-noint8.txt' && [ \"\$(grep -c asked '$O/server.txt')\" = 3 ]"
+run 7-crash crash;   ok "a crash while drawing: said, and no old picture" "head -1 '$O/7-crash.txt' | grep -q 'could not be drawn' && grep -q 'crashed (signal 6)' '$O/7-crash.txt' && ! files | grep -q picture.png"
+play slow; go; tap Start; sleep 14; shot 8-drawing; adb shell input keyevent HOME; ended 8-left; go; shot 8-left
+ok "left while drawing: stopped" "grep -q 'the app was left' '$O/8-left.txt'"
+tap Start; sleep 9; adb shell am force-stop $P; go; shot 9-after-a-kill
+ok "after a kill the text says so" "at '[^\"]*The last run ended here[^\"]*' | grep -q ended"
+adb shell cmd uimode night yes; sleep 2; run 10-dark ''
+adb logcat -d | grep -E 'FATAL|AndroidRuntime' | head; kill $S; cat "$O/server.txt" "$O/4-right.txt"; [ $R = 0 ] && echo "all passed"; exit $R

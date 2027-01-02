@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.abrah.gpucheck" android:versionCode="2" android:versionName="1.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.abrah.gpucheck" android:versionCode="3" android:versionName="2.0">
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <application android:label="GPU check" android:icon="@drawable/icon" android:allowBackup="false" android:extractNativeLibs="true"
         android:theme="@android:style/Theme.DeviceDefault.DayNight">
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
@@ -13,5 +14,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <provider android:name=".Picture" android:authorities="com.abrah.gpucheck.picture" android:exported="false" android:grantUriPermissions="true" />
     </application>
 </manifest>
