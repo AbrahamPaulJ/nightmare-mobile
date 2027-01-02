@@ -144,6 +144,9 @@ int main() {
     fresh();
     const std::string b = "model.diffusion_model.net.blocks.3.";
     { Weight w(2048, 8192, (b + "mlp.layer1.weight").c_str()); is("Q8_0: nothing is kept unless GGML_HEXAGON_W8A8_KEEP=2", use(w, 4608) == 0 && w.extra->kept.empty() && ggml_hexagon_keep_tail_size(&w.t) == 0); }
+#ifdef NO_336
+    printf("left out of this list: dit/336\n");
+#else
     opt_w8a8_keep = 2;
     for (const char * s1 : {"mlp.layer1.weight", "self_attn.q_proj.weight", "cross_attn.q_proj.weight", "cross_attn.output_proj.weight"}) {
         Weight w(2048, 2048, (b + s1).c_str());
@@ -158,6 +161,7 @@ int main() {
     }
     { Weight w(16384, 6144, "model.diffusion_model.blocks.3.mlp.down.weight"); is("Q8_0, 65,536 bytes a row (HVX below v75 with a LoRA): stays as it was", use(w, 4096) == 0 && w.extra->kept.empty()); }
     opt_w8a8_keep = 1;
+#endif
 #ifdef HAS_KEEPS  // dit/337: whose chunks does dit/331 leave alone?
     {
         Weight f(3072, 9216), q(2048, 8192, "model.diffusion_model.blocks.3.mlp.layer1.weight"), text(2048, 8192, "model.diffusion_model.blocks.3.cross_attn.k_proj.weight");
@@ -170,6 +174,8 @@ int main() {
         is("none is, KEEP=0", !ggml_hexagon_keeps(&f.t) && !ggml_hexagon_keeps(&q.t));
         opt_w8a8_keep = 1;
     }
+#elif defined(NO_337)
+    printf("left out of this list: dit/337\n");
 #else
     is("dit/337's rule is there", false);
 #endif
