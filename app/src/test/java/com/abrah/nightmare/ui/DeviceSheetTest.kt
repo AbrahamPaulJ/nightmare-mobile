@@ -74,6 +74,24 @@ class DeviceSheetTest {
         rule.onNodeWithText(app.getString(R.string.device_chat_model)).performScrollTo().assertIsDisplayed()
     }
 
+    /** ⭐ A phone whose check refused Anima on the GPU is not promised it; [mediatek]'s picture has the other sentence. */
+    @Test
+    fun animaIsNamedOnlyWhereItIsOffered() {
+        val before = com.abrah.nightmare.GpuSteps.verdict
+        try {
+            com.abrah.nightmare.GpuSteps.verdictForTest(com.abrah.nightmare.GpuSteps.Verdict.WRONG)
+            show(mediatek)
+            rule.onNodeWithText(app.getString(R.string.device_no_snapdragon, "MT6989")).assertExists()
+            rule.onNodeWithText(app.getString(R.string.device_no_snapdragon_anima, "MT6989")).assertDoesNotExist()
+        } finally { com.abrah.nightmare.GpuSteps.verdictForTest(before) }
+    }
+
+    @Test
+    fun animaIsNamedWhereItIsOffered() {
+        show(mediatek)
+        rule.onNodeWithText(app.getString(R.string.device_no_snapdragon_anima, "MT6989")).assertExists()
+    }
+
     @Test
     fun theChipHasItsNameAndNeverAGuess() {
         assertEquals("Snapdragon 8 Elite", DeviceProbe.title("SM8750"))

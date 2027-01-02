@@ -2006,6 +2006,7 @@
     <string name="flow_no_snapdragon">%1$s is not a Snapdragon chip. This flow needs a Snapdragon NPU.</string>
     <string name="models_no_snapdragon">%1$s needs a Snapdragon NPU, and %2$s is not a Snapdragon chip</string>
     <string name="device_no_snapdragon">⚠ %1$s is not a Snapdragon chip, so it has no Hexagon NPU, which most models need. The SD 1.5 models listed first run on the CPU or GPU, and so do imported SD 1.5 and SDXL MNN models.</string>
+    <string name="device_no_snapdragon_anima">⚠ %1$s is not a Snapdragon chip, so it has no Hexagon NPU, which most models need. Anima Turbo runs on the GPU (experimental). The SD 1.5 models listed first run on the CPU or GPU, and so do imported SD 1.5 and SDXL MNN models.</string>
     <string name="run_end_title">When a run ends</string>
     <string name="run_end_note">For long renders: hear it end, and see it in the notifications when Nightmare is in the background.</string>
     <string name="run_sound">Sound when a run ends</string>

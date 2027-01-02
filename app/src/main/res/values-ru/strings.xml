@@ -2001,6 +2001,7 @@
     <string name="flow_no_snapdragon">%1$s не является чипом Snapdragon. Этой схеме нужен NPU Snapdragon.</string>
     <string name="models_no_snapdragon">Для %1$s нужен NPU Snapdragon, а %2$s не является чипом Snapdragon</string>
     <string name="device_no_snapdragon">⚠ %1$s не является чипом Snapdragon, поэтому у него нет NPU Hexagon, который нужен большинству моделей. Модели SD 1.5 в начале списка работают на CPU или GPU, как и импортированные модели SD 1.5 и SDXL в формате MNN.</string>
+    <string name="device_no_snapdragon_anima">⚠ %1$s не является чипом Snapdragon, поэтому у него нет NPU Hexagon, который нужен большинству моделей. Anima Turbo работает на GPU (экспериментально). Модели SD 1.5 в начале списка работают на CPU или GPU, как и импортированные модели SD 1.5 и SDXL в формате MNN.</string>
     <string name="run_end_title">Когда запуск закончится</string>
     <string name="run_end_note">Для долгих рендеров: услышать окончание и увидеть его в уведомлениях, когда Nightmare в фоне.</string>
     <string name="run_sound">Звук в конце запуска</string>

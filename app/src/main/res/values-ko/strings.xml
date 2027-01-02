@@ -1961,6 +1961,7 @@
     <string name="flow_no_snapdragon">%1$s은(는) Snapdragon 칩이 아닙니다. 이 플로우에는 Snapdragon NPU가 필요합니다.</string>
     <string name="models_no_snapdragon">%1$s에는 Snapdragon NPU가 필요하고, %2$s은(는) Snapdragon 칩이 아닙니다</string>
     <string name="device_no_snapdragon">⚠ %1$s은(는) Snapdragon 칩이 아니라 대부분의 모델에 필요한 Hexagon NPU가 없습니다. 맨 위에 표시되는 SD 1.5 모델과 가져온 SD 1.5 및 SDXL MNN 모델은 CPU나 GPU에서 실행됩니다.</string>
+    <string name="device_no_snapdragon_anima">⚠ %1$s은(는) Snapdragon 칩이 아니라 대부분의 모델에 필요한 Hexagon NPU가 없습니다. Anima Turbo는 GPU에서 실행됩니다(실험적). 맨 위에 표시되는 SD 1.5 모델과 가져온 SD 1.5 및 SDXL MNN 모델은 CPU나 GPU에서 실행됩니다.</string>
     <string name="run_end_title">실행이 끝날 때</string>
     <string name="run_end_note">긴 렌더용: 끝난 것을 소리로 듣고, Nightmare가 백그라운드에 있을 때 알림으로 봅니다.</string>
     <string name="run_sound">실행이 끝나면 소리</string>

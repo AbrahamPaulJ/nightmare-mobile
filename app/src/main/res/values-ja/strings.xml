@@ -1982,6 +1982,7 @@
 <string name="flow_no_snapdragon">%1$s は Snapdragon チップではありません。このフローには Snapdragon NPU が必要です。</string>
 <string name="models_no_snapdragon">%1$s には Snapdragon NPU が必要ですが、%2$s は Snapdragon チップではありません</string>
 <string name="device_no_snapdragon">⚠ %1$s は Snapdragon チップではないため、ほとんどのモデルに必要な Hexagon NPU がありません。最初に表示される SD 1.5 モデルと、インポートした SD 1.5 および SDXL の MNN モデルは CPU または GPU で動作します。</string>
+<string name="device_no_snapdragon_anima">⚠ %1$s は Snapdragon チップではないため、ほとんどのモデルに必要な Hexagon NPU がありません。Anima Turbo は GPU で動作します（実験的）。最初に表示される SD 1.5 モデルと、インポートした SD 1.5 および SDXL の MNN モデルは CPU または GPU で動作します。</string>
 <string name="run_end_title">実行が終わったとき</string>
 <string name="run_end_note">長時間の生成向け：終了を音で知らせ、Nightmare がバックグラウンドにあるときは通知に表示します。</string>
 <string name="run_sound">実行終了時に音を鳴らす</string>

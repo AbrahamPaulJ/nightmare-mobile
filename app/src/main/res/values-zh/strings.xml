@@ -1968,6 +1968,7 @@
     <string name="flow_no_snapdragon">%1$s 不是骁龙芯片。此流程需要骁龙 NPU。</string>
     <string name="models_no_snapdragon">%1$s 需要骁龙 NPU，而 %2$s 不是骁龙芯片</string>
     <string name="device_no_snapdragon">⚠ %1$s 不是骁龙芯片，没有大多数模型所需的 Hexagon NPU。列表最前面的 SD 1.5 模型，以及导入的 SD 1.5 和 SDXL MNN 模型，可在 CPU 或 GPU 上运行。</string>
+    <string name="device_no_snapdragon_anima">⚠ %1$s 不是骁龙芯片，没有大多数模型所需的 Hexagon NPU。Anima Turbo 可在 GPU 上运行（实验性）。列表最前面的 SD 1.5 模型，以及导入的 SD 1.5 和 SDXL MNN 模型，可在 CPU 或 GPU 上运行。</string>
     <string name="run_end_title">运行结束时</string>
     <string name="run_end_note">适用于耗时长的生成：听到结束提示；Nightmare 在后台时，在通知栏中显示。</string>
     <string name="run_sound">运行结束时播放声音</string>

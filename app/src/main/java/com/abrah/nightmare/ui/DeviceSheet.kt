@@ -199,7 +199,11 @@ private fun ChipCard(caps: DeviceProbe.Caps) = StudioCard(onDialog = true) {
 @Composable
 private fun Warning(caps: DeviceProbe.Caps) {
     val said = when {
-        !caps.qualcomm -> stringResource(R.string.device_no_snapdragon, caps.soc.ifEmpty { stringResource(R.string.flow_this_chip) })
+        // ⭐ Anima on the phone's GPU is named where it is offered ([com.abrah.nightmare.GpuSteps]), not where its check refused this phone.
+        !caps.qualcomm -> stringResource(
+            if (com.abrah.nightmare.GpuSteps.IDS.any { com.abrah.nightmare.GpuSteps.wants(com.abrah.nightmare.ModelCatalog.byId(it), caps) }) R.string.device_no_snapdragon_anima
+            else R.string.device_no_snapdragon,
+            caps.soc.ifEmpty { stringResource(R.string.flow_this_chip) })
         caps.staged -> return
         // ⭐ A chip newer than every Skel we ship says so in words, not "v99".
         caps.npuTooNew -> stringResource(R.string.device_npu_too_new, caps.soc.ifEmpty { "?" }, "v" + (DeviceProbe.STAGED_ARCHES.maxOrNull() ?: 0))
