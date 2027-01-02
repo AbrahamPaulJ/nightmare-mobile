@@ -14,7 +14,7 @@ description: "Make a song from a description and your own lyrics on the phone wi
 1. **Flows → Music.** The first Run asks to download ACE-Step 1.5 (about 4.4 GB, once).
 2. Tap the **prompt** node and describe the music: style, instruments, voice, mood and tempo
    (`synth-pop, bright female vocal, four-on-the-floor drums, warm pads`). There is no negative box: Music does not read one.
-3. Tap the **Music** node and write the **Lyrics**, one line each. Section tags such as `[Verse]` and
+3. Tap the **Music** node and write the **Lyrics**, each sung line on its own line. Section tags such as `[Verse]` and
    `[Chorus]` help. Leave it empty for an instrumental.
 4. **Run.** The song lands on the output node and in Results as a clip: a waveform cover with the song
    as its sound, so it plays, shares and saves like any clip.

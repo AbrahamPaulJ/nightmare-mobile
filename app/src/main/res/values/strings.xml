@@ -2128,8 +2128,8 @@
     <string name="knob_lyrics">Lyrics</string>
     <string name="knob_bpm">Tempo (bpm)</string>
     <string name="knob_key">Key</string>
-    <string name="hint_music_lyrics">The words to sing, one line each. Sections such as [Verse] and [Chorus] help. Leave it empty for an instrumental.</string>
-    <string name="hint_music_lyrics_short">One line each. Empty = an instrumental.</string>
+    <string name="hint_music_lyrics">The lyrics to sing, each sung line on its own line. Sections such as [Verse] and [Chorus] help. Leave it empty for an instrumental.</string>
+    <string name="hint_music_lyrics_short">Each sung line on its own line. Empty = an instrumental.</string>
     <string name="hint_music_seconds">How long the song is. On an 8 Elite, 30 s takes about 1 minute with ACE-Step 1.5 and about 2 minutes with YuE2 or ACE-Music V1 Flash; a longer song takes longer in proportion.</string>
     <string name="hint_music_seconds_short">30 s takes about 1 to 2 minutes on an 8 Elite.</string>
     <string name="hint_music_bpm">Tempo in beats a minute, 30 to 300. 0 lets the model choose.</string>

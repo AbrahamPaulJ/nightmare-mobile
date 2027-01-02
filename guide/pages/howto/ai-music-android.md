@@ -25,7 +25,7 @@ Checked against app version 1.6.486, December 2026.
 2. Tap ☰, then **Flows**, then **Music**.
 3. Tap the **prompt** node and describe the music: style, instruments, voice, mood, tempo. For example `synth-pop, bright female
    vocal, four-on-the-floor drums, warm pads`.
-4. Tap the **Music** node and write the **Lyrics**, one line each. Tags such as `[Verse]` and `[Chorus]` help. Leave it empty for
+4. Tap the **Music** node and write the **Lyrics**, each sung line on its own line. Tags such as `[Verse]` and `[Chorus]` help. Leave it empty for
    music without singing.
 5. Set **Seconds**, from 10 seconds to 3 minutes. Start with 30.
 6. Tap **Run**. The first Run asks to download ACE-Step 1.5.
