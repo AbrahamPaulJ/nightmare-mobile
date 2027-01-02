@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [v73, v75, v79]
-        test: [guardtest 222, normtest 335 353 354, modtest 353 354, gatetest 354]  # the test, its patch, and a later patch written on top of that one  # gelutest 223: this list leaves 223 out
+        test: [guardtest 222 356, normtest 335 353 354 355 356, modtest 353 354 355 356, gatetest 354 355 356, erftest 355 356, dwtest 355 356, checktest 356]  # the test, its patch, and the later patches written on top of that one  # gelutest 223: this list leaves 223 out
     timeout-minutes: 30
     env:
       TEST: ${{ matrix.test }}

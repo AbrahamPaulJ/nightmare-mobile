@@ -54,3 +54,4 @@
 352-gpu-steps-lora the same
 353-norm-modulate the NPU only: no GPU has the modulation in one op
 354-sigmoid-gate the same
+356-hexagon-mm-check the NPU's own products
