@@ -2,7 +2,7 @@
 name: gpu-kernels
 on:
   push:
-    branches: [gpu-ready]
+    branches: [gpu-kinds]
     paths: ["check/gpu_check.cc", "check/gpu.h", "check/common.h", ".github/workflows/gpu-kernels.yml"]
 permissions:
   contents: read
