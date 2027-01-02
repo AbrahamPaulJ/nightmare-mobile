@@ -7,9 +7,9 @@ index 3d5c270..8bfed75 100644
      }
  
 +    // nightmare (dit/335): the norm after attention and after the feed-forward, its gate and the residual in one pass over the rows, the same bytes as the
-+    // two ops. Not where the backend has no such op; NM_ZIMAGE_NORMED_RESIDUAL=0 keeps the two.
++    // two ops. Not where the backend has no such op; off unless NM_ZIMAGE_NORMED_RESIDUAL=1.
 +    __STATIC_INLINE__ ggml_tensor* normed_residual(GGMLRunnerContext* ctx, ggml_tensor* residual, ggml_tensor* x, RMSNorm& norm, ggml_tensor* gate) {
-+        static const bool on = [] { const char* e = getenv("NM_ZIMAGE_NORMED_RESIDUAL"); return e == nullptr || strcmp(e, "0") != 0; }();
++        static const bool on = [] { const char* e = getenv("NM_ZIMAGE_NORMED_RESIDUAL"); return e != nullptr && strcmp(e, "1") == 0; }();
 +        if (on && ctx->backend != nullptr && residual->type == GGML_TYPE_F32 && x->type == GGML_TYPE_F32 && gate->type == GGML_TYPE_F32 &&
 +            gate->ne[0] == x->ne[0] && ggml_nelements(gate) == x->ne[0] && ggml_are_same_shape(residual, x)) {
 +            auto w = norm.rope_weight(ctx);

@@ -3,7 +3,7 @@
 # usage: run.sh <folder of tests/253-wan-fused/run.sh: its KEEP, with the built tree t in it>
 # Must hold, for each model: one hash a step, whole and in parts, with the switch on and off, for other times and step counts, a start image (Wan: a second
 # pair of values) or a reference picture (Qwen), and LoRAs on the layers that make them, in turns in one run; one part that makes them (on by itself), six
-# with NM_TIME_ONCE=0. Three broken copies are caught: the second time given the first one's values, the last layer given wrong ones, values kept over steps.
+# without NM_TIME_ONCE=1. Three broken copies are caught: the second time given the first one's values, the last layer given wrong ones, values kept over steps.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd); w=$(cd "$1" && pwd); cd "$w/t" || exit 1; o=$w/340; mkdir -p "$o"; bad=0
 libs=$(find bc -name '*.a' | sort | tr '\n' ' '); F="-std=c++17 -O1 -w -fno-access-control -DGGML_MAX_NAME=160"; I="-I. -Isrc -Isrc/core -Iinclude -Iggml/include -Ithirdparty"
@@ -37,7 +37,7 @@ for n in one-time wrong-last kept; do link $n "$o/$n" "$o/pieces.o" & pids+=($!)
 for p in "${pids[@]}"; do wait "$p" || exit 1; done
 for m in wan qwen; do
   tell() { env "${@:3}" "$o/t-$2" $m > "$o/$m-$1.txt" 2> "$o/$m-$1.log" || { echo "FAIL $m $1 ended badly"; tail -5 "$o/$m-$1.log"; bad=1; }; echo "$m $1: $(tr '\n' ';' < "$o/$m-$1.txt")"; }
-  tell whole whole -u NM_TIME_ONCE; tell off pieces NM_TIME_ONCE=0; tell on pieces -u NM_TIME_ONCE; for n in one-time wrong-last kept; do tell $n $n -u NM_TIME_ONCE; done
+  tell whole whole -u NM_TIME_ONCE; tell off pieces -u NM_TIME_ONCE; tell on pieces NM_TIME_ONCE=1; for n in one-time wrong-last kept; do tell $n $n NM_TIME_ONCE=1; done
   parts() { grep -v '^lora' "$o/$m-$1.txt" | cut -d' ' -f3 | sort -u | paste -sd' '; }
   for x in "whole 0" "off 6" "on 1"; do set -- $x; [ "$(parts $1)" = "$2" ] && echo "ok   $m $1: $2 parts make the values, at every step" || { echo "FAIL $m $1: $(parts $1) parts make the values, not $2"; bad=1; }; done
   hashes() { grep "^${2:-}" "$o/$m-$1.txt" | cut -d' ' -f1,2; }

@@ -9,7 +9,7 @@ index e43c821..c06255d 100644
 +    void mark_step_value(ggml_tensor* tensor, const std::string& group, const std::string& output) {
 +        static const bool once = [] {
 +            const char* e = getenv("NM_TIME_ONCE");
-+            return !(e != nullptr && e[0] == '0');
++            return e != nullptr && e[0] == '1';
 +        }();
 +        if (once) {
 +            mark_graph_cut(tensor, group, output);
@@ -28,7 +28,7 @@ index c93f368..3e09459 100644
      std::string make_graph_cut_name(const std::string& group, const std::string& output);
      void mark_graph_cut(ggml_tensor* tensor, const std::string& group, const std::string& output);
 +    // nightmare (dit/340): a value made from the timestep that every block reads. Unmarked, each part makes it again, its weights with it.
-+    // NM_TIME_ONCE=0 leaves it unmarked, as it was.
++    // Off unless NM_TIME_ONCE=1.
 +    void mark_step_value(ggml_tensor* tensor, const std::string& group, const std::string& output);
      int leaf_count(ggml_cgraph* gf);
      ggml_tensor* leaf_tensor(ggml_cgraph* gf, int leaf_index);

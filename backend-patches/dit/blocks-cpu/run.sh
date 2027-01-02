@@ -5,6 +5,7 @@ set -euo pipefail
 D=$(cd "$(dirname "$0")" && pwd) O=$(mktemp -d); trap 'rm -rf "$O"' EXIT
 g++ -std=c++17 -O2 -w -DGGML_MAX_NAME=160 -I"$SD_TREE/include" -I"$SD_TREE/src" -I"$SD_TREE" -I"$SD_TREE/ggml/include" -I"$SD_TREE/ggml/src" -I"$SD_TREE/thirdparty" "$D/blocktest.cpp" \
   -o "$O/t" -Wl,--start-group $(find "$SD_BUILD" -name '*.a') -Wl,--end-group -lpthread -ldl -lm
+export NM_ZIMAGE_NORMED_RESIDUAL=1  # dit/335 is off unless asked for
 OFF="NM_LORA_FUSED=0 NM_FLUX_FUSED=0 NM_ZIMAGE_FUSED=0 NM_ZIMAGE_NORMED_RESIDUAL=0 NM_ANIMA_QKV_FUSED=0 NM_ANIMA_FFN_FUSED=0 NM_KREA_FFN_FUSED=0"
 rms() { python3 - "$1" "$2" <<'P'
 import struct, sys
