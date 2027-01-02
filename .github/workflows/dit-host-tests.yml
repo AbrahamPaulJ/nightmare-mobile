@@ -77,6 +77,7 @@ jobs:
           if grep -q '/328-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then both "328 a GGUF's noted shapes" shape ""; fi
           if grep -q '/331-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/331-int8-chunks/run.sh" /tmp/new/ggml || { echo "::error::331, the INT8 products' rows and columns, fails"; BAD=1; }; fi
           if grep -q '/325-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/325-options-early/run.sh" /tmp/new/ggml || { echo "::error::325, the attention kernel's options before any GPU memory, fails"; BAD=1; }; fi
+          if grep -q '/341-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/341-decode-twice/run.sh" /tmp/new || { echo "::error::341, a picture decoded twice, fails"; BAD=1; }; fi
           if grep -q '/314-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then both "314 a picture joined from two decodes" "$T/314-decode-join/run.sh" ""; fi
           if grep -q '/303-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then both "303 a silent NPU" "$T/303-npu-silent/run.sh" /ggml; fi
           if grep -q '/304-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/304-weight-bytes/run.sh" /tmp/new/ggml/src/ggml-hexagon/htp/conv2d-w8a8.c || { echo "::error::304, the weights' bytes, fails"; BAD=1; }; fi
