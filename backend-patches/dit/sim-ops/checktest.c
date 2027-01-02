@@ -18,6 +18,9 @@ static const char * const at_name[AT_N] = { "none", "the weights' copy", "weight
 static int       where, at_job, at_push, jobs, pushes, threads = 3;  // the fault comes before or after job at_job, or in the copy at_push, both counted from 1
 static uint8_t * spoil, * late_dst;
 static uint8_t   late_real[128];
+static const uint8_t * w_from, * w_to;  // only the weights' copies count, the rows come by DMA too
+static int       pops;
+#define OF_W(p) ((const uint8_t *) (p).src >= w_from && (const uint8_t *) (p).src < w_to)
 static float     delta;
 static void junk(void * p, int seed) { for (int i = 0; i < 64; i++) ((volatile uint16_t *) p)[i] = 0x5000 + ((i * 37 + seed * 101) & 0x3ff); }  // 32 to 64
 
@@ -30,13 +33,13 @@ static dma_ptr  sim_q[64];
 static unsigned sim_w, sim_r;
 static bool sim_push(dma_ptr p, size_t ds, size_t ss, size_t rs, size_t nr) {
     for (size_t i = 0; i < nr; i++) memcpy((uint8_t *) p.dst + i * ds, (const uint8_t *) p.src + i * ss, rs);
-    if (++pushes == at_push && (where == AT_COPY || where == AT_FIRST)) junk(p.dst, 1);
+    if (OF_W(p) && ++pushes == at_push && (where == AT_COPY || where == AT_FIRST)) junk(p.dst, 1);
     sim_q[sim_w++ & 63] = p;
     return true;
 }
 static dma_ptr sim_pop(void) {
     dma_ptr p = sim_q[sim_r++ & 63];
-    if (where == AT_LATE && (int) sim_r == at_push) { late_dst = (uint8_t *) p.dst; memcpy(late_real, late_dst, 128); junk(late_dst, 1); }
+    if (OF_W(p) && ++pops == at_push && where == AT_LATE) { late_dst = (uint8_t *) p.dst; memcpy(late_real, late_dst, 128); junk(late_dst, 1); }
     return p;
 }
 static void sim_result(void * job, int n);
@@ -86,7 +89,7 @@ static int product(float * dst, const float * src2, const float * x, const uint8
     if (L.total_bytes > ctx.vtcm_size) { printf("checktest: BENCH BROKEN, %u bytes of VTCM\n", (unsigned) L.total_bytes); return -2; }
     memset(ctx.vtcm_base, 0x5a, L.total_bytes);
     if (!src2) memset(dst, 0, M * N * 4);
-    sim_w = sim_r = 0; jobs = pushes = 0; late_dst = NULL; where = fault; at_job = job; at_push = push; worst = 0;
+    sim_w = sim_r = 0; jobs = pushes = pops = 0; w_from = w; w_to = w + K * N * 2; late_dst = NULL; where = fault; at_job = job; at_push = push; worst = 0;
     spoil = ctx.vtcm_base + (fault == AT_TILES ? L.off_scratch[((job - 1) % 3) % 2] : L.off_act + 32 * K * 2) + 4096;
 #ifdef HAS_MMC
     memset(ctx.nm_mmc, 0, sizeof(ctx.nm_mmc));
