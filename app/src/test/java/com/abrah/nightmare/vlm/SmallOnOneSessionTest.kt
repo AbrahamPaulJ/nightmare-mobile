@@ -102,8 +102,9 @@ class SmallOnOneSessionTest {
     }
 
     private val phone = PhoneChatModel(app) { false }
-    private fun chat(): Result<String> = off { phone.complete(JSONArray().put(JSONObject().put("role", "user").put("content", "go")), JSONArray()).getString("content") }
-    private fun enhance() = off { vd.rewrite(app, VisionPrompts.Ask("Be short.", "a cat", 300, 0.3f, 1)) }
+    private var ctx: android.content.Context = app
+    private fun chat(): Result<String> = off { (if (ctx === app) phone else PhoneChatModel(ctx) { false }).complete(JSONArray().put(JSONObject().put("role", "user").put("content", "go")), JSONArray()).getString("content") }
+    private fun enhance() = off { vd.rewrite(ctx, VisionPrompts.Ask("Be short.", "a cat", 300, 0.3f, 1)) }
     private fun walked() = tries.map { "${it.devices} ${it.layers} ${it.ctx}${if (it.apart) " apart" else ""}" }
 
     private val both = "$two 99 16384"
@@ -372,7 +373,7 @@ class SmallOnOneSessionTest {
     // ---- GitHub #264: an 8 Elite Gen 5 whose driver refuses the engine's 64-bit mapping ----
 
     private val refusal = "E/nmvlm   : ggml-hex: HTP0:0 buffer mapping failed : domain_id 3 size 1023410176 fd 151 error 0x00000182"
-    private fun readable() { PromptModelLog.logcat = { args -> if ("nmvlm:I" in args) listOf(refusal) else emptyList() } }
+    private fun readable() { ctx = ListedAtTheBind(app); PromptModelLog.logcat = { args -> if ("nmvlm:I" in args) listOf(refusal) else emptyList() } }
 
     /** The reporter's three ends, as long as the model is mapped above 4 GB: two crashes, and between them a picture that is not read. */
     private fun gen5(t: Try): String =
@@ -383,7 +384,7 @@ class SmallOnOneSessionTest {
     private fun look(): Result<String> {
         val dir = File(ModelCatalog.root(app), ModelCatalog.listers(PromptSources.VL4B_VISION).first { spec -> spec.files.any { it == PromptSources.VL4B } }.id)
         for (f in listOf(PromptSources.VL4B, PromptSources.VL4B_VISION)) if (!File(dir, f.name).isFile) sparseFile(File(dir, f.name), f.bytes)
-        return off { vd.look(app, Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888), VisionPrompts.Ask("Be short.", "Describe it.", 300, 0.3f, 1)) }
+        return off { vd.look(ctx, Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888), VisionPrompts.Ask("Be short.", "Describe it.", 300, 0.3f, 1)) }
     }
     private fun ways() = tries.map { "${it.devices}${if (it.low) " low" else ""}${if (it.eyes) " eyes" else ""}${if (it.apart) " less" else ""}" }
 
