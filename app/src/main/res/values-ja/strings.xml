@@ -1966,6 +1966,8 @@
 <string name="dit_gpu_hint">FLUX.2 Klein 4B を、NPU の代わりにグラフィックスチップ (Adreno) で生成します。8 Gen 2 より古い端末では、この設定にかかわらず Klein 4B に GPU を使います：そこでは CPU の代わりとなり、CPU では1枚に最大20分かかりました。2つ目のエンジン (23 MB) と Q4_0 モデルのダウンロードが必要です。動作する NPU よりは遅いですが、生成中も画面は応答し続けます。8s Gen 3、8s Gen 4、7 Gen 4 では、FLUX.2 Klein 4B はモデルの「実行先」で GPU を選ばない限り NPU を使います。</string>
 <string name="speed_title">速度</string>
 <string name="dit_spectrum">一部のステップを予測 (Anima、MOSS-Image、8 ステップ以上)</string>
+<string name="steps_predict">一部のステップを予測</string>
+<string name="steps_predict_few">8 ステップ未満では効果がありません。</string>
 <string name="dit_spectrum_hint">最初の4ステップの後、一部のステップは実行せずにそれまでの結果から予測します。約15〜30パーセント速くなり、同じ画像が少し柔らかくなります。8 ステップ未満の生成は変わりません。</string>
 <string name="run_heat_start">このクリップの開始前、バッテリーは %1$s °C です。長い動画生成は端末を熱くし、熱はバッテリーを劣化させます：充電器から外し、日光を避け、手に持って熱いと感じたら中止してください。設定 → パフォーマンス で、バッテリーが熱い間は生成を一時停止できます</string>
 <string name="run_heat_paused">一時停止中：バッテリーは %1$s °C です。%2$s °C まで冷めるとクリップは再開します</string>

@@ -683,6 +683,7 @@ fun HarnessScreen(
             com.abrah.nightmare.canvas.LocalSwapPrompt provides if (swaps) vm::swapPrompt else null,
             com.abrah.nightmare.canvas.LocalPromptRolls provides vm.promptRolls,
             com.abrah.nightmare.canvas.LocalSpeedSwitch provides com.abrah.nightmare.canvas.SpeedSwitch(vm.modelRows, vm.working, vm::toggleMossSpeed),
+            com.abrah.nightmare.canvas.LocalSpectrum provides com.abrah.nightmare.canvas.SpectrumSwitch(vm.lowRam.ditSpectrum) { vm.chooseLowRam(Prefs.KEY_DIT_SPECTRUM, it) },
             com.abrah.nightmare.canvas.LocalSeedBlinks provides vm.seedBlinking,
         ) { CanvasScreen(
             state = d.canvas,

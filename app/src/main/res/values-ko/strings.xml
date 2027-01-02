@@ -1946,6 +1946,8 @@
     <string name="dit_gpu_hint">FLUX.2 Klein 4B를 NPU 대신 그래픽 칩(Adreno)에서 렌더합니다. 8 Gen 2보다 오래된 폰은 이 설정과 상관없이 Klein 4B에 이것을 씁니다: 거기서는 그림 한 장에 최대 20분 걸리던 CPU를 대신합니다. 두 번째 엔진(23 MB)과 Q4_0 모델 다운로드가 필요합니다. 작동하는 NPU보다 느리지만, 렌더하는 동안 화면이 계속 반응합니다. 8s Gen 3, 8s Gen 4, 7 Gen 4에서 FLUX.2 Klein 4B은 모델의 \"실행 위치\"에서 GPU를 고르지 않으면 NPU를 씁니다.</string>
     <string name="speed_title">속도</string>
     <string name="dit_spectrum">일부 스텝 예측 (Anima, MOSS-Image, 8스텝 이상)</string>
+    <string name="steps_predict">일부 스텝 예측</string>
+    <string name="steps_predict_few">8스텝 미만에서는 효과가 없습니다.</string>
     <string name="dit_spectrum_hint">처음 4스텝 뒤, 일부 스텝은 실행하는 대신 앞 스텝들로 예측합니다. 약 15~30% 빠르고, 같은 그림이 조금 부드러워집니다. 8스텝 미만 렌더는 바뀌지 않습니다.</string>
     <string name="run_heat_start">이번 클립 전 배터리가 %1$s °C입니다. 긴 비디오 렌더는 폰을 뜨겁게 하고 열은 배터리를 닳게 합니다: 충전기에 꽂지 말고 햇빛을 피하고, 만질 수 없이 뜨거워지면 멈추세요. 설정, 성능에서 배터리가 뜨거울 때 렌더를 멈출 수 있습니다</string>
     <string name="run_heat_paused">일시정지: 배터리가 %1$s °C입니다. %2$s °C로 식으면 클립이 이어집니다</string>

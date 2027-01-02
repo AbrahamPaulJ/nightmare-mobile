@@ -1990,6 +1990,8 @@
     <string name="dit_gpu_hint">FLUX.2 Klein 4B renders on the graphics chip (Adreno) instead of the NPU. Phones older than the 8 Gen 2 use it for Klein 4B whatever this says: there it replaces the CPU, which took up to 20 minutes a picture. A second engine (23 MB) and the Q4_0 model download. Slower than a working NPU; the screen keeps responding while it renders. On the 8s Gen 3, 8s Gen 4 and 7 Gen 4, FLUX.2 Klein 4B uses the NPU unless you pick the GPU in its Run on menu.</string>
     <string name="speed_title">Speed</string>
     <string name="dit_spectrum">Predict some steps (Anima, MOSS-Image, 8 steps or more)</string>
+    <string name="steps_predict">Predict some steps</string>
+    <string name="steps_predict_few">Does nothing under 8 steps.</string>
     <string name="dit_spectrum_hint">After the first 4 steps, some steps are predicted from the earlier ones instead of being run. About 15 to 30 percent faster, the same picture a little softer. Renders under 8 steps are not changed.</string>
     <string name="run_heat_start">The battery is at %1$s °C before this clip. Long video renders heat the phone, and heat wears the battery: keep it off the charger and out of the sun, and stop if it gets hot to hold. Settings, Performance can pause a render while the battery is hot</string>
     <string name="run_heat_paused">Paused: the battery is at %1$s °C. The clip carries on when it cools to %2$s °C</string>
