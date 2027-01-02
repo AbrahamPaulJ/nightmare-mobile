@@ -255,6 +255,9 @@ object GpuSteps {
 
     // ---- the launch ----
 
+    /** ⚠ For one step; the program's own limit is 180. The first step loads the model and builds the chip's programs: 33 s on a phone of 2021, at 512. */
+    private const val STEP_SECONDS = 840
+
     /** ⭐ The engine's settings for the route (`dit/350`). The small decoder comes with it where it is on the phone ([prepare]). */
     fun env(context: Context, spec: ModelSpec, model: File): Map<String, String> = buildMap {
         val rows = File(model, ROWS).absolutePath
@@ -262,11 +265,11 @@ object GpuSteps {
         put("NM_GPU_LINKER", HexAnima.LINKER)
         put("NM_GPU_LD", LIBS)
         put("NM_GPU_WORK", work(context).absolutePath)
-        put("NM_GPU_TIMEOUT", "900")
+        put("NM_GPU_TIMEOUT", (STEP_SECONDS + 60).toString())
         put(
             "NM_GPU_ARGS",
             listOfNotNull(
-                "model=$rows", "type=int8", "lift=1", "sum32=1", "sum=0.0625", "parts=2", "floor=1024",
+                "model=$rows", "type=int8", "lift=1", "sum32=1", "sum=0.0625", "parts=2", "floor=1024", "seconds=$STEP_SECONDS",
                 "store=${File(model, STORE).absolutePath}", "kernels=${File(model, KERNELS).absolutePath}",
                 "i8conv=0".takeIf { verdict == Verdict.PLAIN },
             ).joinToString("|"),

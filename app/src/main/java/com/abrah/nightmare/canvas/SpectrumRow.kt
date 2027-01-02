@@ -33,6 +33,8 @@ internal fun SpectrumRow(node: Node, type: NodeType?, steps: List<String>) {
     val spec = ModelCatalog.byId(node.params["model"].orEmpty())
     if (spec?.family !in BackendProcess.SPECTRUM_FAMILIES) return
     // ⚠ An 8 Gen 1's own runner never gets it ([BackendProcess]: only where the launch has no such runner).
+    // ⚠ Nor the GPU's own program ([com.abrah.nightmare.GpuSteps]).
+    if (com.abrah.nightmare.GpuSteps.wants(spec)) return
     if (DitRoute.hexAnima(spec) && (type as? SdSampler)?.offHexAnima(node, spec) != true) return
     val denoise = if (node.inputs["image"] == null) 1.0 else {
         val armed = BatchParams.armed(node, "denoise")?.let { BatchParams.valuesOf("denoise", it, node) }.orEmpty()

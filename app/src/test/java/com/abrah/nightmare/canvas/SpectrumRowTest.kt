@@ -98,6 +98,25 @@ class SpectrumRowTest {
         assertEquals("no picture", 0, count(few))
     }
 
+    /** ⚠ The GPU's own program predicts no step ([com.abrah.nightmare.GpuSteps]), so the row is not there either. */
+    @Test fun notOnTheGpusOwnProgram() {
+        com.abrah.nightmare.CpuFeatures.i8mmForTest = true
+        com.abrah.nightmare.GpuSteps.ready = true
+        com.abrah.nightmare.GpuSteps.forced = true
+        try {
+            node = anima("steps" to "12", "model" to "anima_turbo_1_1")
+            page()
+            assertEquals("Anima on the GPU", 0, count(label))
+            com.abrah.nightmare.GpuSteps.forced = false
+            node = anima("steps" to "14", "model" to "anima_turbo_1_1")
+            assertEquals("a phone with its own way", 1, count(label))
+        } finally {
+            com.abrah.nightmare.GpuSteps.ready = false
+            com.abrah.nightmare.GpuSteps.forced = false
+            com.abrah.nightmare.CpuFeatures.i8mmForTest = null
+        }
+    }
+
     /** ⚠ An 8 Gen 1's own runner never gets the switch, so it is not there; where our engine draws, it is. */
     @Test fun notOnTheEightGen1Route() {
         com.abrah.nightmare.Prefs.hexAnimaForce = true
