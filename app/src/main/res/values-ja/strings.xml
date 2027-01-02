@@ -1996,6 +1996,10 @@
 <string name="run_end_failed">%1$s の後に実行が失敗しました</string>
 <string name="run_moss_layout">そのレイアウトで生成中</string>
     <string name="run_decoded_twice">画像がノイズになったため、もう一度デコードしました</string>
+    <string name="run_decodes_differed">この画像の 2 回のデコードに違いがあったため、3 回目で決めました。この実行のログを共有してください</string>
+    <string name="decode_twice_title">デコードの確認</string>
+    <string name="decode_twice">2 回デコードして比較 (Qwen Image 2.1)</string>
+    <string name="decode_twice_hint">画像に小さな間違った四角が出る場合に使います。画像ごとに NPU で 2 回デコードし、違う部分は 3 回目のデコードで決めます。8 Gen 3 の 768x1152 で約 20 秒、違いがあれば約 40 秒長くかかります。結果は完全なログに残ります。</string>
     <string name="run_clip_flat">このクリップは単色になりました（RGB %1$s）</string>
 <string name="run_auto_retry">この端末に合わせて設定を調整しました。もう一度実行します</string>
 <string name="run_layout_outside">レイアウトのボックスが画像の外にあります。画像の上に移動してください</string>

@@ -1564,6 +1564,7 @@ class SdSampler(
         val v = render(ctx, node, inputs)
         // ⭐ GitHub #202: the engine's second decode was in the backend's log only, so a render a few seconds longer said nothing.
         if (family.dit && RunFacts.decodedTwice()) ctx.log(ctx.text(R.string.run_decoded_twice, "the picture came out as static, so it was decoded once more"))
+        if (family.dit && RunFacts.takeDecodesDiffered()) ctx.log(ctx.text(R.string.run_decodes_differed, "two decodes of this picture differed, so a third one decided. Please share this run's log with us"))
         if (v !is Value.Image) return v
         val big = enlarge(ctx, node, v)
         if (baseKey != null) remember(baseKey, big, ctx.uncacheable)

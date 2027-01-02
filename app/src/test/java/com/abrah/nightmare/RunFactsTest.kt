@@ -97,6 +97,28 @@ class RunFactsTest {
         RunFacts.begin(flow())
     }
 
+    /** ⭐ GitHub #260, #202: the engine's own words (`dit/341`) for three pictures of one run, the second with a fault in its first decode. */
+    @Test
+    fun whatTwoDecodesSaidIsKeptForEachPicture() {
+        RunFacts.begin(flow())
+        val equal = "qwen_image_2_1 768x1152: both decodes are equal, 20.9 s for the second"
+        val place = "place 1: x 473 to 482, y 169 to 178, up to 91 of 255"
+        val differ = "qwen_image_2_1 768x1152: the decodes DIFFER in 4 blocks, 1 places; by the third the first was wrong in 4, the second in 0, " +
+            "all three differ in 0 (the first is kept there); 41.8 s more"
+        RunFacts.backendLine("92389.5ms [  INFO ] [dit] diffusion_engine.cpp:3124 - decode twice: $equal")
+        assertFalse(RunFacts.takeDecodesDiffered())
+        RunFacts.backendLine("1ms [ WARN ] [dit] diffusion_engine.cpp:3129 - decode twice: $place")
+        RunFacts.backendLine("1ms [ WARN ] [dit] diffusion_engine.cpp:3143 - decode twice: $differ")
+        assertTrue(RunFacts.takeDecodesDiffered())
+        assertFalse("said once", RunFacts.takeDecodesDiffered())
+        RunFacts.backendLine("decode twice: $equal")
+        assertEquals(listOf(equal, place, differ, equal), RunFacts.snapshot().decodeTwice)
+        assertFalse("not the static check's line", RunFacts.decodedTwice())
+        assertNull(RunFacts.snapshot().decodeCheck)
+        RunFacts.begin(flow())
+        assertTrue(RunFacts.snapshot().decodeTwice.isEmpty())
+    }
+
     /** ⭐ The full log's times of a finished picture; the backend's two lines count whenever they land. */
     @Test
     fun aPicturesWayToTheCanvasIsTimedOnce() {

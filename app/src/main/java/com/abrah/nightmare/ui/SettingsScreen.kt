@@ -756,6 +756,14 @@ fun SettingsScreen(
                             lowRam.ditSpectrum, { onLowRam(Prefs.KEY_DIT_SPECTRUM, it) },
                         )
                     }
+                    // ⭐ GitHub #260, #202 ([Prefs.decodeTwice]): seconds for a check, opt-in.
+                    StudioCard {
+                        SectionHeading(stringResource(R.string.decode_twice_title))
+                        com.abrah.nightmare.canvas.BoolKnobRow(
+                            stringResource(R.string.decode_twice), stringResource(R.string.decode_twice_hint),
+                            lowRam.decodeTwice, { onLowRam(Prefs.KEY_DECODE_TWICE, it) },
+                        )
+                    }
                     // ⭐ Heat on a video render ([com.abrah.nightmare.BatteryHeat]): the battery's sake, opt-in.
                     StudioCard {
                         SectionHeading(stringResource(R.string.heat_title))

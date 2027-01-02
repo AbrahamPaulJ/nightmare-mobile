@@ -198,6 +198,12 @@ model stays loaded. A render with a LoRA loads it again each time.
 |---|---|---|
 | **Predict some steps (Anima, MOSS-Image, 8 steps or more)** | off | After the first 4 steps, some steps are predicted from the earlier ones instead of being run. About 15 to 30 percent faster (Anima at 10 steps the most, MOSS-Image at 8 about 15), the same picture a little softer. Renders under 8 steps are not changed |
 
+### Decode check
+
+| switch | default | what it does |
+|---|---|---|
+| **Decode twice and compare (Qwen Image 2.1)** | off | For pictures with small wrong squares. Each picture is decoded twice on the NPU, and where the two differ a third decode decides. Measured decode times: about 21 seconds for 768x1152 on an 8 Gen 3, about 8 seconds for 1024x1024 on an 8 Elite; the switch adds that once, or twice when the two differ. The full log says for each picture whether they were equal, and where they differed |
+
 ### Heat
 
 A video render keeps the phone's processors busy for minutes, and the phone gets hot. The chip

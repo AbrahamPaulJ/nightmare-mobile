@@ -954,6 +954,13 @@ object BackendProcess {
     internal const val NHVX_KEY = "GGML_HEXAGON_NHVX"
     internal const val VIDEO_NHVX = "4"
 
+    /**
+     * ⭐ Pure: [Prefs.decodeTwice] for a launch. Qwen Image 2.1 only, the family of both reports, and only where its decode runs on the NPU
+     * ([QwenDecode.vaeOnNpu]): on the CPU or the GPU nothing was ever seen, and a second decode there can take minutes.
+     */
+    internal fun decodeTwiceEnv(spec: ModelSpec?, on: Boolean, gpuRoute: Boolean, backend: String?): Map<String, String> =
+        if (on && spec?.family == Family.QWEN21 && !gpuRoute && QwenDecode.vaeOnNpu(backend)) mapOf("NM_DECODE_TWICE" to "2") else emptyMap()
+
     /** ⭐ The families [Prefs.ditSpectrum] reaches: the ones measured with it. */
     internal val SPECTRUM_FAMILIES = setOf(Family.ANIMA_DIT, Family.MOSS)
 
@@ -1810,6 +1817,7 @@ object BackendProcess {
                             putAll(ideogramFusedEnv(spec, hc, DitRoute.int8(spec, hc), noFusion))
                             putAll(h3FusedEnv(ModelCatalog.h3FusedRan(spec, model), hc, noFusion))
                             putAll(decodeWholeEnv(spec, hc, noFusion, elsewhere = gpuRoute || get("NM_DIT_BACKEND") != null))
+                            putAll(decodeTwiceEnv(spec, Prefs.decodeTwice, gpuRoute, get("NM_DIT_BACKEND")))
                         }
                         // ⭐ FLUX.3 Klein edits (GitHub #72): a `krea2` launch is an editor to the backend only with a
                         // vision tower (Fibo) or this, so without it the Image edit flow's picture went in as img2img at

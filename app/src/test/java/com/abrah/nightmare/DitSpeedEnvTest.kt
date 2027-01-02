@@ -35,6 +35,25 @@ class DitSpeedEnvTest {
         }
     }
 
+    /** ⭐ GitHub #260, #202: asked for, Qwen's NPU decode is compared; not its CPU or GPU one, nor another family's, nor unasked. */
+    @Test
+    fun onlyQwensNpuDecodeIsDoneTwiceAndOnlyWhenAsked() {
+        val on = mapOf("NM_DECODE_TWICE" to "2")
+        val none = emptyMap<String, String>()
+        for (spec in ModelCatalog.all.filter { it.isDit }) {
+            val qwen = spec.family == Family.QWEN21
+            assertEquals(spec.id, if (qwen) on else none, BackendProcess.decodeTwiceEnv(spec, on = true, gpuRoute = false, backend = null))
+            assertEquals(spec.id, none, BackendProcess.decodeTwiceEnv(spec, on = false, gpuRoute = false, backend = null))
+            assertEquals(spec.id, none, BackendProcess.decodeTwiceEnv(spec, on = true, gpuRoute = true, backend = null))
+            for (cpu in listOf(BlankDiagnosis.CPU_VAE, BlankDiagnosis.CPU_ALL)) {
+                assertEquals(spec.id, none, BackendProcess.decodeTwiceEnv(spec, on = true, gpuRoute = false, backend = cpu))
+            }
+            assertEquals("a loaded engine is let go", qwen, spec.takesAtLaunch(Prefs.KEY_DECODE_TWICE))
+        }
+        assertEquals(none, BackendProcess.decodeTwiceEnv(null, on = true, gpuRoute = false, backend = null))
+        assertEquals("off at first", false, Prefs.LowRam(sdxl = false, anima = false, animaSeqDit = false).decodeTwice)
+    }
+
     @Test
     fun anUnmeasuredFamilyGetsNeither() {
         val others = ModelCatalog.all.filter { it.isDit && it.family != Family.ANIMA_DIT && it.family != Family.MOSS }

@@ -118,6 +118,7 @@ object Prefs {
         // ⭐ The "Fast decoder" switch is gone ([DitDecoder]): an old "off" is forgotten, a restored one too.
         if (p.contains(OLD_KEY_FAST_DECODER)) p.edit().remove(OLD_KEY_FAST_DECODER).apply()
         ditSpectrum = p.getBoolean(KEY_DIT_SPECTRUM, false)
+        decodeTwice = p.getBoolean(KEY_DECODE_TWICE, false)
         ditInt8Hmx = p.getBoolean(KEY_DIT_INT8_HMX, true)
         pngInfo = p.getBoolean(KEY_PNG_INFO, true)
         keepFlowEdits = p.getBoolean(KEY_KEEP_FLOW_EDITS, true)
@@ -639,6 +640,16 @@ object Prefs {
      */
     const val KEY_DIT_INT8_HMX = "dit_int8_hmx"
 
+    /**
+     * ⭐ GitHub #260, #202 (the user's call 2027-01-02: a switch, off at first): a Qwen picture is decoded twice on the NPU and compared; where the two
+     * differ a third decode is the judge (engine `dit/341`, `NM_DECODE_TWICE=2`). ⚠ Not a fix: why a decode goes wrong is not known.
+     */
+    const val KEY_DECODE_TWICE = "decode_twice"
+
+    /** ⚠ [KEY_DECODE_TWICE] held in memory, as [ditSpectrum]. */
+    @Volatile var decodeTwice: Boolean = false
+        private set
+
     /** ⚠ [KEY_DIT_INT8_HMX] held in memory, as [ditSpectrum]. */
     @Volatile var ditInt8Hmx: Boolean = true
         private set
@@ -722,6 +733,7 @@ object Prefs {
         val ditGpu: Boolean = false,
         val v69Npu: Boolean = false,
         val ditSpectrum: Boolean = false,
+        val decodeTwice: Boolean = false,
         val pngInfo: Boolean = true,
         val keepFlowEdits: Boolean = true,
         val shareCredit: Boolean = true,
@@ -757,6 +769,7 @@ object Prefs {
             ditGpu = DitGpu.switchOn(),
             v69Npu = read(KEY_V69_NPU, true),
             ditSpectrum = read(KEY_DIT_SPECTRUM, false),
+            decodeTwice = read(KEY_DECODE_TWICE, false),
             pngInfo = read(KEY_PNG_INFO, true),
             keepFlowEdits = read(KEY_KEEP_FLOW_EDITS, true),
             shareCredit = read(KEY_SHARE_CREDIT, true),
@@ -770,6 +783,7 @@ object Prefs {
         val was = when (key) {
             KEY_DIT_INT8_HMX -> ditInt8Hmx
             KEY_DIT_SPECTRUM -> ditSpectrum
+            KEY_DECODE_TWICE -> decodeTwice
             // ⚠ As it stood on screen: turned off where the chip's default had it on, the route moves too.
             KEY_DIT_GPU -> DitGpu.switchOn()
             KEY_V69_NPU -> v69Npu
@@ -795,6 +809,7 @@ object Prefs {
         }
         if (key == KEY_V69_NPU) v69Npu = on
         if (key == KEY_DIT_SPECTRUM) ditSpectrum = on
+        if (key == KEY_DECODE_TWICE) decodeTwice = on
         if (key == KEY_DIT_INT8_HMX) ditInt8Hmx = on
         if (key == KEY_PNG_INFO) pngInfo = on
         if (key == KEY_KEEP_FLOW_EDITS) keepFlowEdits = on
@@ -840,6 +855,7 @@ internal fun ModelSpec.takesAtLaunch(key: String): Boolean = when (key) {
     Prefs.KEY_ANIMA_LOWRAM, Prefs.KEY_ANIMA_SEQ_DIT -> family == Family.ANIMA
     // ⭐ Spectrum is a launch variable of the Anima DiT ([BackendProcess.ditSpeedEnv]).
     Prefs.KEY_DIT_SPECTRUM -> family in BackendProcess.SPECTRUM_FAMILIES
+    Prefs.KEY_DECODE_TWICE -> family == Family.QWEN21
     // ⭐ The GPU route ([DitGpu]) changes the engine variant, the build and the launch env of every DiT.
     Prefs.KEY_DIT_GPU, Prefs.KEY_V69_NPU, Prefs.KEY_DIT_INT8_HMX -> isDit
     else -> false

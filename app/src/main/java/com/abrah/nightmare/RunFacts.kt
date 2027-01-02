@@ -78,6 +78,8 @@ object RunFacts {
         val lowestFreeMb: Long? = null,
         /** ⭐ GitHub #259: an edit with more pictures than this phone is expected to hold, in one fixed line at the report's top. */
         val overReferences: String? = null,
+        /** ⭐ GitHub #260, #202: what the engine said of each picture it decoded twice ([com.abrah.nightmare.Prefs.decodeTwice]), and where they differed. */
+        val decodeTwice: List<String> = emptyList(),
     )
 
     private val parts = mutableListOf<Part>()
@@ -85,6 +87,8 @@ object RunFacts {
     private val engineLog = ArrayDeque<String>()
     private var lowestMb: Long? = null
     private var decode: String? = null
+    private val twice = ArrayDeque<String>()
+    private var twiceDiffered = false
     private var over: Triple<String, String, String>? = null
     private var flat: String? = null
     private var engineFlat: String? = null
@@ -97,6 +101,8 @@ object RunFacts {
         engineLog.clear()
         lowestMb = null
         decode = null
+        twice.clear()
+        twiceDiffered = false
         over = null
         // ⚠ Android may throw one prepared error object twice.
         lost = null
@@ -249,6 +255,12 @@ object RunFacts {
             val ms = m.groupValues[2].toLongOrNull()
             times.lastOrNull()?.let { if (m.groupValues[1] == "Enc") it.packMs = ms else it.sendMs = ms }
         }
+        line.indexOf(DECODE_TWICE).takeIf { it >= 0 }?.let {
+            val words = line.substring(it + DECODE_TWICE.length).trim()
+            twice.addLast(words)
+            while (twice.size > TWICE_LINES) twice.removeFirst()
+            if (DIFFER_MARK in words) twiceDiffered = true
+        }
         val at = line.indexOf(DECODE_CHECK)
         if (at < 0) return
         val words = line.substring(at + DECODE_CHECK.length).trim()
@@ -284,6 +296,15 @@ object RunFacts {
 
     private const val DECODE_CHECK = "decode check: "
 
+    /** ⭐ The engine's `dit/341`: one line a picture, `<model> <W>x<H>: …`, and before it one a place where two decodes differ. */
+    private const val DECODE_TWICE = "decode twice: "
+    private const val DIFFER_MARK = "the decodes DIFFER"
+    private const val TWICE_LINES = 60
+
+    /** ⭐ Two decodes of the picture just made differed. Said once: the next picture of this run starts with false. */
+    @Synchronized
+    fun takeDecodesDiffered(): Boolean = twiceDiffered.also { twiceDiffered = false }
+
     /** ⭐ The engine's flat-frame verdict in a decode check line (`decode check: <model> <W>x<H>: FLAT, <n> frame(s) of one colour, …`). */
     internal const val FLAT_MARK = ": FLAT,"
 
@@ -308,7 +329,7 @@ object RunFacts {
         val engine = engineFlat
         return Snapshot(
             parts.toList(), decode, engineLog.toList(), if (engine != null) engine.takeIf { it != decode } else flat,
-            times.mapNotNull { it.words() }, CrashReport.lowestFreeMb() ?: lowestMb, over?.second,
+            times.mapNotNull { it.words() }, CrashReport.lowestFreeMb() ?: lowestMb, over?.second, twice.toList(),
         )
     }
 

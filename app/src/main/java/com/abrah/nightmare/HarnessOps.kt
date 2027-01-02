@@ -6649,7 +6649,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      * `<model>=<bytes>` sets (0 clears; a value BELOW the need forces the QNN
      * error the retry learns from), `sdxl_lowram=0|1` sets that real preference
      * (the group exists only without `--lowram`), a bare model id prints.
-     * `wan_stream=0|1` sets Video: stream the model, the same way (GitHub #59); `dit_spectrum=0|1` Spectrum (#98).
+     * `wan_stream=0|1` sets Video: stream the model, the same way (GitHub #59); `dit_spectrum=0|1` Spectrum (#98), `decode_twice=0|1` Decode check (#260).
      */
     /**
      * ⭐ GitHub #78's question, asked from inside the app (an `adb shell` reads with other rights): each
@@ -6716,6 +6716,11 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             k == "dit_spectrum" && v != null -> {
                 Prefs.setLowRam(ctx, Prefs.KEY_DIT_SPECTRUM, v == "1")
                 say("spillfill: dit spectrum = ${Prefs.ditSpectrum}")
+            }
+            // ⭐ Settings, Decode check (GitHub #260, [Prefs.decodeTwice]): the same way.
+            k == "decode_twice" && v != null -> {
+                Prefs.setLowRam(ctx, Prefs.KEY_DECODE_TWICE, v == "1")
+                say("spillfill: decode twice = ${Prefs.decodeTwice}")
             }
             // ⭐ INT8 HMX on the chips without fp16 HMX ([Prefs.ditInt8Hmx], `dit/115`): 0 = the old HMX-off route, for an A/B.
             k == "dit_int8_hmx" && v != null -> {
