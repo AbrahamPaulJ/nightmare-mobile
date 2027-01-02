@@ -194,15 +194,18 @@ object VisionDescriber : DescribeModel {
 
     private fun oneSession(): Boolean = runCatching { devicesFor(DeviceProbe.caps()) }.getOrNull() == "HTP0"
 
-    /** ⭐ The engine's version and the chip, in one word: what a [Step] was learned on. */
-    private fun where(ctx: Context): String {
-        val engine = runCatching { VlmEngine.named(ctx) }.getOrDefault("")
+    /**
+     * ⭐ The engine's version and the chip, in one word: what a [Step] was learned on. [newest] for the mark that passes a model over: a question
+     * is what fetches a newer engine, and none is asked of that model while the mark counts.
+     */
+    private fun where(ctx: Context, newest: Boolean): String {
+        val engine = if (newest) VlmEngine.URL.substringAfterLast('/').removeSuffix(".zip") else runCatching { VlmEngine.named(ctx) }.getOrDefault("")
         return "$engine@${runCatching { DeviceProbe.caps().soc }.getOrNull().orEmpty()}".replace(' ', '_')
     }
 
     private fun stepAt(ctx: Context, key: String): Step? = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, null)?.split(' ')
         // ⚠ Shorter is how a build before this rule wrote it: it gets its new try at once.
-        ?.takeIf { it.size == 4 && it[3] == where(ctx) }?.let { Step(it[0], it[1].toIntOrNull() ?: 1, it[2].toLongOrNull() ?: 0L, it[3]) }
+        ?.takeIf { it.size == 4 && it[3] == where(ctx, newest = it[0] == STEP_NO) }?.let { Step(it[0], it[1].toIntOrNull() ?: 1, it[2].toLongOrNull() ?: 0L, it[3]) }
 
     private fun learnedStep(ctx: Context, s: PromptSources.Source): Step? =
         if (s.kind.big && !oneSession()) null else stepAt(ctx, PromptSources.prefKey(KEY_STEP, s))
@@ -213,7 +216,7 @@ object VisionDescriber : DescribeModel {
      */
     private fun stepAfter(ctx: Context, name: String, before: Step?, crashed: Boolean): Step {
         val again = crashed && before != null && !before.holds() && STEPS.indexOf(name) <= STEPS.indexOf(before.name)
-        return Step(name, if (again) 2 else 1, System.currentTimeMillis(), where(ctx))
+        return Step(name, if (again) 2 else 1, System.currentTimeMillis(), where(ctx, newest = name == STEP_NO))
     }
 
     /** ⭐ The NPU sessions [s] loaded on here, per model ([PromptSources.prefKey], TG-009). */
@@ -731,7 +734,7 @@ object VisionDescriber : DescribeModel {
                         throw log.onto(DidNotLoad(source.kind, msg, e))
                     }
                     val crashed = (e as? VlmEnded)?.exit?.crashed == true
-                    if (step == STEP_CPU && !big && (crashed || msg.startsWith(LOAD_FAILED) || msg.startsWith(CONTEXT_FAILED))) {
+                    if ((step == STEP_CPU || refusedTo == "none") && !big && (crashed || msg.startsWith(LOAD_FAILED) || msg.startsWith(CONTEXT_FAILED))) {
                         // ⚠ No step answered, so none is the right one: the next question may try them all. Not after a refusal: see below.
                         if (crashed) ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(stepKey).apply()
                         throw log.onto(Nowhere(ctx.getString(R.string.chat_phone_nowhere), e))

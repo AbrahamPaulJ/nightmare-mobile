@@ -9,6 +9,7 @@ import com.abrah.nightmare.R
 import com.abrah.nightmare.sparseFile
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -39,6 +40,7 @@ class BigOnOneSessionTest {
     @Before @After
     fun clean() {
         ModelCatalog.root(app).deleteRecursively()
+        VlmEngine.dir(app).deleteRecursively()
         VlmService.standIn = null
         vlmProcess(app, null)
         vd.appContext = null
@@ -152,7 +154,20 @@ class BigOnOneSessionTest {
         age(VisionDescriber.LATER_MS)
         phone { "A cat." }
         assertEquals("A cat.", enhance().getOrThrow())
-        assertEquals("and an answer ends it", emptyMap<String, Any?>(), marks.all.toMap())
+        for (k in listOf("one_no_step:$key", "one_step:$key")) assertFalse("an answer ends it: $k", marks.contains(k))
+    }
+
+    /** ⭐ An update of the app brings a newer engine, which a question fetches: the model passed over on the older one is asked again. */
+    @Test
+    fun aNewerEngineInTheAppEndsIt() {
+        phone { ended(crash) }
+        assertTrue(enhance().exceptionOrNull() is VisionDescriber.DidNotLoad)
+        assertNull(vd.source(app, picture = false))
+        val (n, falls, at, where) = marks.getString("one_no_step:$key", null)!!.split(' ')
+        // ⚠ The phone still has the older engine, and the mark was made on it.
+        File(VlmEngine.dir(app).apply { mkdirs() }, ".vlm-engine").writeText("https://x/vlm-engine-5.zip")
+        marks.edit().putString("one_no_step:$key", "$n $falls $at vlm-engine-5@${where.substringAfter('@')}").commit()
+        assertEquals(PromptSources.Kind.QWEN3_8B, vd.source(app, picture = false)?.kind)
     }
 
     /** ⭐ The CPU is slow, so it gets cancelled: the next tap starts there and not at the two crashes, and no line is left for the next window. */

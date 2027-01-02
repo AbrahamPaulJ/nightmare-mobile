@@ -377,4 +377,13 @@ class SmallOnOneSessionTest {
         assertEquals(99, PromptSources.npuLayers(s, two, less = true))
         assertEquals(0, PromptSources.npuLayers(s, "none", less = true))
     }
+
+    /** ⭐ No crash at all, and each way refused: the same sentence, not the engine's line with the file's path. */
+    @Test
+    fun threeRefusalsAreSaidInTheSentence() {
+        engine { refused() }
+        val e = enhance().exceptionOrNull()!!
+        assertEquals(listOf(two, "HTP0", "none"), tries.map { it.devices })
+        assertEquals(app.getString(R.string.chat_phone_nowhere), e.message)
+    }
 }
