@@ -124,6 +124,10 @@ int main(int argc, char** argv) {
     using Specs = std::vector<Lora>;
     for (int with : {1, 0}) {  // dit/352, with one program for both
         GpuExtern::use_loras(with ? Specs{{"/a b/one.safetensors", 0.8f}, {"/off.safetensors", 0.f}, {"/two.safetensors", -1.f}} : Specs{});
+        if (FILE* f = with ? nullptr : fopen((work + "/loras.txt").c_str(), "wb")) {  // an engine that died in a picture left its list
+            fputs("1 /before.safetensors\n", f);
+            fclose(f);
+        }
         GpuExtern::Picture picture(never);
         for (float t : {1.f, 0.5f}) {
             auto o = GpuExtern::step(x, t, words, "7-9");
