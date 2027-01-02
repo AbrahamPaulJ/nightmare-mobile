@@ -11814,6 +11814,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⚠ Image ids whose keep is still being written. See [keepResult]. */
     private val keeping = mutableSetOf<String>()
 
+    /** ⭐ How many keeps of a sweep failed, by its id: what its end says when the list itself cannot be read ([settleBatch]). Main alone. */
+    private val unkept = mutableMapOf<String, Int>()
+
     fun keepResult(
         imageId: String,
         flow: com.abrah.nightmare.canvas.Workflow? = null,
@@ -11844,6 +11847,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (bmp == null) {
             say("that picture is no longer in memory", bad = true)
             failed("save", text(R.string.save_failed, "that picture is no longer in memory"))
+            batchId?.let { unkept[it] = (unkept[it] ?: 0) + 1 }
             return kotlinx.coroutines.CompletableDeferred("that picture is no longer in memory")
         }
         // ⚠ Synchronous, on Main: [kept] only learns of a keep after the IO write, so a
@@ -11867,6 +11871,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         onFailure = {
                             say("could not keep it. ${it.message}", bad = true)
                             failed("save", text(R.string.save_failed, it.message ?: it.javaClass.simpleName), it)
+                            batchId?.let { b -> unkept[b] = (unkept[b] ?: 0) + 1 }
                         },
                     )
                     refreshResultsNow()
@@ -15311,8 +15316,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val items = countKept(batchId, started)
         say("batch: $done of $total done. ${items.size} are in Results")
         if (waited) statusLine.stopped() else if (runError == null) runLog.totalMs?.let(statusLine::done)
-        // ⚠ Not by a list that could not be read: a keep that failed has said so itself ([keepResult]).
-        if (items.size < done && runError == null && !listBehind) runError = text(R.string.save_failed, "${done - items.size} / $done")
+        // ⚠ Not by a list that could not be read: then only the keeps that are known to have failed count ([keepResult]).
+        val failed = unkept.remove(batchId) ?: 0
+        val lost = if (listBehind) failed else done - items.size
+        if (lost > 0 && runError == null) runError = text(R.string.save_failed, "$lost / $done")
         // ⭐ GitHub #101: a popup when a batch is complete, to go through it and keep or delete each picture.
         if (done >= 2) reviewOffer = items.takeIf { it.size >= 2 }
     }
