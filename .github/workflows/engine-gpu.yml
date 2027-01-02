@@ -1,0 +1,112 @@
+# Our engine and the GPU program together: a whole picture with no weights in the engine, against the program that draws without the engine. Software GPU.
+name: engine-gpu
+on:
+  push:
+    branches: [gpu-kinds]
+    paths: ["engine/tee.py", "engine/*.patch", ".github/workflows/engine-gpu.yml"]
+permissions:
+  contents: read
+env:
+  MLD: 0a90993b6d9eb877bd99530e235a2b91c802dcb5
+  TAEHV: fa579a9a726b0a55951998d73e309bfdf0abd342
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: main, path: main }
+      - name: ML Drift at the pinned commit
+        run: |
+          set -euo pipefail
+          git init -q mld; cd mld; git fetch -q --depth 1 https://github.com/google-ai-edge/ml-drift "$MLD"; git checkout -q FETCH_HEAD
+          sudo apt-get update -q; sudo apt-get install -yq ninja-build ccache clang ocl-icd-opencl-dev
+          cp -r ../check ml_drift/samples/check; echo 'add_subdirectory(samples/check)' >> ml_drift/CMakeLists.txt
+          sed -i 's/CL_DEVICE_TYPE_GPU/CL_DEVICE_TYPE_ALL/' ml_drift/cl/cl_device.cc  # as in gpu-check.yml
+          sed -i '/^bool GpuInfo::SupportsImageBuffer/,/^}/s/return opencl_info.cl_version >= OpenClVersion::kCl1_2;/return false;/' ml_drift/common/gpu_info.cc
+          sed -i '/{"intel", GpuVendor::kIntel},/d' ml_drift/common/gpu_info.cc
+          test "$(git diff --name-only | wc -l)" = 3
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "gpu-check-host-engine-${{ github.sha }}", restore-keys: gpu-check-host- }
+      - name: The GPU programs
+        run: |
+          set -euo pipefail; mkdir -p "$RUNNER_TEMP/tools"
+          cd mld/ml_drift; cmake --preset host-release-cl -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMLD_BUILD_SAMPLES=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -B ../build/host > cmake.log 2>&1 || { tail -30 cmake.log; exit 1; }
+          cd ../build/host; ninja gpu_steps gpu_check klein_check > b.log 2>&1 || { grep -E ': error:|undefined' -A4 b.log | head -60; exit 1; }
+          for t in gpu_steps gpu_check klein_check; do cp "$(find . -type f -name $t -perm -u+x | head -1)" "$RUNNER_TEMP/tools/"; done
+          g++ -O2 -std=c++17 -o "$RUNNER_TEMP/tools/neutral" ../../../check/neutral.cc
+      - name: sd-cli with the engine's patches, the new ones, and the test's own
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP"; W="$GITHUB_WORKSPACE/main"
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git "$T/ld"; cd "$T/ld"
+          git submodule update -q --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          SD="$T/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp"
+          grep -vE '^\s*(#|$)' "$W/backend-patches/dit/series" | while read -r p; do
+            case $p in *.ggml.patch) r="$SD/ggml";; *.sdcpp.patch) r="$SD";; *) continue;; esac
+            git -C "$r" apply --whitespace=nowarn "$W/$p"
+          done
+          for p in "$GITHUB_WORKSPACE"/engine/*.sdcpp.patch; do git -C "$SD" apply --whitespace=nowarn "$p"; done
+          for p in anima/patch_engine.py anima/patch_picture.py klein/patch_engine.py; do python3 "$GITHUB_WORKSPACE/$p" "$SD"; done
+          cmake -S "$SD" -B "$T/b" -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON > "$T/cmake.log" 2>&1 || { tail -40 "$T/cmake.log"; exit 1; }
+          cmake --build "$T/b" --target sd-cli -j "$(nproc)" > "$T/build.log" 2>&1 || { grep -E 'error|Error' -A3 "$T/build.log" | head -60; exit 1; }
+          cp "$(find "$T/b" -type f -name sd-cli | head -1)" "$T/tools/sd-cli"
+      - uses: actions/upload-artifact@v4
+        with: { name: engine-gpu-tools, path: "${{ runner.temp }}/tools", if-no-files-found: error, retention-days: 14 }
+  picture:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: { kind: [klein, anima] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: engine-gpu-tools, path: tools }
+      - name: A picture by both
+        env: { K: "${{ matrix.kind }}" }
+        run: |
+          set +e -uo pipefail; T="$RUNNER_TEMP"; E="$GITHUB_WORKSPACE/engine"; B="$GITHUB_WORKSPACE/tools"; chmod +x "$B"/* "$E/tee.py"; cd "$T"; R=0; mkdir -p rec work "$GITHUB_WORKSPACE/got"
+          sudo apt-get update -q > /dev/null; sudo apt-get install -yq pocl-opencl-icd ocl-icd-opencl-dev > /dev/null
+          python3 -c 'import numpy, PIL' 2>/dev/null || pip install -q --break-system-packages numpy pillow
+          get() { curl -sfL --retry 5 -o "$1" "$2" || exit 1; }
+          if [ $K = klein ]; then
+            H=https://huggingface.co/zhiyuanasad/flux2_klein_adreno/resolve/main; get llm.gguf $H/llm.gguf; get vae.safetensors $H/vae.safetensors; KEEP=; PARTS=5; STEPS=4; OWN="klein_check"
+            get in.st https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/main/flux-2-klein-4b.safetensors; get tae.st https://huggingface.co/madebyollin/taef2/resolve/main/taef2.safetensors
+          else
+            H=https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files; get vae.safetensors $H/vae/qwen_image_vae.safetensors; KEEP=llm_adapter; PARTS=2; STEPS=10; OWN="gpu_check picture"
+            get llm.gguf https://huggingface.co/mradermacher/Qwen3-0.6B-Base-GGUF/resolve/main/Qwen3-0.6B-Base.Q8_0.gguf; get in.st $H/diffusion_models/anima-turbo-v1.1.safetensors
+            get tae.st "https://raw.githubusercontent.com/madebyollin/taehv/$TAEHV/safetensors/taew2_1.safetensors"
+          fi
+          python3 "$E/stub.py" in.st stub.safetensors $KEEP && "$B/neutral" in.st n.st && rm in.st || exit 1
+          M="model=$T/n.st type=int8f32 prio=normal sum=0.0625 parts=$PARTS"
+          export NM_GPU_STEPS="$E/tee.py" NM_GPU_WORK="$T/work" NM_GPU_TIMEOUT=3000 NM_GPU_ARGS="$T/rec|$B/gpu_steps|${M// /|}|store=$T/ready.bin|seconds=3000"
+          NM_LATENT_OUT="$T/engine.f32" /usr/bin/time -f "%M %e" -o time.txt "$B/sd-cli" --diffusion-model stub.safetensors --vae vae.safetensors --llm llm.gguf --cfg-scale 1 --steps $STEPS --sampling-method euler --seed 22 -W 256 -H 256 \
+            -p 'A wooden shop sign that says "NIGHT CAFE" above a door, rainy street at night, neon reflections on the wet road' --params-backend disk -o engine.png < /dev/null > run.log 2>&1; r=$?
+          tr "\r" "\n" < run.log | grep -E "gpu steps|ERROR" | cut -c1-200; tail -2 work/gpu_steps.log; echo "=== the engine with the GPU program: exit $r, $(tail -1 time.txt | awk '{printf "the engine itself %d MB at most, %s s", $1 / 1024, $2}')"
+          [ $r = 0 ] || { tr "\r" "\n" < run.log | tail -30; tail -30 work/gpu_steps.log; exit 1; }
+          cp engine.png "$GITHUB_WORKSPACE/got/"
+          python3 - $K <<'P' || exit 1
+          import json, struct, sys
+          import numpy as np
+          c, s, t = (128, 16, 7680) if sys.argv[1] == 'klein' else (16, 32, 1024)
+          parts = {'noise': np.fromfile('rec/0/x.f32', '<f4').reshape(c, s, s), 'text': np.fromfile('rec/0/text.f32', '<f4').reshape(512, t)}; head, at = {}, 0
+          for n, v in parts.items(): head[n] = {'dtype': 'F32', 'shape': list(v.shape), 'data_offsets': [at, at + v.nbytes]}; at += v.nbytes
+          h = json.dumps(head).encode(); h += b' ' * (-len(h) % 8); open('words.st', 'wb').write(struct.pack('<Q', len(h)) + h + b''.join(v.tobytes() for v in parts.values()))
+          P
+          "$B"/$OWN $M tokens=256 steps=$STEPS swap=$T/own.bin seconds=9000 words=words.st decoder=tae.st png=own.png save=own.f32 > own.log 2>&1 || { tail -30 own.log; exit 1; }; cp own.png "$GITHUB_WORKSPACE/got/"
+          python3 - $STEPS <<'P'; r=$?
+          import os, sys
+          import numpy as np
+          f = lambda p: np.fromfile(p, '<f4').astype('f8'); db = lambda a, b: 10 * np.log10((a * a).sum() / max(((a - b) ** 2).sum(), 1e-30)); n = int(sys.argv[1]); bad = 0
+          own, eng = f('own.f32'), f('engine.f32'); d, c = db(own, eng), db(own, np.roll(eng, 1)); good = d > 50 and c < 20; bad += not good
+          print('ok    ' if good else 'FAILED', f'the last numbers of both: {d:.1f} dB, {"the same bytes" if open("own.f32", "rb").read() == open("engine.f32", "rb").read() else "not the same bytes"}; control, one point to the side: {c:.1f} dB')
+          good = sorted(os.listdir('rec'), key=int) == [str(i) for i in range(n)]; bad += not good; print('ok    ' if good else 'FAILED', f'{len(os.listdir("rec"))} steps asked for, {n} wanted')
+          t = [f(f'rec/{i}/t.f32')[0] for i in range(n)]; print('times', ' '.join(f'{x:.4f}' for x in t)); sys.exit(bad)
+          P
+          exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "engine-gpu-${{ matrix.kind }}", path: got, retention-days: 14 }
