@@ -71,7 +71,8 @@ static void sim_result(void * data, int n) {
     const hmx_matmul_job_t * j = (const hmx_matmul_job_t *) data;
     volatile uint16_t * o = (volatile uint16_t *) j->output; const uint32_t all = j->n_row_tiles * j->n_col_tiles * 1024;
     if (n == at_job && (where == AT_ZERO || where == AT_BIG)) { for (uint32_t i = 0; i < all; i++) o[i] = where == AT_BIG ? 0x7bff : 0; }
-    if (n >= at_job && (n - at_job) % 3 == 0 && n < at_job + 9 && where == AT_STAYS) { for (uint32_t i = 0; i < all; i++) o[i] = 0; }
+    // two passes give the same zeros, and the block is left: the job after them is the next block's
+    if (n >= at_job && (n - at_job) % 3 == 0 && n < at_job + 6 && where == AT_STAYS) { for (uint32_t i = 0; i < all; i++) o[i] = 0; }
     if (n >= at_job && (n - at_job) % 3 == 0 && n < at_job + 9 && where == AT_STAYS_OTHER) { junk((void *) o, n); }
     if (n == at_job && where == AT_ONE) { __fp16 * f = (__fp16 *) j->output; f[70] = (__fp16) ((float) f[70] + delta); }
 }
