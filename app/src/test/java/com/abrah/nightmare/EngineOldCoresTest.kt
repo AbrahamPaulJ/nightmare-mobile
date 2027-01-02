@@ -78,6 +78,29 @@ class EngineOldCoresTest {
         assertEquals(DitEngine.current().fileBytes, DitEngine.FILE_BYTES)
     }
 
+    /** ⭐ Where the GPU works out Anima's steps beside the engine, the engine is never one of ggml's GPU ones, and needs no `libOpenCL.so`. */
+    @Test fun beside_the_gpu_program_the_engine_has_no_opencl() {
+        CpuFeatures.v82ForTest = true; DitGpu.openClForTest = false
+        assertFalse("the control: without it such a phone has no engine", DitEngine.startsHere)
+        try {
+            GpuSteps.ready = true; GpuSteps.forced = true; GpuSteps.play = false
+            for (openCl in listOf(false, true)) {
+                DitGpu.openClForTest = openCl
+                assertTrue(DitEngine.startsHere)
+                CpuFeatures.i8mmForTest = false
+                assertTrue(DitEngine.URL, DitEngine.URL.endsWith("-cpu-v82.zip"))
+                CpuFeatures.i8mmForTest = true
+                assertEquals(DitEngine.npuPin, DitEngine.pin)
+                assertEquals(DitEngine.current().fileBytes, DitEngine.FILE_BYTES)
+            }
+            CpuFeatures.i8mmForTest = false; CpuFeatures.v82ForTest = false
+            assertFalse("cores too old for either build", DitEngine.startsHere)
+            CpuFeatures.v82ForTest = true
+            GpuSteps.play = true
+            assertTrue("the store's build keeps the GPU one: ${DitEngine.URL}", DitEngine.URL.endsWith("-gpu-v82.zip"))
+        } finally { GpuSteps.ready = false; GpuSteps.forced = false; GpuSteps.play = BuildConfig.PLAY }
+    }
+
     @Test fun otherModelsAreNotTouched() {
         val sdxl = ModelCatalog.all.first { !it.isDit && it.buildFor(elite) != null }
         assertNotNull(sdxl.id, sdxl.buildFor(elite))

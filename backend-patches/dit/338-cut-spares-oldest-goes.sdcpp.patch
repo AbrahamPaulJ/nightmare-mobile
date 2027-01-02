@@ -1,0 +1,19 @@
+diff --git a/src/core/runner_cache.cpp b/src/core/runner_cache.cpp
+index 68d1364..59eba8d 100644
+--- a/src/core/runner_cache.cpp
++++ b/src/core/runner_cache.cpp
+@@ -269,9 +269,12 @@ namespace sd {
+                 ++it;
+                 continue;
+             }
+-            if (spare_.size() < 4) {
+-                spare_.push_back(std::move(it->second));
++            // nightmare (dit/338): of four the oldest goes, not the one just read: a model whose later blocks pass another shape (Klein's
++            // 20 single blocks after its double ones) had four spares that fit nothing any more, and made a new buffer for every block.
++            if (spare_.size() >= 4) {
++                spare_.erase(spare_.begin());
+             }
++            spare_.push_back(std::move(it->second));
+             it = tensors_.erase(it);
+         }
+     }

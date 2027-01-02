@@ -1,0 +1,242 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 6ec0cf4..7c38ff4 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -5235,6 +5235,43 @@ static bool ggml_hexagon_mul_mat_w8a8_shape_ok(const struct ggml_tensor * src0,
+     return true;
+ }
+ 
++// nightmare (dit/331): GGML_HEXAGON_W8A8_MIN_COLS = 64, 96, 128 or 256 lets the INT8 products choose their row batch and column chunk by a
++// cost, with chunks of at least that many columns (inputs of 8,192 and wider keep their 64); GGML_HEXAGON_W8A8_COL_PRICE is the price of one chunk in KB (256). Unset, or any
++// other number: the rule as it was. Set, the log names each shape's choice once.
++static struct htp_mm_w8a8_choice nm_w8a8_choice() {
++    static const struct htp_mm_w8a8_choice by = [] {
++        const char * c = getenv("GGML_HEXAGON_W8A8_MIN_COLS");
++        const char * p = getenv("GGML_HEXAGON_W8A8_COL_PRICE");
++        const int    w = c ? atoi(c) : 0;
++        const int    b = p ? atoi(p) : 256;
++        struct htp_mm_w8a8_choice r = { 0, 0 };
++        if (w == 64 || w == 96 || w == 128 || w == 256) {
++            r.min_cols  = (uint32_t) w;
++            r.col_price = (uint32_t) (b < 0 ? 0 : b > 65536 ? 65536 : b) * 1024u;
++            GGML_LOG_INFO("ggml-hex: INT8 chunks by cost: at least %u columns, %u KB a chunk\n", r.min_cols, r.col_price / 1024);
++        } else if (c) {
++            GGML_LOG_INFO("ggml-hex: INT8 chunks: GGML_HEXAGON_W8A8_MIN_COLS=%s is none of 64, 96, 128, 256, the rule stays\n", c);
++        }
++        return r;
++    }();
++    return by;
++}
++
++static void nm_w8a8_log_choice(const char * op, const struct ggml_tensor * w, uint32_t m, uint32_t k, uint32_t n, size_t mc, size_t nc, size_t vtcm) {
++    if (!nm_w8a8_choice().min_cols) {
++        return;
++    }
++    char line[200];
++    snprintf(line, sizeof(line), "ggml-hex: INT8 chunks: %s %s k %u n %u m %u: %zu rows, %zu columns, %u passes, %zu bytes\n", op, ggml_type_name(w->type), k, n, m,
++             mc, nc, (unsigned) ((m + mc - 1) / mc), vtcm);
++    static std::mutex            lock;
++    static std::set<std::string> said;
++    std::lock_guard<std::mutex>  l(lock);
++    if (said.insert(line).second) {
++        GGML_LOG_INFO("%s", line);
++    }
++}
++
+ static bool ggml_hexagon_precompute_w8a8_mm_params(
+     const struct ggml_hexagon_session * sess,
+     const struct ggml_tensor * src0,
+@@ -5253,7 +5290,7 @@ static bool ggml_hexagon_precompute_w8a8_mm_params(
+     uint32_t mc = 0, nc = 0;
+     bool     pipeline = false;
+     size_t   total    = 0;
+-    if (!htp_mm_w8a8_solve(k, m, n, ats, sess->n_threads, vtcm_budget, &mc, &nc, &pipeline, &total)) {
++    if (!htp_mm_w8a8_solve_by(k, m, n, ats, sess->n_threads, vtcm_budget, nm_w8a8_choice(), &mc, &nc, &pipeline, &total)) {
+         return false;
+     }
+     // The self-test checks the matrix unit, not the rotation (HVX only): FWHT off there. Its uniform random weights
+@@ -5276,6 +5313,7 @@ static bool ggml_hexagon_precompute_w8a8_mm_params(
+     kparams->div_n_act_threads = init_fastdiv_values(sess->n_threads);
+     kparams->div_ne00_padded   = init_fastdiv_values(k);
+     nm_w8a8_routed.fetch_add(1);
++    nm_w8a8_log_choice("product", src0, m, k, n, mc, nc, total);
+     HEX_VERBOSE("ggml-hex: %s W8A8 MUL_MAT %s m %u k %u n %u mc %u nc %u pipe %d fwht %d vtcm %zu\n", sess->c_name(),
+                 ggml_type_name(src0->type), m, k, n, mc, nc, (int) pipeline, (int) fwht, total);
+     return true;
+@@ -5838,9 +5876,12 @@ static bool ggml_hexagon_precompute_mul_mat_ex_params(
+     int act_threads = 0;
+     const uint32_t unit = act == GGML_MUL_MAT_EX_SITU || swiglu ? 64 : act == GGML_MUL_MAT_EX_NONE || act == GGML_MUL_MAT_EX_GELU_QUICK || act == GGML_MUL_MAT_EX_GELU ? 32 : (uint32_t) op->ne[0];
+     const bool i8 = opt_w8a8 != 0 && ggml_hexagon_mul_mat_w8a8_shape_ok(w, x) &&
+-                    htp_mm_ex_i8_solve(k, r_tot, n, unit, m, sess->n_threads, ats, sess->vtcm_size, &mc, &nc, &vtcm_size);
++                    htp_mm_ex_i8_solve_by(k, r_tot, n, unit, m, sess->n_threads, ats, sess->vtcm_size,
++                                          act == GGML_MUL_MAT_EX_HEADS_ROWNORM ? htp_mm_w8a8_choice{ 0, 0 } : nm_w8a8_choice(),  // dit/252 sums a row chunk by chunk: other chunks, other rounding
++                                          &mc, &nc, &vtcm_size);
+     if (i8) {
+         act_threads = (int) sess->n_threads;
++        if (act != GGML_MUL_MAT_EX_HEADS_ROWNORM) nm_w8a8_log_choice("joined product", w, m, k, n, mc, nc, vtcm_size);
+         HEX_VERBOSE("ggml-hex: %s W8A8 MUL_MAT_EX %s m %u k %u n %u act %d mc %zu nc %zu vtcm %zu\n", sess->c_name(), ggml_type_name(w->type), m, k, n, act, mc, nc, vtcm_size);
+     } else if (!htp_mm_ex_solve(wtype, k, r_tot, n, unit, m, (int) sess->n_threads, ats, sess->vtcm_size, &mc, &nc, &act_threads, &vtcm_size)) {
+         return false;
+diff --git a/src/ggml-hexagon/htp/matmul-ops.h b/src/ggml-hexagon/htp/matmul-ops.h
+index 0e39c51..e453c2b 100644
+--- a/src/ggml-hexagon/htp/matmul-ops.h
++++ b/src/ggml-hexagon/htp/matmul-ops.h
+@@ -878,49 +878,73 @@ static inline void htp_mm_w8a8_layout_build(struct htp_mm_w8a8_layout * L, uint3
+     L->total            = off > act_f32_end ? off : act_f32_end;
+ }
+ 
++// nightmare (dit/331): with a least width `min_cols` (0: the rules below as they were) the pair of row batch and column chunk is taken by
++// a cost: every row batch makes the whole weight again (k x n bytes of s8 tiles), and every column chunk has a fixed price, in bytes of the
++// same work, for handing it over between HVX and HMX. Only the host solves; the DSP builds its layout from the chosen pair.
++struct htp_mm_w8a8_choice {
++    uint32_t min_cols;
++    uint32_t col_price;
++};
++
++static inline uint64_t htp_mm_w8a8_cost(uint32_t k, uint32_t m, uint32_t n, uint32_t mc, uint32_t nc, uint32_t col_price) {
++    const uint64_t passes = (m + mc - 1) / mc;
++    return passes * ((uint64_t) k * n + (uint64_t) ((n + nc - 1) / nc) * col_price);
++}
++
+ // Chunk sizes for a W8A8 2D matmul: as few M chunks as fit (every M chunk requantizes the whole weight), then the
+ // widest N chunk. Pipelined (double buffers, HMX overlapping HVX) unless single buffers fit at least twice the rows.
+ static inline bool htp_mm_w8a8_solve_one(uint32_t k, uint32_t m, uint32_t n, uint32_t aligned_tile_size, uint32_t n_threads,
+-                                         size_t vtcm_budget, bool pipeline, uint32_t * mc_out, uint32_t * nc_out,
+-                                         size_t * total_out) {
++                                         size_t vtcm_budget, bool pipeline, struct htp_mm_w8a8_choice by, uint32_t * mc_out,
++                                         uint32_t * nc_out, size_t * total_out) {
+     const uint32_t m_pad   = hex_align_up(m, 64);
+     uint32_t       prev_mc = 0;
++    uint64_t       best    = UINT64_MAX;
+     for (uint32_t parts = 1; parts <= m_pad / 64; parts++) {
+         const uint32_t mc = hex_align_up((m + parts - 1) / parts, 64);
+         if (mc == prev_mc) {
+             continue;  // same chunk as the previous count
+         }
+         prev_mc = mc;
++        if (best != UINT64_MAX && htp_mm_w8a8_cost(k, m, n, mc, 2048, by.col_price) >= best) {
++            break;  // more batches cannot win any more, whatever their chunk
++        }
+         // a wide N chunk keeps the per-chunk overhead down; for a long K, rows matter more than columns
+-        const uint32_t nc_want = (k >= 8192) ? 64 : 256;
++        const uint32_t nc_want = (k >= 8192) ? 64 : by.min_cols ? by.min_cols : 256;
+         const uint32_t nc_min  = (mc <= 64) ? 32 : (n < nc_want ? n : nc_want);
+         for (uint32_t nc = (n < 2048 ? n : 2048); nc >= nc_min; nc -= 32) {
+             struct htp_mm_w8a8_layout L;
+             htp_mm_w8a8_layout_build(&L, k, mc, nc, n, aligned_tile_size, pipeline, n_threads);
+             if (L.total <= vtcm_budget) {
+-                *mc_out    = mc;
+-                *nc_out    = nc;
+-                *total_out = L.total;
+-                return true;
++                const uint64_t cost = htp_mm_w8a8_cost(k, m, n, mc, nc, by.col_price);
++                if (cost < best) {
++                    best       = cost;
++                    *mc_out    = mc;
++                    *nc_out    = nc;
++                    *total_out = L.total;
++                }
++                if (!by.min_cols) {
++                    return true;
++                }
++                break;  // the widest chunk of this batch
+             }
+             if (nc == 32) {
+                 break;
+             }
+         }
+     }
+-    return false;
++    return best != UINT64_MAX;
+ }
+ 
+-static inline bool htp_mm_w8a8_solve(uint32_t k, uint32_t m, uint32_t n, uint32_t aligned_tile_size, uint32_t n_threads,
+-                                     size_t vtcm_budget, uint32_t * mc_out, uint32_t * nc_out, bool * pipeline_out,
++static inline bool htp_mm_w8a8_solve_by(uint32_t k, uint32_t m, uint32_t n, uint32_t aligned_tile_size, uint32_t n_threads,
++                                     size_t vtcm_budget, struct htp_mm_w8a8_choice by, uint32_t * mc_out, uint32_t * nc_out, bool * pipeline_out,
+                                      size_t * total_out) {
+     if (k == 0 || m == 0 || n == 0 || (k % 64) != 0 || (n % 32) != 0) {
+         return false;
+     }
+     uint32_t mc1 = 0, nc1 = 0, mc0 = 0, nc0 = 0;
+     size_t   t1 = 0, t0 = 0;
+-    const bool ok1 = htp_mm_w8a8_solve_one(k, m, n, aligned_tile_size, n_threads, vtcm_budget, true, &mc1, &nc1, &t1);
+-    const bool ok0 = htp_mm_w8a8_solve_one(k, m, n, aligned_tile_size, n_threads, vtcm_budget, false, &mc0, &nc0, &t0);
++    const bool ok1 = htp_mm_w8a8_solve_one(k, m, n, aligned_tile_size, n_threads, vtcm_budget, true, by, &mc1, &nc1, &t1);
++    const bool ok0 = htp_mm_w8a8_solve_one(k, m, n, aligned_tile_size, n_threads, vtcm_budget, false, by, &mc0, &nc0, &t0);
+     if (ok1 && (!ok0 || mc0 < 2 * mc1)) {
+         *mc_out = mc1; *nc_out = nc1; *pipeline_out = true; *total_out = t1;
+         return true;
+@@ -932,6 +956,12 @@ static inline bool htp_mm_w8a8_solve(uint32_t k, uint32_t m, uint32_t n, uint32_
+     return false;
+ }
+ 
++static inline bool htp_mm_w8a8_solve(uint32_t k, uint32_t m, uint32_t n, uint32_t aligned_tile_size, uint32_t n_threads,
++                                     size_t vtcm_budget, uint32_t * mc_out, uint32_t * nc_out, bool * pipeline_out, size_t * total_out) {
++    const struct htp_mm_w8a8_choice as_before = { 0, 0 };
++    return htp_mm_w8a8_solve_by(k, m, n, aligned_tile_size, n_threads, vtcm_budget, as_before, mc_out, nc_out, pipeline_out, total_out);
++}
++
+ // --- nightmare (dit/120): MUL_MAT_EX, a flat 2D matmul with its runtime LoRAs in the same HMX accumulator ---
+ //
+ // For one batch of M rows: the activation tiles are made once, each LoRA's (x * down^T) is multiplied from those same
+@@ -1111,32 +1141,50 @@ static inline void htp_mm_ex_i8_layout_build(struct htp_mm_ex_i8_layout * L, uin
+ }
+ 
+ // Few row batches first (each re-reads and requantizes the whole weight), then wide column chunks. unit: as in htp_mm_ex_solve.
+-static inline bool htp_mm_ex_i8_solve(uint32_t k, uint32_t r_tot, uint32_t n, uint32_t unit, uint32_t m, uint32_t n_threads,
+-                                      uint32_t aligned_tile_size, size_t vtcm_budget, size_t * mc_out, size_t * nc_out, size_t * vtcm_size_out) {
++static inline bool htp_mm_ex_i8_solve_by(uint32_t k, uint32_t r_tot, uint32_t n, uint32_t unit, uint32_t m, uint32_t n_threads,
++                                         uint32_t aligned_tile_size, size_t vtcm_budget, struct htp_mm_w8a8_choice by, size_t * mc_out,
++                                         size_t * nc_out, size_t * vtcm_size_out) {
+     if (k == 0 || m == 0 || n == 0 || k % 64 != 0 || k > 16 * HTP_MM_W8A8_KGROUP || n % 32 != 0) {
+         return false;
+     }
+     const size_t nc_max = hex_smin(n, 2048u / unit * unit);
+-    const size_t nc_min = hex_smin(nc_max, hex_align_up(k >= 8192 ? 64u : 256u, unit));
+-    size_t prev = 0;
++    const size_t nc_min = hex_smin(nc_max, hex_align_up(k >= 8192 ? 64u : by.min_cols ? by.min_cols : 256u, unit));
++    size_t   prev = 0;
++    uint64_t best = UINT64_MAX;
+     for (uint32_t parts = 1; parts <= (m + 63) / 64; parts++) {
+         const size_t mc = hex_align_up((m + parts - 1) / parts, 64);
+         if (mc == prev) {
+             continue;
+         }
+         prev = mc;
++        if (best != UINT64_MAX && htp_mm_w8a8_cost(k, m, n, (uint32_t) mc, 2048, by.col_price) >= best) {
++            break;
++        }
+         for (size_t nc = nc_max - nc_max % unit; nc >= unit && (nc >= nc_min || mc == 64); nc -= unit) {
+             struct htp_mm_ex_i8_layout L;
+             htp_mm_ex_i8_layout_build(&L, k, r_tot, n, mc, nc, n_threads, aligned_tile_size);
+             if (L.total_bytes <= vtcm_budget) {
+-                *mc_out        = mc;
+-                *nc_out        = nc;
+-                *vtcm_size_out = L.total_bytes;
+-                return true;
++                const uint64_t cost = htp_mm_w8a8_cost(k, m, n, (uint32_t) mc, (uint32_t) nc, by.col_price);
++                if (cost < best) {
++                    best           = cost;
++                    *mc_out        = mc;
++                    *nc_out        = nc;
++                    *vtcm_size_out = L.total_bytes;
++                }
++                if (!by.min_cols) {
++                    return true;
++                }
++                break;
+             }
+         }
+     }
+-    return false;
++    return best != UINT64_MAX;
++}
++
++static inline bool htp_mm_ex_i8_solve(uint32_t k, uint32_t r_tot, uint32_t n, uint32_t unit, uint32_t m, uint32_t n_threads,
++                                      uint32_t aligned_tile_size, size_t vtcm_budget, size_t * mc_out, size_t * nc_out, size_t * vtcm_size_out) {
++    const struct htp_mm_w8a8_choice as_before = { 0, 0 };
++    return htp_mm_ex_i8_solve_by(k, r_tot, n, unit, m, n_threads, aligned_tile_size, vtcm_budget, as_before, mc_out, nc_out, vtcm_size_out);
+ }
+ 
+ #ifdef __cplusplus

@@ -80,9 +80,12 @@ object GpuSteps {
     @Volatile
     internal var play: Boolean = BuildConfig.PLAY
 
+    /** ⭐ Whether this phone is asked at all, whatever its test said: it decides the engine ([DitEngine]), which must not change with a verdict. */
+    fun here(caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean = ready && !play && (forced || DitGpu.offSnapdragon(caps))
+
     /** ⭐ Whether [spec] is drawn this way here. Asked BEFORE [DitGpu], whose route means the processor on such a phone. */
     fun wants(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
-        ready && !play && spec != null && spec.id in IDS && (forced || DitGpu.offSnapdragon(caps)) && !spec.coresTooOld && !verdict.refuses
+        here(caps) && spec != null && spec.id in IDS && !spec.coresTooOld && !verdict.refuses
 
     // ---- the test ----
 

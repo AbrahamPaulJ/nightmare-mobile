@@ -1,0 +1,207 @@
+diff --git a/src/model/vae/minimax_h3_vae.hpp b/src/model/vae/minimax_h3_vae.hpp
+index fe647c4..0e23094 100644
+--- a/src/model/vae/minimax_h3_vae.hpp
++++ b/src/model/vae/minimax_h3_vae.hpp
+@@ -853,14 +853,18 @@ namespace MiniMaxH3VAE {
+                 input.shape()[2],
+                 {static_cast<int>(tokens_per_chunk + token_overlap), static_cast<int>(token_overlap)});
+             GGML_ASSERT(plan.tiles.size() == static_cast<size_t>(num_chunks));
++            const char* const tile_env = std::getenv("NM_H3_TILE_CHECK");
++            const float tile_limit     = tile_env ? (float)std::atof(tile_env) : 0.f;
++            NmTileCheck tile_check;
+             auto result = process_vae_temporal_tiles(input, plan, [&](const sd::Tensor<float>& chunk, const VAETemporalTile& tile) {
+-                auto decoded = VAE::decode(n_threads,
+-                                           chunk,
+-                                           tiling,
+-                                           true,
+-                                           circular_x,
+-                                           circular_y,
+-                                           silent);
++                auto once = [&](float* worst) {
++                    nm_tile_worst = worst;
++                    auto out      = VAE::decode(n_threads, chunk, tiling, true, circular_x, circular_y, silent);
++                    nm_tile_worst = nullptr;
++                    return out;
++                };
++                // nightmare (dit/342): NM_H3_TILE_CHECK=<levels of 255>: a piece of the clip whose tiles differ by more is decoded once more
++                auto decoded = tile_limit > 0.f ? tile_check.run<sd::Tensor<float>>(tile_limit / 255.f, once) : once(nullptr);
+                 if (decoded.empty()) {
+                     return sd::Tensor<float>();
+                 }
+@@ -887,6 +891,10 @@ namespace MiniMaxH3VAE {
+                 }
+                 return first;
+             });
++            if (tile_limit > 0.f) {
++                LOG_INFO("tile check: %d pieces, tiles differ by %.1f of 255 at most, limit %.1f; %d decoded again, %d replaced, %.1f at most after that", tile_check.pieces,
++                         tile_check.before * 255.f, tile_limit, tile_check.again, tile_check.mended, tile_check.worst * 255.f);
++            }
+             if (result.empty()) {
+                 return {};
+             }
+diff --git a/src/model/vae/vae.hpp b/src/model/vae/vae.hpp
+index cbe7889..5fc24f8 100644
+--- a/src/model/vae/vae.hpp
++++ b/src/model/vae/vae.hpp
+@@ -116,6 +116,8 @@ protected:
+         }
+     }
+ 
++    float* nm_tile_worst = nullptr;  // nightmare (dit/342): where a decode in tiles notes its worst difference, when set
++
+     sd::Tensor<float> tiled_compute(const sd::Tensor<float>& input,
+                                     int n_threads,
+                                     int output_width,
+@@ -152,7 +154,8 @@ protected:
+                                   circular_x,
+                                   circular_y,
+                                   on_processing,
+-                                  silent);
++                                  silent,
++                                  decode_graph ? nm_tile_worst : nullptr);
+     }
+ 
+ public:
+diff --git a/src/runtime/tiling.cpp b/src/runtime/tiling.cpp
+index 9f90037..299d71d 100644
+--- a/src/runtime/tiling.cpp
++++ b/src/runtime/tiling.cpp
+@@ -1,6 +1,7 @@
+ #include "runtime/tiling.h"
+ 
+ #include <algorithm>
++#include <cmath>
+ #include <cstdint>
+ #include <utility>
+ #include <vector>
+@@ -146,6 +147,44 @@ static void sd_tensor_merge_2d(const sd::Tensor<float>& input,
+     }
+ }
+ 
++// nightmare (dit/342): see tiling.h. `weight` holds what the tiles so far weigh together at each pixel; where that is half or more, output / weight is
++// what they gave. A cell counts when half of its pixels do. Called before the tile is added.
++static float nm_tile_difference(const sd::Tensor<float>& tile, const sd::Tensor<float>& output, const std::vector<float>& weight, int x, int y) {
++    const int64_t w = tile.shape()[0], h = tile.shape()[1], W = output.shape()[0], H = output.shape()[1];
++    const int64_t planes = tile.numel() / (w * h), cell = 16;
++    // the planes of a clip are [frames, channels] or a picture's channels: each is a cell of its own, and a fault shows in all of them
++    float worst = 0.f;
++    for (int64_t cy = 0; cy < h; cy += cell) {
++        for (int64_t cx = 0; cx < w; cx += cell) {
++            const int64_t ey = std::min(cy + cell, h), ex = std::min(cx + cell, w);
++            int64_t n = 0;
++            for (int64_t iy = cy; iy < ey; ++iy) {
++                for (int64_t ix = cx; ix < ex; ++ix) {
++                    n += weight[(size_t)((y + iy) % H * W + (x + ix) % W)] >= 0.5f;
++                }
++            }
++            if (n == 0 || 2 * n < (ey - cy) * (ex - cx)) {
++                continue;
++            }
++            for (int64_t p = 0; p < planes; ++p) {
++                float sum = 0.f;
++                for (int64_t iy = cy; iy < ey; ++iy) {
++                    for (int64_t ix = cx; ix < ex; ++ix) {
++                        const int64_t at = (y + iy) % H * W + (x + ix) % W;
++                        const float q    = weight[(size_t)at];
++                        if (q >= 0.5f) {
++                            sum += std::fabs(tile.data()[p * w * h + iy * w + ix] - output.data()[p * W * H + at] / q);
++                        }
++                    }
++                }
++                const float mean = sum / n;
++                worst            = mean <= worst ? worst : (mean > worst ? mean : INFINITY);  // a value that is no number is the worst there is
++            }
++        }
++    }
++    return worst;
++}
++
+ sd::Tensor<float> process_tiles_2d(const sd::Tensor<float>& input,
+                                    int output_width,
+                                    int output_height,
+@@ -156,8 +195,10 @@ sd::Tensor<float> process_tiles_2d(const sd::Tensor<float>& input,
+                                    bool circular_x,
+                                    bool circular_y,
+                                    const TileProcessCallback& on_processing,
+-                                   bool silent) {
++                                   bool silent,
++                                   float* worst) {
+     sd::Tensor<float> output;
++    std::vector<float> nm_weight;  // nightmare (dit/342)
+     int input_width  = static_cast<int>(input.shape()[0]);
+     int input_height = static_cast<int>(input.shape()[1]);
+ 
+@@ -255,6 +296,22 @@ sd::Tensor<float> process_tiles_2d(const sd::Tensor<float>& input,
+                 output_shape[1]                   = output_height;
+                 output                            = sd::Tensor<float>::zeros(std::move(output_shape));
+             }
++            if (worst != nullptr && num_tiles > 1) {  // nightmare (dit/342)
++                if (nm_weight.empty()) {
++                    nm_weight.assign((size_t)output_width * output_height, 0.f);
++                } else {
++                    const float d = nm_tile_difference(output_tile, output, nm_weight, x_out, y_out);
++                    *worst        = d <= *worst ? *worst : d;
++                }
++                // what the merge below adds, for a tile of ones
++                sd::Tensor<float> ones = sd::Tensor<float>::zeros({output_tile_size_x, output_tile_size_y, 1, 1});
++                std::fill(ones.data(), ones.data() + ones.numel(), 1.f);
++                sd::Tensor<float> sum = sd::Tensor<float>::zeros({output_width, output_height, 1, 1});
++                sd_tensor_merge_2d(ones, &sum, x_out, y_out, overlap_x_out, overlap_y_out, circular_x, circular_y, dx, dy);
++                for (size_t i = 0; i < nm_weight.size(); ++i) {
++                    nm_weight[i] += sum.data()[i];
++                }
++            }
+             sd_tensor_merge_2d(output_tile, &output, x_out, y_out, overlap_x_out, overlap_y_out, circular_x, circular_y, dx, dy);
+ 
+             if (!silent) {
+diff --git a/src/runtime/tiling.h b/src/runtime/tiling.h
+index a832a64..fe035d4 100644
+--- a/src/runtime/tiling.h
++++ b/src/runtime/tiling.h
+@@ -17,6 +17,45 @@ sd::Tensor<float> process_tiles_2d(const sd::Tensor<float>& input,
+                                    bool circular_x,
+                                    bool circular_y,
+                                    const TileProcessCallback& on_processing,
+-                                   bool silent = false);
++                                   bool silent = false,
++                                   float* worst = nullptr);
++
++// nightmare (dit/342): GitHub #246, one block of one NPU product went wrong in one tile of a clip's decode: a patch of noise. Nothing in the picture tells
++// it from grass or glitter, but the neighbouring tile shows the same place without it. `worst` of process_tiles_2d is raised to the largest mean difference
++// in any cell of 16 x 16 pixels of one frame between a tile and what its neighbours before it gave there. No bit of the output changes.
++// A piece over the limit is decoded once more: a clean decode gives the same bytes again, so equal bytes are the picture itself, and of two
++// different ones the one with the smaller difference is kept. decode(float* worst) returns an empty tensor when it fails.
++struct NmTileCheck {
++    float worst = 0.f;  // of what was kept, all pieces of a clip
++    int pieces = 0, again = 0, mended = 0;
++    float before = 0.f;  // the worst that was seen at all
++
++    template <typename T, typename F>
++    T run(float limit, F&& decode) {
++        float one = 0.f;
++        T out     = decode(&one);
++        ++pieces;
++        before = one > before ? one : before;
++        if (!out.empty() && one > limit) {
++            ++again;
++            float two   = 0.f;
++            T second    = decode(&two);
++            bool differ = !second.empty() && second.numel() == out.numel();
++            if (differ) {
++                differ = false;
++                for (int64_t i = 0; i < out.numel() && !differ; ++i) {
++                    differ = !(out.data()[i] == second.data()[i]);
++                }
++            }
++            if (differ && two < one) {
++                ++mended;
++                out = std::move(second);
++                one = two;
++            }
++        }
++        worst = one > worst ? one : worst;
++        return out;
++    }
++};
+ 
+ #endif  // __SD_RUNTIME_TILING_H__

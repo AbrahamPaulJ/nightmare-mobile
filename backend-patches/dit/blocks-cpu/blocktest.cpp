@@ -1,6 +1,6 @@
 // The fused blocks of FLUX.2 (163, 165), Z-Image (164), Anima (127, 129, 135) and Krea 2 (154) without a phone, as moss-cpu does MOSS's: the block
 // as sd.cpp builds it for a backend that takes MUL_MAT_EX by the NPU's rules, computed on the CPU, fused and from separate ops.
-//   blocktest <flux1s: single|fluxd: double|yak: single, FIBO's order|zimage|anima|krea> <q4_0|q8_0|fp8|fp8row> <n_lora 0..4> <keys: all|attn|ffn> <out.bin>
+//   blocktest <flux1s: single|fluxd: double|yak: single, FIBO's order|zimage|zimagem: with its modulation|anima|krea> <q4_0|q8_0|fp8|fp8row> <n_lora 0..4> <keys: all|attn|ffn> <out.bin>
 // keys: which layers the LoRAs train. Same output line, DUMP and BAD as mosstest.cpp; BAD=gate|vscale break the ops MOSS has not.
 #define main moss_main
 #include "../moss-cpu/mosstest.cpp"
@@ -33,6 +33,7 @@ int main(int argc, char** argv) {
         if (fam == "flux1s" || fam == "yak") return fs = std::make_shared<Flux::SingleStreamBlock>(DIM, DIM / HD, 2.f, 0, 0.f, false, true, false, fam == "yak", fam != "yak");
         if (fam == "fluxd") return fd = std::make_shared<Flux::DoubleStreamBlock>(DIM, DIM / HD, 2.f, 0, false, false, true, false, false, true);
         if (fam == "zimage") { version = VERSION_Z_IMAGE; return z = std::make_shared<ZImage::JointTransformerBlock>(0, DIM, HD, DIM / HD, DIM / HD, 256, 2.f, 1e-5f, true, false); }
+        if (fam == "zimagem") { version = VERSION_Z_IMAGE; return z = std::make_shared<ZImage::JointTransformerBlock>(0, DIM, HD, DIM / HD, DIM / HD, 256, 2.f, 1e-5f, true, true); }
         if (fam == "anima") { version = VERSION_ANIMA; return a = std::make_shared<Anima::TransformerBlock>(DIM, CTX, DIM / HD, HD, 2, 64); }
         GGML_ASSERT(fam == "krea"); version = VERSION_KREA2;
         Krea2::Krea2Config cfg; cfg.features = DIM; cfg.heads = DIM / HD; cfg.kv_heads = 1; cfg.mlp_multiplier = 3;
@@ -44,7 +45,7 @@ int main(int argc, char** argv) {
     auto shape = make(); shape->init(probe, {}, pre); shape->get_param_tensors(params, pre);
     for (auto& [n, t] : params) {
         if (!ends(n, ".weight") || ggml_n_dims(t) != 2 || t->ne[0] % 32 || t->ne[1] % 32) continue;
-        if (contains(n, "adaln_modulation")) continue;  // one row in: never the fused op
+        if (contains(n, "adaln_modulation") || contains(n, "adaLN_modulation")) continue;  // one row in: never the fused op
         lin.push_back({n.substr(0, n.size() - 7), {(int)t->ne[0], (int)t->ne[1]}});
         TensorStorage s; s.name = n; s.type = wt; s.n_dims = 2; s.ne[0] = t->ne[0]; s.ne[1] = t->ne[1]; map[n] = s;
         if (fp8) { TensorStorage q; q.name = n + "_scale"; q.type = GGML_TYPE_F32; q.n_dims = 1; q.ne[0] = rowscale ? t->ne[1] : 1; map[q.name] = q; }
@@ -88,7 +89,8 @@ int main(int argc, char** argv) {
     auto mod = [&]() { return Flux::ModulationOut(input({DIM, 1}, 0.3f), input({DIM, 1}, 0.3f), input({DIM, 1}, 0.3f)); };
     if (fs) y = fs->forward(&ctx, x, nullptr, rope(M), nullptr, {mod()});
     if (fd) { auto r = fd->forward(&ctx, x, input({DIM, TXT, 1}, 1.f), nullptr, rope(M + TXT), nullptr, {mod(), mod()}, {mod(), mod()}); y = ggml_concat(c, r.first, r.second, 1); }
-    if (z) y = z->forward(&ctx, x, rope(M));
+    if (z && fam == "zimage") y = z->forward(&ctx, x, rope(M));
+    if (z && fam == "zimagem") y = z->forward(&ctx, x, rope(M), nullptr, input({std::min(DIM, ZImage::ADALN_EMBED_DIM), 1}, 0.3f), ggml_ext_zeros(c, DIM, 1, 1, 1));
     if (a) y = a->forward(&ctx, x, input({CTX, TXT, 1}, 1.f), input({DIM, 1}, 0.3f), input({3 * DIM, 1}, 0.3f), rope(M));
     if (k) y = k->forward(&ctx, x, input({6 * DIM, 1}, 0.3f), rope(M));
     if (!ggml_is_contiguous(y)) y = ggml_cont(c, y);

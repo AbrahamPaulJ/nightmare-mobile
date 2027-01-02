@@ -1,0 +1,177 @@
+diff --git a/src/pipeline/decode_check.hpp b/src/pipeline/decode_check.hpp
+index de6cd96..b222625 100644
+--- a/src/pipeline/decode_check.hpp
++++ b/src/pipeline/decode_check.hpp
+@@ -244,4 +244,121 @@ private:
+     }
+ };
+ 
++// nightmare (dit/341): GitHub #260, single coloured squares of 8x8 pixels in a decode: too small and too calm for the static check, and nothing in the
++// picture alone tells them from a picture. A clean decode gives the same bytes every time, so two decodes are compared bit by bit, in blocks of 8x8 over
++// all colour planes, and where they differ a third one is the judge: what two of three agree on is taken. Where all three differ the first is kept.
++struct NmDecodeVote {
++    static const int64_t B = 8;
++    enum : char { AGREE = 0, OPEN = 1, FIRST_WRONG = 2, SECOND_WRONG = 3, UNDECIDED = 4 };
++    int64_t W, H, P, bw, bh;
++    std::vector<char> state;  // of each block
++    size_t count[5] = {0, 0, 0, 0, 0};
++
++    NmDecodeVote(int64_t W, int64_t H, int64_t P)
++        : W(W), H(H), P(P), bw((W + B - 1) / B), bh((H + B - 1) / B), state((size_t)(bw * bh), AGREE) {}
++
++    template <typename F>
++    void rows(int64_t i, F&& f) const {  // every row of block i, in every plane: where it starts and how many values
++        const int64_t x = i % bw * B, y0 = i / bw * B, n = x + B < W ? B : W - x;
++        for (int64_t p = 0; p < P; ++p) {
++            for (int64_t y = y0; y < H && y < y0 + B; ++y) {
++                f((p * H + y) * W + x, (size_t)n);
++            }
++        }
++    }
++
++    bool same(const float* a, const float* b, int64_t i) const {
++        bool ok = true;
++        rows(i, [&](int64_t at, size_t n) { ok = ok && memcmp(a + at, b + at, n * sizeof(float)) == 0; });
++        return ok;
++    }
++
++    void recount() {
++        for (auto& c : count) {
++            c = 0;
++        }
++        for (char s : state) {
++            ++count[(int)s];
++        }
++    }
++
++    // returns how many blocks differ
++    size_t compare(const float* a, const float* b) {
++        for (int64_t i = 0; i < bw * bh; ++i) {
++            state[i] = same(a, b, i) ? AGREE : OPEN;
++        }
++        recount();
++        return count[OPEN];
++    }
++
++    // puts into `a` what two of the three agree on
++    void judge(float* a, const float* b, const float* c) {
++        for (int64_t i = 0; i < bw * bh; ++i) {
++            if (state[i] != OPEN) {
++                continue;
++            }
++            if (same(a, c, i)) {
++                state[i] = SECOND_WRONG;
++            } else if (same(b, c, i)) {
++                state[i] = FIRST_WRONG;
++                rows(i, [&](int64_t at, size_t n) { memcpy(a + at, b + at, n * sizeof(float)); });
++            } else {
++                state[i] = UNDECIDED;
++            }
++        }
++        recount();
++    }
++
++    struct Place {
++        int64_t x0, y0, x1, y1;  // the pixels that differ, the last one included
++        float most;              // the largest difference, of 1
++    };
++
++    // the places where a and b differ: blocks that touch are one. For the log, so before judge() writes into a.
++    std::vector<Place> places(const float* a, const float* b) const {
++        std::vector<Place> out;
++        std::vector<char> todo(state.size());
++        std::vector<int64_t> line;
++        for (size_t i = 0; i < state.size(); ++i) {
++            todo[i] = state[i] != AGREE;
++        }
++        for (int64_t i = 0; i < bw * bh; ++i) {
++            if (!todo[i]) {
++                continue;
++            }
++            Place q{W, H, -1, -1, 0.f};
++            todo[i] = 0;
++            line.push_back(i);
++            while (!line.empty()) {
++                const int64_t at = line.back(), bx = at % bw, by = at / bw;
++                line.pop_back();
++                rows(at, [&](int64_t from, size_t n) {
++                    for (size_t k = 0; k < n; ++k) {
++                        if (memcmp(a + from + k, b + from + k, sizeof(float)) == 0) {
++                            continue;
++                        }
++                        const int64_t x = (from + (int64_t)k) % W, y = (from + (int64_t)k) / W % H;
++                        q.x0 = x < q.x0 ? x : q.x0;
++                        q.x1 = x > q.x1 ? x : q.x1;
++                        q.y0 = y < q.y0 ? y : q.y0;
++                        q.y1 = y > q.y1 ? y : q.y1;
++                        const float d = std::fabs(a[from + k] - b[from + k]);
++                        q.most        = d > q.most ? d : q.most;
++                    }
++                });
++                for (int64_t v = by > 0 ? by - 1 : 0; v < bh && v <= by + 1; ++v) {
++                    for (int64_t u = bx > 0 ? bx - 1 : 0; u < bw && u <= bx + 1; ++u) {
++                        if (todo[v * bw + u]) {
++                            todo[v * bw + u] = 0;
++                            line.push_back(v * bw + u);
++                        }
++                    }
++                }
++            }
++            out.push_back(q);
++        }
++        return out;
++    }
++};
++
+ #endif
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index 8870f50..807ffc6 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -3108,6 +3108,46 @@ sd::Tensor<float> StableDiffusionGGML::decode_first_stage(const sd::Tensor<float
+            sd::backend_fit::prepare_vae_decode_retry_tiling(vae_tiling_params, prefer_temporal_tiling, latents.shape()[1] >= latents.shape()[0])) {
+         decoded = first_stage_model->decode(n_threads, latents, vae_tiling_params, decode_video, circular_x, circular_y);
+     }
++    // nightmare (dit/341): a picture decoded twice and compared (decode_check.hpp). NM_DECODE_TWICE: unset or 0 = off; 1 = where they differ is only said,
++    // the first is kept; 2 = a third decode judges. Before the static check, which then sees what was chosen.
++    const char* const twice_env = std::getenv("NM_DECODE_TWICE");
++    const int decode_twice      = twice_env ? atoi(twice_env) : 0;
++    if (decode_twice > 0 && !decode_video && !decoded.empty() && decoded.dim() >= 3) {
++        const int64_t H = decoded.shape()[1], W = decoded.shape()[0], planes = decoded.numel() / (W * H);
++        const char* family = model_version_to_str[version];
++        const int64_t t0   = ggml_time_ms();
++        auto more          = [&]() { return first_stage_model->decode(n_threads, latents, vae_tiling_params, false, circular_x, circular_y); };
++        const auto second  = more();
++        NmDecodeVote vote(W, H, planes);
++        if (second.empty() || second.shape() != decoded.shape()) {
++            LOG_WARN("decode twice: %s %dx%d: the second decode failed, the first is kept", family, (int)W, (int)H);
++        } else if (vote.compare(decoded.data(), second.data()) == 0) {
++            LOG_INFO("decode twice: %s %dx%d: both decodes are equal, %.1f s for the second", family, (int)W, (int)H, (ggml_time_ms() - t0) / 1000.f);
++        } else {
++            const auto places  = vote.places(decoded.data(), second.data());
++            const size_t apart = vote.count[NmDecodeVote::OPEN];
++            for (size_t i = 0; i < places.size() && i < 12; ++i) {
++                LOG_WARN("decode twice: place %d: x %d to %d, y %d to %d, up to %.0f of 255", (int)i + 1, (int)places[i].x0, (int)places[i].x1, (int)places[i].y0,
++                         (int)places[i].y1, places[i].most * 255.f);
++            }
++            if (decode_twice == 1) {
++                LOG_WARN("decode twice: %s %dx%d: the decodes DIFFER in %d blocks, %d places; the first is kept", family, (int)W, (int)H, (int)apart,
++                         (int)places.size());
++            } else {
++                const auto third = more();
++                if (third.empty() || third.shape() != decoded.shape()) {
++                    LOG_WARN("decode twice: %s %dx%d: the decodes DIFFER in %d blocks, %d places; the third failed, the first is kept", family, (int)W, (int)H,
++                             (int)apart, (int)places.size());
++                } else {
++                    vote.judge(decoded.data(), second.data(), third.data());
++                    LOG_WARN("decode twice: %s %dx%d: the decodes DIFFER in %d blocks, %d places; by the third the first was wrong in %d, the second in %d, "
++                             "all three differ in %d (the first is kept there); %.1f s more",
++                             family, (int)W, (int)H, (int)apart, (int)places.size(), (int)vote.count[NmDecodeVote::FIRST_WRONG],
++                             (int)vote.count[NmDecodeVote::SECOND_WRONG], (int)vote.count[NmDecodeVote::UNDECIDED], (ggml_time_ms() - t0) / 1000.f);
++                }
++            }
++        }
++    }
+     // nightmare (dit/159): a decode that is static (decode_check.hpp) is done once more, about 3.5 s at 1024x1024. Not a fix, a second line.
+     // NM_DECODE_RETRY=0 switches it off; =2 spoils the first decode on purpose, to see the net work.
+     static const int decode_retry = [] { const char* e = std::getenv("NM_DECODE_RETRY"); return e ? atoi(e) : 1; }();

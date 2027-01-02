@@ -1,12 +1,12 @@
-# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi114-next21, ABI 114)
+# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi114-next22, ABI 114)
 # is xororz/local-dream v3.0.0-alpha.4 with these patches applied in this order by
-# .github/workflows/dit-engine.yml (CI run 53040068455, commit cd3e4003, branch engine-next21, hexagon_tag v0.7, NDK 29.0.14206865).
+# .github/workflows/dit-engine.yml (CI run 53255972334, and 53255984618 for cores without i8mm; commit 13c3b518, branch engine-next-22, hexagon_tag v0.7, NDK 29.0.14206865).
 # Pass them as the workflow's `patch` input:
 #
 #   gh workflow run dit-engine.yml -f local_dream_ref=v3.0.0-alpha.4 -f skels="v69 v73 v75" \
 #     -f patch="$(grep -v '^#' backend-patches/dit/series | tr '\n' ' ')"
 #
-# The skels in the APK (assets/ditlibs) are v69-v81 from that run and v85 from CI 52358248830, commit 05cf8746 and an older list: without 252, 271, 273, 277, 291 and 292: its own list + 033b-hexagon-v85-skel-only.ggml.patch
+# The skels in the APK (assets/ditlibs) are v69-v81 from next21 (CI run 53040068455, commit cd3e4003) and v85 from CI 52358248830, commit 05cf8746 and an older list: without 252, 271, 273, 277, 291 and 292: its own list + 033b-hexagon-v85-skel-only.ggml.patch
 # with hexagon_tag v0.8 (Hexagon SDK 6.7) and skels "v85". They move together: an older skel does not fit a newer engine.
 # tools/fetch_prebuilt_assets.sh fetches them from the engine's release, under the name in DitEngine.SKELS_ZIP (1.6.430 and before: ditlibs.zip).
 # Skels: ditlibs-next21.zip, next18, next17, next16, next15, next14 and ditlibs-next13b.zip = ditlibs-next10.zip, file by file. ditlibs-next10.zip = v69 to v85 new (311, 302 up to v81). ditlibs-next6.zip before it = v69 to v81 new (291, 292), v85 as before: no fused product there, and the engine does not ask a v85 for one. ditlibs-next4.zip before it = v69 to v81 new (252). ditlibs-next3.zip before it = v69 to v81 new (263, 271, 273, 277), v85 as in ditlibs-no223.zip. ⚠ v85 without 271: the app sets NM_SNAPREF_MASK=1 there, or SnapRef's strength is left out. ditlibs-v73conv.zip before it: ditlibs-no223.zip with a new v73 file (263, CI 51724981907, branch engine-wan-224). ditlibs-no223.zip: all six new (213, 214, 215, 222; the v85 one has 223 in it, which no engine asks a v85 phone for); 224, 230 and 231 change the engine only. 211 changes v73 to v85 (v69 is queue201's file, byte for byte), 212 the engine only. 184 and 185 change the skels only (185: v73 and v75 alone; v85's run has no 185); 190 and 192 change the engine only.
@@ -280,3 +280,17 @@ backend-patches/dit/324-krea2-edit.sdcpp.patch
 backend-patches/dit/328-gguf-noted-shape.sdcpp.patch
 backend-patches/dit/329-wide-row-rule-switch.ggml.patch
 backend-patches/dit/330-ref-args-from-the-app.patch
+backend-patches/dit/331-hexagon-int8-chunks-by-cost.ggml.patch
+backend-patches/dit/333-cut-handoff.sdcpp.patch
+backend-patches/dit/334-hexagon-int8-tiles-once.ggml.patch
+backend-patches/dit/335-gated-residual-normed.ggml.patch
+backend-patches/dit/335-z-image-normed-residual.sdcpp.patch
+backend-patches/dit/336-hexagon-keep-q8-tiles.ggml.patch
+backend-patches/dit/337-hexagon-chunks-not-for-kept.ggml.patch
+backend-patches/dit/338-cut-spares-oldest-goes.sdcpp.patch
+backend-patches/dit/339-krea-time-once.sdcpp.patch
+backend-patches/dit/340-time-once-qwen21-wan.sdcpp.patch
+backend-patches/dit/341-decode-twice.sdcpp.patch
+backend-patches/dit/342-h3-tile-check.sdcpp.patch
+backend-patches/dit/350-gpu-steps-klein.sdcpp.patch
+backend-patches/dit/351-gpu-steps-anima.sdcpp.patch

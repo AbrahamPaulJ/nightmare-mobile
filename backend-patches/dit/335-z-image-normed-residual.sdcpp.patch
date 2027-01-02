@@ -1,0 +1,45 @@
+diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
+index 3d5c270..8bfed75 100644
+--- a/src/model/diffusion/z_image.hpp
++++ b/src/model/diffusion/z_image.hpp
+@@ -346,6 +346,23 @@ namespace ZImage {
+         return ggml_add(ctx->ggml_ctx, x, ggml_mul(ctx->ggml_ctx, x, scale));
+     }
+ 
++    // nightmare (dit/335): the norm after attention and after the feed-forward, its gate and the residual in one pass over the rows, the same bytes as the
++    // two ops. Not where the backend has no such op; off unless NM_ZIMAGE_NORMED_RESIDUAL=1.
++    __STATIC_INLINE__ ggml_tensor* normed_residual(GGMLRunnerContext* ctx, ggml_tensor* residual, ggml_tensor* x, RMSNorm& norm, ggml_tensor* gate) {
++        static const bool on = [] { const char* e = getenv("NM_ZIMAGE_NORMED_RESIDUAL"); return e != nullptr && strcmp(e, "1") == 0; }();
++        if (on && ctx->backend != nullptr && residual->type == GGML_TYPE_F32 && x->type == GGML_TYPE_F32 && gate->type == GGML_TYPE_F32 &&
++            gate->ne[0] == x->ne[0] && ggml_nelements(gate) == x->ne[0] && ggml_are_same_shape(residual, x)) {
++            auto w = norm.rope_weight(ctx);
++            if (w->type == GGML_TYPE_F32 && ggml_nelements(w) == x->ne[0]) {
++                auto out = ggml_gated_residual_normed(ctx->ggml_ctx, residual, x, gate, w, norm.epsilon());
++                if (ggml_backend_supports_op(ctx->backend, out)) {
++                    return out;
++                }
++            }
++        }
++        return Flux::gated_residual(ctx, residual, norm.forward(ctx, x), gate);
++    }
++
+     struct JointTransformerBlock : public GGMLBlock {
+     protected:
+         bool modulation;
+@@ -400,14 +417,12 @@ namespace ZImage {
+                 auto residual = x;
+                 x             = modulate(ctx, attention_norm1->forward(ctx, x), scale_msa, zero_shift);
+                 x             = attention->forward(ctx, x, pe, mask);
+-                x             = attention_norm2->forward(ctx, x);
+-                x             = Flux::gated_residual(ctx, residual, x, ggml_tanh(ctx->ggml_ctx, gate_msa));
++                x             = normed_residual(ctx, residual, x, *attention_norm2, ggml_tanh(ctx->ggml_ctx, gate_msa));
+ 
+                 residual = x;
+                 x        = modulate(ctx, ffn_norm1->forward(ctx, x), scale_mlp, zero_shift);
+                 x        = feed_forward->forward(ctx, x);
+-                x        = ffn_norm2->forward(ctx, x);
+-                x        = Flux::gated_residual(ctx, residual, x, ggml_tanh(ctx->ggml_ctx, gate_mlp));
++                x        = normed_residual(ctx, residual, x, *ffn_norm2, ggml_tanh(ctx->ggml_ctx, gate_mlp));
+             } else {
+                 GGML_ASSERT(adaln_input == nullptr);
+ 

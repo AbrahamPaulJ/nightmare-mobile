@@ -243,7 +243,10 @@ object DitEngine {
     // `GGML_HEXAGON_HMX_I8ONLY` are set: the 8s Gen 3 / 8s Gen 4 route ([BackendProcess.hmxEnv]). CI 49223728850, branch
     // `dit-115-w8a8`, byte-identical to the S25 A/B kit, where with both unset MOSS and Anima rendered the anima113
     // pictures byte for byte (`docs/ENGINE-PERF.md` §5a). ABI 111; skels v69-v81 rebuilt (`../LocalDream/dit-engine-i8hmx115`).
-    // ⭐ Current: next21, all three from one commit (cd3e4003) = next19 + `dit/324` and `330` (the Krea 2 edit LoRAs: the photo as they were trained on it; preset and boost come from the app,
+    // ⭐ Current: the NPU engine is next22 (13c3b518) = next21 + `331`, `333` to `342` (INT8 products in chunks by their cost, asked for per model; work done once a picture or a step; checks of a decode) and `350`, `351`: a phone's GPU may work out the steps of Klein and Anima in a program beside the engine
+    // ([GpuSteps]), inert without `NM_GPU_STEPS`. The libraries are next21's. S25, 2027-01-02, that name unset: all seven check pictures are next21's, byte for byte. It is built twice, the second time for
+    // cores without i8mm ([NPU_V82_URL]). ⚠ The two GPU engines stay next21: they know nothing of [GpuSteps].
+    // Before it: next21, all three from one commit (cd3e4003) = next19 + `dit/324` and `330` (the Krea 2 edit LoRAs: the photo as they were trained on it; preset and boost come from the app,
     // [BackendProcess.refArgs]), `326` (Anima works the prompt out once a picture, the same bytes), `328` (a GGUF's noted shapes, #242), `329` (the switch of [LoraRowRule]), and `254` and `327`, both off and asked
     // for by nobody. The libraries are next18's, byte for byte, under a new archive name. S25, 2027-01-01, NPU engine: Anima Turbo 1.1 at 1024² and MOSS at 512² draw the picture of next17 and next18 byte for byte, Klein 4B
     // at 768² next16's; Krea 2 with both edit LoRAs at 768², and 2048² without a photo. ⚠ Not run on it: Z-Image, Qwen Image, Wan, FLUX.3, Ideogram, a file for `328`. ⚠ The v82 engine: not run on a phone.
@@ -336,7 +339,7 @@ object DitEngine {
     // wrapper only: the skels are 1.6.431's, byte for byte. CI 50613999498, branch `dit-190-snapref`; GPU 50614011240 and
     // 50614021137 (v82), branch `dit-190-gpu`. ABI 111.
     private const val NPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi114-next21/dit-engine-abi114-next21.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi114-next22/dit-engine-abi114-next22.zip"
 
     /**
      * ⭐⭐ The Hexagon skels that go with [NPU_URL] and both GPU engines, by sha256: the files `assets/ditlibs` must hold. A dev or
@@ -381,10 +384,21 @@ object DitEngine {
     private const val GPU_V82_SHA256 = "a5739ca736d8a5a0ac0d12d43c8ec478a4ba460150b6593d41c82c6a9a8d36c5"
 
     /**
+     * ⭐ The same engine without OpenCL for cores without i8mm, for [GpuSteps]: the program beside it opens the driver itself, under each of its three names, so
+     * the engine must also start where there is no `libOpenCL.so`, which [GPU_V82_URL] needs. ⚠ It moves with [NPU_URL].
+     */
+    private const val NPU_V82_URL =
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi114-next22/dit-engine-abi114-next22-cpu-v82.zip"
+    private const val NPU_V82_BYTES = 23_668_362L
+    private const val NPU_V82_FILE_BYTES = 56_911_264L
+    private const val NPU_V82_SHA256 = "7e9bb64115a7207c6f87bf1ed6c8b44fe9bebff996de2f8417f0171811e2dfb6"
+
+    /**
      * ⭐ Which of the two this phone runs: the GPU's wherever [DitGpu.wanted], and on every phone without i8mm: the NPU's is built with it alone, so
      * a chip the app does not know, whose DiT is not sent to the GPU, got an engine that dies at its first product.
+     * ⚠ Never where [GpuSteps] is asked: the GPU engines lack its patches, and their own route is the processor there ([DitGpu.offSnapdragon]).
      */
-    private val gpu: Boolean get() = DitGpu.wanted() || !CpuFeatures.hasI8mm
+    private val gpu: Boolean get() = !GpuSteps.here() && (DitGpu.wanted() || !CpuFeatures.hasI8mm)
 
     /** ⭐ …and of the GPU's two, the ARMv8.2 build on cores without i8mm. Every phone with an NPU engine has them. */
     private val v82: Boolean get() = !CpuFeatures.hasI8mm
@@ -392,9 +406,9 @@ object DitEngine {
     /**
      * ⭐ Whether any engine we build runs on this phone's cores: the ARMv8.2 one still needs dotprod, fp16 and atomics on every core
      * ([CpuFeatures.runsV82]), which a Cortex-A73 or A53 has not; its first product there would be a SIGILL.
-     * ⚠ And the phone's OpenCL driver: that build is the GPU one, which links it and would not load without ([DitGpu.hasOpenCl]).
+     * ⚠ And the phone's OpenCL driver, where that build is the GPU one, which links it and would not load without ([DitGpu.hasOpenCl]); [NPU_V82_URL] does not.
      */
-    val startsHere: Boolean get() = CpuFeatures.hasI8mm || CpuFeatures.runsV82 && DitGpu.hasOpenCl
+    val startsHere: Boolean get() = CpuFeatures.hasI8mm || CpuFeatures.runsV82 && (DitGpu.hasOpenCl || GpuSteps.here())
 
     /** Said after the name of the model or engine that was asked for. */
     internal const val OLD_CORES = "does not run on this phone: the image engine needs newer processor cores"
@@ -409,7 +423,7 @@ object DitEngine {
     /** ⭐ [pin] of the NPU engine, whichever of the three runs now. */
     val npuPin: String get() = NPU_URL.substringAfterLast('/').removeSuffix(".zip")
 
-    val URL: String get() = if (v82) GPU_V82_URL else if (gpu) GPU_URL else NPU_URL
+    val URL: String get() = current().url
 
     /**
      * ⚠⚠ All three pinned engines (NPU, GPU, GPU v82) have `dit/316`, Ideogram 4.6. Set to true ONLY in the commit that pins all three under
@@ -456,6 +470,7 @@ object DitEngine {
     }
 
     internal fun current(): Variant = when {
+        v82 && !gpu -> Variant(NPU_V82_URL, NPU_V82_BYTES, NPU_V82_FILE_BYTES, NPU_V82_SHA256)
         v82 -> Variant(GPU_V82_URL, GPU_V82_BYTES, GPU_V82_FILE_BYTES, GPU_V82_SHA256)
         gpu -> Variant(GPU_URL, GPU_BYTES, GPU_FILE_BYTES, GPU_SHA256)
         else -> Variant(NPU_URL, NPU_BYTES, NPU_FILE_BYTES, NPU_SHA256)
@@ -463,13 +478,13 @@ object DitEngine {
 
     /** ⚠ The ARCHIVE's size, measured off the file that was uploaded. */
     val BYTES: Long get() = current().bytes
-    private const val NPU_BYTES = 23_644_243L
-    private const val NPU_SHA256 = "cdcb58b41ae99cd8a7898d7a1846791dff342439e526143c7ea70743cbeedd7a"
+    private const val NPU_BYTES = 23_668_778L
+    private const val NPU_SHA256 = "c6f8d2c265cb7d46353e8f158a284b0033efbe46d4fa633340dbcc62ebedf076"
 
     /** The unpacked `.so`, checked after extraction. */
     /** ⚠ Public so a test can build an engine fixture without the network. */
-    val FILE_BYTES: Long get() = if (v82) GPU_V82_FILE_BYTES else if (gpu) GPU_FILE_BYTES else NPU_FILE_BYTES
-    private const val NPU_FILE_BYTES = 56_859_640L
+    val FILE_BYTES: Long get() = current().fileBytes
+    private const val NPU_FILE_BYTES = 56_913_376L
 
     /**
      * ⭐ The GPU variant: CI 41781422175 (branch `gpu-110`), the NPU list + 067 + 080 + 081 + `085`, `opencl=true`.
@@ -530,8 +545,11 @@ object DitEngine {
         return liveIsWanted(context)
     }
 
+    /** ⭐ Whether [DitGpu]'s small decoders come with the engine: with a GPU one, and off a Snapdragon, where NitroFusion 2 draws on the processor with its own. */
+    private val taes: Boolean get() = gpu || GpuSteps.here()
+
     private fun liveIsWanted(context: Context): Boolean =
-        file(context).length() == FILE_BYTES && installedUrl(context) == URL && (!gpu || DitGpu.taesPresent(context))
+        file(context).length() == FILE_BYTES && installedUrl(context) == URL && (!taes || DitGpu.taesPresent(context))
 
     fun bytesOnDisk(context: Context): Long = file(context).length()
 
@@ -568,13 +586,13 @@ object DitEngine {
         pruneSpares(context)
         // ⭐ The GPU switch flipped back: the wanted variant is a spare beside the live one, two renames away.
         if (restoreSpare(context)) {
-            if (gpu && !DitGpu.taesPresent(context)) DitGpu.installTaes(context, onProgress, isCancelled)
+            if (taes && !DitGpu.taesPresent(context)) DitGpu.installTaes(context, onProgress, isCancelled)
             refresh(context)
             Log.i(TAG, "$LABEL: switched to the kept ${variantOf(URL)} engine, nothing downloaded")
             return@synchronized
         }
         // ⚠ The engine right and only a tiny decoder missing: fetch that, not the 23 MB again.
-        if (gpu && file(context).length() == FILE_BYTES && installedUrl(context) == URL) {
+        if (taes && file(context).length() == FILE_BYTES && installedUrl(context) == URL) {
             DitGpu.installTaes(context, onProgress, isCancelled)
             refresh(context)
             return@synchronized
@@ -635,7 +653,7 @@ object DitEngine {
         partOf.delete()
         // ⭐ The GPU variant's tiny decoders come with it (~20 MB), so a model on the GPU never launches without one.
         // ⚠ The variant this install fetched, not the live switch: a flip during the download would skip them or fetch them for nothing.
-        if (v.url != NPU_URL) DitGpu.installTaes(context, onProgress, isCancelled)
+        if (v.url != NPU_URL || taes) DitGpu.installTaes(context, onProgress, isCancelled)
         // ⭐ Anima's and Z-Image's tiny decoders on the INT8-only chips. ⚠ The engine is in and works without it, so a failed fetch is only logged.
         if (DeviceProbe.caps().ditI8Hmx) {
             runCatching { DitGpu.installInt8Tae(context, onProgress, isCancelled) }.onFailure { Log.w(TAG, "tiny decoders: ${it.message}; Anima and Z-Image decode on the CPU without them") }

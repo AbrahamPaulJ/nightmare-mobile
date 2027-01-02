@@ -50,6 +50,10 @@ struct Weight {  // loaded once: gone with its buffer, as a piece of the model i
         extra->flags = GGML_HEXAGON_TENSOR_REPACK;
         t.extra = extra;
     }
+    Weight(int64_t k, int64_t n, const char * name) : Weight(k, n) {  // dit/336
+        t.type = GGML_TYPE_Q8_0; t.nb[0] = 34; t.nb[1] = k / 32 * 34; t.nb[2] = t.nb[3] = t.nb[1] * n;
+        snprintf(t.name, sizeof t.name, "%s", name);
+    }
     ~Weight() { delete extra; }
 };
 static ggml_tensor rows_of(int64_t k, int64_t m) {
@@ -137,6 +141,39 @@ int main() {
     fresh();
     nm_keep_allowed = false;
     { Weight w(3072, 9216); is("a LoRA merged into the weights (GGML_HEXAGON_W8A8_STORE=0): nothing is stored", use(w, 4608) == 0 && w.extra->kept.empty()); }
+    fresh();
+    const std::string b = "model.diffusion_model.net.blocks.3.";
+    { Weight w(2048, 8192, (b + "mlp.layer1.weight").c_str()); is("Q8_0: nothing is kept unless GGML_HEXAGON_W8A8_KEEP=2", use(w, 4608) == 0 && w.extra->kept.empty() && ggml_hexagon_keep_tail_size(&w.t) == 0); }
+    opt_w8a8_keep = 2;
+    for (const char * s1 : {"mlp.layer1.weight", "self_attn.q_proj.weight", "cross_attn.q_proj.weight", "cross_attn.output_proj.weight"}) {
+        Weight w(2048, 2048, (b + s1).c_str());
+        snprintf(s, sizeof s, "Q8_0, kept: %s is stored, then fetched, its room 1 in 109", s1);
+        is(s, use(w, 4096) == HTP_MM_W8A8_KEEP_STORE && use(w, 4096) == HTP_MM_W8A8_KEEP_FETCH && ggml_hexagon_keep_tail_size(&w.t) == 2048 / 32 * 640);
+    }
+    for (const std::string & s1 : {b + "cross_attn.k_proj.weight", b + "cross_attn.v_proj.weight", std::string("model.diffusion_model.net.llm_adapter.blocks.0.self_attn.q_proj.weight"),
+                                   std::string("model.diffusion_model.net.t_embedder.1.linear_1.weight"), std::string("text_encoders.llm.model.layers.0.mlp.up_proj.weight")}) {
+        Weight w(2048, 2048, s1.c_str());
+        snprintf(s, sizeof s, "Q8_0, read by text: %s stays as it was", s1.c_str());
+        is(s, use(w, 512) == 0 && w.extra->kept.empty());
+    }
+    { Weight w(16384, 6144, "model.diffusion_model.blocks.3.mlp.down.weight"); is("Q8_0, 65,536 bytes a row (HVX below v75 with a LoRA): stays as it was", use(w, 4096) == 0 && w.extra->kept.empty()); }
+    opt_w8a8_keep = 1;
+#ifdef HAS_KEEPS  // dit/337: whose chunks does dit/331 leave alone?
+    {
+        Weight f(3072, 9216), q(2048, 8192, "model.diffusion_model.blocks.3.mlp.layer1.weight"), text(2048, 8192, "model.diffusion_model.blocks.3.cross_attn.k_proj.weight");
+        ggml_tensor rows = f.t; rows.view_src = &f.t; rows.ne[1] = 4608;
+        is("an fp8 weight and rows of it are kept", ggml_hexagon_keeps(&f.t) && ggml_hexagon_keeps(&rows));
+        is("a Q8_0 weight is not, KEEP=1", !ggml_hexagon_keeps(&q.t));
+        opt_w8a8_keep = 2;
+        is("a Q8_0 weight of a block is, KEEP=2; one the text passes is not", ggml_hexagon_keeps(&q.t) && !ggml_hexagon_keeps(&text.t));
+        opt_w8a8_keep = 0;
+        is("none is, KEEP=0", !ggml_hexagon_keeps(&f.t) && !ggml_hexagon_keeps(&q.t));
+        opt_w8a8_keep = 1;
+    }
+#else
+    is("dit/337's rule is there", false);
+#endif
+
     fresh();
     opt_w8a8_keep = 0;
     { Weight w(3072, 9216); is("GGML_HEXAGON_W8A8_KEEP=0: nothing is stored", use(w, 4608) == 0 && w.extra->kept.empty()); }

@@ -30,3 +30,17 @@
 311-hmx-queue-drain DSP only
 312-anima-lllite the GPU engines come later: not timed there yet
 312b-anima-lllite-abi114 its interface: the backend asks the GPU engine for 112
+331-hexagon-int8-chunks-by-cost NPU only
+333-cut-handoff not timed on a GPU yet
+334-hexagon-int8-tiles-once NPU only
+335-gated-residual-normed NPU only
+335-z-image-normed-residual NPU only
+336-hexagon-keep-q8-tiles NPU only
+337-hexagon-chunks-not-for-kept NPU only
+338-cut-spares-oldest-goes not timed on a GPU yet
+339-krea-time-once not timed on a GPU yet
+340-time-once-qwen21-wan not timed on a GPU yet
+341-decode-twice the faults it looks for are seen on the NPU only
+342-h3-tile-check the same
+350-gpu-steps-klein for phones that load the NPU list's engine on the processor
+351-gpu-steps-anima the same

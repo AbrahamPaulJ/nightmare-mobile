@@ -144,6 +144,7 @@ static bool is_slice(const ggml_tensor* t) {
 static bool supports(ggml_backend_dev_t, const ggml_tensor* op) {
     if (op->op != GGML_OP_MUL_MAT_EX) {
         if (op->op == GGML_OP_MUL_MAT && op->src[0]->type == GGML_TYPE_F8_E4M3) return true;  // as the NPU's, v79
+        if (op->op == GGML_OP_GATED_RESIDUAL) return op->type == GGML_TYPE_F32;  // dit/335's with a norm too, as the NPU's
         return ggml_backend_dev_supports_op(cpu_dev, op);
     }
     if (getenv("NO_EX")) return false;  // an engine below v75
