@@ -14,6 +14,7 @@ H=$(cd "$(dirname "$0")" && pwd); B=$(mktemp -d); S="$1/src/ggml-hexagon"; tr -d
 cp "$H/t.cpp" $B; ${CXX:-g++} -std=c++17 -O1 -w -fpermissive -I$B -I"$1/include" -I"$S" -I"$S/htp" $B/t.cpp ${CFLAGS_EXTRA:-} -o $B/t || exit 3
 [ -z "$SYNTAX_ONLY" ] || exit 0
 if grep -q '^static bool ggml_hexagon_keeps(' $B/h.cpp; then  # dit/337: both solvers' callers ask the rule, none asks 331's choice past it
+  grep -q 'HEADS_ROWNORM || r_tot ? htp_mm_w8a8_choice{ 0, 0 }' $B/h.cpp || { echo "FAIL a product with a LoRA takes 331's chunks: other bytes on the S25"; exit 1; }
   [ "$(grep -c 'solve_by(.*nm_w8a8_choice_for(src0)\|: nm_w8a8_choice_for(w),' $B/h.cpp)" = 2 ] && [ "$(grep -c 'solve_by(.*nm_w8a8_choice()\|: nm_w8a8_choice(),' $B/h.cpp)" = 0 ] ||
     { echo "FAIL a product chooses its chunks without dit/337's rule"; exit 1; }
 fi

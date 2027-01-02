@@ -42,7 +42,7 @@ index 30e0761..d966b48 100644
      const bool i8 = opt_w8a8 != 0 && ggml_hexagon_mul_mat_w8a8_shape_ok(w, x) &&
                      htp_mm_ex_i8_solve_by(k, r_tot, n, unit, m, sess->n_threads, ats, sess->vtcm_size,
 -                                          act == GGML_MUL_MAT_EX_HEADS_ROWNORM ? htp_mm_w8a8_choice{ 0, 0 } : nm_w8a8_choice(),  // dit/252 sums a row chunk by chunk: other chunks, other rounding
-+                                          act == GGML_MUL_MAT_EX_HEADS_ROWNORM ? htp_mm_w8a8_choice{ 0, 0 } : nm_w8a8_choice_for(w),  // dit/252 sums a row chunk by chunk: other chunks, other rounding
++                                          act == GGML_MUL_MAT_EX_HEADS_ROWNORM || r_tot ? htp_mm_w8a8_choice{ 0, 0 } : nm_w8a8_choice_for(w),  // dit/252 sums a row chunk by chunk, and with a LoRA (r_tot) other batches gave other bytes on the S25: both keep the rule as it was
                                            &mc, &nc, &vtcm_size);
      if (i8) {
          act_threads = (int) sess->n_threads;
