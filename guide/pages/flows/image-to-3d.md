@@ -26,6 +26,9 @@ description: "Make a 3D model (a GLB file) from one picture on the phone with TR
 
 ## Pictures of the other sides
 
+- **A picture of the back helps most.** One figure was made with ten seeds on a computer's graphics card. From one picture 5 of the 10
+  came out right; the others were far too small, turned round or had loose pieces behind them. With the back added all ten had their
+  full size and stood the right way round, and 7 of the 10 came out right. If yours does not, run it again with another seed.
 - Use the **same thing in the same pose**, from its left, its right or its back. Less has to be made up that way.
 - In the **Left** picture a figure looks to the left, in the **Right** picture to the right.
 - **Each picture adds about 2.5 minutes** on a Galaxy S25 Ultra (8 Elite).
