@@ -263,7 +263,7 @@ class BigOnOneSessionTest {
         assertFalse("an answer ends it", marks.contains("one_no_step:$key"))
     }
 
-    /** ⭐ It loads on two sessions and cannot run a graph there: passed over for a day, not loaded anew at every tap. */
+    /** ⭐ It loads on two sessions and cannot run a graph there, in a new process either: passed over for a day, not loaded anew at every tap. One hiccup is no mark. */
     @Test
     fun aModelThatLoadsAndCannotRunIsPassedOverToo() {
         DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 15L shl 30))
@@ -271,8 +271,16 @@ class BigOnOneSessionTest {
             marks.edit().clear().commit()
             phone { error(words) }
             assertTrue(words, enhance().exceptionOrNull() is VisionDescriber.DidNotLoad)
-            assertEquals(words, listOf(VisionDescriber.TWO_SESSIONS), tries.map { it.devices })
+            val two = List(2) { VisionDescriber.TWO_SESSIONS }
+            assertEquals(words, two, tries.map { it.devices })
+            assertEquals(words, listOf(null, R.string.prompt_again), tries.map { it.said })
             assertNull(words, vd.source(app, picture = false))
+            marks.edit().clear().commit()
+            phone { if (tries.size == 1) error(words) else "A cat." }
+            assertEquals(words, "A cat.", enhance().getOrThrow())
+            assertEquals(words, two, tries.map { it.devices })
+            assertEquals("nothing is kept of it", emptySet<String>(), marks.all.keys)
+            assertEquals(words, PromptSources.Kind.QWEN3_8B, vd.source(app, picture = false)?.kind)
         }
     }
 

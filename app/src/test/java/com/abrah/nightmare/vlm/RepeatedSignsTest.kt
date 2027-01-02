@@ -378,6 +378,37 @@ class RepeatedSignsTest {
         assertEquals(PromptSources.Kind.QWEN3_8B, vd.source(app, picture = false)?.kind)
     }
 
+    /** ⚠ A question still waiting when the app ends the process hears that, and not that somebody cancelled it: it is asked again. */
+    @Test
+    fun aQuestionWaitingAtTheEndOfTheProcessHearsWhy() {
+        val service = android.os.Messenger(Robolectric.buildService(VlmService::class.java).create().get().onBind(null))
+        val go = CountDownLatch(1)
+        val begun = CountDownLatch(1)
+        VlmService.standIn = { _, _ -> begun.countDown(); go.await(10, TimeUnit.SECONDS); good }
+        val heard = java.util.concurrent.LinkedBlockingQueue<String>()
+        val thread = android.os.HandlerThread("heard").apply { start() }
+        val reply = android.os.Messenger(object : android.os.Handler(thread.looper) {
+            override fun handleMessage(msg: android.os.Message) {
+                if (msg.what == VlmService.MSG_FAIL || msg.what == VlmService.MSG_DONE) heard += msg.data.getString(VlmService.K_TEXT)!!
+            }
+        })
+        fun send(what: Int, n: Int) = service.send(android.os.Message.obtain(null, what).apply { data = Bundle().apply { putInt(VlmService.K_ASK, n) }; replyTo = reply })
+        try {
+            send(VlmService.MSG_DESCRIBE, 1)
+            assertTrue(begun.await(10, TimeUnit.SECONDS))
+            send(VlmService.MSG_DESCRIBE, 2)
+            send(VlmService.MSG_EXIT, 0)
+            // The exit has been read before the first is through.
+            Thread.sleep(300)
+            go.countDown()
+            assertEquals(good, heard.poll(10, TimeUnit.SECONDS))
+            assertEquals(VlmService.CLOSED, heard.poll(10, TimeUnit.SECONDS))
+        } finally {
+            go.countDown()
+            thread.quitSafely()
+        }
+    }
+
     /** ⚠ Asked for, or a damaged file: the words come, and no route is blamed. */
     @Test
     fun theSameSignsEverywhereAreTheAnswer() {

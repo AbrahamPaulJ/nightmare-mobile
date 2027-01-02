@@ -110,7 +110,7 @@ object VisionDescriber : DescribeModel {
      * ⭐ [less]: one session with fewer layers there ([PromptSources.npuLayers]), the smaller context where the question fits it, and the
      * CPU's part out of the NPU's reach ([VlmService.K_HOSTBUF_OFF]).
      * ⭐ [lowMap]: v81 and newer only, the weights mapped as on the older chips ([VlmService.K_LOW_MAP]).
-     * [again]: after [RepeatedSigns], in a new process.
+     * [again]: the same once more, in a new process.
      */
     internal data class Route(
         val devices: String, val visionNpu: Boolean, val matrixOff: Boolean = false, val less: Boolean = false, val lowMap: Boolean = false,
@@ -139,6 +139,7 @@ object VisionDescriber : DescribeModel {
      *   [Route.lowMap]. ⚠ Read in that phone's log and the engine's source, not run on a v81 phone.
      * ⭐ TG-100 (an 8 Gen 3): an NPU that wrote [RepeatedSigns]: the same route once more in a new process, for a fault that comes now and then; then
      *   without the matrix unit; then the CPU (⚠ not an 8B or 9B, minutes there). Null = the last route: what it writes is the answer.
+     * ⭐ A big model on two sessions that loaded and then [cannotRun]: once more in a new process, as it can be a moment's hiccup.
      */
     internal fun nextRoute(
         route: Route, error: String?, picture: Boolean, fileOk: Boolean, pinned: Boolean, big: Boolean = false, crashed: Boolean = false, fell: Boolean = false,
@@ -154,6 +155,7 @@ object VisionDescriber : DescribeModel {
             "HTP0" -> route.copy(less = true, visionNpu = false)
             else -> null
         }
+        big && route.devices == TWO_SESSIONS && !route.again && fileOk && !pinned && cannotRun(error) -> route.copy(again = true)
         error.startsWith(REPEATED_SIGNS) -> when {
             pinned || !fileOk || route.devices == "none" -> null
             !route.again -> route.copy(again = true)
@@ -824,7 +826,7 @@ object VisionDescriber : DescribeModel {
                     // call passes over it ([PromptSources.usable]) instead of trying it again or walking it down to the CPU.
                     // ⚠ One that ended before the question's turn says nothing about the model.
                     // ⚠ Nor does one after signs: it had loaded and written here a moment ago.
-                    if ((e as? VlmEnded)?.taken != false && !wroteSigns && remembersBigFailure(msg, big, route.copy(lowMap = first.lowMap) == first || route.devices == "none", fileOk, pinned)) {
+                    if ((e as? VlmEnded)?.taken != false && !wroteSigns && remembersBigFailure(msg, big, route.copy(lowMap = first.lowMap, again = false) == first || route.devices == "none", fileOk, pinned)) {
                         settings.edit().putString(noKey, stepAfter(ctx, STEP_NO, stepAt(ctx, noKey), e is VlmEnded).toString()).apply()
                         throw log.onto(DidNotLoad(source.kind, msg, e))
                     }
@@ -844,6 +846,7 @@ object VisionDescriber : DescribeModel {
                 when {
                     mapOnly -> mapRefusedNow = true
                     signs -> if (next.devices == "none") signsTo = STEP_CPU else if (next.matrixOff != route.matrixOff) signsTo = STEP_NO_UNIT
+                    next == route.copy(again = true) -> Unit
                     next == route.copy(visionNpu = false) -> readOnCpu = true
                     next.less -> step = STEP_LESS
                     big || route.less -> step = STEP_CPU
@@ -864,7 +867,7 @@ object VisionDescriber : DescribeModel {
                     waitForEnding(ctx)
                     if (asks.isCancelled(n)) throw java.util.concurrent.CancellationException("cancelled")
                 } else if (processes(ctx).isNotEmpty()) endProcess(ctx)
-                if (signs || next.less != route.less) { loaded = null; roomAgain(); ctxTokens = tokensOn(next) }
+                if (signs || next.again != route.again || next.less != route.less) { loaded = null; roomAgain(); ctxTokens = tokensOn(next) }
                 route = next
             }
         } } finally { if (asks.shows(n) || n > 0 && asks.isCancelled(n)) again.value = null }
@@ -898,12 +901,12 @@ object VisionDescriber : DescribeModel {
      * passes over it. Not only the engine's own refusal: on a 12 GB phone the likelier end of a 5 GB model is the
      * low-memory killer taking the `:vlm` process ([PROCESS_ENDED]), or no memory left for the context ([CONTEXT_FAILED]).
      * Without them every Enhance tap loaded the 9B again and was killed again. ⭐ And one that loads and then
-     * cannot read the prompt or write its first word; after a word it does run here. All these only on the [firstRoute]; never
+     * cannot read the prompt or write its first word ([cannotRun]), twice ([nextRoute]). All these only on the [firstRoute]; never
      * for a file that is not whole ([fileOk]) or sessions the harness pinned ([pinned]). ⭐ [firstRoute]: or the last one, the CPU after a crash.
      */
     internal fun remembersBigFailure(error: String, big: Boolean, firstRoute: Boolean, fileOk: Boolean, pinned: Boolean): Boolean =
         big && fileOk && !pinned &&
-            (error.startsWith(LOAD_FAILED) || (firstRoute && (error == PROCESS_ENDED || listOf(CONTEXT_FAILED, PROMPT_FAILED, "$DECODE_FAILED 0 ").any { error.startsWith(it) })))
+            (error.startsWith(LOAD_FAILED) || (firstRoute && (error == PROCESS_ENDED || error.startsWith(CONTEXT_FAILED) || cannotRun(error))))
 
     /** ⭐ A big model that did not load here, and is passed over from now on: the view model says so and offers the download. */
     internal class DidNotLoad(val kind: PromptSources.Kind, message: String, cause: Throwable) : IOException(message, cause)
@@ -917,6 +920,9 @@ object VisionDescriber : DescribeModel {
     /** The engine's words for a prompt or an answer whose graph did not run. */
     private const val PROMPT_FAILED = "reading the prompt failed"
     private const val DECODE_FAILED = "decode failed after"
+
+    /** ⭐ It loaded, and no graph of it ran. ⚠ After a word it does run on this phone. */
+    private fun cannotRun(error: String) = error.startsWith(PROMPT_FAILED) || error.startsWith("$DECODE_FAILED 0 ")
 
     /** The engine's words when the model loaded and its context did not (`engines/vlm/nmvlm.cpp`). */
     private const val CONTEXT_FAILED = "could not create a context"

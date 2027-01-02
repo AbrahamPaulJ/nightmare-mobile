@@ -145,7 +145,7 @@ class VlmService : Service() {
             send(reply, MSG_TAKEN, "")
             try {
                 // ⚠ Given up while it waited its turn: the model is not loaded for it.
-                if (asks.isCancelled(ask)) return send(reply, MSG_FAIL, "cancelled")
+                if (asks.isCancelled(ask)) return send(reply, MSG_FAIL, if (exiting) CLOSED else "cancelled")
                 standIn?.let { write ->
                     val text = write(d) { part -> send(reply, MSG_PART, part); !asks.isCancelled(ask) }
                     return send(reply, MSG_DONE, text)
@@ -182,7 +182,7 @@ class VlmService : Service() {
                     loadMs = (System.nanoTime() - t0) / 1_000_000
                     Log.i(TAG, "loaded in $loadMs ms")
                 }
-                if (asks.isCancelled(ask)) return send(reply, MSG_FAIL, "cancelled")
+                if (asks.isCancelled(ask)) return send(reply, MSG_FAIL, if (exiting) CLOSED else "cancelled")
                 val w = d.getInt(K_W)
                 val h = d.getInt(K_H)
                 // ⭐ No picture (w or h 0): a text-only turn, the prompt enhancer ([VisionDescriber.rewrite]).
