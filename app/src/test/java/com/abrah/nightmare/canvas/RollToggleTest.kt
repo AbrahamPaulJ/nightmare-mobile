@@ -224,7 +224,7 @@ class RollToggleTest {
         hasList = false
         val asked = mutableListOf<Pair<String, String>>()
         var land: (String) -> Unit = {}
-        rolls = PromptRolls({ node, family, done -> asked += node to family; land = done }, {})
+        rolls = PromptRolls({ node, family, done -> asked += node to family; land = done }, roundOver = {})
         page()
         roll()
         assertEquals(listOf("prompt" to "moss"), asked)

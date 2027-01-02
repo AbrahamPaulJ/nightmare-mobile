@@ -2243,6 +2243,7 @@
     <string name="run_bar_log">로그</string>
     <string name="timed_how_many">개수</string>
     <string name="timed_how_long">시간 길이</string>
+    <string name="timed_dice">이미지마다 새 무작위 프롬프트</string>
     <string name="timed_time">시간</string>
     <string name="timed_note">시간이 끝날 때까지 새 이미지를 만들며, 각각 새 무작위 시드를 사용합니다</string>
     <string name="timed_heat">이렇게 오래 작동하면 폰이 뜨거워지고, 열은 배터리를 닳게 합니다.</string>

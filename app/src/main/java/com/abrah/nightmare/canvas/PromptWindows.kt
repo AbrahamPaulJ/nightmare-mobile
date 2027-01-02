@@ -459,7 +459,12 @@ internal fun RollReplaces(onReplace: () -> Unit, onCancel: () -> Unit) = com.abr
 )
 
 /** ⭐ What the dice needs of the app: [ask] for a model's list, whose first prompt goes to `done`, and [roundOver], every prompt was shown. */
-internal class PromptRolls(val ask: (node: String, family: String, done: (String) -> Unit) -> Unit, val roundOver: () -> Unit)
+internal class PromptRolls(
+    val ask: (node: String, family: String, done: (String) -> Unit) -> Unit,
+    /** ⭐ The same question with no box to write into: the timed run's own rolls. */
+    val need: (family: String) -> Unit = {},
+    val roundOver: () -> Unit,
+)
 
 /** ⚠ Null in a preview: the dice of a model without a list does nothing there. */
 internal val LocalPromptRolls = androidx.compose.runtime.staticCompositionLocalOf<PromptRolls?> { null }

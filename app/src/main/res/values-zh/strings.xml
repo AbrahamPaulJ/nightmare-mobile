@@ -2249,6 +2249,7 @@
     <string name="run_bar_log">日志</string>
     <string name="timed_how_many">数量</string>
     <string name="timed_how_long">时长</string>
+    <string name="timed_dice">每张图片使用新的随机提示词</string>
     <string name="timed_time">时间</string>
     <string name="timed_note">在时间结束前不断生成新图片，每张使用新的随机种子</string>
     <string name="timed_heat">工作这么久手机会发烫，而高温会损耗电池。</string>

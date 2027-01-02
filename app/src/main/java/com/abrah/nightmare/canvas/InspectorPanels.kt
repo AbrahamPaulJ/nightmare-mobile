@@ -946,6 +946,10 @@ internal fun BatchDialog(
     val most = com.abrah.nightmare.BatchParams.mostOf(widget.name, beside)
     var byTime by remember { mutableStateOf(canTime && com.abrah.nightmare.TimedRun.minutesOf(stored) != null) }
     var minutes by remember { mutableIntStateOf(com.abrah.nightmare.TimedRun.minutesOf(stored) ?: 15) }
+    // ⭐ GitHub #255: a new random prompt for each picture, only where the prompt box has its dice.
+    val dice = if (canTime) com.abrah.nightmare.TimedRun.dice(flow, node.id)?.second else null
+    val rolls = LocalPromptRolls.current
+    var rolling by remember { mutableStateOf(com.abrah.nightmare.TimedRun.rolls(stored)) }
     // ⚠⚠ Everything below is DERIVED from the sliders — no second source of
     // truth to drift from them.
     // ⚠⚠ **The sliders CORRECT THEMSELVES rather than letting you build an
@@ -977,7 +981,7 @@ internal fun BatchDialog(
     }
 
     val spec = when {
-        byTime -> com.abrah.nightmare.TimedRun.specOf(minutes)
+        byTime -> com.abrah.nightmare.TimedRun.specOf(minutes, rolling && dice != null)
         isList -> listText
         !isRange -> chosen.joinToString(", ")
         isCount -> (1..com.abrah.nightmare.BatchParams.snappedCount(count, most)).joinToString(", ")
@@ -1042,7 +1046,13 @@ internal fun BatchDialog(
                             }
                         }
                     }
-                    byTime -> TimeChoice(minutes, onMinutes = { minutes = it }, onCount = { byTime = false })
+                    byTime -> {
+                        TimeChoice(minutes, onMinutes = { minutes = it }, onCount = { byTime = false })
+                        if (dice != null) com.abrah.nightmare.ui.SwitchRow(stringResource(R.string.timed_dice), null, rolling, {
+                            rolling = it
+                            if (it && dice.pack == null) rolls?.need?.invoke(dice.family)
+                        })
+                    }
                     isCount -> {
                         if (canTime) CountOrTime(byTime = false) { byTime = it }
                         // ⭐ The time slider's own uneven steps ([TimeChoice]), up to what the other knob leaves, red from where it asks.

@@ -2292,6 +2292,7 @@
     <string name="run_bar_log">Журнал</string>
     <string name="timed_how_many">Сколько</string>
     <string name="timed_how_long">Как долго</string>
+    <string name="timed_dice">Новый случайный промпт для каждой картинки</string>
     <string name="timed_time">Время</string>
     <string name="timed_note">Новые картинки, пока не выйдет время, у каждой новый случайный сид</string>
     <string name="timed_heat">При такой долгой работе телефон сильно греется, а нагрев изнашивает аккумулятор.</string>

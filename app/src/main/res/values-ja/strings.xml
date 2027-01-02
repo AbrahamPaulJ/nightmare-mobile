@@ -2263,6 +2263,7 @@
 <string name="run_bar_log">ログ</string>
     <string name="timed_how_many">個数</string>
     <string name="timed_how_long">時間の長さ</string>
+    <string name="timed_dice">画像ごとに新しいランダムなプロンプト</string>
     <string name="timed_time">時間</string>
     <string name="timed_note">時間が終わるまで新しい画像を作り続け、それぞれ新しいランダムシードを使います</string>
     <string name="timed_heat">これだけ長く動かすとスマホが熱くなり、熱はバッテリーを劣化させます。</string>

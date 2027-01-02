@@ -14,9 +14,19 @@ object TimedRun {
     /** ⚠ What the phone keeps free: hours of pictures would fill it. */
     const val KEEP_FREE = 1L shl 30
 
-    private val SPEC = Regex("^(\\d{1,3}) min$")
+    private val SPEC = Regex("^(\\d{1,3}) min( dice)?$")
 
-    fun specOf(minutes: Int) = "$minutes min"
+    /** ⭐ [dice]: a new random prompt for each picture as well (GitHub #255). */
+    fun specOf(minutes: Int, dice: Boolean = false) = "$minutes min" + if (dice) " dice" else ""
+
+    fun rolls(spec: String?): Boolean = spec?.let { SPEC.find(it.trim()) }?.groupValues?.get(2).orEmpty().isNotEmpty()
+
+    /** ⭐ The prompt box sampler [nodeId] draws from and its dice, or null: it has none ([PromptPacks.diceFor]), or its own list of prompts is armed. */
+    fun dice(graph: Graph, nodeId: String): Pair<String, PromptPacks.Dice>? {
+        val box = graph.byId[nodeId]?.inputs?.values?.firstNotNullOfOrNull { s -> graph.byId[s.node]?.takeIf { it.type == PromptNode.name } } ?: return null
+        if (BatchParams.armed(box, BatchParams.PROMPT) != null) return null
+        return PromptPacks.diceFor(graph, box.id)?.let { box.id to it }
+    }
 
     fun minutesOf(spec: String?): Int? = spec?.let { SPEC.find(it.trim()) }?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..MOST }
 

@@ -75,6 +75,39 @@ class TimedRunWindowTest {
         assertEquals("1, 2, 3", set)
     }
 
+    /** ⭐ GitHub #255: the switch stands only where the prompt box has its dice, off at first; without the list it asks for it. */
+    @Test
+    fun whereTheBoxHasItsDiceEachPictureCanRoll() {
+        com.abrah.nightmare.PromptListServer.wipe(rule.activity)
+        com.abrah.nightmare.PromptPacks.ensureLoaded(rule.activity)
+        var spec by mutableStateOf("15 min")
+        var type by mutableStateOf("animadit.sample")
+        val needed = mutableListOf<String>()
+        rule.setContent {
+            val node = Node("s", type, mapOf(BatchParams.keyFor("seed") to spec), mapOf("prompt" to com.abrah.nightmare.Source("p")))
+            val graph = com.abrah.nightmare.Graph(listOf(Node("p", com.abrah.nightmare.PromptNode.name), node))
+            NightmareTheme(darkTheme = true) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.abrah.nightmare.LocalBatchRoom provides com.abrah.nightmare.BatchRoom({ graph }, { Int.MAX_VALUE }),
+                    LocalPromptRolls provides PromptRolls({ _, _, _ -> }, { needed += it }, {}),
+                ) { androidx.compose.runtime.key(type) { BatchDialog(node, seed, 1, onDismiss = {}, onSet = { spec = it }) } }
+            }
+        }
+        rule.onNodeWithText(s(R.string.inspector_arm)).performClick()
+        assertEquals("off at first", "15 min", spec)
+        rule.onNodeWithText(s(R.string.timed_dice)).performClick()
+        assertEquals(listOf("anima"), needed)
+        captureScreenRoboImage(goldenPath(this, "timed-run-dice"))
+        rule.onNodeWithText(s(R.string.inspector_arm)).performClick()
+        assertEquals("15 min dice", spec)
+        type = "sd15.sample"
+        rule.waitForIdle()
+        rule.onNodeWithText(s(R.string.timed_dice)).assertDoesNotExist()
+        rule.onNodeWithText(s(R.string.inspector_arm)).performClick()
+        assertEquals("another model: the time alone", "15 min", spec)
+        com.abrah.nightmare.PromptListServer.wipe(rule.activity)
+    }
+
     /** ⭐ Asked by Run: its button runs, and nothing there takes the time away. */
     @Test
     fun askedByRunItsButtonRuns() {

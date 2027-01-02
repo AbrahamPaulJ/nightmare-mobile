@@ -4194,11 +4194,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     /** ⚠ One object for good: a new one each frame would redraw the whole canvas. */
-    internal val promptRolls = com.abrah.nightmare.canvas.PromptRolls(::askPromptList) { promptLists.look() }
+    internal val promptRolls = com.abrah.nightmare.canvas.PromptRolls(::askPromptList, ::needPromptList) { promptLists.look() }
 
     /** ⭐ The dice without a list: the download popup, with the list's size from the index, which is read first where none was kept. */
     private fun askPromptList(node: String, family: String, done: (String) -> Unit) {
+        needPromptList(family)
         pendingRoll = Triple(node, family, done)
+    }
+
+    /** ⭐ …and with nothing to write when it lands: a timed run rolls by itself ([TimedRun.dice]). */
+    private fun needPromptList(family: String) {
+        pendingRoll = null
         val m = MissingModel.PromptList(family, promptLists.listed(family))
         missingModel = m
         if (m.listed == null) promptLists.look { got ->
@@ -14893,6 +14899,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             runError = text(R.string.batch_most, BatchParams.MAX_RUNS)
             return@run
         }
+        // ⭐ GitHub #255: each picture of a timed run rolls its own prompt, where the box has its dice.
+        val diced = timed?.takeIf { t -> TimedRun.rolls(canvas.workflow.graph.byId[t.nodeId]?.let { BatchParams.armed(it, BatchParams.SEED) }) }?.let {
+            withContext(Dispatchers.IO) { PromptPacks.ensureLoaded(getApplication()) }
+            TimedRun.dice(canvas.workflow.graph, it.nodeId)
+        }
+        // ⚠ Its list is gone again: the dice's own question, not pictures of one prompt.
+        if (diced != null && diced.second.pack == null) { needPromptList(diced.second.family); return@run }
         // ⚠ Before the launch, as [runCanvas]: [selectModel] waits while the log runs, and a model that landed during a
         // sweep's launch retargeted the flow under it: a sweep of A rendered B.
         runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime())
@@ -14949,7 +14962,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val rng = java.util.Random()
         val pictures = if (timed == null) combos.asSequence() else generateSequence(0) { it + 1 }.map { n ->
             val at = combos[n % combos.size]
-            at + (timed.nodeId to at[timed.nodeId].orEmpty() + (BatchParams.SEED to (rng.nextInt(Int.MAX_VALUE - 1) + 1).toString()))
+            val seeded = at + (timed.nodeId to at[timed.nodeId].orEmpty() + (BatchParams.SEED to (rng.nextInt(Int.MAX_VALUE - 1) + 1).toString()))
+            val (box, dice) = diced ?: return@map seeded
+            val pack = dice.pack ?: return@map seeded
+            seeded + (box to seeded[box].orEmpty() + (BatchParams.PROMPT to PromptPacks.roll(getApplication(), pack)))
+                .also { if (PromptPacks.roundOver(getApplication(), pack)) promptLists.look() }
         }
         try { sweeping { row -> timedNow = clock; for ((i, overrides) in pictures.withIndex()) {
             if (cancelBatch) {

@@ -2293,6 +2293,7 @@
     <string name="run_bar_log">Log</string>
     <string name="timed_how_many">How many</string>
     <string name="timed_how_long">How long</string>
+    <string name="timed_dice">New random prompt for each picture</string>
     <string name="timed_time">Time</string>
     <string name="timed_note">New pictures until the time is over, each with a new random seed</string>
     <string name="timed_heat">The phone gets hot when it works this long, and heat wears the battery.</string>
