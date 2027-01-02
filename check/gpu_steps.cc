@@ -9,11 +9,12 @@
 //
 //   gpu_steps model=<rows file of Anima or FLUX.2 Klein> type=int8 lift=1 sum32=1 sum=0.0625 [parts= store=|swap= kernels= seconds=<for one step>]
 //     "ready <mark>" when it can be asked: which weights file it has. Then line by line, until the input closes or "quit":
-//       dit <folder>    the folder holds x.f32 (the latent, channel by channel), x.shape ("width height channels"), t.f32 (the time, 1 to 0), text.f32
+//       dit <folder>    the folder holds x.f32 (the latent, channel by channel), x.shape ("width height channels"), t.f32 (the time, 1 to 0), text.f32,
+//                       and, where the picture has LoRAs, loras.txt: one a line, "<strength> <file>"
 //         -> done <ms>  the answer is in <folder>/out.f32, of x's shape
 //         -> stopped    a "stop" came; it is looked for between the short pieces that the GPU gets its work in
 //         -> error <why>, and the program ends
-//     A "stop" that comes too late, when the answer is out, is not answered. The model stays loaded; another size loads it again, other words do not.
+//     A "stop" that comes too late, when the answer is out, is not answered. The model stays loaded; another size or other LoRAs load it again, other words do not.
 #include <cerrno>
 #include <signal.h>
 #include <sys/wait.h>
@@ -108,6 +109,8 @@ void Serve(md::cl::Environment* env, Options o, const WeightsFile& file) {
   std::unique_ptr<Model> whole;
   Vec text;
   int words = 0;  // counts the changes of the text
+  std::string beside;  // the LoRAs that are loaded, as they were asked for
+  std::unique_ptr<Loras> loras;
   auto Stopped = [&] {
     std::string l;
     if (!lines.Next(&l, false)) return false;
@@ -143,7 +146,21 @@ void Serve(md::cl::Environment* env, Options o, const WeightsFile& file) {
         if (!std::isfinite(n)) Stop("input", "numbers that are not finite");
     if (!(t >= 0 && t <= 1)) Stop("input", "the time " + std::to_string(t) + " is not between 0 and 1");
     const int wide = w / Family::kCell, high = h / Family::kCell;
-    if (wide != f.wide || high != f.high) {
+    std::string list;
+    if (FILE* s = fopen((dir + "/loras.txt").c_str(), "rb")) {
+      char b[4096];
+      for (size_t n; (n = fread(b, 1, sizeof b, s)) > 0;) list.append(b, n);
+      fclose(s);
+    }
+    const bool other = list != beside;
+    if (other) {
+      kept.clear(), whole.reset(), swap.reset();
+      g_lora = nullptr, loras = std::make_unique<Loras>(), beside = list;
+      if (const std::string bad = loras->Open(list, file); !bad.empty()) Stop("lora", bad);
+      if (loras->Count()) g_lora = loras.get();
+      Say("LoRA: %zu layers have one", loras->Count());
+    }
+    if (other || wide != f.wide || high != f.high) {
       kept.clear(), whole.reset(), swap.reset();
       f.Size(wide, high);
       o.tokens = wide * high;

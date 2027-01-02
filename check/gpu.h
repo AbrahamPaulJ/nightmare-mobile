@@ -1,6 +1,7 @@
 // Blocks for a picture model on ML Drift's OpenCL backend, shared by every family: options, stored weights and programs, and the parts a graph is made of.
 #pragma once
 #include "ml_drift/samples/check/common.h"
+#include "ml_drift/samples/check/lora.h"
 
 namespace {
 
@@ -769,7 +770,29 @@ class Gpu {
     for (TH& p : parts) p = LinearOne(name, p, out);
     return b_.Concat(parts, Axis::kWidth);
   }
+  // A layer with its LoRA: down to the rank, up again, and both answers added. The sum's size (o_.sum) passes through, as both ways only multiply.
   TH LinearOne(const std::string& name, const TH& x, int out) {
+    const TH own = LayerOne(name, x, out);
+    if (!g_lora) return own;
+    const int in = x.tensor_desc.GetBHWCShape().c;
+    auto it = lora_.find(name);
+    if (it == lora_.end()) {
+      const Loras::Pair p = g_lora->At(g_name(name), out, in);
+      std::vector<GpuModelBuilder::Weights> w;
+      if (p.rank) w = {Beside(p.down, p.rank, in), Beside(p.up, out, p.rank)};
+      it = lora_.emplace(name, std::move(w)).first;
+    }
+    if (it->second.empty()) return own;
+    const TH low = Get(b_.FullyConnectedExternalWeights(x, it->second[0]), "the LoRA's first layer");
+    return b_.Add(own, Get(b_.FullyConnectedExternalWeights(low, it->second[1]), "the LoRA's second layer"));
+  }
+  GpuModelBuilder::Weights Beside(const std::vector<float>& v, int out, int in) {
+    RawWeights raw;
+    raw.shape = OHWI(out, 1, 1, in);
+    const Host h = Lay("lora", out, in, std::move(raw), v);
+    return md::CreateExternalWeights(External(h.w), h.desc, OHWI(out, 1, 1, in));
+  }
+  TH LayerOne(const std::string& name, const TH& x, int out) {
     const int in = x.tensor_desc.GetBHWCShape().c;
     auto it = weights_.find(name);
     if (it == weights_.end()) {
@@ -857,6 +880,7 @@ class Gpu {
   md::cl::InferenceContext ctx_;
   std::map<std::string, Host> host_, shapes_;
   std::map<std::string, GpuModelBuilder::Weights> weights_;
+  std::map<std::string, std::vector<GpuModelBuilder::Weights>> lora_;
   std::unique_ptr<ReadyPart> ready_;
   std::vector<std::string> names_;
   uint64_t external_ = 0;
@@ -892,7 +916,7 @@ std::string PartKey(const md::cl::Environment& env, const Options& o) {
   snprintf(sum, sizeof sum, "%.9g", static_cast<double>(o.sum));
   return Plain("1; ML Drift 0a90993b; program " + std::to_string(OwnCode()) + "; " + Chip(env) + "; " + std::to_string(o.tokens) + " tokens, parts " + std::to_string(o.parts) + ", " + o.type +
                ", 8-bit kernels " + std::to_string(o.i8conv) + ", sum32 " + std::to_string(o.sum32) + ", sum " + sum + ", lift " + std::to_string(o.lift) + ", tanh " +
-               std::to_string(o.tanh) + ", chunk " + std::to_string(o.chunk) + ", job " + std::to_string(o.job_ms) + ", att " + std::to_string(o.att_ms) + ", round " + o.round);
+               std::to_string(o.tanh) + ", chunk " + std::to_string(o.chunk) + ", job " + std::to_string(o.job_ms) + ", att " + std::to_string(o.att_ms) + ", round " + o.round + (g_lora ? "; LoRA " + g_lora->Shape() : ""));
 }
 
 // One step with the model in parts. With a swap file every part keeps its kernels and only the weights change; without one each part is loaded, run and taken off

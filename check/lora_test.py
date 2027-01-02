@@ -1,0 +1,97 @@
+"""LoRAs beside the rows against the same LoRAs merged into the model's full numbers before they are rounded.
+lora_test.py merge MODEL.safetensors OUT.safetensors LORA=STRENGTH...
+lora_test.py respell LORA.safetensors OUT.safetensors          the other spelling of the names, and an alpha that halves it
+lora_test.py steps GPU_STEPS ROWS MERGED_ONE MERGED_TWO TEXT.f32 FOLDER LORA_ONE RESPELLED LORA_TWO"""
+import json, os, struct, subprocess, sys, time
+import numpy as np
+
+def head(path):
+    with open(path, 'rb') as f: n = struct.unpack('<Q', f.read(8))[0]; h = json.loads(f.read(n))
+    h.pop('__metadata__', None); return h, 8 + n
+def read(path, e, base):
+    with open(path, 'rb') as f: f.seek(base + e['data_offsets'][0]); b = f.read(e['data_offsets'][1] - e['data_offsets'][0])
+    if e['dtype'] == 'BF16': v = (np.frombuffer(b, '<u2').astype('<u4') << 16).view('<f4')
+    else: v = np.frombuffer(b, {'F16': '<f2', 'F32': '<f4'}[e['dtype']]).astype('<f4')
+    return v.reshape(e['shape'])
+def write(path, items):
+    """items: name, dtype, shape, bytes as a function"""
+    h, at = {}, 0
+    size = {'F32': 4, 'BF16': 2, 'F16': 2, 'I64': 8}
+    for n, t, s, _ in items: k = int(np.prod(s, dtype=np.int64)) * size[t]; h[n] = {'dtype': t, 'shape': s, 'data_offsets': [at, at + k]}; at += k
+    b = json.dumps(h).encode(); b += b' ' * (-len(b) % 8)
+    with open(path, 'wb') as f:
+        f.write(struct.pack('<Q', len(b)) + b)
+        for *_, get in items: f.write(get())
+DOWN, UP = ('.lora_A.weight', '.lora_down.weight'), ('.lora_B.weight', '.lora_up.weight')
+def plain(n):
+    for p in ('model.', 'diffusion_model.', 'lora_unet_'): n = n.removeprefix(p)
+    return n.replace('.', '_')
+def layers(path):
+    h, base = head(path); out = {}
+    for n in h:
+        for k, ends in (('down', DOWN), ('up', UP), ('alpha', ('.alpha',))):
+            for e in ends:
+                if n.endswith(e): out.setdefault(n[:-len(e)], {})[k] = lambda n=n: read(path, h[n], base)
+    return out
+
+if sys.argv[1] == 'merge':
+    src, dst = sys.argv[2:4]; h, base = head(src); add = {}
+    for a in sys.argv[4:]:
+        path, s = a.rsplit('=', 1)
+        for n, l in layers(path).items():
+            add.setdefault(plain(n), []).append((l, float(s)))
+    used = set()
+    def item(n):
+        e = h[n]; k = plain(n.removesuffix('.weight'))
+        if k not in add:
+            def raw():
+                with open(src, 'rb') as f: f.seek(base + e['data_offsets'][0]); return f.read(e['data_offsets'][1] - e['data_offsets'][0])
+            return n, e['dtype'], e['shape'], raw
+        used.add(k)
+        def sum_():
+            w = read(src, e, base).astype('<f8')
+            for l, s in add[k]:
+                d, u = l['down']().astype('<f8'), l['up']().astype('<f8'); w += u @ d * s * (float(l['alpha']()) / d.shape[0] if 'alpha' in l else 1)
+            return w.astype('<f4').tobytes()
+        return n, 'F32', e['shape'], sum_
+    write(dst, [item(n) for n in sorted(h, key=lambda n: h[n]['data_offsets'][0])])
+    print(f'{len(used)} layers changed'); sys.exit(0 if used == set(add) else f'FAILED: not in the model: {sorted(set(add) - used)[:5]}')
+
+if sys.argv[1] == 'respell':
+    items = []
+    for n, l in layers(sys.argv[2]).items():
+        d, u = l['down'](), l['up'](); new = 'lora_unet_' + plain(n); a = float(l['alpha']()) if 'alpha' in l else d.shape[0]
+        for end, v in (('.lora_down.weight', d), ('.lora_up.weight', u), ('.alpha', np.array(a / 2))): v = v.astype('<f4'); items.append((new + end, 'F32', list(v.shape), v.tobytes))
+    write(sys.argv[3], items); sys.exit(0)
+
+new, rows, one, two, text, tmp, lora, other, second = sys.argv[2:11]
+words = np.fromfile(text, '<f4'); x = np.random.default_rng(1).standard_normal((16, 32, 32)).astype('<f4'); d = f'{tmp}/call'; os.makedirs(d, exist_ok=True); failed = []
+def check(ok, what):
+    print('ok    ' if ok else 'FAILED', what, flush=True)
+    if not ok: failed.append(what)
+class Program:
+    def __init__(self, model, name):
+        self.log = f'{tmp}/{name}.log'
+        self.p = subprocess.Popen([new, 'type=int8f32', 'prio=normal', f'model={model}', 'sum=0.0625', 'parts=2', f'store={tmp}/{name}.bin', 'seconds=3000'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(self.log, 'w'), text=True)
+        assert self.p.stdout.readline().startswith('ready')
+    def step(self, loras='', wanted=True):
+        x.tofile(f'{d}/x.f32'); words.tofile(f'{d}/text.f32'); np.array([.9], '<f4').tofile(f'{d}/t.f32'); open(f'{d}/x.shape', 'w').write('32 32 16\n')
+        if os.path.exists(f'{d}/loras.txt'): os.remove(f'{d}/loras.txt')
+        if loras: open(f'{d}/loras.txt', 'w').write(loras)
+        t = time.time(); self.p.stdin.write(f'dit {d}\n'); self.p.stdin.flush(); a = self.p.stdout.readline().strip()
+        if not wanted: return a
+        if not a.startswith('done'): print(open(self.log).read()[-3000:]); sys.exit(f'FAILED: {a}')
+        print(f'  {time.time() - t:.0f} s', flush=True); return np.fromfile(f'{d}/out.f32', '<f4')
+    def end(self): self.p.stdin.close(); self.p.wait(60)
+def db(want, got): return 10 * np.log10((want.astype('f8') ** 2).sum() / max(((want.astype('f8') - got) ** 2).sum(), 1e-30))
+a = Program(rows, 'rows')
+none = a.step(); full = a.step(f'1 {lora}\n'); half = a.step(f'0.5 {lora}\n'); again = a.step(f'2 {other}\n'); both = a.step(f'1 {lora}\n0.8 {second}\n'); zero = a.step(f'0 {lora}\n'); back = a.step()
+check(back.tobytes() == none.tobytes(), 'without one again: the bytes of before'); check(zero.tobytes() == none.tobytes(), 'at strength 0: the same bytes')
+check(db(full, again) > 60, f'the other spelling, its alpha halved and twice the strength: {db(full, again):.1f} dB')
+said = a.step(f'1 {rows}\n', wanted=False); a.p.wait(60); check(said.startswith('error lora'), f'a file that is no LoRA: "{said}"')
+for name, model, got in (('one', one, full), ('two', two, both)):
+    m = Program(model, name); want = m.step(); m.end()
+    near, without, weak = db(want, got), db(want, none), db(want, half)
+    print(f'{name}: against the merged model {near:.1f} dB; controls: without it {without:.1f}, {"at half strength" if name == "one" else "one of the two at half"} {weak:.1f}', flush=True)
+    check(near > without + 10 and near > weak + 6 and near > 20, f'{name}: beside the rows it does what the merged model does')
+print(f'{len(failed)} failed'); sys.exit(1 if failed else 0)
