@@ -141,10 +141,11 @@ public class Main extends Activity {
 
         String last = read(file);
         if (!last.isEmpty()) {
-            if (!last.contains(END)) last += "The last run ended here, before its end.\n";
+            boolean whole = last.contains(END);
+            if (!whole) last += "The last run ended here, before its end.\n";
             shown.append(last);
             text.setText(last);
-            status.setText("This is the last result.");
+            status.setText(whole ? "This is the last result." : "The last run ended before its end. Please share the text below.");
             look();
         }
         buttons();
@@ -168,7 +169,7 @@ public class Main extends Activity {
         text.setText("");
         file.delete();
         picture().delete();
-        image.setImageDrawable(null);
+        image.setVisibility(View.GONE);
         stopped = null;
         broken = false;
         running = true;
@@ -205,7 +206,9 @@ public class Main extends Activity {
 
     /** The picture of this run, above the text. */
     private void look() {
-        image.setImageBitmap(picture().exists() ? BitmapFactory.decodeFile(picture().getPath()) : null);
+        android.graphics.Bitmap b = picture().exists() ? BitmapFactory.decodeFile(picture().getPath()) : null;
+        image.setVisibility(b == null ? View.GONE : View.VISIBLE);  // without one it would still be a square as wide as the screen, and the text below it out of sight
+        image.setImageBitmap(b);
         scroll.post(() -> scroll.scrollTo(0, 0));
     }
 
