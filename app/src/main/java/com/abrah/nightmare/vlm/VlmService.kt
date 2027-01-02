@@ -62,8 +62,8 @@ class VlmService : Service() {
     companion object {
         private const val TAG = "VlmService"
 
-        /** ⭐ Kept loaded this long after an answer, so a second picture does not pay the load again. */
-        const val IDLE_MS = 90_000L
+        /** ⭐ This process's own end, for when the app that counts ([VisionDescriber.IDLE_MS]) is gone. ⚠ Longer than the app's, or it comes first. */
+        const val IDLE_MS = VisionDescriber.IDLE_MS + 60_000L
 
         const val MSG_DESCRIBE = 1
         const val MSG_PART = 2
@@ -72,6 +72,8 @@ class VlmService : Service() {
         /** `arg1`: the question it is for, its [K_ASK]. */
         const val MSG_STOP = 5
         const val MSG_EXIT = 6
+        /** What a question hears that [MSG_EXIT] cut off. */
+        internal const val CLOSED = "the vision model was closed before it finished. Try again"
         /** ⭐ The question's turn has come: until then an end of the process is not about it ([VisionDescriber]). */
         const val MSG_TAKEN = 7
 
@@ -143,7 +145,7 @@ class VlmService : Service() {
             send(reply, MSG_TAKEN, "")
             try {
                 // ⚠ Given up while it waited its turn: the model is not loaded for it.
-                if (asks.isCancelled(ask)) return send(reply, MSG_FAIL, "cancelled")
+                if (asks.isCancelled(ask)) return send(reply, MSG_FAIL, if (exiting) CLOSED else "cancelled")
                 standIn?.let { write ->
                     val text = write(d) { part -> send(reply, MSG_PART, part); !asks.isCancelled(ask) }
                     return send(reply, MSG_DONE, text)
@@ -180,7 +182,7 @@ class VlmService : Service() {
                     loadMs = (System.nanoTime() - t0) / 1_000_000
                     Log.i(TAG, "loaded in $loadMs ms")
                 }
-                if (asks.isCancelled(ask)) return send(reply, MSG_FAIL, "cancelled")
+                if (asks.isCancelled(ask)) return send(reply, MSG_FAIL, if (exiting) CLOSED else "cancelled")
                 val w = d.getInt(K_W)
                 val h = d.getInt(K_H)
                 // ⭐ No picture (w or h 0): a text-only turn, the prompt enhancer ([VisionDescriber.rewrite]).
@@ -199,7 +201,7 @@ class VlmService : Service() {
                 val text = String(out, Charsets.UTF_8)
                 Log.i(TAG, "described in ${(System.nanoTime() - t1) / 1_000_000} ms, ${text.length} chars")
                 // ⚠ Audit A05-2: cut short by an exit, it is not an answer.
-                if (exiting) send(reply, MSG_FAIL, "the vision model was closed before it finished. Try again")
+                if (exiting) send(reply, MSG_FAIL, CLOSED)
                 else send(reply, MSG_DONE, text, stats(loadMs, firstMs, (System.nanoTime() - t1) / 1_000_000, d.getString(K_DEVICES, "none")))
             } catch (e: Throwable) {
                 Log.w(TAG, "describe failed", e)

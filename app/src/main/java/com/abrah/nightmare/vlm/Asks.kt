@@ -47,7 +47,7 @@ internal class Asks {
 /**
  * ⭐ When the `:vlm` process ends itself: once no question is waiting or being answered, and none comes for a while ([later], a timer's
  * post; [never] takes it back). ⚠ An answer that ended (a cancelled one too) started the timer with the next question already on the
- * [worker]: that one ran past the 90 s, the [exit] queued up behind it, and the question asked after it died with the process.
+ * [worker]: that one ran past the time, the [exit] queued up behind it, and the question asked after it died with the process.
  * ⚠⚠ Android freezes a process nobody is bound to, and a frozen one's timer runs out unheard: it fired the moment the next question woke
  * the process, just before that question was read, and took it along. So a timer that comes [lateMs] after it was set, by [now], waits once more.
  */

@@ -110,9 +110,11 @@ object VisionDescriber : DescribeModel {
      * ⭐ [less]: one session with fewer layers there ([PromptSources.npuLayers]), the smaller context where the question fits it, and the
      * CPU's part out of the NPU's reach ([VlmService.K_HOSTBUF_OFF]).
      * ⭐ [lowMap]: v81 and newer only, the weights mapped as on the older chips ([VlmService.K_LOW_MAP]).
+     * [again]: the same once more, in a new process.
      */
     internal data class Route(
         val devices: String, val visionNpu: Boolean, val matrixOff: Boolean = false, val less: Boolean = false, val lowMap: Boolean = false,
+        val again: Boolean = false,
     )
 
     /** ⭐ The engine's words for a buffer the NPU's driver did not take, in its log or in the error itself (GitHub #264). */
@@ -135,6 +137,9 @@ object VisionDescriber : DescribeModel {
      *   those two steps too. ⚠ Its picture is then read on the CPU: the projector alone takes the room the step makes.
      * ⭐ GitHub #264 (an 8 Elite Gen 5, v81): before all of these, when the driver [refused] the engine's 64-bit mapping: the same once more with
      *   [Route.lowMap]. ⚠ Read in that phone's log and the engine's source, not run on a v81 phone.
+     * ⭐ TG-100 (an 8 Gen 3): an NPU that wrote [RepeatedSigns]: the same route once more in a new process, for a fault that comes now and then; then
+     *   without the matrix unit; then the CPU (⚠ not an 8B or 9B, minutes there). Null = the last route: what it writes is the answer.
+     * ⭐ A big model on two sessions that loaded and then [cannotRun]: once more in a new process, as it can be a moment's hiccup.
      */
     internal fun nextRoute(
         route: Route, error: String?, picture: Boolean, fileOk: Boolean, pinned: Boolean, big: Boolean = false, crashed: Boolean = false, fell: Boolean = false,
@@ -149,6 +154,14 @@ object VisionDescriber : DescribeModel {
             TWO_SESSIONS -> route.copy(devices = "HTP0")
             "HTP0" -> route.copy(less = true, visionNpu = false)
             else -> null
+        }
+        big && route.devices == TWO_SESSIONS && !route.again && fileOk && !pinned && cannotRun(error) -> route.copy(again = true)
+        error.startsWith(REPEATED_SIGNS) -> when {
+            pinned || !fileOk || route.devices == "none" -> null
+            !route.again -> route.copy(again = true)
+            !route.matrixOff -> route.copy(matrixOff = true)
+            big -> null
+            else -> Route("none", visionNpu = false)
         }
         // ⭐ [fell]: a crash had moved it down before. A refusal is then the same full window, and not "the CPU for good" ([KEY_DEVICES]).
         fell && !big && route.devices == "HTP0" && fileOk && !pinned && error.startsWith(LOAD_FAILED) -> route.copy(less = true, visionNpu = false)
@@ -187,6 +200,10 @@ object VisionDescriber : DescribeModel {
     private const val STEP_CPU = "cpu"
     private const val STEP_NO = "no"
 
+    /** ⭐ What ended [RepeatedSigns] ([nextRoute]), as a [Step]: [STEP_NO_UNIT] or [STEP_CPU]. Apart from [KEY_STEP]: that one is about memory. */
+    private const val KEY_SIGNS = "signs"
+    private const val STEP_NO_UNIT = "nounit"
+
     /** From the best way to none. */
     private val STEPS = listOf(STEP_ONE, STEP_LESS, STEP_CPU, STEP_NO)
 
@@ -196,7 +213,7 @@ object VisionDescriber : DescribeModel {
      */
     private const val KEY_LOW_MAP = "low_map"
     private fun driver(ctx: Context): String = "${where(ctx, newest = false)}@${android.os.Build.VERSION.INCREMENTAL}"
-    private val KEYS = listOf(KEY_DEVICES, KEY_VISION_CPU, KEY_NOT_LOADED, KEY_NOT_LOADED_ONE, KEY_STEP)
+    private val KEYS = listOf(KEY_DEVICES, KEY_VISION_CPU, KEY_NOT_LOADED, KEY_NOT_LOADED_ONE, KEY_STEP, KEY_SIGNS)
 
     /**
      * ⭐ One crash can be chance, so a step is never kept for good: after [FIRST_MS] the better way is tried again, and a model that [falls] again
@@ -436,7 +453,7 @@ object VisionDescriber : DescribeModel {
     /** ⭐ Enhance is writing: its dialog comes back when a tap on the model popup started it ([com.abrah.nightmare.canvas.EnhanceToggle]). */
     internal val rewriting = kotlinx.coroutines.flow.MutableStateFlow(false)
 
-    /** ⭐ What the window says in place of its own line while the model tries again with less, or runs on the CPU because of it ([nextRoute]); null = nothing. */
+    /** ⭐ What the window says in place of its own line while the model tries again, or runs on the CPU because of it ([nextRoute]); null = nothing. */
     internal val again = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
 
     private val asks = Asks()
@@ -454,11 +471,22 @@ object VisionDescriber : DescribeModel {
 
     /** ⭐ Audit A05-2: [trim] leaves the process alone while [block] waits for its answer. */
     internal fun <T> whileAnswering(block: () -> T): T {
+        idle.begin()
         synchronized(answering) { answering.incrementAndGet() }
         try { return block() } finally {
             synchronized(answering) { if (answering.decrementAndGet() == 0 && trimOwed) { trimOwed = false; end() } }
+            idle.end()
         }
     }
+
+    /** ⭐ The model goes this long after the last answer, with the app in front too (Abraham, 2027-01-02: "5 minutes after the last answer"). */
+    internal const val IDLE_MS = 5 * 60_000L
+
+    /**
+     * ⚠⚠ Counted here, in the app: Android freezes the `:vlm` process once nobody is bound to it, and a frozen one never hears its own timer
+     * ([IdleExit]), so ~4 GB stayed taken until a Run. ⚠ Not [trim]: a question that has just come would owe it, and lose the model after its answer.
+     */
+    private val idle = com.abrah.nightmare.segment.IdleRelease(IDLE_MS) { synchronized(answering) { if (answering.get() == 0) end() } }
 
     /** Not now: a job holds the memory, or another answer is being written. The same question can work later. */
     internal class Busy(message: String) : IOException(message)
@@ -540,6 +568,7 @@ object VisionDescriber : DescribeModel {
     private fun end() = synchronized(answering) {
         val ctx = appContext ?: return@synchronized
         ending = processes(ctx).filter { it > 0 && it != android.os.Process.myPid() }.toSet()
+        if (ending.isNotEmpty()) ends.incrementAndGet()
         ending.forEach { Log.i(TAG, "ending the vision process $it"); android.os.Process.killProcess(it) }
     }
 
@@ -637,10 +666,22 @@ object VisionDescriber : DescribeModel {
 
     /**
      * ⭐ [VlmEngine.update] for question [n]. ⚠ Before [whileAnswering]: a Run waits for an answer, not for a download. Not while the
-     * `:vlm` process is up: that one goes on with the library it has open, and ends by itself soon ([VlmService.IDLE_MS]).
+     * `:vlm` process is up: that one goes on with the library it has open, and ends soon ([IDLE_MS]).
      */
     private fun newestEngine(ctx: Context, n: Int) {
         if (processes(ctx).isEmpty()) VlmEngine.update(ctx) { asks.isCancelled(n) }
+    }
+
+    /** ⭐ How often the app itself ended the `:vlm` process ([end], [endProcess]): a question cut off by that has not failed ([VlmEnded.ours]). */
+    private val ends = java.util.concurrent.atomic.AtomicInteger()
+
+    /** The questions sent to the process now: the Chat's and a window's can both be. */
+    private val sent = java.util.concurrent.atomic.AtomicInteger()
+
+    /** ⚠ A process [end] killed a moment ago would take the next question down with it. */
+    private fun waitForEnding(ctx: Context) {
+        val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(endMs)
+        while (stillEnding(ctx) && System.nanoTime() < until) Thread.sleep(50)
     }
 
     private fun answer(
@@ -653,25 +694,27 @@ object VisionDescriber : DescribeModel {
             source.shipped -> com.abrah.nightmare.LastUse.mark(ctx, id)
             source.kind == PromptSources.Kind.QWEN35_4B -> com.abrah.nightmare.LastUse.mark(ctx, PhoneChat.id)
         }
-        // ⚠ A process [end] killed a moment ago would take this question down with it.
-        val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(endMs)
-        while (stillEnding(ctx) && System.nanoTime() < until) Thread.sleep(50)
+        waitForEnding(ctx)
         val picture = rgbFile != null && w > 0 && h > 0
         // ⭐ The shipped pair loads as it always has, its projector even for Enhance (a describe after it reuses the load);
         // an image model's encoder loads its projector only for a picture, ~0.8 to 1.2 GB less for Enhance.
         val projector = source.mmproj != null && (picture || source.shipped)
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
-        val before = if (devicesOverride == null) learnedStep(ctx, source) else null
+        val signsKey = PromptSources.prefKey(KEY_SIGNS, source)
+        val signsBefore = if (devicesOverride == null) stepAt(ctx, signsKey) else null
+        val signsStep = signsBefore?.takeIf { it.holds() }?.name
+        // ⚠ On the CPU because of its signs, no step about the NPU's memory is used, ended or written.
+        val before = if (devicesOverride == null && signsStep != STEP_CPU) learnedStep(ctx, source) else null
         val held = before?.takeIf { it.holds() }
         var step = held?.name
-        val devices = devicesOverride ?: when (step) { STEP_CPU -> "none"; STEP_ONE, STEP_LESS -> "HTP0"; else -> null }
+        val devices = devicesOverride ?: "none".takeIf { signsStep == STEP_CPU } ?: when (step) { STEP_CPU -> "none"; STEP_ONE, STEP_LESS -> "HTP0"; else -> null }
             ?: learnedDevices(ctx, source) ?: caps?.let { devicesFor(it) } ?: "none"
         // ⭐ A step found by a crash keeps the older mapping.
         val twoMaps = hasTwoMaps(caps)
         val settings = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val first = Route(
             devices, visionNpu = !visionOnCpu && !learnedVisionCpu(ctx, source) && devices != "none" && (step != STEP_LESS || source.kind.big),
-            matrixOff = matrixUnitOff(caps, devices) || matrixOffOverride, less = step == STEP_LESS,
+            matrixOff = matrixUnitOff(caps, devices) || matrixOffOverride || signsStep == STEP_NO_UNIT && devices != "none", less = step == STEP_LESS,
             lowMap = twoMaps && devices != "none" && PromptSources.fitsWindows(source, devices) && (step != null || settings.getString(KEY_LOW_MAP, null) == driver(ctx)),
         )
         // ⚠ Still loaded from the answer before: its memory is taken already, and asking for it again stopped the checkpoint for nothing,
@@ -689,11 +732,15 @@ object VisionDescriber : DescribeModel {
         val fileOk = modelOverride?.let { File(it).isFile } ?: source.whole()
         val pinned = devicesOverride != null
         var askedAgain = false
+        var cutOff = false
         /** The sessions a load was refused down to, and whether the encoder alone went to the CPU: these two are kept as they always were. */
         var refusedTo: String? = null
         var readOnCpu = false
         /** ⚠ Kept only once the older mapping has answered: a crash can have another reason as well. */
         var mapRefusedNow = false
+        /** The NPU wrote [RepeatedSigns], and what was taken because of it ([KEY_SIGNS]). */
+        var wroteSigns = false
+        var signsTo: String? = null
         val stepKey = PromptSources.prefKey(KEY_STEP, source)
         val noKey = PromptSources.prefKey(KEY_NOT_LOADED_ONE, source)
         /** ⚠ [before] is read once: a step kept a moment ago is not the one that ran out. */
@@ -708,14 +755,25 @@ object VisionDescriber : DescribeModel {
             if (asks.isCancelled(n)) throw java.util.concurrent.CancellationException("cancelled")
             try { freeMemoryFor(ctx, room, chat = n < 0) } catch (b: Busy) { throw log.onto(b) }
         }
+        fun say(r: Route) {
+            if (asks.shows(n)) again.value = when {
+                step == STEP_CPU || r.devices == "none" && STEP_CPU in listOf(signsTo, signsStep) -> R.string.prompt_on_cpu
+                r.less && !first.less -> R.string.prompt_again_less
+                r.again || cutOff -> R.string.prompt_again
+                else -> null
+            }
+        }
         try { while (true) {
-            if (asks.shows(n)) again.value = if (step == STEP_CPU) R.string.prompt_on_cpu else if (route.less && !first.less) R.string.prompt_again_less else null
+            say(route)
             val since = System.currentTimeMillis()
             vlmPid = 0
+            val seen = RepeatedSigns()
+            // ⚠ On the last route nothing is stopped: somebody may have asked for just such a text, and it is not lost.
+            val watched = nextRoute(route, REPEATED_SIGNS, picture, fileOk, pinned, source.kind.big) != null
             try {
                 val key = loadKey(source, projector, route, ctxTokens)
                 loaded?.let { if (it.second != key) loaded = null }
-                val answer = runOn(ctx, n, source, projector, route, ctxTokens, ask, rgbFile, w, h, onPart)
+                val answer = runOn(ctx, n, source, projector, route, ctxTokens, ask, rgbFile, w, h, seen, watched, onPart)
                 loaded = processes(ctx).firstOrNull()?.let { it to key }
                 // ⭐ Remembered only once it has LOADED (and read the picture) there, for this model only.
                 val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -724,11 +782,14 @@ object VisionDescriber : DescribeModel {
                 // ⭐ The better way, tried again, answered: the crash before was chance.
                 if (step == null && before != null) prefs.remove(stepKey)
                 prefs.remove(noKey)
+                // ⚠ Where the same signs came again nothing is learned: the NPU was not the reason.
+                signsTo?.let { if (seen.found == null) prefs.putString(signsKey, stepAfter(ctx, it, signsBefore, crashed = true).toString()) }
+                if (!wroteSigns && seen.found == null && signsBefore != null && signsStep == null) prefs.remove(signsKey)
                 if (mapRefusedNow && route.lowMap) prefs.putString(KEY_LOW_MAP, driver(ctx))
                 prefs.apply()
                 // ⚠ Not written again by each answer on it, or its time would never be up.
-                if (step != null && route != first) keep(step)
-                log.tried(route, picture, System.currentTimeMillis() - since, null, emptyList())
+                if (step != null && step != held?.name) keep(step)
+                log.tried(route, picture, System.currentTimeMillis() - since, null, emptyList(), seen.found)
                 lastLog.set(if (n < 0) 1 else 0, log.text())
                 return answer
             } catch (e: IOException) {
@@ -737,9 +798,16 @@ object VisionDescriber : DescribeModel {
                 log.tried(route, picture, System.currentTimeMillis() - since, e, engine)
                 // ⭐⭐ The process ended before this question's turn came (its idle time was up): asked once more, and no word on the route or the
                 // model. ⚠ Loaded anew, so its memory is asked for as for a first question.
-                if (e is VlmEnded && !e.taken && !askedAgain) {
-                    askedAgain = true
-                    Log.w(TAG, "the process ended before it took the question: asked once more")
+                // ⭐⭐ The app ended it for another question ([ends]): the same, each time. ⚠ Only once that one is through, or two questions on
+                // different sessions would end each other's process in turn.
+                if (e is VlmEnded && (e.ours || !e.taken && !askedAgain)) {
+                    if (e.ours) {
+                        cutOff = true
+                        say(route)
+                        while (sent.get() > 0 && !asks.isCancelled(n)) Thread.sleep(50)
+                        waitForEnding(ctx)
+                    } else askedAgain = true
+                    Log.w(TAG, "the process ended " + (if (e.ours) "for another question" else "before it took the question") + ": asked once more")
                     loaded = null
                     roomAgain()
                     continue
@@ -757,7 +825,8 @@ object VisionDescriber : DescribeModel {
                     // ⭐ An 8B or 9B that did not load on two sessions, or whose process was killed: remembered, so the next
                     // call passes over it ([PromptSources.usable]) instead of trying it again or walking it down to the CPU.
                     // ⚠ One that ended before the question's turn says nothing about the model.
-                    if ((e as? VlmEnded)?.taken != false && remembersBigFailure(msg, big, route.copy(lowMap = first.lowMap) == first || route.devices == "none", fileOk, pinned)) {
+                    // ⚠ Nor does one after signs: it had loaded and written here a moment ago.
+                    if ((e as? VlmEnded)?.taken != false && !wroteSigns && remembersBigFailure(msg, big, route.copy(lowMap = first.lowMap, again = false) == first || route.devices == "none", fileOk, pinned)) {
                         settings.edit().putString(noKey, stepAfter(ctx, STEP_NO, stepAt(ctx, noKey), e is VlmEnded).toString()).apply()
                         throw log.onto(DidNotLoad(source.kind, msg, e))
                     }
@@ -772,8 +841,12 @@ object VisionDescriber : DescribeModel {
                 // ⭐ After a crash there, kept at once: the CPU is slow, and a Cancel in it sent the next tap through both crashes again.
                 // ⚠ Not after a refused load: that can be a moment's lack of memory.
                 val mapOnly = next == route.copy(lowMap = true)
+                val signs = msg.startsWith(REPEATED_SIGNS)
+                if (signs) wroteSigns = true
                 when {
                     mapOnly -> mapRefusedNow = true
+                    signs -> if (next.devices == "none") signsTo = STEP_CPU else if (next.matrixOff != route.matrixOff) signsTo = STEP_NO_UNIT
+                    next == route.copy(again = true) -> Unit
                     next == route.copy(visionNpu = false) -> readOnCpu = true
                     next.less -> step = STEP_LESS
                     big || route.less -> step = STEP_CPU
@@ -781,13 +854,20 @@ object VisionDescriber : DescribeModel {
                     else -> refusedTo = next.devices
                 }
                 if (e is VlmEnded && !mapOnly) { fellNow = true; step?.let(::keep) }
-                if (next.visionNpu != route.visionNpu) npuError = msg
+                say(next)
+                if (next.visionNpu != route.visionNpu && !signs) npuError = msg
                 // ⚠ The sessions are read once per process ([VlmService]), and a session whose graph failed is not
                 // trusted with the next try: a fresh `:vlm` process either way.
                 Log.w(TAG, "failed on $route ($msg): ending the process, then $next")
                 // ⚠ One that ended by itself is gone: asking for it would start a new one only to end it.
-                if (processes(ctx).isNotEmpty()) endProcess(ctx)
-                if (next.less != route.less) { loaded = null; roomAgain(); ctxTokens = tokensOn(next) }
+                if (signs) {
+                    // ⚠⚠ Seen in the window, the signs invite a Cancel and a new question, which would meet the process told to exit. So in one step
+                    // with the look at the Cancel: that question finds it marked as [ending] and waits, as every one does.
+                    synchronized(answering) { if (!asks.isCancelled(n)) end() }
+                    waitForEnding(ctx)
+                    if (asks.isCancelled(n)) throw java.util.concurrent.CancellationException("cancelled")
+                } else if (processes(ctx).isNotEmpty()) endProcess(ctx)
+                if (signs || next.again != route.again || next.less != route.less) { loaded = null; roomAgain(); ctxTokens = tokensOn(next) }
                 route = next
             }
         } } finally { if (asks.shows(n) || n > 0 && asks.isCancelled(n)) again.value = null }
@@ -805,7 +885,7 @@ object VisionDescriber : DescribeModel {
     /** ⚠ Before a new Describe, Enhance or swap: one that fails before it asks must not show the log of the one before. */
     internal fun forgetLog() = lastLog.set(0, null)
 
-    /** ⭐ The `:vlm` process that answered last, and what it has loaded ([loadKey]). It keeps that until it ends ([VlmService.IDLE_MS]). */
+    /** ⭐ The `:vlm` process that answered last, and what it has loaded ([loadKey]). It keeps that until it ends ([IDLE_MS]). */
     @Volatile
     private var loaded: Pair<Int, String>? = null
 
@@ -820,12 +900,13 @@ object VisionDescriber : DescribeModel {
      * ⭐ Whether a big model's [error] is remembered as "did not load here" ([KEY_NOT_LOADED_ONE]), so the next call
      * passes over it. Not only the engine's own refusal: on a 12 GB phone the likelier end of a 5 GB model is the
      * low-memory killer taking the `:vlm` process ([PROCESS_ENDED]), or no memory left for the context ([CONTEXT_FAILED]).
-     * Without them every Enhance tap loaded the 9B again and was killed again. Those two only on the [firstRoute]; never
+     * Without them every Enhance tap loaded the 9B again and was killed again. ⭐ And one that loads and then
+     * cannot read the prompt or write its first word ([cannotRun]), twice ([nextRoute]). All these only on the [firstRoute]; never
      * for a file that is not whole ([fileOk]) or sessions the harness pinned ([pinned]). ⭐ [firstRoute]: or the last one, the CPU after a crash.
      */
     internal fun remembersBigFailure(error: String, big: Boolean, firstRoute: Boolean, fileOk: Boolean, pinned: Boolean): Boolean =
         big && fileOk && !pinned &&
-            (error.startsWith(LOAD_FAILED) || (firstRoute && (error == PROCESS_ENDED || error.startsWith(CONTEXT_FAILED))))
+            (error.startsWith(LOAD_FAILED) || (firstRoute && (error == PROCESS_ENDED || error.startsWith(CONTEXT_FAILED) || cannotRun(error))))
 
     /** ⭐ A big model that did not load here, and is passed over from now on: the view model says so and offers the download. */
     internal class DidNotLoad(val kind: PromptSources.Kind, message: String, cause: Throwable) : IOException(message, cause)
@@ -839,6 +920,9 @@ object VisionDescriber : DescribeModel {
     /** The engine's words for a prompt or an answer whose graph did not run. */
     private const val PROMPT_FAILED = "reading the prompt failed"
     private const val DECODE_FAILED = "decode failed after"
+
+    /** ⭐ It loaded, and no graph of it ran. ⚠ After a word it does run on this phone. */
+    private fun cannotRun(error: String) = error.startsWith(PROMPT_FAILED) || error.startsWith("$DECODE_FAILED 0 ")
 
     /** The engine's words when the model loaded and its context did not (`engines/vlm/nmvlm.cpp`). */
     private const val CONTEXT_FAILED = "could not create a context"
@@ -855,6 +939,9 @@ object VisionDescriber : DescribeModel {
     /** The engine's words for a vision encoder it could not open (`engines/vlm/nmvlm.cpp`). */
     private const val PROJECTOR_FAILED = "could not load the vision projector"
 
+    /** ⭐ The app's own words for an answer that became [RepeatedSigns]. The log's alone: another route follows. */
+    internal const val REPEATED_SIGNS = "the answer became repeated signs"
+
     /** Whether [error] is the vision encoder's, loading or reading: the two the CPU is tried for ([nextRoute]). */
     internal fun readerFailed(error: String): Boolean = error.startsWith(PICTURE_FAILED) || error.startsWith(PROJECTOR_FAILED)
 
@@ -867,6 +954,7 @@ object VisionDescriber : DescribeModel {
         val gone = CountDownLatch(1)
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                ends.incrementAndGet()
                 runCatching { Messenger(service).send(Message.obtain(null, VlmService.MSG_EXIT)) }
             }
             override fun onServiceDisconnected(name: ComponentName?) { gone.countDown() }
@@ -887,7 +975,7 @@ object VisionDescriber : DescribeModel {
 
     private fun runOn(
         ctx: Context, n: Int, source: PromptSources.Source, projector: Boolean, route: Route, ctxTokens: Int, ask: VisionPrompts.Ask,
-        rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit,
+        rgbFile: File?, w: Int, h: Int, seen: RepeatedSigns, watched: Boolean, onPart: (String) -> Unit,
     ): String {
         val devices = route.devices
         if (failNpuPicture && route.visionNpu && rgbFile != null) throw IOException("$PICTURE_FAILED (1) [harness: failnpu]")
@@ -923,13 +1011,16 @@ object VisionDescriber : DescribeModel {
         val raw = try {
             // ⚠ What a dialog shows is screened at every piece: a refused answer is never readable while it is written.
             val soFar = StringBuilder()
-            call(ctx, n, req) { part ->
+            sent.incrementAndGet()
+            call(ctx, n, req, { if (watched) seen.found else null }) { part ->
+                seen.add(part)
                 // ⚠ A think block, if a model still writes one, is never shown ([PromptSources.stripThink]).
                 val text = com.abrah.nightmare.MinorSafety.shown(PromptSources.stripThink(soFar.append(part).toString()))
                 if (asks.shows(n)) live.value = text
                 onPart(part)
             }
         } finally {
+            sent.decrementAndGet()
             // ⚠ Not over a newer question's words; a given-up one leaves none behind.
             if (asks.shows(n) || n > 0 && asks.isCancelled(n)) live.value = ""
         }
@@ -1035,10 +1126,12 @@ object VisionDescriber : DescribeModel {
     @Volatile
     internal var answerLimitMs = 600_000L
 
-    private fun call(ctx: Context, n: Int, req: Bundle, onPart: (String) -> Unit): String {
+    /** [spoilt]: what is wrong with the words so far, or null. The question is then stopped and fails with it. */
+    private fun call(ctx: Context, n: Int, req: Bundle, spoilt: () -> String?, onPart: (String) -> Unit): String {
         val thread = HandlerThread("vlm-client").apply { start() }
         val done = CountDownLatch(1)
         val since = System.currentTimeMillis()
+        val endsBefore = ends.get()
         var result: String? = null
         var error: String? = null
         // ⭐ Any word from the process: the question was at work in it.
@@ -1084,6 +1177,7 @@ object VisionDescriber : DescribeModel {
                     stop()
                     throw java.util.concurrent.CancellationException("cancelled")
                 }
+                if (spoilt() != null) { stop(); break }
                 if (System.nanoTime() > until) {
                     // ⚠ Told to stop as well: it went on writing an answer nobody waits for, and the next question waited behind it.
                     stop()
@@ -1098,6 +1192,9 @@ object VisionDescriber : DescribeModel {
             runCatching { ctx.unbindService(conn) }
             thread.quitSafely()
         }
+        // ⚠ Also for an answer that was whole before the look at it.
+        spoilt()?.let { throw IOException("$REPEATED_SIGNS: $it") }
+        if (ends.get() != endsBefore && (error == PROCESS_ENDED || error == VlmService.CLOSED)) throw VlmEnded(null, taken.get(), ours = true)
         error?.let { throw if (it == PROCESS_ENDED) VlmEnded(VlmExit.of(ctx, vlmPid, since), taken.get()) else IOException(it) }
         return result.orEmpty()
     }

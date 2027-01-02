@@ -54,14 +54,49 @@ class DescribeUnderRenderTest {
             VisionDescriber.appContext = null
         }
     }
+
+    private fun passes(ms: Long) {
+        val timers = org.robolectric.shadows.ShadowLooper.getAllLoopers().single { it.thread.name == "idle-release" }
+        org.robolectric.Shadows.shadowOf(timers).idleFor(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
+    /**
+     * ⭐ Five minutes after the last answer the model goes, with the app in front (Abraham, 2027-01-02). ⚠ The app counts: nothing here runs in
+     * the `:vlm` process, which Android freezes.
+     */
+    @Test
+    fun theModelGoesFiveMinutesAfterTheLastAnswer() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        VisionDescriber.appContext = ctx
+        try {
+            vlmProcess(ctx, 4201)
+            VisionDescriber.whileAnswering { }
+            passes(290_000)
+            assertEquals("a pause keeps it", false, ShadowProcess.wasKilled(4201))
+            // A question just before the time, and one being answered as it passes: it counts from the end of the last one.
+            VisionDescriber.whileAnswering {
+                VisionDescriber.whileAnswering { }
+                passes(600_000)
+                assertEquals("never under an answer", false, ShadowProcess.wasKilled(4201))
+            }
+            passes(290_000)
+            assertEquals("counted anew", false, ShadowProcess.wasKilled(4201))
+            passes(11_000)
+            assertEquals("five minutes", true, ShadowProcess.wasKilled(4201))
+            assertEquals("the process's own end comes after the app's", true, VlmService.IDLE_MS > VisionDescriber.IDLE_MS)
+        } finally {
+            vlmProcess(ctx, null)
+            VisionDescriber.appContext = null
+        }
+    }
 }
 
 /** What Android lists for this app: the vision model's process [pid], or none. */
 /** ⭐ As on a phone: the process runs, and is listed, before a question is connected to it. Without that the app knows no pid and reads none of its log. */
-internal class ListedAtTheBind(app: android.content.Context) : android.content.ContextWrapper(app) {
+internal class ListedAtTheBind(app: android.content.Context, private val pid: Int = 4301) : android.content.ContextWrapper(app) {
     override fun getApplicationContext(): android.content.Context = this
     override fun bindService(service: android.content.Intent, conn: android.content.ServiceConnection, flags: Int): Boolean {
-        if (flags and BIND_IMPORTANT != 0) vlmProcess(baseContext, 4301)
+        if (flags and BIND_IMPORTANT != 0) vlmProcess(baseContext, pid)
         return super.bindService(service, conn, flags)
     }
 }

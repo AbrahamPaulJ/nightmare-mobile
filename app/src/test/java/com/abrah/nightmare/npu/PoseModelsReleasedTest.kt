@@ -14,7 +14,7 @@ class PoseModelsReleasedTest {
     fun everyHeldPictureModelIsOnTheList() {
         val list = File(root, "PictureModels.kt").readText().substringAfter("fun releaseAll()")
         // ⚠ The describe models are on it as one loop, `DescribeMode.models`.
-        val held = root.walkTopDown().filter { it.extension == "kt" && it.name != "IdleRelease.kt" && it.name != "ImageCaption.kt" }
+        val held = root.walkTopDown().filter { it.extension == "kt" && it.name !in setOf("IdleRelease.kt", "ImageCaption.kt", "VisionDescriber.kt") }
             .filter { Regex("""\bIdleRelease\(""").containsMatchIn(it.readText()) }.map { it.nameWithoutExtension }.toList()
         assertTrue("the search itself found $held", "PoseDetector" in held && "WholeBodyPose" in held)
         assertEquals("not let go", emptyList<String>(), held.filterNot { "$it.trim()" in list })
