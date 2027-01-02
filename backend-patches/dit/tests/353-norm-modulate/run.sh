@@ -5,8 +5,9 @@
 # the same to 0.01 %; and three broken copies are caught in the models they touch: a wrong epsilon, the weights left out, the mean left in.
 # And dit/354: NM_SIGMOID_GATE=1 makes Krea 2's gate one op (none without it, none in the other models), the same to 0.01 %, a gate with its inputs swapped is caught.
 set -uo pipefail
-here=$(cd "$(dirname "$0")" && pwd); w=$(cd "$1" && pwd); cd "$w/t" || exit 1; o=$w/353; mkdir -p "$o"
-libs=$(find bc -name '*.a' | sort | tr '\n' ' '); D="-DGGML_MAX_NAME=160"; I="-I. -Isrc -Isrc/core -Iinclude -Iggml/include -Iggml/src -Iggml/src/ggml-cpu -Ithirdparty"
+here=$(cd "$(dirname "$0")" && pwd); w=$(cd "$1" && pwd); cd "$w/t" || exit 1; o=$w/353; mkdir -p "$o/inc"
+printf '#define GGML_VERSION "t"\n#define GGML_COMMIT "t"\n' > "$o/inc/ggml-version.h"  # cmake writes this one
+libs=$(find bc -name '*.a' | sort | tr '\n' ' '); D="-DGGML_MAX_NAME=160"; I="-I$o/inc -I. -Isrc -Isrc/core -Iinclude -Iggml/include -Iggml/src -Iggml/src/ggml-cpu -Ithirdparty"
 python3 - "$o" <<'P' || exit 1
 import sys
 s = open("ggml/src/ggml.c").read()
@@ -25,7 +26,7 @@ s = open("ggml/src/ggml.c").read(); a = "    result->src[0] = x;\n    result->sr
 open(f"{sys.argv[1]}/swap.c", "w").write(s.replace(a, "    result->src[0] = g;\n    result->src[1] = x;"))
 P
 g++ -std=c++17 -O1 -w $D $I -c "$o/offer.cpp" -o "$o/offer.o" || { echo "FAIL the CPU's file did not compile"; exit 1; }
-link() { [ "$1" = good ] || gcc -O1 -w $D -DGGML_VERSION='"t"' -DGGML_COMMIT='"t"' -D_GNU_SOURCE $I -c "$o/$1.c" -o "$o/$1.o" || return 1
+link() { [ "$1" = good ] || gcc -O1 -w $D -D_GNU_SOURCE $I -c "$o/$1.c" -o "$o/$1.o" || return 1
   g++ "$o/t.o" "$o/offer.o" $([ "$1" = good ] || echo "$o/$1.o") -o "$o/t-$1" -Wl,--start-group $libs -Wl,--end-group -fopenmp -lpthread -ldl; }
 for n in good eps weight mean swap; do link $n || { echo "FAIL $n did not link"; exit 1; }; done
 python3 - "$o" <<'P'
