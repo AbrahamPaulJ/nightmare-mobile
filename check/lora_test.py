@@ -1,7 +1,8 @@
 """LoRAs beside the rows against the same LoRAs merged into the model's full numbers before they are rounded.
 lora_test.py merge MODEL.safetensors OUT.safetensors LORA=STRENGTH...
 lora_test.py respell LORA.safetensors OUT.safetensors          the other spelling of the names, and an alpha that halves it
-lora_test.py steps GPU_STEPS ROWS MERGED_ONE MERGED_TWO TEXT.f32 FOLDER LORA_ONE RESPELLED LORA_TWO"""
+lora_test.py steps GPU_STEPS ROWS MERGED_ONE_ROWS MERGED_TWO_ROWS TEXT.f32 FOLDER LORA_ONE RESPELLED LORA_TWO MODEL MERGED_ONE MERGED_TWO
+The truth is the merged model in 32 bit, never rounded. In 32 bit both ways must agree; in 8 bit the rows beside a LoRA must be as near to it as the rows are to their own model."""
 import json, os, struct, subprocess, sys, time
 import numpy as np
 
@@ -64,15 +65,15 @@ if sys.argv[1] == 'respell':
         for end, v in (('.lora_down.weight', d), ('.lora_up.weight', u), ('.alpha', np.array(a / 2))): v = v.astype('<f4'); items.append((new + end, 'F32', list(v.shape), v.tobytes))
     write(sys.argv[3], items); sys.exit(0)
 
-new, rows, one, two, text, tmp, lora, other, second = sys.argv[2:11]
+new, rows, one, two, text, tmp, lora, other, second, full32, one32, two32 = sys.argv[2:14]
 words = np.fromfile(text, '<f4'); x = np.random.default_rng(1).standard_normal((16, 32, 32)).astype('<f4'); d = f'{tmp}/call'; os.makedirs(d, exist_ok=True); failed = []
 def check(ok, what):
     print('ok    ' if ok else 'FAILED', what, flush=True)
     if not ok: failed.append(what)
 class Program:
-    def __init__(self, model, name):
+    def __init__(self, model, name, kind=None):
         self.log = f'{tmp}/{name}.log'
-        self.p = subprocess.Popen([new, 'type=int8f32', 'prio=normal', f'model={model}', 'sum=0.0625', 'parts=2', f'store={tmp}/{name}.bin', 'seconds=3000'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(self.log, 'w'), text=True)
+        self.p = subprocess.Popen([new, 'type=' + (kind or 'int8f32'), 'prio=normal', f'model={model}', 'sum=0.0625', *(['parts=4'] if kind else ['parts=2', f'store={tmp}/{name}.bin']), 'seconds=3000'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(self.log, 'w'), text=True)
         assert self.p.stdout.readline().startswith('ready')
     def step(self, loras='', wanted=True):
         x.tofile(f'{d}/x.f32'); words.tofile(f'{d}/text.f32'); np.array([.9], '<f4').tofile(f'{d}/t.f32'); open(f'{d}/x.shape', 'w').write('32 32 16\n')
@@ -89,9 +90,13 @@ none = a.step(); full = a.step(f'1 {lora}\n'); half = a.step(f'0.5 {lora}\n'); a
 check(back.tobytes() == none.tobytes(), 'without one again: the bytes of before'); check(zero.tobytes() == none.tobytes(), 'at strength 0: the same bytes')
 check(db(full, again) > 60, f'the other spelling, its alpha halved and twice the strength: {db(full, again):.1f} dB')
 said = a.step(f'1 {rows}\n', wanted=False); a.p.wait(60); check(said.startswith('error lora'), f'a file that is no LoRA: "{said}"')
-for name, model, got in (('one', one, full), ('two', two, both)):
-    m = Program(model, name); want = m.step(); m.end()
-    near, without, weak = db(want, got), db(want, none), db(want, half)
-    print(f'{name}: against the merged model {near:.1f} dB; controls: without it {without:.1f}, {"at half strength" if name == "one" else "one of the two at half"} {weak:.1f}', flush=True)
-    check(near > without + 10 and near > weak + 6 and near > 20, f'{name}: beside the rows it does what the merged model does')
+b = Program(full32, 'full', 'fp32'); plain32 = b.step(); beside = {'one': b.step(f'1 {lora}\n'), 'two': b.step(f'1 {lora}\n0.8 {second}\n')}; b.end()
+rounding = db(plain32, none); print(f'without a LoRA: the 8-bit rows against the full model {rounding:.1f} dB', flush=True)
+for name, rows_, model, got in (('one', one, one32, full), ('two', two, two32, both)):
+    m = Program(model, name + '-32', 'fp32'); truth = m.step(); m.end()
+    m = Program(rows_, name); merged = m.step(); m.end()
+    exact, wrong = db(truth, beside[name]), db(truth, plain32 if name == 'one' else beside['one'])
+    check(exact > 60 and wrong < 30, f'{name}, in 32 bit: beside the layers and merged into them agree to {exact:.1f} dB; control, without {"it" if name == "one" else "the second"}: {wrong:.1f}')
+    near, other_, weak = db(truth, got), db(truth, merged), db(truth, half)
+    check(near > other_ - 2 and near > weak + 6, f'{name}, in 8 bit, against that truth: beside the rows {near:.1f} dB, merged and then rounded {other_:.1f}; control, the first at half strength: {weak:.1f}')
 print(f'{len(failed)} failed'); sys.exit(1 if failed else 0)
