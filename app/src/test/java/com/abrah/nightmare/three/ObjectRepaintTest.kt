@@ -199,7 +199,7 @@ class ObjectRepaintTest {
         val vm = HarnessViewModel(app)
         try {
             fun rows(sides: String?): Map<String, String> {
-                vm.openWorkflow(flow(false)); vm.canvas = vm.canvas.setParam("object", "steps", "60")
+                vm.openWorkflow(flow(false)); vm.updateCanvas(vm.canvas.setParam("object", "steps", "60"))
                 RunFacts.begin(vm.canvas.workflow.graph)
                 RunFacts.add(RunFacts.Part("TRELLIS.2", sides = sides))
                 vm.noteNodeRun(NodeRun("object", ObjectNode.name, Outcome.RAN, 1000, ""))
