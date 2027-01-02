@@ -42,5 +42,8 @@
 340-time-once-qwen21-wan not timed on a GPU yet
 341-decode-twice the faults it looks for are seen on the NPU only
 342-h3-tile-check the same
+343-krea-text-once goes with 339
+344-hexagon-int8-slices NPU only
+345-decode-twice-cancel goes with 341
 350-gpu-steps-klein for phones that load the NPU list's engine on the processor
 351-gpu-steps-anima the same
