@@ -7,7 +7,7 @@ These are the nodes you can place. Every flow, ready-made or yours, is built fro
 | [Prompt](#prompt) | Common | - | prompt |
 | [Image](#image) | Common | - | image |
 | [Video](#video) | Common | - | video |
-| [Image generator](#image-generator) | Generate | prompt, image (+ reference, + control; an Image edit model takes up to 4 pictures) | image |
+| [Image generator](#image-generator) | Generate | prompt, image (+ reference, + control; an Image edit model takes up to 4, 8 or 9 pictures) | image |
 | [Inpaint generator](#inpaint-generator) | Inpaint | prompt, image, mask (+ reference, + control) | image |
 | [Video generator](#video-generator) | Generate | prompt, image | video |
 | [Wan video](#wan-video) | Generate | prompt, image | video, last frame |
