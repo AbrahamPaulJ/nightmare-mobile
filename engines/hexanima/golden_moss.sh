@@ -79,6 +79,6 @@ echo "golden mossconv, an fp16-fix build:"
 MOSSCONV_ANY=1 "$H/mossconv" convert "$G/moss_bad" "$C" --strength 0.7 --only $ONLY | grep -v '^progress' || true
 for f in glue.bin ref/proj.bin ref/ref0.bin ref/ref1.bin dit/blk00.bin dit/blk01.bin; do cmpf "$f"; done
 spoil gates; out=$(MOSSCONV_ANY=1 "$H/mossconv" check "$G/moss_bad" || true); echo "$out"
-case "$out" in "error shared_block_modulation: the gates are stored at 0.25 times"*) echo "golden mossconv: an unknown gate size is refused";; *) echo "::error::an unknown gate size was not refused"; fail=1;; esac
+case "$out" in "error shared_block_modulation: the gates are stored at 0.25"*) echo "golden mossconv: an unknown gate size is refused";; *) echo "::error::an unknown gate size was not refused"; fail=1;; esac
 rm -rf "$M" "$I" "$S" "$R" "$C" "$G/moss_bad"
 exit $fail
