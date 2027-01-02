@@ -155,9 +155,11 @@ class CanvasTextTest {
                 val t = farTitle(box, zoom * DENSITY, measurer, NODE_TYPES, app) ?: continue
                 read++
                 val what = "$type, font $font, $size, zoom $zoom"
-                assertTrue("$what: outside", t.size.width <= box.width * zoom * DENSITY && t.size.height <= box.height * zoom * DENSITY)
+                assertTrue("$what: outside, or at the card's edge", t.size.width <= box.width * zoom * DENSITY * (1 - 2 * FAR_MARGIN) && t.size.height <= box.height * zoom * DENSITY)
                 assertTrue("$what: cut", !t.hasVisualOverflow && !t.isLineEllipsized(t.lineCount - 1))
-                assertTrue("$what: too small", t.layoutInput.style.fontSize.value >= FAR_MIN_SP)
+                val sp = t.layoutInput.style.fontSize.value
+                assertTrue("$what: too small", sp >= FAR_MIN_SP)
+                assertTrue("$what: larger than its neighbours", sp <= FAR_SP * size.scale)
             }
         }
         assertTrue("the control: some are there", read > 0)

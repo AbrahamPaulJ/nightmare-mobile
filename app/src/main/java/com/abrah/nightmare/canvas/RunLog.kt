@@ -618,7 +618,7 @@ private fun SeedsSummary(seeds: List<SeedState>, sweeps: List<ArmedSweep>, bare:
     ) {
         if (!bare) Text(
             seedsWord(seeds, sweeps),
-            style = MeasureTextStyle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            style = MeasureTextStyle, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
             color = if (locked > 0) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         SeedLockIcon(locked > 0, blinks = LocalSeedBlinks.current)

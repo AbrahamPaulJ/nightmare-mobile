@@ -787,18 +787,22 @@ internal fun headerTexts(
 /** ⚠ A name smaller than this is a smudge, and is left out. */
 internal const val FAR_MIN_SP = 5f
 
+/** ⭐ The size of a name from far out, and the share of the card's width left free on each side of it. */
+internal const val FAR_SP = 10f
+internal const val FAR_MARGIN = 0.05f
+
 /**
- * ⭐ A card's name from far out ([CANVAS_FAR_ZOOM]), in the middle of the whole card: as large as fits, on up to three lines, no word broken and
- * none cut. Null where it cannot be read, and on a card that shows a picture, which says itself what it is.
+ * ⭐ A card's name from far out ([CANVAS_FAR_ZOOM]), in the middle of the whole card: [FAR_SP] on every card, so the names of one view are alike,
+ * and smaller only where that does not fit, on up to three lines, no word broken and none cut, with [FAR_MARGIN] free on each side. Null where it cannot be read, and on a card that shows a picture, which says itself what it is.
  */
 internal fun farTitle(box: NodeBox, scale: Float, measurer: TextMeasurer, types: Map<String, NodeType>, context: android.content.Context): TextLayoutResult? {
     if (box.preview != null || box.beforePreview != null || box.refPreview != null) return null
     val name = localizedNodeName(box.node, types, context).primary
     val edge = 8f * scale
-    val w = (box.width * scale - 2 * edge).toInt()
+    val w = (box.width * scale * (1 - 2 * FAR_MARGIN)).toInt()
     val h = box.height * scale - 2 * edge
     if (w < 1) return null
-    var sp = 9f * box.text
+    var sp = FAR_SP * box.text
     while (sp >= FAR_MIN_SP) {
         val t = measurer.measure(
             name,
