@@ -31,17 +31,19 @@ index 4f54aed..ad45492 100644
  static void ggml_hexagon_hmx_selftest(ggml_backend_t backend, ggml_backend_dev_t dev, ggml_hexagon_session * sess) {
      static std::mutex                               mtx;
      static std::unordered_set<ggml_hexagon_session *> done;
-@@ -8077,6 +8090,18 @@ static void ggml_hexagon_hmx_selftest(ggml_backend_t backend, ggml_backend_dev_t
+@@ -8077,6 +8090,20 @@ static void ggml_hexagon_hmx_selftest(ggml_backend_t backend, ggml_backend_dev_t
              GGML_LOG_INFO("ggml-hex: %s HMX self-test: %s, rel-err %.4f, out/ref %.3f, max-err %.3g\n", sess->c_name(),
                            nm_hmx_selftest_verdict(r), r.rel, r.ratio, r.maxerr);
          }
 +        if (nm_hmx_selftest_bad(r, 1)) {
 +            if (opt_arch >= 73 && opt_arch <= 81) {
 +                opt_hmx_i8only = opt_w8a8 = 1;
++                setenv("GGML_HEXAGON_HMX_I8ONLY", "1", 1);  // the program asks too: its large decoders go to the processor then
 +                setenv("NM_CONV3D_I8", "0", 0);  // dit/302: not looked at on such a chip yet
 +                GGML_LOG_WARN("ggml-hex: %s the fp16 matrix unit is not used: INT8 alone from here\n", sess->c_name());
 +            } else {
 +                opt_nhmx    = 0;
++                setenv("GGML_HEXAGON_NHMX", "0", 1);
 +                sess->n_hmx = 0;
 +                GGML_LOG_WARN("ggml-hex: %s the matrix unit is not used: HVX alone from here\n", sess->c_name());
 +                return;
@@ -50,12 +52,13 @@ index 4f54aed..ad45492 100644
      }
  
      const char * env8 = getenv("NM_HMX_I8_SELFTEST");
-@@ -8098,6 +8123,11 @@ static void ggml_hexagon_hmx_selftest(ggml_backend_t backend, ggml_backend_dev_t
+@@ -8098,6 +8125,12 @@ static void ggml_hexagon_hmx_selftest(ggml_backend_t backend, ggml_backend_dev_t
      const nm_hmx_selftest_result & w = (r4.status != 0) ? r4 : (r8.status != 0) ? r8 : (r8.rel > r4.rel ? r8 : r4);
      GGML_LOG_INFO("ggml-hex: %s HMX int8 self-test: %s, rel-err %.4f, out/ref %.3f, max-err %.3g, q4_0 %.4f, q8_0 %.4f\n",
                    sess->c_name(), nm_hmx_selftest_verdict(w), w.rel, w.ratio, w.maxerr, r4.rel, r8.rel);
 +    if (nm_hmx_selftest_bad(w, 2)) {
 +        opt_nhmx = opt_w8a8 = opt_hmx_i8only = 0;
++        setenv("GGML_HEXAGON_NHMX", "0", 1);
 +        sess->n_hmx = 0;
 +        GGML_LOG_WARN("ggml-hex: %s the matrix unit is not used: HVX alone from here\n", sess->c_name());
 +    }

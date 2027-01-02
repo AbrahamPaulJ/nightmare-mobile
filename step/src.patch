@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 2686fea..5c8d12e 100644
+index 2686fea..212f706 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -148,6 +148,15 @@ add_executable(trellis-select-uv-overlap-cover tools/mesh_quad_matching/select_u
+@@ -148,6 +148,17 @@ add_executable(trellis-select-uv-overlap-cover tools/mesh_quad_matching/select_u
  target_link_libraries(trellis-select-uv-overlap-cover PRIVATE trellis_core)
  add_executable(trellis-filter-quads tools/mesh_quad_matching/filter_quad_components_core.cpp)
  target_link_libraries(trellis-filter-quads PRIVATE trellis_core)
@@ -13,6 +13,8 @@ index 2686fea..5c8d12e 100644
 +target_link_libraries(painter PRIVATE Threads::Threads)
 +add_executable(trellis-test-black-check src/test_black_check.cpp)
 +target_include_directories(trellis-test-black-check PRIVATE include)
++add_executable(trellis-test-decoder-place src/test_decoder_place.cpp)
++target_include_directories(trellis-test-decoder-place PRIVATE include)
 +add_executable(trellis-test-small-form src/test_small_form.cpp)
 +target_include_directories(trellis-test-small-form PRIVATE include)
  add_executable(trellis-test-quad-component-cover src/test_quad_component_cover.cpp)
@@ -101,6 +103,55 @@ index 0000000..14ffcbf
 +}
 +
 +}  // namespace trellis::paint
+diff --git a/include/decoder_place.h b/include/decoder_place.h
+new file mode 100644
+index 0000000..d27a1c9
+--- /dev/null
++++ b/include/decoder_place.h
+@@ -0,0 +1,43 @@
++// decoder_place.h: where the two large decoders (the shape's and the colours') run.
++// Their convolutions have 16-bit weights. On an NPU whose 16-bit matrix unit is not used they would all go to the vector unit, which takes about five
++// times as long as the whole unit and more than twice as long as the processor: there the processor decodes, as it does for the form on every phone.
++#pragma once
++#include <cstdio>
++#include <cstdlib>
++#include <string>
++
++namespace trellis {
++
++// The NPU's own switches, from the asker or from a self-test that failed: GGML_HEXAGON_HMX_I8ONLY=1 or GGML_HEXAGON_NHMX=0.
++inline bool fp16_unit_off() {
++    const char* i8 = std::getenv("GGML_HEXAGON_HMX_I8ONLY"); const char* n = std::getenv("GGML_HEXAGON_NHMX");
++    return (i8 && std::atoi(i8) != 0) || (n && *n && std::atoi(n) == 0);
++}
++// TRELLIS_DECODERS_CPU=0 or 1 says it for a test, whatever the unit is.
++inline bool decoders_on_cpu(bool on_npu) {
++    if (const char* e = std::getenv("TRELLIS_DECODERS_CPU"); e && *e) return std::atoi(e) != 0;
++    return on_npu && fp16_unit_off();
++}
++
++// For as long as it lives, the processor is the backend, if it is to be. `backend` is put back also when the decoder fails.
++struct DecoderPlace {
++    std::string& backend; const std::string saved; const bool cpu; bool cut = false;
++    DecoderPlace(std::string& b, bool on_npu) : backend(b), saved(b), cpu(decoders_on_cpu(on_npu)) {
++        if (!cpu) return;
++        backend = "CPU";
++#ifndef _WIN32
++        // A large object's last level in pieces: as one graph it takes 1 to 2 GB more. A small object's stays whole.
++        if (!std::getenv("TRELLIS_CONVNEXT_STREAM_GB")) { setenv("TRELLIS_CONVNEXT_STREAM_GB", "0.2", 1); cut = true; }
++#endif
++        printf("      the decoder runs on the processor\n");
++    }
++    ~DecoderPlace() {
++        backend = saved;
++#ifndef _WIN32
++        if (cut) unsetenv("TRELLIS_CONVNEXT_STREAM_GB");
++#endif
++    }
++    DecoderPlace(const DecoderPlace&) = delete; DecoderPlace& operator=(const DecoderPlace&) = delete;
++};
++
++}  // namespace trellis
 diff --git a/include/dit.h b/include/dit.h
 index 62e9594..88f1857 100644
 --- a/include/dit.h
@@ -124,6 +175,20 @@ index d33d9af..1858031 100644
      int  n_fwd_ = 0;
  };
  
+diff --git a/include/mesh_glb.h b/include/mesh_glb.h
+index d5064cf..cf4f934 100644
+--- a/include/mesh_glb.h
++++ b/include/mesh_glb.h
+@@ -14,7 +14,8 @@ std::vector<float> welded_normals_gltf(const float* gltf_positions, int64_t V,
+ // Applies the TRELLIS->glTF rotation (x,y,z)->(x,z,-y) and writes a single-mesh GLB.
+ // colors: optional [V*3] float RGB in [0,1] -> emitted as COLOR_0 (vertex colors).
+ bool write_glb(const char* path, const float* verts, int64_t V, const int32_t* faces, int64_t F,
+-               const float* colors = nullptr, int64_t seed = -1, const char* copyright = nullptr);
++               const float* colors = nullptr, int64_t seed = -1, const char* copyright = nullptr,
++               bool plain = false, bool double_sided = false); // plain: with normals and an even grey, for an object without colours
+ 
+ // Textured GLB: POSITION + NORMAL + TEXCOORD_0 + indices, PBR material with embedded
+ // base-color and metallic-roughness textures (lossy WebP via EXT_texture_webp when built
 diff --git a/include/paint_front.h b/include/paint_front.h
 new file mode 100644
 index 0000000..abaa4c2
@@ -1172,10 +1237,60 @@ index 440e83e..ebd112f 100644
          char bar[21];
          const int fill = sp.steps ? done * 20 / sp.steps : 20;
 diff --git a/src/mesh_glb.cpp b/src/mesh_glb.cpp
-index d0c2c18..9824e55 100644
+index d0c2c18..010afc1 100644
 --- a/src/mesh_glb.cpp
 +++ b/src/mesh_glb.cpp
-@@ -280,7 +280,7 @@ bool write_glb(const char* path, const float* verts, int64_t V, const int32_t* f
+@@ -219,7 +219,7 @@ static std::string asset_copyright_json(const char* copyright) {
+ }
+ 
+ bool write_glb(const char* path, const float* verts, int64_t V, const int32_t* faces, int64_t F,
+-               const float* colors, int64_t seed, const char* copyright) {
++               const float* colors, int64_t seed, const char* copyright, bool plain, bool double_sided) {
+     // 1. rotate (x,y,z)->(x,z,-y); track min/max
+     std::vector<float> pos((size_t)V * 3);
+     float mn[3] = { FLT_MAX, FLT_MAX, FLT_MAX }, mx[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+@@ -232,6 +232,7 @@ bool write_glb(const char* path, const float* verts, int64_t V, const int32_t* f
+ 
+     // 2. BIN buffer: positions (V*12), indices (F*12 uint32), [optional colors (V*12 float VEC3)]
+     const uint32_t posBytes = (uint32_t)(V * 12), idxBytes = (uint32_t)(F * 12);
++    std::vector<float> nrm; if (plain) { nrm = welded_normals_gltf(pos.data(), V, faces, F); colors = nrm.data(); }   // in the place of the colours
+     const uint32_t colBytes = colors ? (uint32_t)(V * 12) : 0;
+     std::vector<uint8_t> bin(posBytes + idxBytes + colBytes);
+     std::memcpy(bin.data(), pos.data(), posBytes);
+@@ -241,7 +242,7 @@ bool write_glb(const char* path, const float* verts, int64_t V, const int32_t* f
+     // 3. JSON (add COLOR_0 accessor/bufferView when colors present)
+     char attr[64], acc2[160], bv2[160];
+     if (colors) {
+-        std::snprintf(attr, sizeof(attr), "\"POSITION\":0,\"COLOR_0\":2");
++        std::snprintf(attr, sizeof(attr), "\"POSITION\":0,\"%s\":2", plain ? "NORMAL" : "COLOR_0");
+         std::snprintf(acc2, sizeof(acc2), ",{\"bufferView\":2,\"componentType\":5126,\"count\":%lld,\"type\":\"VEC3\"}", (long long)V);
+         std::snprintf(bv2, sizeof(bv2), ",{\"buffer\":0,\"byteOffset\":%u,\"byteLength\":%u,\"target\":34962}", posBytes + idxBytes, colBytes);
+     } else { attr[0]=0; acc2[0]=0; bv2[0]=0; std::snprintf(attr, sizeof(attr), "\"POSITION\":0"); }
+@@ -250,11 +251,13 @@ bool write_glb(const char* path, const float* verts, int64_t V, const int32_t* f
+     const std::string generator = generator_label();
+     const std::string asset_copyright = asset_copyright_json(copyright);
+ 
++    // Without a material a viewer takes the format's own: white metal, which looks black in most of them.
++    const std::string material = !plain ? "" : std::string("\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.6,0.6,0.6,1],\"metallicFactor\":0,\"roughnessFactor\":0.8}") + (double_sided ? ",\"doubleSided\":true" : "") + "}],";
+     char buf[4096];
+     std::snprintf(buf, sizeof(buf),
+         "{\"asset\":{\"version\":\"2.0\",\"minVersion\":\"2.0\",\"generator\":\"%s\"%s%s},"
+         "\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}],"
+-        "\"meshes\":[{\"primitives\":[{\"attributes\":{%s},\"indices\":1,\"mode\":4}]}],"
++        "\"meshes\":[{\"primitives\":[{\"attributes\":{%s},\"indices\":1,\"mode\":4%s}]}],%s"
+         "\"accessors\":["
+         "{\"bufferView\":0,\"componentType\":5126,\"count\":%lld,\"type\":\"VEC3\","
+         "\"min\":[%.9g,%.9g,%.9g],\"max\":[%.9g,%.9g,%.9g]},"
+@@ -263,7 +266,7 @@ bool write_glb(const char* path, const float* verts, int64_t V, const int32_t* f
+         "{\"buffer\":0,\"byteOffset\":0,\"byteLength\":%u,\"target\":34962},"
+         "{\"buffer\":0,\"byteOffset\":%u,\"byteLength\":%u,\"target\":34963}%s],"
+         "\"buffers\":[{\"byteLength\":%u}]}",
+-        generator.c_str(), asset_copyright.c_str(), asset_meta.c_str(), attr, (long long)V, mn[0], mn[1], mn[2], mx[0], mx[1], mx[2],
++        generator.c_str(), asset_copyright.c_str(), asset_meta.c_str(), attr, plain ? ",\"material\":0" : "", material.c_str(), (long long)V, mn[0], mn[1], mn[2], mx[0], mx[1], mx[2],
+         (long long)(F * 3), acc2, posBytes, posBytes, idxBytes, bv2, posBytes + idxBytes + colBytes);
+     std::string json(buf);
+     while (json.size() % 4 != 0) json.push_back(' ');
+@@ -280,7 +283,7 @@ bool write_glb(const char* path, const float* verts, int64_t V, const int32_t* f
      FILE* f = fopen(path, "wb");
      if (!f) return false;
      bool ok = fwrite(out.data(), 1, out.size(), f) == out.size();
@@ -1184,7 +1299,7 @@ index d0c2c18..9824e55 100644
      return ok;
  }
  
-@@ -443,7 +443,7 @@ bool write_glb_textured(const char* path, const float* verts, int64_t V, const f
+@@ -443,7 +446,7 @@ bool write_glb_textured(const char* path, const float* verts, int64_t V, const f
      w_u32(o,(uint32_t)json.size()); w_u32(o,0x4E4F534A); o.insert(o.end(),json.begin(),json.end());
      w_u32(o,(uint32_t)bin.size()); w_u32(o,0x004E4942); o.insert(o.end(),bin.begin(),bin.end());
      FILE* f=fopen(path,"wb"); if(!f) return false;
@@ -1375,6 +1490,25 @@ index 9a6e289..9d9e51d 100644
      sz = 2*half;
      std::vector<unsigned char> crop((size_t)sz*sz*4, 0);
      for (int y = 0; y < sz; ++y) for (int x = 0; x < sz; ++x) {
+diff --git a/src/shape_decoder.cpp b/src/shape_decoder.cpp
+index 615a587..1f33088 100644
+--- a/src/shape_decoder.cpp
++++ b/src/shape_decoder.cpp
+@@ -1,5 +1,6 @@
+ #include "shape_decoder.h"
+ #include "trellis_debug.h"
++#include "run_report.h"
+ #include "trellis_sched.h"
+ #include "sparse.h"
+ #include "trellis_model.h"
+@@ -92,6 +93,7 @@ static std::vector<float> decode_unet(const Model& m, const std::vector<float>&
+     const Stage stages[4] = { {1024,4,512,4,"0"}, {512,16,256,16,"1"}, {256,8,128,8,"2"}, {128,4,64,4,"3"} };
+     for (int si = 0; si < 4; ++si) {
+         const Stage& st = stages[si];
++        g_report.note("level " + std::to_string(si + 1) + "/4 cells=" + std::to_string(N));   // a sign that it moves: the last levels take minutes
+         std::vector<int32_t> nbr = build_neighbor_table(coords);
+         if (getenv("TRELLIS_DBG_MEM"))
+             fprintf(stderr, "    == stage %d: C=%d nblk=%d N=%d | host h=%.2f GB nbr=%.2f GB\n",
 diff --git a/src/test_black_check.cpp b/src/test_black_check.cpp
 new file mode 100644
 index 0000000..880a20a
@@ -1399,6 +1533,32 @@ index 0000000..880a20a
 +    FILE* f = fopen("black_check_answers.tmp", "w"); if (!f) return 2; fputs("go\nno\ngo\n", f); fclose(f); if (!freopen("black_check_answers.tmp", "r", stdin)) return 2;
 +    RunReport r; r.on = r.ask = true; r.again = true; int thrown = 0; r.stage(6, "colour", 1, 12); try { r.stage(7, "colour_decode", 1, 0); } catch (const std::exception&) { thrown = 1; } r.again = false; r.stage(8, "mesh", 1, 0); r.stop(); remove("black_check_answers.tmp");
 +    want(thrown, "no to a second try comes back, the run goes on"); printf("%s\n", bad ? "FAILED" : "PASS"); return bad != 0; }
+diff --git a/src/test_decoder_place.cpp b/src/test_decoder_place.cpp
+new file mode 100644
+index 0000000..604c639
+--- /dev/null
++++ b/src/test_decoder_place.cpp
+@@ -0,0 +1,20 @@
++// Which processor the large decoders get, and that the choice ends with the decoder. No model.
++#include "decoder_place.h"
++#include <stdexcept>
++using namespace trellis;
++int main() {
++    int bad = 0; auto want = [&](bool ok, const char* s) { printf("%s %s\n", ok ? "ok  " : "FAIL", s); bad += !ok; };
++    const char *I8 = "GGML_HEXAGON_HMX_I8ONLY", *N = "GGML_HEXAGON_NHMX", *T = "TRELLIS_DECODERS_CPU", *G = "TRELLIS_CONVNEXT_STREAM_GB";
++    for (const char* k : {I8, N, T, G}) unsetenv(k);
++    want(!decoders_on_cpu(true), "a whole unit keeps them on the NPU");
++    setenv(I8, "1", 1); want(decoders_on_cpu(true), "the 8-bit unit alone: the processor"); want(!decoders_on_cpu(false), "another backend keeps its own");
++    setenv(I8, "0", 1); want(!decoders_on_cpu(true), "0 is not on");
++    setenv(N, "0", 1); want(decoders_on_cpu(true), "no unit at all: the processor"); setenv(N, "1", 1); want(!decoders_on_cpu(true), "one unit is a unit"); setenv(N, "", 1); want(!decoders_on_cpu(true), "an empty word says nothing");
++    setenv(I8, "1", 1); setenv(T, "0", 1); want(!decoders_on_cpu(true), "a test may keep them on the NPU"); setenv(T, "1", 1); want(decoders_on_cpu(false), "or move them"); unsetenv(T);
++    std::string b = "HTP";
++    { DecoderPlace p(b, true); want(b == "CPU" && p.cpu && getenv(G), "the processor is the backend, and a large level is cut"); }
++    want(b == "HTP" && !getenv(G), "afterwards all is as it was");
++    try { DecoderPlace p(b, true); throw std::runtime_error("x"); } catch (const std::exception&) {} want(b == "HTP" && !getenv(G), "also when the decoder fails");
++    setenv(G, "3", 1); { DecoderPlace p(b, true); } want(getenv(G) && std::string(getenv(G)) == "3", "a limit that was given stays");
++    setenv(I8, "0", 1); { DecoderPlace p(b, true); want(b == "HTP" && !p.cpu, "a whole unit changes nothing"); }
++    printf("%s\n", bad ? "FAILED" : "PASS"); return bad != 0; }
 diff --git a/src/test_small_form.cpp b/src/test_small_form.cpp
 new file mode 100644
 index 0000000..2ac3010
@@ -1484,28 +1644,51 @@ index 77dc558..2f00ee9 100644
  }
  
 diff --git a/src/trellis_cli.cpp b/src/trellis_cli.cpp
-index bd31aa7..001ac2e 100644
+index bd31aa7..a746cd8 100644
 --- a/src/trellis_cli.cpp
 +++ b/src/trellis_cli.cpp
-@@ -17,6 +17,9 @@
+@@ -17,6 +17,10 @@
  #include "direct3d_dit.h"
  #include "gguf.h"   // flow_model_resolution: read a flow's config without loading its weights
  #include "ss_decoder.h"
 +#include "black_check.h"
++#include "decoder_place.h"
 +#include "small_form.h"
 +#include "run_report.h"
  #include "shape_decoder.h"
  #include "dual_grid.h"
  #include "mesh_glb.h"
-@@ -200,6 +203,7 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+@@ -200,7 +204,9 @@ static int export_textured_mesh(trellis::Mesh& mesh,
  
      printf("[7/7] write %s\n", outglb.c_str());
      bool textured = false;
+-    if (!pbr6.empty()) {
 +    long long tris = mesh.F();
-     if (!pbr6.empty()) {
++    const bool bare = trellis::g_report.on && !cfg.texture && allow_untextured_fallback;   // asked for without colours: the same form with as many triangles
++    if (!pbr6.empty() || bare) {
          const bool boxuv = !cfg.xatlas;
          const int T = cfg.tex >= 0 ? cfg.tex : (cascade ? 2048 : 1024);
-@@ -451,15 +455,18 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+         auto dump_post = [&](const char* path) {
+@@ -431,6 +437,18 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+                    smoothed.maximum_displacement);
+         }
+         const int dV = (int)dv.size()/3, dF = (int)df.size()/3;
++        if (bare) {
++            if (dF == 0) { trellis::g_report.error("empty", "the object has no surface"); return 1; }
++            if (pix) pixal3d_to_trellis_frame(dv);
++            if (refine_norm) trellis::restore_mesh_transform(dv, *refine_norm);
++            const bool written = trellis::write_glb(outglb.c_str(), dv.data(), dV, df.data(), dF, nullptr, run_seed, cfg.copyright.empty() ? nullptr : cfg.copyright.c_str(),
++                                                    /*plain=*/true, /*double_sided=*/rm.F() == 0);
++            FILE* gf = written ? fopen(outglb.c_str(), "rb") : nullptr; long long gb = 0;
++            if (gf) { fseek(gf, 0, SEEK_END); gb = (long long)ftell(gf); fclose(gf); }
++            if (gb < 100) { remove(outglb.c_str()); trellis::g_report.error("internal", "the 3D file could not be written whole"); return 1; }
++            trellis::g_report.done(dF, gb, (int)(now() - t0), outglb);
++            return 0;
++        }
+         trellis::TriBvh nbvh;
+         trellis::NormalSource nsrc;
+         if (cfg.normal_map && rm.F() > 0) {
+@@ -451,15 +469,18 @@ static int export_textured_mesh(trellis::Mesh& mesh,
          if (bm.ok()) {
              if (pix) pixal3d_to_trellis_frame(bm.verts);
              if (refine_norm) trellis::restore_mesh_transform(bm.verts, *refine_norm);
@@ -1527,7 +1710,7 @@ index bd31aa7..001ac2e 100644
              if (!bm.nrm.empty()) {
                  std::string ntex = outglb.substr(0, outglb.find_last_of('.')) + "_normal.png";
                  stbi_write_png(ntex.c_str(), bm.T, bm.T, 4, bm.nrm.data(), bm.T*4);
-@@ -468,6 +475,7 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+@@ -468,6 +489,7 @@ static int export_textured_mesh(trellis::Mesh& mesh,
              printf("      textured GLB (atlas %d, +%s%s)\n", bm.T, tex.c_str(), bm.nrm.empty() ? "" : ", +normal map");
          } else printf("      uv_bake failed; falling back to vertex colors\n");
      }
@@ -1535,7 +1718,7 @@ index bd31aa7..001ac2e 100644
      if (cfg.retopo && !textured) {
          fprintf(stderr,"[trellis] textured POST unavailable for retopo\n");
          return 1;
-@@ -486,6 +494,13 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+@@ -486,6 +508,13 @@ static int export_textured_mesh(trellis::Mesh& mesh,
          trellis::write_glb(outglb.c_str(), mesh.verts.data(), mesh.V(), mesh.faces.data(), mesh.F(),
                             colors.empty() ? nullptr : colors.data(), run_seed,
                             cfg.copyright.empty() ? nullptr : cfg.copyright.c_str());
@@ -1549,7 +1732,7 @@ index bd31aa7..001ac2e 100644
      std::string ply = outglb.substr(0, outglb.find_last_of('.')) + ".ply";
      trellis::write_ply(ply.c_str(), mesh.verts.data(), mesh.V(), mesh.faces.data(), mesh.F(), colors.empty() ? nullptr : colors.data());
      printf("done in %.1fs -> %s (+ %s)\n", now() - t0, outglb.c_str(), ply.c_str());
-@@ -503,7 +518,7 @@ static int texture_arbitrary_mesh(trellis::Mesh mesh, int geom_res, const trelli
+@@ -503,7 +532,7 @@ static int texture_arbitrary_mesh(trellis::Mesh mesh, int geom_res, const trelli
      const int gpu = cfg.gpu;
      const bool F32 = cfg.f32;
      std::mt19937 rng(run_seed);
@@ -1558,7 +1741,7 @@ index bd31aa7..001ac2e 100644
      auto noise = [&](size_t n) { vector<float> v(n); for (auto& x : v) x = randn(rng); return v; };
  
      {
-@@ -675,7 +690,7 @@ static int run_direct3d_pipeline(const trellis::TrellisParams& cfg,
+@@ -675,7 +704,7 @@ static int run_direct3d_pipeline(const trellis::TrellisParams& cfg,
      } else {
          printf("[d3d 2/4] generate Stage-1 coarse mesh via TRELLIS.2 res-512\n");
          std::mt19937 rng(run_seed);
@@ -1567,7 +1750,7 @@ index bd31aa7..001ac2e 100644
          auto noise = [&](size_t n) { vector<float> v(n); for (auto& x : v) x = randn(rng); return v; };
  
          vector<float> chw = trellis::normalize_cutout(rgb_cutout, rgb_sz, 512);
-@@ -955,7 +970,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -955,7 +984,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      // swallows stage progress when piped (e.g. under Lemonade) if the process crashes.
      setvbuf(stdout, nullptr, _IONBF, 0);
      uint32_t run_seed = cfg.seed;
@@ -1576,7 +1759,7 @@ index bd31aa7..001ac2e 100644
          std::random_device rd;
          run_seed = (uint32_t(rd()) << 16) ^ uint32_t(rd()) ^
                     uint32_t(std::chrono::high_resolution_clock::now().time_since_epoch().count());
-@@ -1054,9 +1069,12 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1054,9 +1083,12 @@ int trellis_run(const trellis::TrellisParams& cfg) {
                     " --fov if the object's perspective is noticeably wider or flatter)\n");
      }
  
@@ -1590,7 +1773,7 @@ index bd31aa7..001ac2e 100644
  
      // Standalone arbitrary-mesh texturing mode (--texture-mesh).
      if (!cfg.texture_mesh.empty()) {
-@@ -1189,11 +1207,11 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1189,11 +1221,11 @@ int trellis_run(const trellis::TrellisParams& cfg) {
                      cutout = trellis::threshold_cutout(img, cut_sz);
                  }
              }
@@ -1604,7 +1787,7 @@ index bd31aa7..001ac2e 100644
          }
      }
      bm.free(); bm_loaded = false;
-@@ -1227,6 +1245,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1227,6 +1259,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      printf("[2/6] DINOv3 conditioning%s\n", V > 1 ? (" (" + std::to_string(V) + " views)").c_str() : "");
      // full token stream per view: 5 global + (S/16)^2 patches. The normalized pixel tensors are
      // per view and dropped as soon as that view is encoded.
@@ -1612,7 +1795,7 @@ index bd31aa7..001ac2e 100644
      { trellis::Model m = trellis::Model::load(M + "/dinov3.gguf", gpu);
        try {
            for (int v = 0; v < V; ++v) {
-@@ -1316,7 +1335,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1316,7 +1349,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
          return pc;
      };
  
@@ -1621,7 +1804,7 @@ index bd31aa7..001ac2e 100644
      // Refine: the fine coords @R come from the input mesh; no sparse-structure or LR stage runs.
      vector<std::array<int,3>> refine_fine;
      const int refine_R = cascade ? cfg.hr_res : 512;
-@@ -1350,8 +1369,12 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1350,8 +1383,12 @@ int trellis_run(const trellis::TrellisParams& cfg) {
          }
          if (refine_fine.empty()) { fprintf(stderr, "--refine-mesh: the mesh voxelized to nothing\n"); return 1; }
      } else {
@@ -1635,7 +1818,7 @@ index bd31aa7..001ac2e 100644
          trellis::Model m = trellis::Model::load(M + FP + "ss_flow.gguf", gpu);
          trellis::DiTParams p; p.in_ch = 8; p.out_ch = 8; p.d_cond = 1024; p.cast_f32 = F32;
          p.proj_ch = proj_ch_of(m); p.proj_mode = p.proj_ch > 0;
-@@ -1359,10 +1382,11 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1359,10 +1396,11 @@ int trellis_run(const trellis::TrellisParams& cfg) {
          // so its proj tokens line up one-to-one with the DiT tokens in the same x-major order.
          trellis::ProjCond pc;
          if (pix) pc = build_proj(16, 512, 0, p.proj_ch, nullptr);
@@ -1649,7 +1832,7 @@ index bd31aa7..001ac2e 100644
          if (mv_on(1)) {
              const vector<float> w = trellis::view_weights_dense(16, views, blend);
              log_weights("ss", w);
-@@ -1372,6 +1396,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1372,6 +1410,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
                      trellis::FlowCond(cond.data(), pix ? pc.proj.data()     : nullptr),
                      trellis::FlowCond(neg.data(),  nullptr), sp);  // [8,4096] ne0=8
          }
@@ -1657,7 +1840,7 @@ index bd31aa7..001ac2e 100644
          delete run; m.free();
          // transpose [8,L] -> torch [8,16,16,16] memory (c*4096 + sp)
          vector<float> zdec(8*4096);
-@@ -1380,15 +1405,22 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1380,15 +1419,22 @@ int trellis_run(const trellis::TrellisParams& cfg) {
          // Its CPU cost is negligible; other backends retain their existing placement.
          const std::string saved_backend = trellis::g_backend;
          const bool ss_dec_on_cpu = backend_is_htp(requested_backend);
@@ -1684,7 +1867,7 @@ index bd31aa7..001ac2e 100644
      }   // !refine
  
      bool do_tex = cfg.texture;
-@@ -1412,6 +1444,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1412,6 +1458,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
          const float* ncnd = cs.neg;
          const int lc = cs.lc;
          const int n = (int)cds.size();
@@ -1692,7 +1875,7 @@ index bd31aa7..001ac2e 100644
          trellis::Model m = trellis::Model::load(path, gpu);
          trellis::DiTParams p; p.in_ch = 32; p.out_ch = 32; p.d_cond = 1024; p.cast_f32 = F32;
          p.proj_ch = proj_ch_of(m); p.proj_mode = p.proj_ch > 0;
-@@ -1425,9 +1458,9 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1425,9 +1472,9 @@ int trellis_run(const trellis::TrellisParams& cfg) {
              const int rr = blend.ref_norm() ? (ref_res > 0 ? ref_res : flow_model_resolution(path)) : 0;
              const vector<float> w = trellis::view_weights_sparse(cds, grid_res, views, blend, rr);
              log_weights("shape", w);
@@ -1704,7 +1887,16 @@ index bd31aa7..001ac2e 100644
                       trellis::FlowCond(cnd,  pix ? pc.proj.data()     : nullptr),
                       trellis::FlowCond(ncnd, nullptr), sp);   // [32,n]
          }
-@@ -1505,6 +1538,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1479,7 +1526,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+         slat_stats("LR slat (res32, decodes OK via upsample)", lr_dn);
+         // (2) decoder.upsample(LR slat, 4) -> res512 coords
+         vector<std::array<int,3>> hr_coords;
+-        { trellis::Model m = trellis::Model::load(M + "/shape_dec.gguf", gpu);
++        { const trellis::DecoderPlace place(trellis::g_backend, backend_is_htp(requested_backend)); trellis::Model m = trellis::Model::load(M + "/shape_dec.gguf", place.cpu ? -1 : gpu);
+           hr_coords = trellis::shape_upsample(m, lr_dn, coords); m.free(); }
+         // (3) quantize res512 -> res(hr_res//16) with the reference's adaptive token-budget backoff:
+         //     start at hr_target, step -128 toward the 1024 floor while the unique token count
+@@ -1505,6 +1552,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      } else {
          printf("[4/7] shape SLAT flow (512)\n");
          shc = coords;
@@ -1712,15 +1904,18 @@ index bd31aa7..001ac2e 100644
          slat_norm = shape_flow(M + FP + "shape_flow_512.gguf", coords, cs512,
                                 /*grid_res=*/32, /*S=*/512, /*naf_out=*/512);
      }
-@@ -1527,6 +1561,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1527,7 +1575,9 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      trellis::Mesh mesh;
      trellis::ShapeOut so;
      {
+-        trellis::Model m = trellis::Model::load(M + "/shape_dec.gguf", gpu);
 +        trellis::g_report.stage(5, "shape_decode", stage_need[5], 0);
-         trellis::Model m = trellis::Model::load(M + "/shape_dec.gguf", gpu);
++        const trellis::DecoderPlace place(trellis::g_backend, backend_is_htp(requested_backend));
++        trellis::Model m = trellis::Model::load(M + "/shape_dec.gguf", place.cpu ? -1 : gpu);
          so = trellis::shape_decode(m, slat_dn, shc, RES); m.free();
          printf("      decoded voxels @res%d = %d\n", so.res, (int)so.coords.size());
-@@ -1543,6 +1578,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+         mesh = trellis::dual_grid_to_mesh(so);
+@@ -1543,6 +1593,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
          }
      }
      printf("      mesh V=%d F=%d\n", mesh.V(), mesh.F());
@@ -1728,7 +1923,17 @@ index bd31aa7..001ac2e 100644
      {   // reference postprocess fills small holes BEFORE the remesh (max_hole_perimeter=3e-2):
          // open cracks make the narrow-band in/out test ambiguous and leak holes into the
          // remeshed surface (ours had ~30x the reference's boundary edges without this).
-@@ -1617,12 +1653,17 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1586,7 +1637,8 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+         printf("[6/7] texture SLAT flow + PBR decode%s\n", mixed ? "  (res-512 texture on res-1024 mesh)" : "");
+ 
+         if (mixed) {   // decode a res-512 shape (from the LR slat) to guide the res-512 tex decode
+-            trellis::Model m = trellis::Model::load(M + "/shape_dec.gguf", gpu);
++            const trellis::DecoderPlace place(trellis::g_backend, backend_is_htp(requested_backend));
++            trellis::Model m = trellis::Model::load(M + "/shape_dec.gguf", place.cpu ? -1 : gpu);
+             so_tex = trellis::shape_decode(m, lr_dn, coords, 512); m.free();
+             pbr_coords = &so_tex.coords; pbr_res = so_tex.res;
+             // The texture decoder needs only coords+subdivision masks from this
+@@ -1617,12 +1669,17 @@ int trellis_run(const trellis::TrellisParams& cfg) {
              const int tnaf = tex_lr ? 256 : 1024;
              vector<float> texlat;
  
@@ -1748,7 +1953,7 @@ index bd31aa7..001ac2e 100644
              trellis::FlowFwd fwd = [&](const vector<float>& st, float ts, const trellis::FlowCond& c) {
                  vector<float> x64((size_t)64 * tN);
                  for (int n = 0; n < tN; ++n) {
-@@ -1642,9 +1683,10 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1642,9 +1699,11 @@ int trellis_run(const trellis::TrellisParams& cfg) {
                               trellis::FlowCond(tcond, pix ? pc.proj.data()     : nullptr),
                               trellis::FlowCond(tneg,  nullptr), sp);  // [32,tN]
              }
@@ -1757,11 +1962,12 @@ index bd31aa7..001ac2e 100644
              for (int n = 0; n < tN; ++n) for (int c = 0; c < 32; ++c) texlat[(size_t)c + 32*n] = texlat[(size_t)c + 32*n]*TEX_STD[c] + TEX_MEAN[c];
 -            trellis::Model decoder = trellis::Model::load(M + "/tex_dec.gguf", gpu);
 +            trellis::g_report.stage(7, "colour_decode", stage_need[7], 0);
-+            trellis::Model& decoder = held.decoder; decoder = trellis::Model::load(M + "/tex_dec.gguf", gpu);
++            const trellis::DecoderPlace place(trellis::g_backend, backend_is_htp(requested_backend));
++            trellis::Model& decoder = held.decoder; decoder = trellis::Model::load(M + "/tex_dec.gguf", place.cpu ? -1 : gpu);
              vector<float> pbr = trellis::tex_decode(decoder, texlat, tcoords, tsubs); decoder.free();
              vector<float> decoded((size_t)Mv * 6);
              auto cl = [](float v){ return v < 0 ? 0.f : (v > 1 ? 1.f : v); };
-@@ -1655,6 +1697,22 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1655,6 +1714,22 @@ int trellis_run(const trellis::TrellisParams& cfg) {
          };
          const auto texture_rng = rng;
          pbr6 = decode_texture(mixed);
@@ -1784,7 +1990,7 @@ index bd31aa7..001ac2e 100644
          const int Mv = (int)pbr_coords->size();
          colors.resize((size_t)Mv * 3);
          for (int i = 0; i < Mv; ++i)
-@@ -1685,6 +1743,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1685,6 +1760,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
          }
      }
  

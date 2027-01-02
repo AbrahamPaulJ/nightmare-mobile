@@ -1,0 +1,166 @@
+# The two large decoders of the 3D engine on the processor, for a chip whose 16-bit matrix unit is not used: the same object before and after, a large one's memory and time, an object without colours, and a build for Android. Nothing is published.
+name: engine-3d-decoders
+on:
+  push: { branches: ["engine-3d-decoders"] }
+permissions: { contents: read, actions: read }
+env: { PORT: 6b9d57f, NDK: 29.0.14206865, TAG: v0.7, W: "https://huggingface.co/ilintar/trellis2-gguf/resolve/main/q8", RUN: "52879425546", FORMS: "53161403851" }
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - name: Room
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL; df -h /
+      - uses: actions/checkout@v4
+        with: { path: this }
+      - uses: actions/checkout@v4
+        with: { ref: main, path: nightmare }
+      - name: Sources, with the engine's own patches in order
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git local-dream
+          SD=$PWD/local-dream/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          ( cd local-dream; git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp )
+          grep -v '^#' nightmare/backend-patches/dit/series | tr -d '\r' | grep . > list; wc -l list
+          while read -r rel; do
+            case "$rel" in *.ggml.patch) repo=$SD/ggml; a="";; *.sdcpp.patch) repo=$SD; a="";; *) repo=local-dream; a="--directory=app/src/main/cpp";; esac
+            git -C "$repo" add -A -N; b=$(git -C "$repo" diff | sha256sum); git -C "$repo" apply $a "$PWD/nightmare/$rel"
+            [ "$b" != "$(git -C "$repo" diff | sha256sum)" ] || { echo "$rel applied nothing"; exit 1; }
+          done < list
+          git -C $SD/ggml apply "$PWD/local-dream/app/src/main/cpp/dit/ggml.patch"
+          git clone -q https://github.com/pwilkin/trellis.cpp src; git -C src checkout -q $PORT
+          git -C $SD/ggml apply "$PWD/nightmare/backend-patches/dit/223-hexagon-gelu-tanh.ggml.patch"   # GELU as the model knows it, not the quick form
+          git -C $SD/ggml apply "$PWD/this/step/gg.patch"; git -C src apply "$PWD/this/step/src.patch"
+          rm -rf src/thirdparty/ggml; cp -r $SD/ggml src/thirdparty/ggml; rm -rf src/thirdparty/ggml/.git; ls src/thirdparty/ggml
+      - name: The unit, imitated
+        run: |
+          set -euo pipefail; G=src/thirdparty/ggml/src/ggml-cpu; cp this/step/nm_unit.h $G/
+          python3 - $G/ggml-cpu.c <<'P'
+          import sys; p = sys.argv[1]; s = open(p).read()
+          def r(a, b):
+              global s; assert s.count(a) == 1, a; s = s.replace(a, b)
+          r('void ggml_compute_forward_mul_mat(\n        const struct ggml_compute_params * params,\n              struct ggml_tensor * dst) {\n', '#include "nm_unit.h"\nvoid ggml_compute_forward_mul_mat(\n        const struct ggml_compute_params * params,\n              struct ggml_tensor * dst) {\n    if (nm_unit_mode() && nm_unit_mul_mat(params, dst)) return;\n')
+          r('                ggml_compute_forward_flash_attn_ext(params, tensor);', '                if (!nm_unit_mode() || !nm_unit_attention(params, tensor)) ggml_compute_forward_flash_attn_ext(params, tensor);')
+          open(p, 'w').write(s)
+          p = 'src/src/trellis_cli.cpp'; s = open(p).read(); a = '        const bool ss_dec_on_cpu = backend_is_htp(requested_backend);\n'
+          i = s.rindex(a); s = s[:i] + a + '        nm_unit_off = 1;   // the decoder of the form runs on the processor on every phone\n' + s[i + len(a):]
+          s = s.replace('#include <cstdio>\n', '#include <cstdio>\nextern "C" int nm_unit_off;\n', 1); assert 'extern "C" int nm_unit_off' in s; open(p, 'w').write(s)
+          p = 'src/include/decoder_place.h'; s = open(p).read()   # on the processor the decoders do without the imitated unit, as on a phone
+          r('namespace trellis {\n', 'extern "C" int nm_unit_off;\nnamespace trellis {\n'); r('        backend = "CPU";\n', '        backend = "CPU"; nm_unit_off = 1;\n'); r('        backend = saved;\n', '        backend = saved; if (cpu) nm_unit_off = 0;\n'); open(p, 'w').write(s)
+          P
+      - name: Build
+        run: |
+          set -euo pipefail; sudo apt-get update -qq; sudo apt-get install -y -qq ninja-build > /dev/null
+          cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_OPENMP=OFF -DGGML_LLAMAFILE=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.10; cmake --build build --target trellis-cli
+      - name: The imitation itself
+        run: |
+          set -euo pipefail; L=$(find build -name 'libggml*.a'); echo $L; gcc -O3 -Isrc/thirdparty/ggml/include this/step/unittest.c -o unittest -Wl,--start-group $L -Wl,--end-group -lstdc++ -lm -lpthread
+          ./unittest plain; NM_UNIT=i8 ./unittest i8; NM_UNIT=zeros ./unittest zeros
+          (echo 'extern "C" { int nm_unit_off; }'; cat src/src/test_decoder_place.cpp) > place.cpp; g++ -O1 -std=c++17 -Isrc/include place.cpp -o place; ./place
+          mkdir -p prog; cp $(find build -maxdepth 2 -type f -name trellis-cli) prog/
+      - uses: actions/upload-artifact@v4
+        with: { name: prog, path: prog/ }
+  run:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: object-npu, unit: i8, cpu: 0, args: "" }
+          - { n: object-cpu, unit: i8, cpu: 1, args: "" }
+          - { n: object-bare, unit: i8, cpu: 1, args: "--no-texture --faces 100000" }
+          - { n: box-whole, unit: "no", cpu: 1, args: "--steps 3", whole: 1 }
+          - { n: box-cut, unit: "no", cpu: 1, args: "--steps 3" }
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: prog, path: prog }
+      - uses: actions/download-artifact@v4
+        with: { name: "model-object-q8", path: in, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: "form-object-plain", path: kept, run-id: "${{ env.FORMS }}", github-token: "${{ github.token }}" }
+      - name: The stages after the form
+        run: |
+          set -euo pipefail; mkdir -p w out; for f in dinov3 ss_flow ss_dec shape_flow_512 shape_dec tex_flow_512 tex_dec; do curl -fsSL --retry 5 -o w/$f.gguf $W/$f.gguf & done; wait; ls -l w
+          chmod +x prog/trellis-cli; C=$(find in -name '*_cutout.png' | head -1); F=$(find kept -name '*.form' | head -1); n=${{ matrix.n }}
+          case $n in box-*) F=box.form; python3 -c "
+          c = [(x, y, z) for x in range(31) for y in range(31) for z in range(31) if 0 in (x, y, z) or 30 in (x, y, z)]
+          print('form 1 42', len(c)); [print(*p, 0) for p in c]" > $F;; esac; head -1 $F
+          [ -z "${{ matrix.whole }}" ] || export TRELLIS_CONVNEXT_STREAM_GB=100
+          export LOG=out/$n.txt NM_UNIT=${{ matrix.unit }} TRELLIS_DECODERS_CPU=${{ matrix.cpu }} TRELLIS_FA_VDIV=256 TRELLIS_ROPE=fused TRELLIS_FA_PAD=0
+          bash step/peak.sh stdbuf -oL -eL prog/trellis-cli "$C" out/$n.glb --models w --res 512 --seed 42 --backend CPU --threads 4 --fa-fast --verbose --progress --form-in $F ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "out-${{ matrix.n }}", path: out/ }
+  compare:
+    needs: run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "out-*", path: all }
+      - run: pip install -q --break-system-packages numpy; python3 step/check.py all
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Room
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL; df -h /
+      - uses: actions/checkout@v4
+        with: { path: this }
+      - uses: actions/checkout@v4
+        with: { ref: main, path: nightmare }
+      - name: Sources, with the engine's own patches in order
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git local-dream
+          SD=$PWD/local-dream/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          ( cd local-dream; git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp )
+          grep -v '^#' nightmare/backend-patches/dit/series | tr -d '\r' | grep . > list; wc -l list
+          while read -r rel; do
+            case "$rel" in *.ggml.patch) repo=$SD/ggml; a="";; *.sdcpp.patch) repo=$SD; a="";; *) repo=local-dream; a="--directory=app/src/main/cpp";; esac
+            git -C "$repo" add -A -N; b=$(git -C "$repo" diff | sha256sum); git -C "$repo" apply $a "$PWD/nightmare/$rel"
+            [ "$b" != "$(git -C "$repo" diff | sha256sum)" ] || { echo "$rel applied nothing"; exit 1; }
+          done < list
+          git -C $SD/ggml apply "$PWD/local-dream/app/src/main/cpp/dit/ggml.patch"
+          git clone -q https://github.com/pwilkin/trellis.cpp src; git -C src checkout -q $PORT
+          git -C $SD/ggml apply "$PWD/nightmare/backend-patches/dit/223-hexagon-gelu-tanh.ggml.patch"   # GELU as the model knows it, not the quick form
+          git -C $SD/ggml apply "$PWD/this/step/gg.patch"; git -C src apply "$PWD/this/step/src.patch"
+          rm -rf src/thirdparty/ggml; cp -r $SD/ggml src/thirdparty/ggml; rm -rf src/thirdparty/ggml/.git; ls src/thirdparty/ggml
+      - name: NDK and Hexagon SDK
+        run: |
+          set -euo pipefail
+          S="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"; yes | "$S" --licenses > /dev/null 2>&1 || true; "$S" "ndk;$NDK" > /dev/null || "$S" --channel=3 "ndk;$NDK" > /dev/null
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK" >> $GITHUB_ENV
+          docker create --name hexsdk ghcr.io/snapdragon-toolchain/arm64-android:$TAG > /dev/null; mkdir -p $RUNNER_TEMP/h
+          docker cp hexsdk:/opt/hexagon - | tar -x -C $RUNNER_TEMP/h --no-same-permissions --no-same-owner; docker rm hexsdk > /dev/null; chmod -R u+rwX $RUNNER_TEMP/h
+          echo "HEXAGON_SDK_ROOT=$(dirname "$(find $RUNNER_TEMP/h -maxdepth 3 -name setup_sdk_env.source | sort -V | tail -1)")" >> $GITHUB_ENV
+          sudo apt-get update -qq; sudo apt-get install -y -qq ninja-build > /dev/null
+      - name: Build
+        run: |
+          set -euo pipefail
+          M="-march=armv8.7a+fp16+dotprod+i8mm -D_GNU_SOURCE"
+          cmake -S src -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_FLAGS=$M" "-DCMAKE_CXX_FLAGS=$M" -DHEXAGON_SDK_ROOT=$HEXAGON_SDK_ROOT -DPREBUILT_LIB_DIR=android_aarch64 -DCMAKE_POLICY_VERSION_MINIMUM=3.10 \
+            -DBUILD_SHARED_LIBS=OFF -DGGML_HEXAGON=ON -DGGML_OPENMP=OFF -DGGML_LLAMAFILE=OFF -DGGML_NATIVE=OFF
+          g++ -O1 -std=c++17 -pthread -Isrc/include src/src/test_small_form.cpp -o small_form; ./small_form
+          g++ -O1 -std=c++17 -Isrc/include src/src/test_decoder_place.cpp -o place; ./place
+          cmake --build build --target trellis-cli trellis-devices painter
+          for v in v73 v75 v79 v81; do cmake --build build --target htp-$v; done
+          mkdir -p out; find build -maxdepth 2 -type f \( -name trellis-cli -o -name trellis-devices -o -name painter \) -exec cp {} out/ \;; find build -name 'libggml-htp-v*.so' -exec cp {} out/ \;
+          for f in out/trellis-* out/painter; do $ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip $f; $ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf -d $f | grep NEEDED; done
+          ls -la out; sha256sum out/*
+      - uses: actions/upload-artifact@v4
+        with: { name: phone-decoders, path: out/ }
+      # Android's C++ library, not the runner's: a table that is quick with one can take minutes with the other. The object is one this workflow made itself from a drawing.
+      - uses: actions/download-artifact@v4
+        with: { name: model-object-q8, path: in, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - name: The painter on a whole object, in two minutes at most
+        run: |
+          set -euo pipefail; sudo apt-get install -y -qq clang libc++-dev libc++abi-dev > /dev/null; pip install -q --break-system-packages pillow
+          clang++ -stdlib=libc++ -O2 -std=c++17 -pthread -Isrc/include -Isrc/thirdparty/cgltf -Isrc/thirdparty/stb src/src/painter.cpp -o paint
+          python3 this/step/png_glb.py "$(find in -name '*.glb' | head -1)" object.glb; C=$(find in -name '*_cutout.png' | head -1)
+          time timeout 120 ./paint colour object.glb "$C" painted.glb | tee paint.txt
+          grep -q "@3d done" paint.txt; grep -Eq "outlines overlap 0\.(8[5-9]|9)" paint.txt; [ "$(stat -c %s painted.glb)" -gt 1000000 ]
