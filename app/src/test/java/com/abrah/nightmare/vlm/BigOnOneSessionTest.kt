@@ -81,10 +81,11 @@ class BigOnOneSessionTest {
         vlmProcess(app, 4301)
     }
 
+    private var ctx: android.content.Context = app
     private fun enhance(ask: VisionPrompts.Ask = VisionPrompts.Ask("Be short.", "a cat", 300, 0.3f, 1)): Result<String> {
         tries.clear()
         var out: Result<String>? = null
-        Thread { out = runCatching { vd.rewrite(app, ask) } }.start()
+        Thread { out = runCatching { vd.rewrite(ctx, ask) } }.start()
         repeat(2_000) { if (out == null) { shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10) } }
         assertNull("the window's line went with the answer", vd.again.value)
         return out ?: throw AssertionError("no answer")
@@ -164,6 +165,7 @@ class BigOnOneSessionTest {
         val logcat = PromptModelLog.logcat
         PromptModelLog.logcat = { a -> if ("nmvlm:I" in a) listOf("E/nmvlm: ggml-hex: HTP0:0 buffer mapping failed : domain_id 3 size 1 fd 1 error 0x00000182") else emptyList() }
         try {
+            ctx = ListedAtTheBind(app)
             phone { ended(crash) }
             marks.edit().putBoolean("not_loaded:$key", true).commit()
             assertEquals("a mark of 1.6.501 knew only one way", PromptSources.Kind.QWEN3_8B, vd.source(app, picture = false)?.kind)
