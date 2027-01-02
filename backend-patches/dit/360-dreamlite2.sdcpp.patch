@@ -76,7 +76,7 @@ new file mode 100644
 index 0000000..e0d5777
 --- /dev/null
 +++ b/src/model/diffusion/dreamlite2.hpp
-@@ -0,0 +1,424 @@
+@@ -0,0 +1,433 @@
 +#ifndef __SD_MODEL_DIFFUSION_DREAMLITE2_HPP__
 +#define __SD_MODEL_DIFFUSION_DREAMLITE2_HPP__
 +
@@ -264,7 +264,16 @@ index 0000000..e0d5777
 +        ggml_tensor* linear(GGMLRunnerContext* ctx, ggml_tensor* q, ggml_tensor* k, ggml_tensor* v, ggml_tensor* pe) {
 +            auto c        = ctx->ggml_ctx;
 +            auto n        = q->ne[2];
-+            auto positive = [&](ggml_tensor* h) { return ggml_add(c, ggml_elu(c, by_head(c, h)), ggml_ext_ones(c, 1, 1, 1, 1)); };
++            // ELU plus one. Where a chip has no ELU: with r = relu(h), exp(h - r) + r is the same.
++            auto positive = [&](ggml_tensor* h) {
++                h      = by_head(c, h);
++                auto y = ggml_elu(c, h);
++                if (ctx->backend == nullptr || ggml_backend_supports_op(ctx->backend, y)) {
++                    return ggml_add(c, y, ggml_ext_ones(c, 1, 1, 1, 1));
++                }
++                auto r = ggml_relu(c, h);
++                return ggml_add(c, ggml_exp(c, ggml_sub(c, h, r)), r);
++            };
 +            auto turned   = [&](ggml_tensor* h) { return ggml_cont(c, ggml_transpose(c, h)); };
 +            q             = positive(q);
 +            k             = positive(k);
