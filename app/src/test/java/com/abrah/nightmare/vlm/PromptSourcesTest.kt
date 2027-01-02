@@ -140,6 +140,13 @@ class PromptSourcesTest {
         // ⭐ The low-memory killer taking the 9B's process, and no memory for its context: passed over next time.
         assertTrue(remembers(VisionDescriber.PROCESS_ENDED))
         assertTrue(remembers(ctx))
+        // ⭐ It loads and cannot run: every tap loaded it again.
+        for (e in listOf("reading the prompt failed at token 0", "decode failed after 0 tokens")) {
+            assertTrue(e, remembers(e))
+            assertFalse(e, remembers(e, first = false))
+            assertFalse(e, remembers(e, big = false))
+        }
+        assertFalse("it does run here", remembers("decode failed after 120 tokens"))
         // ⚠ Only on the first route, for a whole file, on sessions the harness did not pin, and only for a big model.
         assertFalse(remembers(VisionDescriber.PROCESS_ENDED, first = false))
         assertFalse(remembers(ctx, fileOk = false))

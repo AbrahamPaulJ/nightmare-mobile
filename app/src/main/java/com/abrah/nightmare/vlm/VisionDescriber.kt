@@ -897,12 +897,13 @@ object VisionDescriber : DescribeModel {
      * ⭐ Whether a big model's [error] is remembered as "did not load here" ([KEY_NOT_LOADED_ONE]), so the next call
      * passes over it. Not only the engine's own refusal: on a 12 GB phone the likelier end of a 5 GB model is the
      * low-memory killer taking the `:vlm` process ([PROCESS_ENDED]), or no memory left for the context ([CONTEXT_FAILED]).
-     * Without them every Enhance tap loaded the 9B again and was killed again. Those two only on the [firstRoute]; never
+     * Without them every Enhance tap loaded the 9B again and was killed again. ⭐ And one that loads and then
+     * cannot read the prompt or write its first word; after a word it does run here. All these only on the [firstRoute]; never
      * for a file that is not whole ([fileOk]) or sessions the harness pinned ([pinned]). ⭐ [firstRoute]: or the last one, the CPU after a crash.
      */
     internal fun remembersBigFailure(error: String, big: Boolean, firstRoute: Boolean, fileOk: Boolean, pinned: Boolean): Boolean =
         big && fileOk && !pinned &&
-            (error.startsWith(LOAD_FAILED) || (firstRoute && (error == PROCESS_ENDED || error.startsWith(CONTEXT_FAILED))))
+            (error.startsWith(LOAD_FAILED) || (firstRoute && (error == PROCESS_ENDED || listOf(CONTEXT_FAILED, PROMPT_FAILED, "$DECODE_FAILED 0 ").any { error.startsWith(it) })))
 
     /** ⭐ A big model that did not load here, and is passed over from now on: the view model says so and offers the download. */
     internal class DidNotLoad(val kind: PromptSources.Kind, message: String, cause: Throwable) : IOException(message, cause)

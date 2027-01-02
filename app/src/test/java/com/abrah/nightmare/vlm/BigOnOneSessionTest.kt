@@ -263,6 +263,19 @@ class BigOnOneSessionTest {
         assertFalse("an answer ends it", marks.contains("one_no_step:$key"))
     }
 
+    /** ⭐ It loads on two sessions and cannot run a graph there: passed over for a day, not loaded anew at every tap. */
+    @Test
+    fun aModelThatLoadsAndCannotRunIsPassedOverToo() {
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 15L shl 30))
+        for (words in listOf("reading the prompt failed at token 0", "decode failed after 0 tokens")) {
+            marks.edit().clear().commit()
+            phone { error(words) }
+            assertTrue(words, enhance().exceptionOrNull() is VisionDescriber.DidNotLoad)
+            assertEquals(words, listOf(VisionDescriber.TWO_SESSIONS), tries.map { it.devices })
+            assertNull(words, vd.source(app, picture = false))
+        }
+    }
+
     /** ⭐ A phone that met this before the repair is marked "did not load": it gets its try again, with one session or two. */
     @Test
     fun theOldMarkCountsNoLonger() {
