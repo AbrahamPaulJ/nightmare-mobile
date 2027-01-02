@@ -1,0 +1,62 @@
+diff --git a/src/core/ggml_extend.cpp b/src/core/ggml_extend.cpp
+index c2667fb..06bb9a9 100644
+--- a/src/core/ggml_extend.cpp
++++ b/src/core/ggml_extend.cpp
+@@ -657,6 +657,17 @@ ggml_tensor* ggml_ext_attention_ext(ggml_context* ctx,
+     return kqv;
+ }
+ 
++ggml_tensor* ggml_ext_sigmoid_gate(ggml_context* ctx, ggml_backend_t backend, ggml_tensor* x, ggml_tensor* g) {
++    static const bool on = [] { const char* e = getenv("NM_SIGMOID_GATE"); return e != nullptr && atoi(e) == 1; }();
++    if (on && backend != nullptr && x->type == GGML_TYPE_F32 && g->type == GGML_TYPE_F32 && ggml_are_same_shape(x, g)) {
++        auto out = ggml_sigmoid_gate(ctx, x, g);
++        if (ggml_backend_supports_op(backend, out)) {
++            return out;
++        }
++    }
++    return ggml_mul(ctx, x, ggml_sigmoid(ctx, g));
++}
++
+ ggml_tensor* ggml_ext_layer_norm(ggml_context* ctx,
+                                  ggml_tensor* x,
+                                  ggml_tensor* w,
+diff --git a/src/core/ggml_extend.h b/src/core/ggml_extend.h
+index da3a343..445de17 100644
+--- a/src/core/ggml_extend.h
++++ b/src/core/ggml_extend.h
+@@ -209,6 +209,9 @@ ggml_tensor* ggml_ext_attention_ext(ggml_context* ctx,
+                                     bool flash_attn   = false,
+                                     float kv_scale    = 1.0f);
+ 
++// nightmare (dit/354): x*sigmoid(g); one op where NM_SIGMOID_GATE=1 and the backend takes it
++ggml_tensor* ggml_ext_sigmoid_gate(ggml_context* ctx, ggml_backend_t backend, ggml_tensor* x, ggml_tensor* g);
++
+ ggml_tensor* ggml_ext_layer_norm(ggml_context* ctx,
+                                  ggml_tensor* x,
+                                  ggml_tensor* w,
+diff --git a/src/model/diffusion/iris.hpp b/src/model/diffusion/iris.hpp
+index d6935db..50f3dc0 100644
+--- a/src/model/diffusion/iris.hpp
++++ b/src/model/diffusion/iris.hpp
+@@ -292,7 +292,7 @@ namespace Iris {
+ 
+         ggml_tensor* finish(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* h, ggml_tensor* out, const std::vector<ggml_tensor*>& mods, const std::string& suffix) {
+             auto c = ctx->ggml_ctx;
+-            out    = ggml_mul(c, out, ggml_sigmoid(c, linear(ctx, "attn_gate" + suffix, h)));
++            out    = ggml_ext_sigmoid_gate(c, ctx->backend, out, linear(ctx, "attn_gate" + suffix, h));
+             out    = linear(ctx, dual ? "attn.proj" + suffix : "attn_proj", out);
+             out    = norm(ctx, "attn_post_norm" + suffix, out);
+             x      = ggml_add(c, x, ggml_mul(c, out, mods[2]));
+diff --git a/src/model/diffusion/krea2.hpp b/src/model/diffusion/krea2.hpp
+index 0433529..5da2842 100644
+--- a/src/model/diffusion/krea2.hpp
++++ b/src/model/diffusion/krea2.hpp
+@@ -357,7 +357,7 @@ namespace Krea2 {
+             }
+ 
+             auto gated = [&](ggml_tensor* out) {
+-                out = ggml_mul(ctx->ggml_ctx, out, ggml_sigmoid(ctx->ggml_ctx, gate->forward(ctx, x)));
++                out = ggml_ext_sigmoid_gate(ctx->ggml_ctx, ctx->backend, out, gate->forward(ctx, x));
+                 return wo->forward(ctx, out);
+             };
+             if (auto fused = attention_fused(ctx, x, pe, mask)) {

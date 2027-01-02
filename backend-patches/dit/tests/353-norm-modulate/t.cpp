@@ -1,8 +1,10 @@
 // dit/353: one block of each model whose input is normed and then modulated, random weights, on the CPU. usage: t <model> <out.bin>; prints how many
-// modulations the graph has, how many of them norm by rms, by mean and variance, with weights, and how many norms of whole rows are left beside them.
+// modulations the graph has, how many of them norm by rms, by mean and variance, with weights, and how many norms of whole rows
+// are left beside them, and how many gates of dit/354 there are.
 #include <cstdio>
 #include <random>
 #include "ggml-alloc.h"
+#include "ggml-impl.h"
 #include "ggml-backend.h"
 #include "ggml-cpu.h"
 #include "model/diffusion/krea2.hpp"
@@ -25,7 +27,7 @@ int main(int argc, char** argv) {
     if (m == "klein-single") b = std::make_shared<Flux::SingleStreamBlock>(dim, heads);
     if (m == "klein-double") b = std::make_shared<Flux::DoubleStreamBlock>(dim, heads, 4.f);
     if (m == "z-image") b = std::make_shared<ZImage::JointTransformerBlock>(0, dim, d, heads, heads, 256, 8.f / 3.f, 1e-5f, true);
-    if (m == "moss") b = std::make_shared<MOSSImage::TextBlock>(mc);
+    if (m == "moss") b = std::make_shared<MOSSImage::Block>(mc);
     GGML_ASSERT(b != nullptr);
     b->init(pc);
     std::mt19937 rng(7);
@@ -60,19 +62,20 @@ int main(int argc, char** argv) {
     if (m == "klein-single") out = std::dynamic_pointer_cast<Flux::SingleStreamBlock>(b)->forward(&ctx, x, vec, pe);
     if (m == "klein-double") { auto two = std::dynamic_pointer_cast<Flux::DoubleStreamBlock>(b)->forward(&ctx, image, text, vec, pe); out = ggml_concat(gc, two.first, two.second, 1); }
     if (m == "z-image") out = std::dynamic_pointer_cast<ZImage::JointTransformerBlock>(b)->forward(&ctx, x, pe, nullptr, vec, zero);
-    if (m == "moss") out = std::dynamic_pointer_cast<MOSSImage::TextBlock>(b)->forward(&ctx, x, pe, six);
+    if (m == "moss") out = std::dynamic_pointer_cast<MOSSImage::Block>(b)->forward(&ctx, x, pe, six);
     out = ggml_cont(gc, out);
     ggml_cgraph* graph = ggml_new_graph(gc);
     ggml_build_forward_expand(graph, out);
     ggml_gallocr_t ga = ggml_gallocr_new(ggml_backend_cpu_buffer_type());  // as the engine does: a tensor's memory is given away after its last use
     if (!ggml_gallocr_alloc_graph(ga, graph) || ggml_backend_graph_compute(cpu, graph) != GGML_STATUS_SUCCESS) return 1;
-    int mods = 0, rms = 0, mean = 0, weighted = 0, left = 0;
+    int mods = 0, rms = 0, mean = 0, weighted = 0, left = 0, gates = 0;
     for (int i = 0; i < ggml_graph_n_nodes(graph); ++i) {
         auto t = ggml_graph_node(graph, i);
         if (t->op == GGML_OP_MODULATE) { const int k = ggml_get_op_params_i32(t, 1); mods++; rms += k == 1; mean += k == 2; weighted += t->src[5] != nullptr; }
+        gates += t->op == GGML_OP_GATED_RESIDUAL && ggml_get_op_params_i32(t, 1) == 2;
         left += (t->op == GGML_OP_RMS_NORM || t->op == GGML_OP_NORM) && t->ne[0] == dim;
     }
-    printf("%d %d %d %d %d\n", mods, rms, mean, weighted, left);
+    printf("%d %d %d %d %d %d\n", mods, rms, mean, weighted, left, gates);
     std::vector<float> v(ggml_nelements(out));
     ggml_backend_tensor_get(out, v.data(), 0, ggml_nbytes(out));
     FILE* f = fopen(argv[2], "wb"); fwrite(v.data(), 4, v.size(), f); fclose(f);
