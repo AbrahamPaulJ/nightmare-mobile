@@ -381,4 +381,39 @@ class SafetensorsGgufTest {
         assertEquals("the settings tensor is dropped by name", false, MossGguf.rule.keep("layers.0.proj.q.weight_scale").not())
         assertEquals(false, MossGguf.rule.keep("layers.0.proj.q.comfy_quant"))
     }
+
+    /** The type of a tensor is asked once a call and no more once a number: the numbers are those of the loop before, bit for bit. */
+    @Test
+    fun theNumbersAreTheSameWhereTheTypeIsAskedOnce() {
+        val rnd = java.util.Random(7)
+        val widths = mapOf("BF16" to 2, "F16" to 2, "F32" to 4, "I8" to 1, "F8_E4M3" to 1)
+        // real rows, rows out, row in, row out: one number, around a block of 32, an odd row, padded rows, no real row, and every 16-bit number once.
+        val shapes = listOf(listOf(1, 1, 1, 1), listOf(1, 1, 31, 31), listOf(3, 3, 32, 32), listOf(2, 2, 33, 33), listOf(3, 5, 17, 32), listOf(2, 4, 33, 64),
+            listOf(0, 2, 8, 32), listOf(1, 1, 65536, 65536))
+        for ((dtype, width) in widths) for ((real, n, rowIn, rowOut) in shapes) {
+            val raw = ByteArray(real * rowIn * width).also { rnd.nextBytes(it) }
+            if (rowIn == 65536 && width == 2) for (v in 0 until rowIn) { raw[v * 2] = v.toByte(); raw[v * 2 + 1] = (v shr 8).toByte() }
+            if (rowIn == 65536 && width == 1) for (v in 0 until rowIn) raw[v] = v.toByte()
+            val bb = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+            val before = FloatArray(n * rowOut)
+            for (i in 0 until real) for (j in 0 until rowIn) {
+                val k = (i * rowIn + j)
+                before[i * rowOut + j] = when (dtype) {
+                    "BF16" -> java.lang.Float.intBitsToFloat((bb.getShort(k * 2).toInt() and 0xFFFF) shl 16)
+                    "F16" -> android.util.Half.toFloat(bb.getShort(k * 2))
+                    "I8" -> raw[k].toFloat()
+                    "F8_E4M3" -> Fp8Widen.LUT[raw[k].toInt() and 0xFF]
+                    else -> bb.getFloat(k * width)
+                }
+            }
+            val now = SafetensorsGguf.floats(dtype, raw, real, n, rowIn, rowOut, width)
+            assertArrayEquals("$dtype, $real of $n rows, $rowIn to $rowOut", bits(before), bits(now))
+            if (rowOut % 32 == 0) {
+                assertArrayEquals("$dtype, Q8_0", SafetensorsGguf.q8_0(before), SafetensorsGguf.q8_0(now))
+                assertArrayEquals("$dtype, Q4_0", SafetensorsGguf.q4_0(before), SafetensorsGguf.q4_0(now))
+            }
+        }
+    }
+
+    private fun bits(x: FloatArray) = IntArray(x.size) { java.lang.Float.floatToRawIntBits(x[it]) }
 }
