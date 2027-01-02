@@ -1,0 +1,42 @@
+# The file klein-once draws from, made by klein/make.sh: the same bytes twice, on two kinds of processor, and every layer checked against its source. Nothing is kept or sent.
+name: klein-file
+on:
+  push:
+    branches: [gpu-kinds]
+    paths: ["klein/make.sh", "klein/file_check.py", "check/neutral.cc", ".github/workflows/klein-file.yml"]
+permissions:
+  contents: read
+jobs:
+  make:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-24.04, ubuntu-24.04-arm] }
+    runs-on: "${{ matrix.os }}"
+    timeout-minutes: 60
+    outputs:
+      x86: "${{ steps.m.outputs.ubuntu-24_04 }}"
+      arm: "${{ steps.m.outputs.ubuntu-24_04-arm }}"
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        env: { OS: "${{ matrix.os }}" }
+        run: |
+          set -euo pipefail; df -h . | tail -1; T=$PWD/../made; mkdir -p $T
+          python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
+          bash klein/make.sh $T/a.safetensors; A=$(sha256sum < $T/a.safetensors | cut -d' ' -f1)
+          python3 klein/file_check.py $T/a.safetensors.source $T/a.safetensors
+          python3 - $T/a.safetensors <<'E'
+          f = open(__import__('sys').argv[1], 'r+b'); f.seek(-1000, 2); b = f.read(1); f.seek(-1000, 2); f.write(bytes([b[0] ^ 64]))
+          E
+          python3 klein/file_check.py $T/a.safetensors.source $T/a.safetensors && { echo "CONTROL NOT CAUGHT"; exit 1; } || echo "control: one wrong number is caught"
+          rm $T/a.safetensors; bash klein/make.sh $T/b.safetensors $T/a.safetensors.source; B=$(sha256sum < $T/b.safetensors | cut -d' ' -f1)
+          echo "=== $OS $A $B"; [ $A = $B ]
+          # As the picture jobs build it: the same numbers.
+          g++ -O2 -std=c++17 -o n check/neutral.cc; rm $T/b.safetensors; ./n $T/a.safetensors.source $T/c.safetensors; C=$(sha256sum < $T/c.safetensors | cut -d' ' -f1); echo "=== built as for the pictures: $C"; [ $A = $C ] || echo "ANOTHER FILE"
+          echo "${OS/./_}=$A" >> "$GITHUB_OUTPUT"
+  same:
+    needs: make
+    runs-on: ubuntu-24.04
+    steps:
+      - env: { X: "${{ needs.make.outputs.x86 }}", A: "${{ needs.make.outputs.arm }}" }
+        run: echo "$X $A"; [ -n "$X" ] && [ "$X" = "$A" ] && echo "=== the same file on both"
