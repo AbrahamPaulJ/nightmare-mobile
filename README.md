@@ -5,9 +5,6 @@ Anima, MOSS-Image, FLUX.2, Z-Image, Qwen Image, Ideogram 4.6, Wan 2.2 video and 
 over 110 ready models, plus your own from CivitAI, with ComfyUI-style nodes made for touch. Download a model once: after that,
 no server, no account, no cloud.
 
-No Snapdragon? Anima on the GPU of Dimensity, Exynos and Tensor phones is new and experimental. Stable Diffusion 1.5 runs there on the CPU or GPU, and NitroFusion 2
-on the CPU. More models for these phones are planned.
-
 **New: [Nightmare Mobile is on Google Play](https://play.google.com/store/apps/details?id=com.abrah.nightmare.play).** Easy install, automatic updates, free to start with an optional Pro.
 The GitHub version stays free, with the most models and new features first.
 
@@ -24,7 +21,8 @@ or a 7 Gen 4. [What runs on your chip](#what-your-phone-needs).
 
 **No Snapdragon?** On a MediaTek Dimensity, Samsung Exynos or Google Tensor phone with 8 GB of RAM or more, **Anima Turbo** can be tried on the **GPU** (experimental).
 Stable Diffusion 1.5 runs on the **CPU or GPU**: five models to download, or your own (experimental). NitroFusion 2 runs on the **CPU** there too, at 512x512, with 8 GB of RAM or more (experimental):
-a picture takes minutes, not seconds. The other models need a Snapdragon. [More](#without-a-snapdragon).
+a picture takes minutes, not seconds. The other models need a Snapdragon for now: more models for these phones are planned, and so is **NPU support for the higher-end Dimensity and Exynos chips**.
+[More](#without-a-snapdragon).
 
 https://github.com/user-attachments/assets/1db4a5e9-d307-47c3-9a1b-348518e7de62
 
