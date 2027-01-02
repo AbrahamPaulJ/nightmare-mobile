@@ -60,7 +60,7 @@ jobs:
           cd "$WORK"; mkdir -p out; bad=0
           go() {  # name, model, LoRA tags
             local t0=$SECONDS
-            /tmp/cli --diffusion-model $2.safetensors --llm te.safetensors --vae vae.safetensors --type q8_0 --lora-model-dir loras -W 512 -H 768 --steps 8 --cfg-scale 1 \
+            /tmp/cli --diffusion-model $2.safetensors --llm te.safetensors --vae vae.safetensors --type q8_0 --lora-apply-mode at_runtime --lora-model-dir loras -W 512 -H 768 --steps 8 --cfg-scale 1 \
               --sampling-method euler --scheduler simple --rng cpu --diffusion-fa -t 4 -s 20270102 -p "masterpiece, best quality, no humans, scenery, lighthouse, cliff, sea, rocks, clouds, lantern$3" -o out/$1.png > $1.log 2>&1 || { tail -40 $1.log | cut -c1-240; bad=1; }
             echo "== $1: $((SECONDS - t0)) s"; grep -aiE 'LoRA tensors|ERROR' $1.log | cut -c1-220 | tail -6 || true; }
           go 1-2B-without small ""
