@@ -1172,6 +1172,7 @@ fun HarnessScreen(
                         onDeleteGroup = vm::deleteResultGroup,
                         onSaveSelected = vm::saveSelectedResults,
                         onSave = { vm.saveResultsToGallery(listOf(it.id)) },
+                        onSaveMp3 = { vm.saveSongAsMp3(it.id) },
                         onSaveGroup = { g -> vm.saveResultsToGallery(g.items.map { it.id }) },
                         onShareFlow = { vm.shareResultFlow(it.id) },
                         imageFor = vm::resultImage,
@@ -1254,6 +1255,7 @@ fun HarnessScreen(
                         canOpenFlow = !vm.renderingNow,
                         onDelete = { r -> vm.deleteResult(r.id) },
                         onSave = { r -> vm.saveResultsToGallery(listOf(r.id)) },
+                        onSaveMp3 = { r -> vm.saveSongAsMp3(r.id) },
                         onShare = { r -> vm.shareResultImage(r.id) },
                         onSendTo = { r -> vm.offerSendResult(r.id) },
                         // ⭐⭐ The same upscale the Results row offers, from the

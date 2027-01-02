@@ -1240,6 +1240,9 @@ object MusicNode : NodeType {
         f.readLines().forEach { say("  $it") }
     }
 
+    /** ⭐ A song's clip as MP3 bytes, or null when its sound cannot be read. ⚠ Blocking, and the whole song is in memory. */
+    internal fun mp3Of(clip: File): ByteArray? = MusicAudio.decode(clip)?.let { Mp3Encoder.encode(it) }
+
     /** The MP3's name in the phone's Music folder. */
     internal fun mp3Name(key: String): String = "song_${key.take(12)}.mp3"
 
@@ -1250,7 +1253,7 @@ object MusicNode : NodeType {
      */
     internal suspend fun keptSong(
         context: Context, r: MusicAudio.Request, key: String, out: File, images: ImageStore, say: (String) -> Unit, onProgress: (Ops.Progress) -> Unit,
-        toMp3: (File) -> ByteArray? = { f -> MusicAudio.decode(f)?.let { Mp3Encoder.encode(it) } },
+        toMp3: (File) -> ByteArray? = ::mp3Of,
     ): Value.Video? {
         if (out.length() <= 0) return null
         val poster = posterFrom(out) ?: return null

@@ -640,6 +640,10 @@
     <string name="results_cd_stop_selecting">선택 끝내기</string>
     <string name="results_cd_add_favourite">즐겨찾기에 추가</string>
     <string name="results_cd_save_gallery">갤러리에 저장</string>
+    <string name="results_cd_save_mp3">MP3로 Music/Nightmare에 저장</string>
+    <string name="song_mp3_saving">노래를 MP3로 저장하는 중…</string>
+    <string name="song_mp3_saved">MP3를 Music/Nightmare에 저장했습니다</string>
+    <string name="song_mp3_unreadable">노래의 소리를 읽을 수 없습니다</string>
     <string name="results_only_picture_to_flow">플로우로는 그림만 보낼 수 있습니다</string>
     <string name="results_kept_mb">%1$d개 보관 · %2$d MB</string>
     <plurals name="results_share_count">

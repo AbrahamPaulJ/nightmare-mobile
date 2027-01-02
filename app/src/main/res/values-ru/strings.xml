@@ -647,6 +647,10 @@
     <string name="results_cd_stop_selecting">закончить выбор</string>
     <string name="results_cd_add_favourite">добавить в избранное</string>
     <string name="results_cd_save_gallery">сохранить в галерею</string>
+    <string name="results_cd_save_mp3">сохранить как MP3 в Music/Nightmare</string>
+    <string name="song_mp3_saving">Сохранение песни в MP3…</string>
+    <string name="song_mp3_saved">MP3 сохранён в Music/Nightmare</string>
+    <string name="song_mp3_unreadable">не удалось прочитать звук песни</string>
     <string name="results_only_picture_to_flow">В схему можно отправить только изображение</string>
     <string name="results_kept_mb">Сохранено: %1$d · %2$d МБ</string>
     <plurals name="results_share_count">

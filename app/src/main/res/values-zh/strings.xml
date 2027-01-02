@@ -641,6 +641,10 @@
     <string name="results_cd_stop_selecting">结束选择</string>
     <string name="results_cd_add_favourite">添加到收藏</string>
     <string name="results_cd_save_gallery">保存到图库</string>
+    <string name="results_cd_save_mp3">另存为 MP3（Music/Nightmare）</string>
+    <string name="song_mp3_saving">正在将歌曲保存为 MP3…</string>
+    <string name="song_mp3_saved">MP3 已保存到 Music/Nightmare</string>
+    <string name="song_mp3_unreadable">无法读取歌曲的声音</string>
     <string name="results_only_picture_to_flow">只有图片可以发送到流程</string>
     <string name="results_kept_mb">已保留 %1$d 项 · %2$d MB</string>
     <plurals name="results_share_count">

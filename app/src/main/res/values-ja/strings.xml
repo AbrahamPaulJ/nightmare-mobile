@@ -655,6 +655,10 @@
 <string name="results_cd_stop_selecting">選択を終了</string>
 <string name="results_cd_add_favourite">お気に入りに追加</string>
 <string name="results_cd_save_gallery">ギャラリーに保存</string>
+<string name="results_cd_save_mp3">MP3 として Music/Nightmare に保存</string>
+<string name="song_mp3_saving">曲を MP3 で保存しています…</string>
+<string name="song_mp3_saved">MP3 を Music/Nightmare に保存しました</string>
+<string name="song_mp3_unreadable">曲の音声を読み取れませんでした</string>
 <string name="results_only_picture_to_flow">フローに送信できるのは画像のみです</string>
 <string name="results_kept_mb">%1$d 件保持 · %2$d MB</string>
 <plurals name="results_share_count">

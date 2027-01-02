@@ -12376,6 +12376,38 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }.heldAway()
     }
 
+    /** The songs being written as MP3 now: a second tap does not write a second file. Main thread. */
+    private val mp3sBeingSaved = HashSet<String>()
+
+    /** ⚠ A test's stand-in: the encoder is the phone's own. */
+    internal var songToMp3: (java.io.File) -> ByteArray? = com.abrah.nightmare.music.MusicNode::mp3Of
+
+    /** ⭐ GitHub #254: a song in Results as an MP3 in Music/Nightmare, whenever it was made. ⚠ From the clip's AAC, as [com.abrah.nightmare.music.MusicNode.keptSong]'s. */
+    fun saveSongAsMp3(id: String) {
+        if (!mp3sBeingSaved.add(id)) return
+        val ctx = getApplication<Application>()
+        toast(text(R.string.song_mp3_saving))
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val mp3 = java.io.File(ctx.cacheDir, "song-$id.mp3")
+            val done = runCatching {
+                val clip = keptClip(id) ?: error(text(R.string.run_picture_unreadable))
+                mp3.writeBytes(songToMp3(clip) ?: error(text(R.string.song_mp3_unreadable)))
+                com.abrah.nightmare.music.MusicAudio.publishMp3(ctx, mp3, "nightmare-$id.mp3") { }
+            }
+            mp3.delete()
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                mp3sBeingSaved -= id
+                done.fold(
+                    onSuccess = { worked("save"); toast(text(R.string.song_mp3_saved)); say("saved the song as Music/Nightmare/nightmare-$id.mp3") },
+                    onFailure = {
+                        failed("save", text(R.string.save_failed, it.message ?: it.javaClass.simpleName), it)
+                        say("could not save the song as MP3. ${it.message}", bad = true)
+                    },
+                )
+            }
+        }.heldAway()
+    }
+
     /** ⭐ The kept picture being looked at full screen, or null. */
     var viewingResult by mutableStateOf<com.abrah.nightmare.canvas.Result?>(null)
         private set

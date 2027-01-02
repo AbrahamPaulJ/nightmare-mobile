@@ -670,6 +670,10 @@
     <string name="results_cd_stop_selecting">stop selecting</string>
     <string name="results_cd_add_favourite">add to favourites</string>
     <string name="results_cd_save_gallery">save to the gallery</string>
+    <string name="results_cd_save_mp3">save as MP3 in Music/Nightmare</string>
+    <string name="song_mp3_saving">Saving the song as MP3…</string>
+    <string name="song_mp3_saved">MP3 saved to Music/Nightmare</string>
+    <string name="song_mp3_unreadable">the song’s sound could not be read</string>
     <string name="results_only_picture_to_flow">Only a picture can be sent into a flow</string>
     <string name="results_kept_mb">%1$d kept · %2$d MB</string>
     <plurals name="results_share_count">

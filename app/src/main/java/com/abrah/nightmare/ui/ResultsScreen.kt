@@ -160,6 +160,8 @@ fun ResultsScreen(
     onSaveSelected: () -> Unit = {},
     /** ⭐ Save one result to the gallery. */
     onSave: (Result) -> Unit = {},
+    /** ⭐ A song as an MP3 in the phone's Music folder (GitHub #254). */
+    onSaveMp3: (Result) -> Unit = {},
     /** ⭐ Save every picture in a batch, as ONE action with one message. */
     onSaveGroup: (ResultGroup) -> Unit = {},
     /** ⭐ Hand the FLOW that made it to another app, as importable JSON. */
@@ -584,6 +586,10 @@ fun ResultsScreen(
                 HintIconButton(onClick = { onSave(shown) }, hint = stringResource(if (shown.isObject) R.string.picture_cd_save_object else R.string.results_cd_save_gallery), modifier = small) {
                     Icon(DownloadIcon, contentDescription = null, tint = onSurface)
                 }
+                // ⭐ A song's own, beside the download that saves it as a clip.
+                if (shown.isSong) HintIconButton(onClick = { onSaveMp3(shown) }, hint = stringResource(R.string.results_cd_save_mp3), modifier = small) {
+                    Icon(MusicIcon, contentDescription = null, tint = onSurface)
+                }
                 HintIconButton(onClick = { sharing = listOf(shown.id) }, hint = stringResource(R.string.err_share), modifier = small) {
                     Icon(ShareIcon, contentDescription = null, tint = onSurface)
                 }
@@ -864,6 +870,8 @@ fun ResultViewer(
     onDelete: (Result) -> Unit,
     /** ⭐ Write this picture into the phone's gallery. */
     onSave: (Result) -> Unit = {},
+    /** ⭐ A song as an MP3, as the Results row's. */
+    onSaveMp3: (Result) -> Unit = {},
     /** ⭐ Hand this picture to another app. */
     onShare: (Result) -> Unit = {},
     /** ⭐ Star it from the viewer — where a favourite is usually decided. */
@@ -1172,6 +1180,9 @@ fun ResultViewer(
                         contentDescription = null,
                         tint = androidx.compose.ui.graphics.Color.White,
                     )
+                }
+                if (current.isSong) HintIconButton(onClick = { onSaveMp3(current) }, hint = stringResource(R.string.results_cd_save_mp3), modifier = viewerIcon) {
+                    Icon(MusicIcon, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White)
                 }
                 // ⚠ The seed is drawn BELOW the picture now — see above. ⚠ Still no
                 // `onLock`: locking writes onto the OPEN canvas, and a result in a
