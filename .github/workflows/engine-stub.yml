@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 jobs:
-  klein:
+  build:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     steps:
@@ -35,15 +35,36 @@ jobs:
           cmake -S "$SD" -B "$T/b" -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON > "$T/cmake.log" 2>&1 || { tail -40 "$T/cmake.log"; exit 1; }
           cmake --build "$T/b" --target sd-cli -j "$(nproc)" > "$T/build.log" 2>&1 || { grep -E 'error|Error' -A3 "$T/build.log" | head -60; exit 1; }
           cp "$(find "$T/b" -type f -name sd-cli | head -1)" "$T/sd-cli"
+      - uses: actions/upload-artifact@v4
+        with: { name: stub-sd-cli, path: "${{ runner.temp }}/sd-cli", if-no-files-found: error, retention-days: 14 }
+  draw:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: { kind: [klein, anima] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: stub-sd-cli, path: "${{ runner.temp }}" }
       - name: With the weights, and without
+        env: { K: "${{ matrix.kind }}" }
         run: |
           set +e -uo pipefail; T="$RUNNER_TEMP"; cd "$T"; E="$GITHUB_WORKSPACE/engine"; chmod +x sd-cli "$E/replay.py"; R=0
-          H=https://huggingface.co/zhiyuanasad/flux2_klein_adreno/resolve/main
-          curl -sfL --retry 5 -o fp8.safetensors https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8/resolve/main/flux-2-klein-4b-fp8.safetensors && curl -sfL --retry 5 -o llm.gguf $H/llm.gguf && curl -sfL --retry 5 -o vae.safetensors $H/vae.safetensors || exit 1
           python3 -c 'import numpy, PIL' 2>/dev/null || pip install -q --break-system-packages numpy pillow
-          python3 "$GITHUB_WORKSPACE/klein/weights.py" fp8.safetensors full.safetensors f16 "$GITHUB_WORKSPACE/check/weights_file.h" && rm fp8.safetensors || exit 1
-          export NM_FLUX_FUSED=0  # as in klein-step: the fused blocks are not for a processor
-          python3 "$E/stub.py" full.safetensors stub.safetensors || exit 1
+          get() { curl -sfL --retry 5 -o "$1" "$2" || exit 1; }
+          if [ $K = klein ]; then
+            H=https://huggingface.co/zhiyuanasad/flux2_klein_adreno/resolve/main; get llm.gguf $H/llm.gguf; get vae.safetensors $H/vae.safetensors; KEEP=; LESS=300; MOST=1000
+            get in.safetensors https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8/resolve/main/flux-2-klein-4b-fp8.safetensors
+            python3 "$GITHUB_WORKSPACE/klein/weights.py" in.safetensors full.safetensors f16 "$GITHUB_WORKSPACE/check/weights_file.h" || exit 1
+            export NM_FLUX_FUSED=0  # as in klein-step: the fused blocks are not for a processor
+          else
+            H=https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files; get vae.safetensors $H/vae/qwen_image_vae.safetensors; KEEP=llm_adapter; LESS=300; MOST=400000
+            get llm.gguf https://huggingface.co/mradermacher/Qwen3-0.6B-Base-GGUF/resolve/main/Qwen3-0.6B-Base.Q8_0.gguf; get in.safetensors $H/diffusion_models/anima-turbo-v1.1.safetensors
+            python3 "$GITHUB_WORKSPACE/anima/weights.py" in.safetensors full.safetensors f16 || exit 1
+          fi; rm in.safetensors
+          python3 "$E/stub.py" full.safetensors stub.safetensors $KEEP || exit 1
           draw() { # <name> <model> <more...>
             local n=$1 m=$2; shift 2; rm -f $n.png
             /usr/bin/time -f "%M %e" -o $n.time ./sd-cli --diffusion-model $m.safetensors --vae vae.safetensors --llm llm.gguf -p 'A wooden shop sign that says "NIGHT CAFE" above a door, rainy street at night, neon reflections on the wet road' \
@@ -67,9 +88,9 @@ jobs:
           sys.exit(a.size != (512, 512) or a.convert('RGB').tobytes() != b.convert('RGB').tobytes())
           P
           ok "and the same picture, every pixel" python3 same.py with.png without.png
-          ok "and without having read them: $(mb without) MB at most, $(mb with) with them" [ $(mb without) -lt $(( $(mb with) - 300 )) ]
+          ok "and without having read them: $(mb without) MB at most, $(mb with) with them" [ $(mb without) -lt $(( $(mb with) - LESS )) ]
           ok "the program is gone after the picture" [ ! -d /proc/$(cat ref/pid) ]
-          ok "the stub takes no storage" [ $(du -k stub.safetensors | cut -f1) -lt 1000 ]
+          ok "the stub takes $(du -k stub.safetensors | cut -f1) KB of storage" [ $(du -k stub.safetensors | cut -f1) -lt $MOST ]
           none() { [ ! -e $1.png ] && tr "\r" "\n" < $1.log | grep -qE "$2"; }
           for how in "error|only 812 MB left" "gone|ended without a word" "silent|no answer in time"; do
             export NM_GPU_ARGS="$T/ref|${how%%|*}"; [ ${how%%|*} = silent ] && export NM_GPU_TIMEOUT=5; draw ${how%%|*} stub; ok "the program fails at the second step, ${how%%|*}: no picture, and the reason in the log" none ${how%%|*} "${how#*|}"

@@ -1,0 +1,133 @@
+diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
+index 74f0f44..d7fbb91 100644
+--- a/src/model/diffusion/anima.hpp
++++ b/src/model/diffusion/anima.hpp
+@@ -15,6 +15,7 @@
+ #include "model/diffusion/model.hpp"
+ #include "model/diffusion/anima_control.hpp"
+ #include "model/diffusion/anima_extern.hpp"
++#include "pipeline/gpu_extern.hpp"
+ #include "model/diffusion/anima_lllite.hpp"
+ #include "model/diffusion/anima_snapref.hpp"
+ 
+@@ -930,6 +931,21 @@ namespace Anima {
+ 
+             return x;
+         }
++
++        // nightmare (dit/351): what every block reads of the text, alone: 512 rows of 1024, the empty ones behind it.
++        ggml_tensor* text(GGMLRunnerContext* ctx, ggml_tensor* hidden, ggml_tensor* t5_ids, ggml_tensor* t5_weights, ggml_tensor* q_pe, ggml_tensor* k_pe) {
++            auto rows = std::dynamic_pointer_cast<LLMAdapter>(blocks["llm_adapter"])->forward(ctx, hidden, t5_ids, q_pe, k_pe);
++            if (t5_weights != nullptr) {
++                auto w = ggml_reshape_3d(ctx->ggml_ctx, t5_weights, 1, ggml_nelements(t5_weights), 1);
++                rows   = ggml_mul(ctx->ggml_ctx, rows, ggml_repeat_4d(ctx->ggml_ctx, w, rows->ne[0], rows->ne[1], rows->ne[2], 1));
++            }
++            if (rows->ne[1] < 512) {
++                rows = ggml_concat(ctx->ggml_ctx, rows, ggml_ext_zeros(ctx->ggml_ctx, rows->ne[0], 512 - rows->ne[1], rows->ne[2], 1), 1);
++            } else if (rows->ne[1] > 512) {
++                rows = ggml_ext_slice(ctx->ggml_ctx, rows, 1, 0, 512);
++            }
++            return rows;
++        }
+     };
+ 
+     struct AnimaRunner : public DiffusionModelRunner {
+@@ -941,6 +957,14 @@ namespace Anima {
+         std::vector<float> adapter_q_pe_vec;
+         std::vector<float> adapter_k_pe_vec;
+ 
++        // nightmare (dit/351): the file holds the text's layers alone, the blocks' weights are with gpu_extern.hpp's program.
++        bool stub = false;
++        struct Text {
++            sd::Tensor<float> context, weights, rows;
++            sd::Tensor<int32_t> ids;
++        };
++        std::vector<Text> texts;  // the last two: a prompt and its negative take turns
++
+         // nightmare (dit/190): SnapRef. Each adapter is the user's LoRAs plus one stream; K and V stay on the backend.
+         struct SnapRefState {
+             std::shared_ptr<WeightAdapter> ref_adapter;
+@@ -1002,6 +1026,7 @@ namespace Anima {
+               config(AnimaConfig::detect_from_weights(tensor_storage_map, prefix + ".net")) {
+             net = AnimaNet(config);
+             net.init(params_ctx, tensor_storage_map, prefix + ".net");
++            stub = tensor_storage_map.find(prefix + ".net.nm_stub") != tensor_storage_map.end();  // nightmare (dit/351)
+         }
+ 
+         std::string get_desc() override {
+@@ -1588,11 +1613,63 @@ namespace Anima {
+             return out;
+         }
+ 
++        // nightmare (dit/351): the text's rows, made once for every prompt.
++        const sd::Tensor<float>& text_rows(int n_threads, const sd::Tensor<float>& context, const sd::Tensor<int32_t>& ids, const sd::Tensor<float>& weights) {
++            for (const auto& known : texts) {
++                if (known.context.values() == context.values() && known.ids.values() == ids.values() && known.weights.values() == weights.values()) {
++                    return known.rows;
++                }
++            }
++            auto get_graph = [&]() -> ggml_cgraph* {
++                ggml_tensor* hidden    = make_input(context);
++                ggml_tensor* t5_ids    = make_input(ids);
++                ggml_tensor* t5_weight = make_optional_input(weights);
++                ggml_cgraph* gf        = new_graph_custom(ANIMA_GRAPH_SIZE);
++                adapter_q_pe_vec       = gen_1d_rope_pe_vec(t5_ids->ne[0], 64, 10000.f);
++                adapter_k_pe_vec       = gen_1d_rope_pe_vec(hidden->ne[1], 64, 10000.f);
++                auto q_pe              = ggml_new_tensor_4d(compute_ctx, GGML_TYPE_F32, 2, 2, 32, t5_ids->ne[0]);
++                auto k_pe              = ggml_new_tensor_4d(compute_ctx, GGML_TYPE_F32, 2, 2, 32, hidden->ne[1]);
++                set_backend_tensor_data(q_pe, adapter_q_pe_vec.data());
++                set_backend_tensor_data(k_pe, adapter_k_pe_vec.data());
++                auto runner_ctx = get_context();
++                ggml_build_forward_expand(gf, net.text(&runner_ctx, hidden, t5_ids, t5_weight, q_pe, k_pe));
++                return gf;
++            };
++            if (texts.size() >= 2) {
++                texts.erase(texts.begin());
++            }
++            const int64_t t0 = ggml_time_ms();
++            texts.push_back({context, weights, restore_trailing_singleton_dims(GGMLRunner::compute(get_graph, n_threads, false), 3), ids});
++            LOG_INFO("gpu steps: the text's layers in %.2fs", (ggml_time_ms() - t0) / 1000.0);
++            return texts.back().rows;
++        }
++
+         sd::Tensor<float> compute(int n_threads,
+                                   const DiffusionParams& diffusion_params) override {
+             GGML_ASSERT(diffusion_params.x != nullptr);
+             GGML_ASSERT(diffusion_params.timesteps != nullptr);
+             const auto* extra = diffusion_extra_as<AnimaDiffusionExtra>(diffusion_params);
++            if (stub || GpuExtern::enabled()) {  // nightmare (dit/351): a picture out of words alone, on the phone GPU's own program
++                const auto& x       = *diffusion_params.x;
++                const auto& context = tensor_or_empty(diffusion_params.context);
++                const auto& ids     = tensor_or_empty(extra->t5_ids);
++                const bool refs     = diffusion_params.ref_latents && diffusion_params.ref_image_params.pass_to_dit && !diffusion_params.ref_latents->empty();
++                if (GpuExtern::enabled() && config.num_layers == 28 && config.hidden_size == 2048 && !refs && extra->lllite == nullptr && extra->control == nullptr &&
++                    extra->snapref == 0 && x.dim() >= 3 && x.shape()[0] % 2 == 0 && x.shape()[1] % 2 == 0 && x.numel() == x.shape()[0] * x.shape()[1] * 16 &&
++                    !context.empty() && !ids.empty() && !diffusion_params.timesteps->empty()) {
++                    const auto& rows = text_rows(n_threads, context, ids, tensor_or_empty(extra->t5_weights));
++                    if (rows.numel() != 512 * 1024) {
++                        LOG_ERROR("gpu steps: the text's layers gave %lld numbers", (long long)rows.numel());
++                        texts.clear();
++                        return {};
++                    }
++                    return GpuExtern::step(x, diffusion_params.timesteps->values()[0], rows);
++                }
++                if (stub) {
++                    LOG_ERROR("gpu steps: this request is not for the GPU program, and the model file here has no weights");
++                    return {};
++                }
++            }
+             if (extra->lllite != nullptr) {
+                 return compute_lllite(n_threads, diffusion_params, *extra);
+             }
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index 9a6695b..0066aba 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -1156,6 +1156,7 @@ bool StableDiffusionGGML::validate_and_load_runners() {
+     }
+     ignore_tensors.insert("model.diffusion_model.__x0__");
+     ignore_tensors.insert("model.diffusion_model.nm_stub");  // nightmare (dit/350)
++    ignore_tensors.insert("model.diffusion_model.net.nm_stub");  // nightmare (dit/351)
+     ignore_tensors.insert("model.diffusion_model.__32x32__");
+     ignore_tensors.insert("model.diffusion_model.__index_timestep_zero__");
+ 
