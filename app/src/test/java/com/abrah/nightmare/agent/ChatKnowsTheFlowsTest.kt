@@ -68,10 +68,20 @@ class ChatKnowsTheFlowsTest {
     /** ⚠ A phone that cannot run one is not sent there. */
     @Test
     fun aFlowThisPhoneCannotRunIsNotOffered() {
-        fun offered() = AgentTools.othersFlows(app).substringBefore("not for this phone's chip")
+        fun offered() = AgentTools.othersFlows(app).substringBefore("closed on this phone")
+        fun closed() = AgentTools.othersFlows(app).substringAfter("closed on this phone", "")
         DeviceProbe.measuredForTest(elite)
         assertTrue("the control", "\"Image to 3D\"" in offered())
+        // A new chip with too little memory: closed as well, and the chip alone is not blamed.
+        DeviceProbe.measuredForTest(elite.copy(ramBytes = 8L shl 30))
+        assertTrue(closed(), "\"Image to 3D\"" in closed() && "its chip or its memory" in closed())
         DeviceProbe.measuredForTest(elite.copy(arch = 69, soc = "SM8450"))
         assertTrue(offered(), "\"Image to 3D\"" !in offered() && "\"Image to 3D\"" in prompt())
+        // ⭐ The Chat's own flows are named as closed too, each that is and none that is not.
+        for (caps in listOf(elite, elite.copy(ramBytes = 8L shl 30), elite.copy(arch = 69, soc = "SM8450"), elite.copy(arch = 0, soc = "MT6989", qualcomm = false))) {
+            DeviceProbe.measuredForTest(caps)
+            for (r in RECIPES) assertEquals("${caps.soc} ${r.id}", !r.runsOnDevice(caps), "\"${name(r.id)}\"" in closed())
+        }
+        assertTrue("one of its own among them", RECIPES.any { it.id in AgentTools.OWN_FLOWS && "\"${name(it.id)}\"" in closed() })
     }
 }

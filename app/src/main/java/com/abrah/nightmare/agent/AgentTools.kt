@@ -299,7 +299,7 @@ class AgentTools(
         val ids = g.nodes.filter { it.type == "core.image" }.map { "\"${it.id}\"" }
         if (ids.isNotEmpty()) return "This flow's image nodes: ${ids.joinToString(", ")}"
         val caps = DeviceProbe.caps()
-        val flows = RECIPES.filter { r -> r.runsOnDevice(caps) && r.build().graph.nodes.any { it.type == "core.image" } }.map { it.id }
+        val flows = RECIPES.filter { r -> r.id in OWN_FLOWS && r.runsOnDevice(caps) && r.build().graph.nodes.any { it.type == "core.image" } }.map { it.id }
         return "This flow has no image node. Flows with one: ${flows.joinToString(", ")}"
     }
 
@@ -777,13 +777,15 @@ class AgentTools(
          * 2027-01-02: asked for a 3D model, the Chat named three websites). ⚠ From [RECIPES] itself: a new flow is named here until [OWN_FLOWS] has it.
          */
         internal fun othersFlows(ctx: Context, caps: DeviceProbe.Caps = DeviceProbe.caps()): String {
-            val (here, not) = RECIPES.filter { it.id !in OWN_FLOWS }.partition { it.runsOnDevice(caps) }
+            val here = RECIPES.filter { it.id !in OWN_FLOWS && it.runsOnDevice(caps) }
+            // ⚠ The Chat's own too: the lines around this one promise videos and flux_edit on every phone.
+            val not = RECIPES.filter { !it.runsOnDevice(caps) }
             fun names(l: List<com.abrah.nightmare.canvas.Recipe>) = l.joinToString(", ") { r -> "\"${r.labelRes?.let { ctx.getString(it) } ?: r.label}\"" }
             return listOfNotNull(
                 here.takeIf { it.isNotEmpty() }?.let {
                     "The person, not you, runs these in ☰ > ${ctx.getString(R.string.nav_flows)}: ${names(it)}. Asked for one of these jobs, name the flow and where it is (its model may need a download). Never say the app cannot do it or name another app or website."
                 },
-                not.takeIf { it.isNotEmpty() }?.let { "In the app, but not for this phone's chip: ${names(it)}." },
+                not.takeIf { it.isNotEmpty() }?.let { "In the app, but closed on this phone (its chip or its memory), for you too: ${names(it)}." },
             ).joinToString(" ")
         }
 
