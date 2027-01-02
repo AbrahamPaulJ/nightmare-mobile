@@ -233,7 +233,7 @@ object ModelInstaller {
             }
             Log.i(TAG, "installed ${spec.id} (${spec.bytesOnDisk(context)} bytes)")
             // ⭐ One real step before the first picture ([GpuSteps.check]). ⚠ Only now: what it makes needs the room the download had.
-            if (GpuSteps.wants(spec)) GpuSteps.check(context, spec, modelDir, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled)
+            if (GpuSteps.wants(spec)) alone(GpuSteps.MIN_FREE_RAM) { GpuSteps.check(context, spec, modelDir, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled) }
             // ⭐ MOSS's newer weights are in, whole and checked: no mode reads the older ones again, so they go, with nothing rendering from them.
             if (MossModes.isSft(spec.id)) MossModes.oldWeights(context).takeIf { it.isNotEmpty() }?.let { old ->
                 whenIdle(spec, { onProgress(Progress("waiting for the render to end", total, total)) }, isCancelled) {
@@ -381,6 +381,13 @@ object ModelInstaller {
     internal fun toFetch(f: RemoteFile, out: File): Long =
         if (out.length() == f.bytes) 0L
         else (f.bytes - partialBytes(if (f.sha256 != null) unchecked(out) else out)).coerceAtLeast(0L)
+
+    /** ⭐ [work] where nothing renders and [free] bytes of memory are there; otherwise not now: the model's first start does it. False when it waits for that. */
+    internal fun alone(free: Long, work: () -> Unit): Boolean {
+        if (ErrorReport.availableRamBytes() in 1 until free || !RunLock.tryAcquire(UPDATE, picture = false)) return false
+        try { work() } finally { RunLock.release(UPDATE) }
+        return true
+    }
 
     /** The [RunLock]'s name while an update puts its file in place. */
     internal const val UPDATE = "update"

@@ -190,7 +190,7 @@ object ModelStorage {
             // before the copy that would fail, not halfway through it.
             val free = dst.let { generateSequence(it) { f -> f.parentFile }.first { f -> f.exists() } }.usableSpace
             // ⚠ What is at the other end already needs no room: a full phone could not clear it.
-            val here = item.walkTopDown().filter { it.isFile && File(dst, it.relativeTo(src).path).exists() }.sumOf { it.length() }
+            val here = item.walkTopDown().filter { it.isFile && File(dst, it.relativeTo(src).path).exists() }.sumOf { GpuSteps.onDisk(it) }
             val needs = (size - here).coerceAtLeast(0L)
             if (needs > 0L && free < needs + (256L shl 20)) {
                 throw IOException(
@@ -209,13 +209,17 @@ object ModelStorage {
             // version, and without its text encoder it would be no model any more. A shared folder (`_loras`) is a file at a time.
             if (item.isDirectory && !item.name.startsWith("_") && kept.size > before) kept += same
             else {
-                for (f in same) { val len = f.length(); if (f.delete()) count(len) }
+                for (f in same) { val len = GpuSteps.onDisk(f); if (f.delete()) count(len) }
                 if (item.isDirectory) item.walkBottomUp().filter { it.isDirectory && it.listFiles().isNullOrEmpty() }.forEach { it.delete() }
             }
         }
         runCatching { Log.i(TAG, "moved ${done shr 20} MB $src → $dst, ${kept.size} left (already there)") }
         return kept
     }
+
+    /** ⚠ A test's: two file systems, where only a copy moves a file. */
+    @androidx.annotation.VisibleForTesting
+    internal var rename: (File, File) -> Boolean = { a, b -> a.renameTo(b) }
 
     private fun moveTree(
         src: File,
@@ -246,9 +250,9 @@ object ModelStorage {
         // ⚠ A top-level FILE (an embedding) has no directory pass to create its
         // parent — found by `ModelStorageTest`, before a phone did.
         dst.parentFile?.mkdirs()
-        if (!src.renameTo(dst)) {
+        if (!rename(src, dst)) {
             val tmp = File(dst.parentFile, dst.name + ".moving")
-            if (room < len) copyHoles(src, tmp, isCancelled, onBytes)
+            if (GpuSteps.isStub(src)) copyHoles(src, tmp, isCancelled, onBytes)
             else src.inputStream().use { input ->
                 tmp.outputStream().use { out ->
                     val buf = ByteArray(1 shl 20)

@@ -185,29 +185,49 @@ class GpuStepsTest {
         assertEquals(e["STORAGE"], GpuSteps.end(failed("the numbers cannot be written, is the storage full?")))
         assertEquals(e["STORAGE"], GpuSteps.end(failed("a step failed, \"error storage: 2 GB are needed\"")))
         assertEquals(e["SILENT"], GpuSteps.end(failed("a step failed, no answer in time")))
+        assertEquals("the program's own stop, before Android's", e["MEMORY"], GpuSteps.end(failed("a step failed, \"error memory: only 900 MB left\"")))
+        assertEquals("its own clock", e["SILENT"], GpuSteps.end(failed("a step failed, \"error time: 840 seconds are over\"")))
+        assertEquals("a place is no reason", e["OTHER"], GpuSteps.end(failed("a step failed, \"error the file: /storage/emulated/0/x\"").map { it.replace("/x/gpu_steps.log", "/storage/emulated/0/gpu_steps.log") }))
         assertEquals(e["OTHER"], GpuSteps.end(failed("a step failed, \"error the answer: numbers that are not finite\"")))
         assertNull("an older request's", GpuSteps.end(listOf("[ERROR] gpu steps: a step failed, no answer in time; its log: /x", "Req Rcvd", "fine")))
         assertNull("a Cancel is no failure", GpuSteps.end(listOf("Req Rcvd", "gpu steps: cancelled after 2.0s, stopped")))
     }
 
     @Test fun `two failures in a row close it, one does not, nor two with a picture between them`() {
+        GpuSteps.worked(); GpuSteps.takeClosed()
+        fun log() = failed("a step failed, no answer in time")
+        val silent = ctx.getString(R.string.gpu_steps_silent)
+        assertEquals(silent, GpuSteps.failed(ctx, log()))
         GpuSteps.worked()
-        val log = failed("a step failed, no answer in time")
-        assertFalse(GpuSteps.failed(ctx, log))
-        GpuSteps.worked()
-        assertFalse(GpuSteps.failed(ctx, log))
+        assertEquals(silent, GpuSteps.failed(ctx, log()))
         assertTrue(GpuSteps.wants(turbo, exynos))
-        assertTrue(GpuSteps.failed(ctx, log))
+        assertFalse(GpuSteps.takeClosed())
+        assertEquals(ctx.getString(R.string.gpu_steps_closed), GpuSteps.failed(ctx, log()))
         assertFalse(GpuSteps.wants(turbo, exynos))
-        assertEquals(R.string.gpu_steps_closed, GpuSteps.whyNot())
+        assertTrue("the engine is stopped", GpuSteps.takeClosed())
+        assertFalse("once", GpuSteps.takeClosed())
         GpuSteps.load(ctx)
         assertEquals("kept over a restart", GpuSteps.Verdict.STOPPED, GpuSteps.verdict)
     }
 
-    @Test fun `memory and storage never close it`() {
+    /** ⚠ The line stays in the engine's log: a request that was refused, or never sent, would read it again. */
+    @Test fun `one failure is counted once, whatever fails after it`() {
         GpuSteps.worked()
-        for (why in listOf("a step failed, the program ended without a word", "the numbers cannot be written, is the storage full?"))
-            repeat(5) { assertFalse(GpuSteps.failed(ctx, failed(why))) }
+        val log = failed("a step failed, no answer in time")
+        assertEquals(ctx.getString(R.string.gpu_steps_silent), GpuSteps.failed(ctx, log))
+        repeat(3) { assertNull(GpuSteps.failed(ctx, log + "[ERROR] another request was refused", GpuSteps.line(log))) }
+        assertNull("no line of this way at all", GpuSteps.failed(ctx, listOf("Req Rcvd", "[ERROR] DiT generation failed")))
+        assertTrue(GpuSteps.wants(turbo, exynos))
+        // ⚠ Nowhere but at the sampler's own request: a failed upscale after it is an upscale's.
+        val src = File("src/main/java/com/abrah/nightmare")
+        assertEquals(listOf("Fused.kt"), src.walkTopDown().filter { f -> f.extension == "kt" && f.readText().let { "GpuSteps.failed(" in it || "GpuSteps.worked(" in it || "GpuSteps.end(" in it } }.map { it.name }.toList())
+    }
+
+    @Test fun `memory and storage never close it, and do not count towards it`() {
+        GpuSteps.worked()
+        for (why in listOf("a step failed, the program ended without a word", "a step failed, \"error memory: only 900 MB left\"", "the numbers cannot be written, is the storage full?"))
+            repeat(5) { assertFalse(why, GpuSteps.failed(ctx, failed(why)) == ctx.getString(R.string.gpu_steps_closed)) }
+        assertEquals("the first that counts", ctx.getString(R.string.gpu_steps_silent), GpuSteps.failed(ctx, failed("a step failed, no answer in time")))
         assertTrue(GpuSteps.wants(turbo, exynos))
     }
 
@@ -226,6 +246,70 @@ class GpuStepsTest {
         assertFalse("no last line", GpuSteps.whole(GpuSteps.Ended(emptyList(), 0), GpuSteps.ROWS_BYTES))
         assertFalse("too short", GpuSteps.whole(GpuSteps.Ended(listOf(last), 0), GpuSteps.ROWS_BYTES - 1))
     }
+
+    @Test fun `a wrong sum with the makers' own bytes before it is the processor's, with others a damaged download`() {
+        val k = GpuSteps.Known("rows", "source", "step")
+        var read = 0
+        fun judge(whole: Boolean, code: Int, rows: String, source: String) = GpuSteps.judge(whole, code, k, { rows }) { read++; source }
+        assertEquals(GpuSteps.Made.RIGHT, judge(true, 0, "rows", "other"))
+        assertEquals("4 GB are read only where it matters", 0, read)
+        assertEquals("the model's step decides", GpuSteps.Made.OTHER_SUM, judge(true, 0, "other", "source"))
+        assertEquals(GpuSteps.Made.DAMAGED, judge(true, 0, "other", "other"))
+        assertEquals("numbers the converter refused", GpuSteps.Made.DAMAGED, judge(false, 1, "", "other"))
+        assertEquals("full storage: the download stays", GpuSteps.Made.FAILED, judge(false, 1, "", "source"))
+        assertEquals("ended by Android", GpuSteps.Made.FAILED, judge(false, 137, "", "other"))
+    }
+
+    @Test fun `the step after a download waits while something renders, or memory is short`() {
+        var ran = 0
+        try {
+            ErrorReport.availableForTest = 4_000_000_000L
+            assertTrue(RunLock.tryAcquire("canvas"))
+            assertFalse(ModelInstaller.alone(GpuSteps.MIN_FREE_RAM) { ran++ })
+            assertEquals("the run keeps its lock", "canvas", RunLock.heldBy)
+            RunLock.release("canvas")
+            assertTrue(ModelInstaller.alone(GpuSteps.MIN_FREE_RAM) { ran++; assertEquals(ModelInstaller.UPDATE, RunLock.heldBy) })
+            assertNull(RunLock.heldBy)
+            runCatching { ModelInstaller.alone(GpuSteps.MIN_FREE_RAM) { throw IOException("no") } }
+            assertNull("let go after a failure too", RunLock.heldBy)
+            ErrorReport.availableForTest = 2_000_000_000L
+            assertFalse(ModelInstaller.alone(GpuSteps.MIN_FREE_RAM) { ran++ })
+            assertEquals(1, ran)
+        } finally { ErrorReport.availableForTest = null; RunLock.release("canvas") }
+    }
+
+    /** ⚠ The weights may go before the stub, or be at the other end already after a stopped move. */
+    @Test fun `a move between two storages leaves the stub's holes out, with its weights before it or after it`() {
+        val len = 6L shl 20
+        try {
+            GpuSteps.stubBytes = len
+            ModelStorage.rename = { a, b -> a.name.endsWith(".moving") && a.renameTo(b) }
+            for (first in listOf(true, false)) {
+                val src = tmp.newFolder("from$first"); val dst = tmp.newFolder("to$first")
+                val m = File(src, "models/a").apply { mkdirs() }
+                val stub = File(m, ModelSpec.DIT_WEIGHTS)
+                java.io.RandomAccessFile(stub, "rw").use { it.setLength(len); it.write(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(GpuSteps.Stub.HEAD - 8L).array()); it.seek(3L shl 20); it.write(7) }
+                val bytes = stub.readBytes()
+                File(if (first) File(dst, "models/a").apply { mkdirs() } else m, GpuSteps.ROWS).writeBytes(ByteArray(10) { 1 })
+                assertTrue(GpuSteps.isStub(stub))
+                var done = 0L
+                ModelStorage.moveRoots(src, dst, { p -> done = maxOf(done, p.done) }, { false })
+                assertArrayEquals(bytes, File(dst, "models/a/${ModelSpec.DIT_WEIGHTS}").readBytes())
+                assertFalse(stub.exists())
+                assertEquals("two of its six MB hold anything; weights first: $first", (2L shl 20) + if (first) 0 else 10, done)
+            }
+        } finally { GpuSteps.stubBytes = GpuSteps.Stub.BYTES; ModelStorage.rename = { a, b -> a.renameTo(b) } }
+    }
+
+    @Test fun `only this way's notices are as wide as the screen`() {
+        assertTrue(GpuSteps.says(ctx, ctx.getString(R.string.gpu_steps_driver)))
+        assertFalse(GpuSteps.says(ctx, "no source answered"))
+        GpuSteps.ready = false
+        assertFalse(GpuSteps.says(ctx, ctx.getString(R.string.gpu_steps_driver)))
+    }
+
+    /** ⚠ "Run again" in an error starts the Run once more by itself: short of memory it met the same refusal. */
+    @Test fun `short of memory the Run is not repeated by itself`() = assertFalse("Run again" in ctx.getString(R.string.gpu_steps_memory))
 
     @Test fun `the stub counts as what it takes, and a move keeps its holes out of the way`() {
         val dit = turbo.buildFor(exynos)!!.files.single { it.name == ModelSpec.DIT_WEIGHTS }

@@ -2936,12 +2936,12 @@ class SdSampler(
         }
         val w = canvas.width
         val h = canvas.height
-        // ⭐ The GPU's program loads the model again for each picture: short of this Android closes it half way ([GpuSteps.warmRam]).
+        // ⭐ The GPU's program loads the model again for each picture: short of this Android closes it half way ([GpuSteps.MIN_FREE_RAM]).
         ModelCatalog.byId(p["model"].orEmpty())?.takeIf { BackendProcess.launchedGpuSteps && BackendProcess.isRunning && GpuSteps.wants(it) }?.let { m ->
             val free = ErrorReport.availableRamBytes()
-            if (free in 1 until GpuSteps.warmRam(m)) throw IllegalStateException(
-                ctx.text(R.string.gpu_steps_memory, "%1\$s needs %2\$s GB of free memory on this phone and %3\$s GB is free. Close other apps and press Run again",
-                    m.label, BackendProcess.freeGb(GpuSteps.warmRam(m)), BackendProcess.freeGb(free))
+            if (free in 1 until GpuSteps.MIN_FREE_RAM) throw IllegalStateException(
+                ctx.text(R.string.gpu_steps_memory, "%1\$s needs %2\$s GB of free memory on this phone and %3\$s GB is free. Close other apps and try again",
+                    m.label, BackendProcess.freeGb(GpuSteps.MIN_FREE_RAM), BackendProcess.freeGb(free))
             )
         }
         // ⭐ At full strength H3 Image's photo is only READ, so it goes as image 1 of the references at [H3ImageEdit.READ_EDGE]:
@@ -3118,6 +3118,9 @@ class SdSampler(
         // ⚠ A matte within a megapixel whatever the canvas ([Matte.renderSize]): above it RMBG 3.0 breaks. The engine
         // resizes the picture to it, and [matteCut] scales the matte back to the photo.
         val (rw, rh) = if (matte) Matte.renderSize(w, h, ModelCatalog.ditMax(family)) else w to h
+        // ⭐ On the GPU's own program a failure is this request's alone: counted here and nowhere else ([GpuSteps.failed]).
+        val onGpu = BackendProcess.launchedGpuSteps
+        val before = if (onGpu) GpuSteps.line(BackendProcess.newestLaunch()) else null
         val r = ctx.host.generate(
             prompt = if (matte) Matte.INSTRUCTION else text,
             negative = if (matte) "" else prompt.negative,
@@ -3136,6 +3139,13 @@ class SdSampler(
             scheduler = scheduler,
             control = steered,
         )
+        if (onGpu) when (r) {
+            is Ops.Result.Ok -> GpuSteps.worked()
+            is Ops.Result.Err -> {
+                kotlinx.coroutines.yield()  // ⚠ A Cancel ends here: it is no failure, also when the program had to be ended
+                ctx.android?.let { GpuSteps.failed(it, BackendProcess.newestLaunch(), before) }?.let { throw IllegalStateException(it) }
+            }
+        }
         val out = when (r) {
             is Ops.Result.Ok -> r.value.also { finishedEarly(ctx, it) }
             is Ops.Result.Err -> throw OpFailure("generate", r.code, r.body) { tooLargeHere(ctx, p["model"].orEmpty(), rw, rh) }

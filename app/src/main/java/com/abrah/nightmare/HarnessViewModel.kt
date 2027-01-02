@@ -16143,11 +16143,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             BackendProcess.hexRunnerGone(BackendProcess.newestLaunch()) && hangs.gone()
         ) return "$error. " + text(R.string.run_npu_hangs, text(R.string.dit_v69_npu)).also { say(it, bad = true) }
         // ⭐ The GPU's own program failed twice in a row: closed on this phone ([GpuSteps.failed]).
-        if (BackendProcess.launchedGpuSteps && GpuSteps.failed(getApplication(), BackendProcess.newestLaunch())) {
+        if (GpuSteps.takeClosed()) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
             backend = BackendState.DOWN
             refreshModels()
-            return text(GpuSteps.whyNot())
+            return error
         }
         // ⭐ An MNN model whose GPU crashed or drew nothing: the CPU from now on, and the Run once more by itself ([MnnRoute]).
         if (MnnRoute.learnFailed(
@@ -16655,7 +16655,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 renderStarting = false
                 block()
                 if (runError == null && BackendProcess.launchedHexAnima) hangs.worked(BackendProcess.launches)
-                if (runError == null && BackendProcess.launchedGpuSteps) GpuSteps.worked()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 cancelled = true
                 // ⚠⚠ Caught SEPARATELY and rethrown. The broad `Throwable` below

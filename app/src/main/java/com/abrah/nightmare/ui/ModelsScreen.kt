@@ -623,7 +623,7 @@ fun ModelsScreen(
     // second inset here would double it.
     Column(modifier.fillMaxSize()) {
         if (error != null) {
-            ErrorNotice(error, Modifier.padding(top = 8.dp), reportable = true, onClose = onDismissError, wide = true)
+            ErrorNotice(error, Modifier.padding(top = 8.dp), reportable = true, onClose = onDismissError, wide = com.abrah.nightmare.GpuSteps.says(androidx.compose.ui.platform.LocalContext.current, error))
         }
         // ⭐ "Something is happening", for the one case with no row to say so.
         if (importing != null) {

@@ -53,11 +53,11 @@ object GpuSteps {
     /** Both have the same 685 layers in the same places. ⚠ Not the 2.9B (40 blocks), nor an import: the program knows 28 blocks, and only these two were drawn. */
     val IDS: Set<String> get() = MODELS.keys
 
-    /** The sha256 of a model's [ROWS] as the converter makes them, and the file in [PACK] with its one step as it should come out. */
-    internal class Known(val rows: String, val step: String)
+    /** The sha256 of a model's [ROWS] as the converter makes them, that of the makers' file it reads, and the file in [PACK] with its one step as it should come out. */
+    internal class Known(val rows: String, val source: String, val step: String)
     private val MODELS = mapOf(
-        "anima_turbo_1_1" to Known("e922fdbf73d91e8058a79d7ed3acf1a0471fadafdf74ed6688663c04ace43923", "step_1_1.f16"),
-        "anima_turbo_1_2b" to Known("f7719bd9fd99c9b84f633a4e2ab4c22d87fe182b8aab6730ea39f79f68a67aa3", "step_1_2b.f16"),
+        "anima_turbo_1_1" to Known("e922fdbf73d91e8058a79d7ed3acf1a0471fadafdf74ed6688663c04ace43923", "fba11953276b57edf59d1dc4f1857ac05aa079c56f982b4d7c20298d57d3f7eb", "step_1_1.f16"),
+        "anima_turbo_1_2b" to Known("f7719bd9fd99c9b84f633a4e2ab4c22d87fe182b8aab6730ea39f79f68a67aa3", "15e47432107d9786008f9f0e0825b84db65f5b1a83f9cb6bdae08bd612abc25e", "step_1_2b.f16"),
     )
 
     /** ⭐ The weights the program computes with, beside the stub. */
@@ -69,7 +69,7 @@ object GpuSteps {
     private fun kernels(context: Context, id: String) = File(File(context.filesDir, "gpu-kernels"), "$id.bin")
     internal const val STORE_BYTES = 1_945_539_426L
 
-    /** What a picture at 512x512 needs free when it starts (an 8 GB phone, 2027-01-02: 2.65 GB was enough, 1.3 GB stayed). */
+    /** What a picture at 512x512 needs free when it starts, also with the engine up: the program loads the model for each one (an 8 GB phone, 2027-01-02: 2.65 GB was enough, 1.3 GB stayed). */
     internal const val MIN_FREE_RAM = 2_650_000_000L
 
     /** ⚠ A test's answer, and `nightmare-gpu-steps.txt` on a phone of ours: a Snapdragon takes the route too. */
@@ -232,19 +232,22 @@ object GpuSteps {
         MEMORY(R.string.gpu_steps_out_of_memory), STORAGE(R.string.gpu_steps_storage), SILENT(R.string.gpu_steps_silent), OTHER(R.string.gpu_steps_stopped)
     }
 
-    /** ⚠ Pure: the newest request's end on this way, or null. ⚠ "without a word" is Android closing it for memory, or a crash inside the driver: nothing tells the two apart. */
-    internal fun end(log: List<String>): End? =
-        log.drop(log.indexOfLast { "Req Rcvd" in it }.coerceAtLeast(0)).lastOrNull { "gpu steps:" in it && ("; its log" in it || "hangs in the driver" in it || "are needed" in it) }?.let { l ->
-            when {
-                "without a word" in l -> End.MEMORY
-                "storage" in l -> End.STORAGE
-                "no answer in time" in l || "hangs in the driver" in l -> End.SILENT
-                else -> End.OTHER
-            }
-        }
+    /** ⚠ Pure: the newest request's line about this way's failure, or null. */
+    internal fun line(log: List<String>): String? =
+        log.drop(log.indexOfLast { "Req Rcvd" in it }.coerceAtLeast(0)).lastOrNull { "gpu steps:" in it && ("; its log" in it || "hangs in the driver" in it || "are needed" in it) }
 
-    /** ⭐ Why this picture did not come, for the run bar. */
-    fun said(log: List<String>): String? = app?.let { c -> end(log)?.let { c.getString(it.text) } }
+    /**
+     * ⚠ Pure: what that line says. ⚠ "without a word" is Android closing it for memory, or a crash inside the driver: nothing tells the two apart.
+     * "error memory" is the program's own stop before Android's, "error time" its own clock. ⚠ Without the log's place: a path may say "storage".
+     */
+    internal fun end(log: List<String>): End? = line(log)?.substringBefore("; its log")?.let { l ->
+        when {
+            "without a word" in l || "error memory" in l -> End.MEMORY
+            "is the storage full" in l || "error storage" in l -> End.STORAGE
+            "no answer in time" in l || "error time" in l || "hangs in the driver" in l -> End.SILENT
+            else -> End.OTHER
+        }
+    }
 
     /** ⭐ Where a picture of this way says it ran, in its records too. */
     const val WHERE = "GPU (ML Drift)"
@@ -253,26 +256,33 @@ object GpuSteps {
     fun told(params: Map<String, String>, where: String?): Map<String, String> = if (where == WHERE) params - SdSampler.LORAS else params
 
     private var inARow = 0
+
+    /** ⭐ A picture of this way came: asked where the engine's answer arrives ([SdSampler]), so a picture out of the cache says nothing. */
     fun worked() { inARow = 0 }
 
+    /** ⭐ The second failure in a row closed the way just now: the engine that is up is stopped once ([HarnessViewModel]). */
+    @Volatile private var closed = false
+    fun takeClosed(): Boolean = closed.also { closed = false }
+
     /**
-     * ⭐ A picture failed on this way. True when it was the second in a row, and the model is closed here until the system or the program is newer.
-     * ⚠ Not for full storage; and where it may have been memory ([End.MEMORY]) the model's own step is asked again instead ([check]), never closed for good.
+     * ⭐ The engine sent no picture: why, in the person's language, or null where this way is not the reason. The second time in a row closes the
+     * model here until the system or the program is newer. ⚠ Asked once for each request that was sent, with [before], the line the log held
+     * already ([line]): any other failure would count an old one again. ⚠ Neither memory nor storage counts: both are the moment's.
      */
-    fun failed(context: Context, log: List<String>): Boolean {
-        val e = end(log) ?: return false
-        if (e == End.STORAGE || ++inARow < 2) return false
+    fun failed(context: Context, log: List<String>, before: String? = null): String? {
+        val l = line(log)
+        if (l == null || l === before) return null
+        val e = end(log) ?: return null
+        if (e == End.MEMORY || e == End.STORAGE || ++inARow < 2) return context.getString(e.text)
         inARow = 0
-        if (e == End.MEMORY) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply { IDS.forEach { remove("checked.$it") } }.apply()
-            return false
-        }
         keep(context, Verdict.STOPPED)
-        return true
+        closed = true
+        return context.getString(whyNot())
     }
 
-    /** ⭐ What a picture needs free when the engine is up already: its own parts are in memory by then. */
-    internal fun warmRam(spec: ModelSpec): Long = MIN_FREE_RAM - loadedBytes(spec)
+    /** ⚠ A notice of this way, on the two screens where a download or a start says it: one after the other they have one width. */
+    fun says(context: Context, error: String): Boolean = ready && NOTICES.any { context.getString(it) == error }
+    private val NOTICES = listOf(R.string.gpu_steps_wrong, R.string.gpu_steps_failed, R.string.gpu_steps_driver, R.string.gpu_steps_closed)
 
     internal const val TESTING = "testing the GPU"
     /** Two ways, each with its own 180 s in the program. */
@@ -303,7 +313,15 @@ object GpuSteps {
             onProgress(maxOf(rows.length(), File(rows.path + ".part").length()).coerceAtMost(ROWS_BYTES), ROWS_BYTES)
         })
         // ⚠ The download goes once this is through, 4.2 GB: its end, its last line, its length and its sum.
-        if (!whole(made, sizeOf(rows)) || sum(rows, isCancelled) != MODELS[id]?.rows) {
+        val whole = whole(made, sizeOf(rows))
+        val kept = judge(whole, made.code, MODELS[id], { sum(rows, isCancelled) }) { onProgress(ROWS_BYTES, ROWS_BYTES); sum(src, isCancelled) }
+        Log.i(TAG, "the smaller model: exit ${made.code}, $kept")
+        if (kept == Made.DAMAGED) {
+            // ⚠ It goes: kept, every further try would begin from the same wrong bytes.
+            rows.delete(); src.delete()
+            throw IOException(ctx.getString(R.string.gpu_steps_incomplete, ModelCatalog.byId(id)?.label))
+        }
+        if (kept == Made.FAILED) {
             rows.delete()
             throw IOException("the model could not be made smaller: exit ${made.code}, ${made.lines.lastOrNull() ?: log.takeIf { it.isFile }?.readLines()?.lastOrNull { it.isNotBlank() } ?: "no word"}")
         }
@@ -311,6 +329,20 @@ object GpuSteps {
             // ⚠ The backend takes this one first (an import's, or another route's): the program would be asked for weights it has not.
             File(dst.parentFile, CustomModels.DIT_GGUF).delete()
         }
+    }
+
+    internal enum class Made { RIGHT, OTHER_SUM, DAMAGED, FAILED }
+
+    /**
+     * ⚠ Pure but for the two sums: what the converter left. A wrong sum alone refuses nothing: with the makers' own bytes before it, this phone's processor
+     * calculates otherwise, and the model's step decides ([check]). With other bytes the download was damaged, which may also end the converter early (1).
+     */
+    internal fun judge(whole: Boolean, code: Int, known: Known?, rows: () -> String, source: () -> String): Made = when {
+        whole && rows() == known?.rows -> Made.RIGHT
+        !whole && code !in 0..1 -> Made.FAILED
+        source() != known?.source -> Made.DAMAGED
+        whole -> Made.OTHER_SUM
+        else -> Made.FAILED
     }
 
     /** ⚠ Pure: the converter came to its end, and wrote what it says. */
@@ -326,8 +358,12 @@ object GpuSteps {
 
     /** ⭐ What [f] takes on the disk: [Stub]'s length says 4.2 GB, and only the text's layers are there. */
     fun onDisk(f: File): Long = if (isStub(f)) Stub.HEAD + TEXT_LAYERS else f.length()
-    /** ⚠ By its length too: an import's own weights have the same name. */
-    fun isStub(f: File): Boolean = f.name == ModelSpec.DIT_WEIGHTS && f.length() == Stub.BYTES && File(f.parentFile, ROWS).isFile
+    /** ⚠ By its length and its own first number: an import's weights have the same name. Not by [ROWS] beside it: a move takes the two one after the other. */
+    fun isStub(f: File): Boolean = f.name == ModelSpec.DIT_WEIGHTS && f.length() == stubBytes &&
+        runCatching { RandomAccessFile(f, "r").use { java.lang.Long.reverseBytes(it.readLong()) } }.getOrNull() == Stub.HEAD - 8L
+
+    /** ⚠ A test's length: the real one is 4 GB of holes, which a PC writes out. */
+    internal var stubBytes = Stub.BYTES
 
     /** ⚠ Opened, not `length()`: right after the write that read 0 on Android 17 ([ModelInstaller]). */
     private fun sizeOf(f: File): Long = runCatching { RandomAccessFile(f, "r").use { it.length() } }.getOrDefault(-1L)
