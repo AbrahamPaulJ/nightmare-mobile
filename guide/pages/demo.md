@@ -1,20 +1,19 @@
 ---
-title: "Demo: 15 AI image models on one Android phone"
-description: "A 65 second video: 15 image models at their real render times on a Galaxy S25 Ultra, then editing, video, music and motion transfer."
+title: "Demo: image, video and 3D models on one Android phone"
+description: "A 50 second video: the same face in new scenes, a character swapped in a picture, and one photo turned into a 3D model, all in Nightmare Mobile on a Galaxy S25 Ultra."
 ---
 
 # Demo video
 
-Sixty-five seconds of Nightmare on one Galaxy S25 Ultra: 15 text to image models racing at their real render
-times, then image editing, inpainting, hires fix, ControlNet, LoRAs, MiniMax H3 video with sound, motion transfer,
-and how long a song, a video clip and a character from one picture take. Every picture and clip was made on the phone.
+Fifty seconds of Nightmare on a Galaxy S25 Ultra: one photo put into new scenes with Krea 2 Identity Edit, the hero of a
+picture swapped with Anima inpaint and pose control, and one photo turned into a 3D model with TRELLIS.2. Then a quick
+look at the rest: more image models with their times, video, edits, 8-bit speeds and tools.
 
-<video controls playsinline preload="metadata" poster="../assets/demo-poster.jpg" style="width:100%;border-radius:8px">
-  <source src="../assets/demo.mp4" type="video/mp4">
-</video>
+<iframe src="https://www.youtube-nocookie.com/embed/Bl8a5X9HEgk" title="Nightmare Mobile demo video" loading="lazy" style="width:100%;aspect-ratio:16/9;border:0;border-radius:8px" allow="encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>
 
-The times are the newest we measured for each model on that phone, between October and December 2026: SD 1.5 at 512 to
-768 px, all others at 1024x1024. The pictures and clips are from October and November.
+Does it not play here? **[Watch it on YouTube](https://www.youtube.com/watch?v=Bl8a5X9HEgk)**.
+
+The times in the video are the newest measured for each model on that phone: SD 1.5 at 512x512, the others at 1024x1024.
 
 **[Download the APK](https://github.com/AbrahamPaulJ/nightmare-mobile/releases/latest)** · **[Telegram group](https://t.me/nightmare_mobile)** ·
 **[Everything it does](features.md)** · **[Your first picture](start/first-picture.md)**
