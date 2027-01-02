@@ -1505,7 +1505,7 @@ internal fun rememberImagePick(
 }
 
 /** ⭐ The most pictures one pick takes (GitHub #107): a picture and its references with room to spare. */
-private const val MAX_PICK = 8
+private const val MAX_PICK = 9
 
 /**
  * ⭐ The Video node's picker: Choose a video (the system picker on videos) and Files, then the

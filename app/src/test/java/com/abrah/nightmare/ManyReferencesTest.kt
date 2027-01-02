@@ -29,12 +29,12 @@ class ManyReferencesTest {
     @After
     fun chipBack() = DeviceProbe.measuredForTest(null)
 
-    private fun edit(pictures: Int, size: Int = 1024): GraphRun = runBlocking {
-        val photo = java.io.File(tmp.root, "p.png").apply { writeBytes(ditSolidPng(64, 64, 0xFF3366AA.toInt())) }.absolutePath
+    private fun edit(pictures: Int, size: Int = 1024, photo: Int = 64): GraphRun = runBlocking {
+        val from = java.io.File(tmp.root, "p$photo.png").apply { writeBytes(ditSolidPng(photo, 64, 0xFF3366AA.toInt())) }.absolutePath
         val ports = (listOf("image", "reference") + SdSampler.EXTRA_REFS).take(pictures)
         Executor(host, android = app).run(
             Graph(
-                ports.map { Node("n_$it", "core.image", mapOf("uri" to photo)) } + Node("prompt", "core.prompt", mapOf("prompt" to "a cat", "negative" to "")) +
+                ports.map { Node("n_$it", "core.image", mapOf("uri" to from)) } + Node("prompt", "core.prompt", mapOf("prompt" to "a cat", "negative" to "")) +
                     Node(
                         "sample", SdSampler.QWEN21.name,
                         mapOf("model" to "m", "width" to "$size", "height" to "$size", "steps" to "4", "cfg" to "1.0", "seed" to "1"),
@@ -77,6 +77,57 @@ class ManyReferencesTest {
         edit(4)
         assertFalse("$said", said.any { "expected to work" in it })
         assertFalse("References:" in report("it failed"))
+    }
+
+    /** ⚠ The app's own memory is the other one that can run out, and that error passes the executor by. */
+    @Test
+    fun aFullAppSaysItToo() {
+        DeviceProbe.measuredForTest(gen3)
+        val full = OutOfMemoryError("test")
+        host.lost = full
+        assertEquals(full, runCatching { edit(7) }.exceptionOrNull())
+        assertEquals("No memory.\n$words", RunFacts.withReferences(full, "No memory."))
+        assertEquals("another error is not its", "No memory.", RunFacts.withReferences(OutOfMemoryError(), "No memory."))
+    }
+
+    /** ⚠ Every picture a Run holds is there until it ends: seven photos, and six of them cut out. */
+    @Test
+    fun theStoreHoldsAWholeEdit() {
+        val s = ImageStore()
+        val ids = (1..13).map { s.put(android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888), id = "p$it") }
+        assertTrue("the base is the oldest", ids.all { it in s })
+    }
+
+    /** ⚠ Up to three references go as they are; of more, none over 2048. */
+    @Test
+    fun manyReferencesAreSentSmaller() {
+        assertEquals(listOf(SdSampler.REF_ORIGINAL, "1024", null), listOf(SdSampler.REF_ORIGINAL, "1024", null).map { SdSampler.referenceEdge(it, 3) })
+        assertEquals(listOf("2048", "1024", "2048", "2048"), listOf(SdSampler.REF_ORIGINAL, "1024", "4096", null).map { SdSampler.referenceEdge(it, 4) })
+        fun longest(pictures: Int): List<Int> {
+            edit(pictures, photo = 2400)
+            return host.refs.map { b ->
+                android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size, it) }.outWidth
+            }
+        }
+        assertEquals(List(3) { 2400 }, longest(4))
+        assertEquals(List(4) { 2048 }, longest(5))
+    }
+
+    /** ⚠ Ideogram 4.6 reads each reference at its own size, so a small canvas does not make room for eight. */
+    @Test
+    fun ideogramsPicturesDoNotShrinkWithTheCanvas() {
+        fun n(c: DeviceProbe.Caps, side: Int) = SdSampler.expectedPictures(Family.IDEOGRAM46, c.arch, c.ramBytes, side, side)
+        assertEquals(4, n(elite, 1024))
+        assertEquals(5, n(elite, 512))
+        assertEquals("half as large there", 6, n(gen3, 512))
+        assertEquals(2, n(elite, 1536))
+    }
+
+    /** ⭐ The row's other note is of one more picture: none at the model's own end. */
+    @Test
+    fun aFullRowSaysNothingOfOneMore() {
+        DeviceProbe.measuredForTest(elite)
+        assertNull(com.abrah.nightmare.canvas.referenceNote(app, 512, 512, 3, 4, Family.FLUX2, "flux2_klein_4b"))
     }
 
     @Test

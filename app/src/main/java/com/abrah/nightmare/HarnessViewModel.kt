@@ -16554,7 +16554,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ What the run bar says when a run ends on a [Throwable] that is not a failure the run reported itself. */
     private fun thrownMessage(e: Throwable): String =
-        if (e is OutOfMemoryError) text(R.string.run_no_memory)
+        if (e is OutOfMemoryError) RunFacts.withReferences(e, text(R.string.run_no_memory))
         else text(R.string.run_threw, listOfNotNull(e.javaClass.simpleName, e.message).joinToString(": "))
 
     /** ⭐ Review concurrency-4: Cancel cut an upscale's request ([Backend.sendingBytes]); read by [run]'s cancel, cleared at its end. */

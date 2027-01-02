@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.BatchParams
 import com.abrah.nightmare.BatchRoom
 import com.abrah.nightmare.Graph
@@ -27,6 +28,7 @@ import org.robolectric.RuntimeEnvironment
 
 /** ⭐ GitHub #255: a time that rolls its prompts says so wherever the time stands, or a typed prompt is not used and nobody is told. */
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class TimedWordsTest {
     @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER) val fastIdle = com.abrah.nightmare.FastIdle()
     @get:Rule val rule = createComposeRule()
@@ -57,5 +59,21 @@ class TimedWordsTest {
         }
         rule.onAllNodesWithText("new prompts", substring = true).assertCountEquals(2)
         rule.onAllNodesWithText("Pictures for", substring = true).assertCountEquals(4)
+    }
+
+    /** The bar and its card's line on a narrow phone, in the longest language. */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "ru-w320dp-h640dp-xxhdpi")
+    fun onANarrowPhone() = com.abrah.nightmare.drawGolden(filePath = com.abrah.nightmare.goldenPath(this, "timed-words-ru-320")) {
+        NightmareTheme(darkTheme = true) {
+            Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                val random = SeedState(null, nodeId = "a")
+                for (rolls in listOf(false, true)) {
+                    val time = listOf(ArmedSweep("a", "seed", 1, minutes = 90, newPrompts = rolls))
+                    TestBar(listOf(random), sweeps = time)
+                    TestBar(listOf(random.copy(label = "a"), random.copy(nodeId = "b", label = "b")), sweeps = time)
+                }
+            }
+        }
     }
 }

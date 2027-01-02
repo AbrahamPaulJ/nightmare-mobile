@@ -788,8 +788,22 @@ class SdSampler(
             val most = maxPictures(family)
             if (w <= 0 || h <= 0) return most
             val area = (if (arch >= 79 && ramBytes >= 11_000_000_000L) 5 else 3) * 1024.0 * 1024 * 1.08
+            // ⚠ Ideogram 4.6 reads the base at the canvas's size and each reference at its own, up to 1 MP (`dit/316`), half of it below v79.
+            if (family == Family.IDEOGRAM46) {
+                val each = if (arch >= 79) 1024 * 1024 else BackendProcess.REF_CAP_PIXELS
+                return (1 + kotlin.math.floor((area - 2.0 * w * h) / each).toInt()).coerceIn(2, most)
+            }
             return ((area / (w.toDouble() * h)).toInt() - 1).coerceIn(2, most)
         }
+
+        /**
+         * ⚠ The longest edge [count] references are sent at: as set, and with more than three no more than [MANY_REF_EDGE]. They go in one request
+         * held in the app's own memory, which seven photos of 12 MP as they are would fill, and every engine shrinks them further.
+         */
+        internal fun referenceEdge(setting: String?, count: Int): String? =
+            if (count <= 3) setting else minOf(setting?.toIntOrNull()?.takeIf { it > 0 } ?: MANY_REF_EDGE, MANY_REF_EDGE).toString()
+
+        internal const val MANY_REF_EDGE = 2048
 
         /** ⭐ The report's line for a run with more: one wording to look for ([RunFacts.overReferences]). */
         internal fun overPictures(n: Int, expected: Int) = "References: $n pictures in all, more than expected to work on this phone ($expected)"
@@ -2959,7 +2973,7 @@ class SdSampler(
             val region = referenceRegion(bmp, p, "reference")
             // ⭐ …then bounded, if the node asks for it. Default [REF_ORIGINAL]
             // sends the region exactly as it is.
-            ImageStore.encodePng(boundReference(region, p[REF_MAX]))
+            ImageStore.encodePng(boundReference(region, referenceEdge(p[REF_MAX], 1 + extraRefs.size)))
         }
         // ⭐⭐⭐ Says what actually goes over the wire, in PIXELS.
         //
@@ -3003,7 +3017,7 @@ class SdSampler(
                 ?: throw IllegalStateException("node \"${node.id}\": reference image ${r.id} is no longer in the store")
             // ⭐ Anima's second character has a crop of its own ([SnapRef.CROP2]); images 3 and 4 of an edit have none.
             val part = if (inputs2 && i == 0 && SnapRef.CROP2.any { it in p }) referenceRegion(bmp, p, SnapRef.SECOND) else bmp
-            ImageStore.encodePng(boundReference(part, p[REF_MAX]))
+            ImageStore.encodePng(boundReference(part, referenceEdge(p[REF_MAX], extraRefs.size + if (reference != null) 1 else 0)))
         }
         if (inputs2) extraPngs.firstOrNull()?.let { RunFacts.engineLine("[ref] second character ${dims(it)}") }
         val references = listOfNotNull(png.takeIf { photoAsRef }, referencePng) + extraPngs

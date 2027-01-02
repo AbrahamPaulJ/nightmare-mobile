@@ -163,7 +163,7 @@ internal fun referenceNote(
     val caps = com.abrah.nightmare.DeviceProbe.caps()
     val fits = com.abrah.nightmare.SdSampler.expectedPictures(family, caps.arch, caps.ramBytes, w, h)
     return if (fits != null && pictures > fits) context.getString(R.string.run_refs_over, pictures, fits)
-    else if (wired > 0) referenceRoomless(context, w, h, wired, family, modelId) else null
+    else if (wired > 0 && pictures < com.abrah.nightmare.SdSampler.maxPictures(family)) referenceRoomless(context, w, h, wired, family, modelId) else null
 }
 
 /**

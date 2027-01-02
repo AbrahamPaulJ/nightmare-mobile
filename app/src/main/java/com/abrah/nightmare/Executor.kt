@@ -1338,6 +1338,9 @@ class Executor(
                     if (stopped == null) missingTool = e.tool
                     stopped = stopped ?: "${node.id}: ${e.message}"
                     NodeRun(node.id, node.type, Outcome.FAILED, (wallNanos() - n0) / 1_000_000, e.message ?: "needs a download")
+                } catch (e: OutOfMemoryError) {
+                    RunFacts.outOfMemory(node.id, e)
+                    throw e
                 } catch (e: Exception) {
                     // ⭐ The stack for the error report's share icon — the message
                     // below is all that reaches the screen.

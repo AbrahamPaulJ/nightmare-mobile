@@ -19,8 +19,11 @@ import java.security.MessageDigest
  * that produce the same image produce the same id, so everything downstream of
  * them stays cached. A counter would make every re-run look like new data and
  * quietly turn the cache off.
+ *
+ * ⚠ [limit]: a Run's own pictures must all fit, an edit's nine and a cut-out of each reference among them (GitHub #259); [trimTo] bounds the
+ * bytes between Runs.
  */
-class ImageStore(val limit: Int = 12) {
+class ImageStore(val limit: Int = 24) {
 
     private class Entry(bitmap: Bitmap, var png: ByteArray?) {
         /** ⚠ Read once: a bitmap recycled later reports 0, and the total would drift up. */

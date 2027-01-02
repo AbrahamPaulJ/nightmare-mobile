@@ -456,6 +456,7 @@ internal class WholeRenderHost : OpHost {
 
     /** Words of a whole render that fails. */
     var fail: String? = null
+    var lost: OutOfMemoryError? = null
 
     override suspend fun residentHandles(): Set<String> = emptySet()
 
@@ -476,6 +477,7 @@ internal class WholeRenderHost : OpHost {
         this.denoise = denoise
         this.image = imagePng
         fail?.let { return Ops.Result.Err(500, it) }
+        lost?.let { throw it }
         return Ops.Result.Ok(Ops.Decoded(ditSolidPng(width, height, 0xFF112233.toInt()), "sha", 1L, 2L, finished = finished.also { renders++ }))
     }
 

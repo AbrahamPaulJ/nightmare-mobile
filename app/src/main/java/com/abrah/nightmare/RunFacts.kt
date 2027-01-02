@@ -126,6 +126,17 @@ object RunFacts {
     fun withReferences(node: String, message: String): String =
         over?.takeIf { it.first == node && it.third !in message }?.let { "${message.trimEnd()}\n${it.third}" } ?: message
 
+    /** …when the app's own memory was not enough for it: that error passes the executor by, and its words are made from [e] alone. */
+    @Synchronized
+    fun outOfMemory(node: String, e: OutOfMemoryError) {
+        over?.takeIf { it.first == node }?.let { lost = e to it.third }
+    }
+    private var lost: Pair<OutOfMemoryError, String>? = null
+
+    /** ⭐ [message] of [e], with the words of [overReferences] when it was that run's. */
+    @Synchronized
+    fun withReferences(e: Throwable, message: String): String = lost?.takeIf { it.first === e }?.let { "$message\n${it.second}" } ?: message
+
     /** ⭐ The run ends: its lowest free memory is kept for the report, and said for one the backend drew. */
     @Synchronized
     fun ended(lowest: Long?): String? {
