@@ -169,7 +169,7 @@ index 0000000..e0d5777
 +
 +        void init_params(ggml_context* ctx, const String2TensorStorage& = {}, const std::string prefix = "") override {
 +            this->prefix     = prefix;
-+            params["weight"] = ggml_new_tensor_4d(ctx, GGML_TYPE_F16, size, size, depthwise ? 1 : in, out);
++            params["weight"] = ggml_new_tensor_4d(ctx, depthwise ? GGML_TYPE_F16 : GGML_TYPE_F32, size, size, depthwise ? 1 : in, out);  // the NPU turns F16 1x1 weights into tiles, a product reads them as rows
 +            params["bias"]   = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, out);
 +        }
 +
