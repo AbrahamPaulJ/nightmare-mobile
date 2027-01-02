@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """In the place of the GPU program: gives back the answers the engine itself once calculated, after a look at whether it was asked the same thing.
-replay.py FOLDER [same|error|silent|gone]"""
+replay.py FOLDER [same|other|error|silent|gone]"""
 import os, sys, time
 ref, how = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'same'
 say = lambda s: (sys.stdout.write(s + '\n'), sys.stdout.flush())
 rd = lambda p: open(p, 'rb').read()
 open(os.path.join(ref, 'pid'), 'w').write(str(os.getpid()))
-say('ready'); call = 0
+say('ready another' if how == 'other' else 'ready replay'); call = 0
 for line in sys.stdin:
     line = line.strip()
     if line == 'quit': break

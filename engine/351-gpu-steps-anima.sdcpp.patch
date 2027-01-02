@@ -1,5 +1,5 @@
 diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
-index 74f0f44..93cb58d 100644
+index 74f0f44..3c16d25 100644
 --- a/src/model/diffusion/anima.hpp
 +++ b/src/model/diffusion/anima.hpp
 @@ -15,6 +15,7 @@
@@ -37,7 +37,7 @@ index 74f0f44..93cb58d 100644
          std::vector<float> adapter_k_pe_vec;
  
 +        // nightmare (dit/351): the file holds the text's layers alone, the blocks' weights are with gpu_extern.hpp's program.
-+        bool stub = false;
++        std::string stub;
 +        struct Text {
 +            sd::Tensor<float> context, weights, rows;
 +            sd::Tensor<int32_t> ids;
@@ -95,7 +95,7 @@ index 74f0f44..93cb58d 100644
              GGML_ASSERT(diffusion_params.x != nullptr);
              GGML_ASSERT(diffusion_params.timesteps != nullptr);
              const auto* extra = diffusion_extra_as<AnimaDiffusionExtra>(diffusion_params);
-+            if (stub) {  // nightmare (dit/351): a picture out of words alone, on the phone GPU's own program
++            if (!stub.empty()) {  // nightmare (dit/351): a picture out of words alone, on the phone GPU's own program
 +                const auto& x       = *diffusion_params.x;
 +                const auto& context = tensor_or_empty(diffusion_params.context);
 +                const auto& ids     = tensor_or_empty(extra->t5_ids);
@@ -109,7 +109,7 @@ index 74f0f44..93cb58d 100644
 +                        texts.clear();
 +                        return {};
 +                    }
-+                    return GpuExtern::step(x, diffusion_params.timesteps->values()[0], rows);
++                    return GpuExtern::step(x, diffusion_params.timesteps->values()[0], rows, stub);
 +                }
 +                LOG_ERROR("gpu steps: this request is not for the GPU program, and the model file here has no weights");
 +                return {};
@@ -118,7 +118,7 @@ index 74f0f44..93cb58d 100644
                  return compute_lllite(n_threads, diffusion_params, *extra);
              }
 diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
-index 71acf95..eef7b25 100644
+index 3bc7bad..bed56a9 100644
 --- a/src/pipeline/diffusion_engine.cpp
 +++ b/src/pipeline/diffusion_engine.cpp
 @@ -1156,6 +1156,7 @@ bool StableDiffusionGGML::validate_and_load_runners() {

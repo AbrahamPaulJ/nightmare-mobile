@@ -1,6 +1,6 @@
 """gpu_steps against the program that draws a whole picture: the same bytes, and what happens when somebody stops it, leaves, or hands it nonsense.
 steps_test.py anima|klein GPU_STEPS WHOLE_PICTURE_PROGRAM ROWS_FILE DECODER TEXT.f32 FOLDER [STEPS]"""
-import json, os, select, struct, subprocess, sys, time
+import json, os, re, select, struct, subprocess, sys, time
 import numpy as np
 
 kind, new, old, model, decoder, text, tmp = sys.argv[1:8]
@@ -81,7 +81,7 @@ whole = np.fromfile(f'{tmp}/old.f32', '<f4').reshape(z0.shape)
 print(f'the whole picture program: {steps} steps, {time.time() - t0:.0f} s', flush=True)
 
 a = Program('first', f'store={tmp}/ready.bin', 'seconds=3000')
-check(a.line(60) == 'ready', 'it says that it can be asked')
+check(re.fullmatch(r'ready [0-9]+-[0-9]+', a.line(60)), 'it says that it can be asked, and which weights it has')
 at, z, first = times(side * side), z0.copy(), None
 for i in range(steps):
     v = a.step(z, at[i], words)

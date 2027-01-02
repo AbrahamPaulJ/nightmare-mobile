@@ -1,5 +1,5 @@
 diff --git a/src/model/diffusion/flux.hpp b/src/model/diffusion/flux.hpp
-index 862f35f..50125df 100644
+index 862f35f..bb80be9 100644
 --- a/src/model/diffusion/flux.hpp
 +++ b/src/model/diffusion/flux.hpp
 @@ -14,6 +14,7 @@
@@ -14,7 +14,7 @@ index 862f35f..50125df 100644
          sd::Tensor<float> guidance_tensor;
          SDVersion version;
          bool use_mask = true;
-+        bool stub     = false;  // nightmare (dit/350): the file has no weights, only gpu_extern.hpp's program does
++        std::string stub;       // nightmare (dit/350): the file has no weights, only gpu_extern.hpp's program does
  
          FluxRunner(ggml_backend_t backend,
                     const String2TensorStorage& tensor_storage_map      = {},
@@ -31,14 +31,14 @@ index 862f35f..50125df 100644
              static const std::vector<sd::Tensor<float>> empty_ref_latents;
              static const std::vector<int> empty_skip_layers;
 +            // nightmare (dit/350): FLUX.2 Klein 4B, a picture out of words alone, on the phone GPU's own program.
-+            if (stub) {
++            if (!stub.empty()) {
 +                const auto& x       = *diffusion_params.x;
 +                const auto& context = tensor_or_empty(diffusion_params.context);
 +                const bool refs     = diffusion_params.ref_latents && diffusion_params.ref_image_params.pass_to_dit && !diffusion_params.ref_latents->empty();
 +                if (GpuExtern::enabled() && sd_version_is_flux2(version) && config.hidden_size == 3072 && config.depth == 5 && config.depth_single_blocks == 20 && !refs &&
 +                    x.dim() >= 3 && x.numel() == x.shape()[0] * x.shape()[1] * 128 && context.numel() == 512 * 7680 && diffusion_params.timesteps->numel() == 1 && !circular_x_enabled && !circular_y_enabled &&
 +                    tensor_or_empty(diffusion_params.c_concat).empty() && tensor_or_empty(extra->pulid_id).empty() && (!extra->skip_layers || extra->skip_layers->empty())) {
-+                    return GpuExtern::step(x, diffusion_params.timesteps->values()[0], context);
++                    return GpuExtern::step(x, diffusion_params.timesteps->values()[0], context, stub);
 +                }
 +                LOG_ERROR("gpu steps: this request is not for the GPU program, and the model file here has no weights");
 +                return {};
@@ -47,7 +47,7 @@ index 862f35f..50125df 100644
                             *diffusion_params.x,
                             *diffusion_params.timesteps,
 diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
-index 8870f50..71acf95 100644
+index 807ffc6..3bc7bad 100644
 --- a/src/pipeline/diffusion_engine.cpp
 +++ b/src/pipeline/diffusion_engine.cpp
 @@ -45,6 +45,7 @@
@@ -70,7 +70,7 @@ index 8870f50..71acf95 100644
      for (auto& extension : generation_extensions) {
          extension->collect_loras(all_loras);
      }
-+    if (!all_loras.empty() && model_manager != nullptr && GpuExtern::stub(model_manager->loader().get_tensor_storage_map())) {  // nightmare (dit/350): it would be left out without a word
++    if (!all_loras.empty() && model_manager != nullptr && !GpuExtern::stub(model_manager->loader().get_tensor_storage_map()).empty()) {  // nightmare (dit/350): it would be left out without a word
 +        LOG_ERROR("gpu steps: the GPU program draws without LoRAs, this request has %zu", all_loras.size());
 +        return false;
 +    }
@@ -88,17 +88,19 @@ index 8870f50..71acf95 100644
              LOG_VERBOSE("cancelling generation");
 diff --git a/src/pipeline/gpu_extern.hpp b/src/pipeline/gpu_extern.hpp
 new file mode 100644
-index 0000000..86de7a8
+index 0000000..a700711
 --- /dev/null
 +++ b/src/pipeline/gpu_extern.hpp
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,188 @@
 +#ifndef __SD_PIPELINE_GPU_EXTERN_HPP__
 +#define __SD_PIPELINE_GPU_EXTERN_HPP__
 +
 +// Nightmare (backend-patches/dit/350): a model's step on a phone's GPU by a program of its own (gpu_steps, on Google's ML
 +// Drift), for GPUs this engine's own OpenCL code does not serve. Inert unless NM_GPU_STEPS names the program. The text encoder,
 +// the sampler, previews and the decoder stay here, and the weights the program computes with are its own file, so this engine's
-+// model file may be a stub: the real list of tensors with an empty body and one more entry, model.diffusion_model.nm_stub.
++// model file may be a stub: the real list of tensors with an empty body and one more entry, model.diffusion_model.nm_stub.<mark>.
++// The mark names the weights file the stub was made with. The program says the mark of the file it has, and another one is an error:
++// two models of one shape have the same list, and the picture would be the wrong model's without a word.
 +// Only a stub's steps go over: a whole model file is computed here as ever, the program would draw it with other weights.
 +// A stub is never computed here: a request the program does not cover ends with an error instead of a picture of nothing.
 +//   NM_GPU_STEPS    the program                NM_GPU_ARGS  its arguments, with | between them (model=...|type=int8|...)
@@ -125,6 +127,7 @@ index 0000000..86de7a8
 +        std::mutex mu;
 +        MossExtern::Proc p;
 +        MossExtern::Hooks hooks;  // the engine's cancel flag, while a picture is being sampled
++        std::string mark;         // which weights the program has
 +        pid_t stuck = -1;         // killed, and not gone: it waits in the driver
 +    };
 +    inline State& state() {
@@ -132,10 +135,17 @@ index 0000000..86de7a8
 +        return s;
 +    }
 +
-+    // Whether the engine's model file has the entry that says "no weights in here".
++    // The mark of a model file that has no weights in it, or nothing for a whole one. One that names none gets "?", which is no file's.
 +    template <typename Tensors>
-+    bool stub(const Tensors& tensors) {
-+        return tensors.find("model.diffusion_model.nm_stub") != tensors.end() || tensors.find("model.diffusion_model.net.nm_stub") != tensors.end();
++    std::string stub(const Tensors& tensors) {
++        for (const auto& t : tensors) {
++            for (const char* name : {"model.diffusion_model.nm_stub", "model.diffusion_model.net.nm_stub"}) {
++                if (!MossExtern::starts(t.first, name)) continue;
++                const std::string mark = t.first.substr(strlen(name));
++                return mark.size() > 1 && mark[0] == '.' ? mark.substr(1) : "?";
++            }
++        }
++        return "";
 +    }
 +
 +    // Ends the program: "quit" first when it is only no longer needed, then the kill. ⚠ Never waits without an end: a process that
@@ -191,7 +201,8 @@ index 0000000..86de7a8
 +    }
 +
 +    // x is [C][H][W] (ne W, H, C, 1), the time runs from 1 to 0. Empty on failure or when cancelled; the engine then ends the request.
-+    inline sd::Tensor<float> step(const sd::Tensor<float>& x, float time, const sd::Tensor<float>& context) {
++    // `mark` is the stub's.
++    inline sd::Tensor<float> step(const sd::Tensor<float>& x, float time, const sd::Tensor<float>& context, const std::string& mark) {
 +        const char *exe = MossExtern::env("NM_GPU_STEPS"), *args = MossExtern::env("NM_GPU_ARGS"), *work = MossExtern::env("NM_GPU_WORK");
 +        if (!args || !work) {
 +            LOG_ERROR("gpu steps: NM_GPU_ARGS and NM_GPU_WORK are needed");
@@ -242,8 +253,10 @@ index 0000000..86de7a8
 +                end(s, false);
 +                return {};
 +            }
-+            if (g != MossExtern::LINE || line != "ready") return lost("not started, " + said(g));
++            if (g != MossExtern::LINE || !MossExtern::starts(line, "ready")) return lost("not started, " + said(g));
++            s.mark = line.size() > 6 ? line.substr(6) : "";
 +        }
++        if (s.mark != mark) return lost("the model file is not the one of the program's weights: " + mark + " and " + s.mark);
 +        sd::Tensor<float> out(x.shape());
 +        const std::string shape = std::to_string(x.shape()[0]) + " " + std::to_string(x.shape()[1]) + " " + std::to_string(x.shape()[2]) + "\n";
 +        FILE* f                 = fopen((dir + "/x.shape").c_str(), "wb");

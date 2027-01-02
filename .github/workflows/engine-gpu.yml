@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: { ref: main, path: main }
+        with: { ref: engine-next-22, path: main }
       - name: ML Drift at the pinned commit
         run: |
           set -euo pipefail
@@ -80,7 +80,7 @@ jobs:
             get llm.gguf https://huggingface.co/mradermacher/Qwen3-0.6B-Base-GGUF/resolve/main/Qwen3-0.6B-Base.Q8_0.gguf; get in.st $H/diffusion_models/anima-turbo-v1.1.safetensors
             get tae.st "https://raw.githubusercontent.com/madebyollin/taehv/$TAEHV/safetensors/taew2_1.safetensors"
           fi
-          python3 "$E/stub.py" in.st stub.safetensors $KEEP && "$B/neutral" in.st n.st && rm in.st || exit 1
+          "$B/neutral" in.st n.st && python3 "$E/stub.py" in.st stub.safetensors n.st $KEEP && rm in.st || exit 1
           M="model=$T/n.st type=int8f32 prio=normal sum=0.0625 parts=$PARTS"
           export NM_GPU_STEPS="$E/tee.py" NM_GPU_WORK="$T/work" NM_GPU_TIMEOUT=3000 NM_GPU_ARGS="$T/rec|$B/gpu_steps|${M// /|}|store=$T/ready.bin|seconds=3000"
           NM_LATENT_OUT="$T/engine.f32" /usr/bin/time -f "%M %e" -o time.txt "$B/sd-cli" --diffusion-model stub.safetensors --vae vae.safetensors --llm llm.gguf --cfg-scale 1 --steps $STEPS --sampling-method euler --seed 22 -W 256 -H 256 \

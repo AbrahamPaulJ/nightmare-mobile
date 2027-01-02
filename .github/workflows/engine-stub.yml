@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: { ref: main, path: main }
+        with: { ref: engine-next-22, path: main }
       - uses: actions/cache@v4
         id: sd
         with: { path: "${{ runner.temp }}/cli", key: "stub-two-cli-${{ hashFiles('engine/*.patch', 'anima/patch_engine.py', 'anima/patch_picture.py', 'klein/patch_engine.py', 'main/backend-patches/dit/series') }}" }
@@ -48,7 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: { ref: main, path: main }
+        with: { ref: engine-next-22, path: main }
       - name: The hand-over alone, Cancel and the program's faults, and six faults of our own
         run: |
           set -euo pipefail
@@ -89,7 +89,7 @@ jobs:
             get llm.gguf https://huggingface.co/mradermacher/Qwen3-0.6B-Base-GGUF/resolve/main/Qwen3-0.6B-Base.Q8_0.gguf; get in.safetensors $H/diffusion_models/anima-turbo-v1.1.safetensors
             python3 "$GITHUB_WORKSPACE/anima/weights.py" in.safetensors full.safetensors f16 || exit 1
           fi; rm in.safetensors
-          python3 "$E/stub.py" full.safetensors stub.safetensors $KEEP || exit 1
+          python3 "$E/stub.py" full.safetensors stub.safetensors replay $KEEP || exit 1
           draw() { # <name> <model> <more...>
             local n=$1 m=$2; shift 2; rm -f $n.png
             /usr/bin/time -f "%M %e" -o $n.time ./${CLI:-sd-cli} --diffusion-model $m.safetensors --vae vae.safetensors --llm llm.gguf -p 'A wooden shop sign that says "NIGHT CAFE" above a door, rainy street at night, neon reflections on the wet road' \
@@ -120,8 +120,8 @@ jobs:
           NM_LATENT_OUT="$T/parts.f32" draw parts stub --max-vram 1; ok "the same numbers with the engine told to work in parts of 1 GB" cmp with.f32 parts.f32
           none() { [ ! -e $1.png ] && tr "\r" "\n" < $1.log | grep -qE "$2"; }
           rm -f work/gpu_steps.log; draw whole full --steps 1; ok "a whole model file is not for the program: a picture, and no program was started" [ -e whole.png -a ! -e work/gpu_steps.log ]
-          for how in "error|only 812 MB left" "gone|ended without a word" "silent|no answer in time"; do
-            export NM_GPU_ARGS="$T/ref|${how%%|*}"; [ ${how%%|*} = silent ] && export NM_GPU_TIMEOUT=5; draw ${how%%|*} stub; ok "the program fails at the second step, ${how%%|*}: no picture, and the reason in the log" none ${how%%|*} "${how#*|}"
+          for how in "other|not the one of the program's weights" "error|only 812 MB left" "gone|ended without a word" "silent|no answer in time"; do
+            export NM_GPU_ARGS="$T/ref|${how%%|*}"; [ ${how%%|*} = silent ] && export NM_GPU_TIMEOUT=5; draw ${how%%|*} stub; ok "the program fails, ${how%%|*}: no picture, and the reason in the log" none ${how%%|*} "${how#*|}"
           done; unset NM_GPU_TIMEOUT
           export NM_GPU_ARGS="$T/ref"; draw edit stub -r with.png; ok "an edit, which the program does not do: an error, no picture" none edit "not for the GPU program"
           mkdir -p loras; python3 -c "import json, struct; h = json.dumps({'lora_unet_x.lora_down.weight': {'dtype': 'F32', 'shape': [1, 1], 'data_offsets': [0, 4]}}).encode(); open('loras/some.safetensors', 'wb').write(struct.pack('<Q', len(h)) + h + bytes(4))"

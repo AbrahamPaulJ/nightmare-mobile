@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdarg>
+#include <map>
 #include <thread>
 
 #include "core/util.h"
@@ -37,7 +38,7 @@ static int fake(const std::string& h) {
     if (h == "refuse") return 1;
     if (h == "never") sleep(600);
     if (!getenv("LD_LIBRARY_PATH") || strcmp(getenv("LD_LIBRARY_PATH"), "/nowhere")) return 4;
-    puts("ready");
+    puts(getenv("FAKE_MARK") ? getenv("FAKE_MARK") : "ready 7-9");
     fflush(stdout);
     char line[2048], dir[1900];
     while (fgets(line, sizeof line, stdin)) {
@@ -104,9 +105,9 @@ int main(int argc, char** argv) {
     pid_t pid = 0;
     {
         GpuExtern::Picture picture(never);
-        check(right(GpuExtern::step(x, 1.f, words), 1.f), "a step: the numbers over and back");
+        check(right(GpuExtern::step(x, 1.f, words, "7-9"), 1.f), "a step: the numbers over and back");
         pid = p.pid;
-        check(right(GpuExtern::step(x, 0.5f, words), 0.5f) && p.pid == pid, "the next one, by the same program");
+        check(right(GpuExtern::step(x, 0.5f, words, "7-9"), 0.5f) && p.pid == pid, "the next one, by the same program");
         check(there(pid), "it is there while the picture is made");
     }
     check(!there(pid), "and gone after it");
@@ -115,16 +116,16 @@ int main(int argc, char** argv) {
     setenv("NM_GPU_KEEP", "1", 1);
     {
         GpuExtern::Picture picture(never);
-        GpuExtern::step(x, 1.f, words);
+        GpuExtern::step(x, 1.f, words, "7-9");
         pid = p.pid;
     }
     check(there(pid), "to be kept: still there after the picture");
     {
         GpuExtern::Picture picture(never);
         setenv("NM_GPU_ARGS", "model=another|type=int8", 1);
-        check(right(GpuExtern::step(x, 1.f, words), 1.f) && !there(pid) && p.pid != pid, "another model: the kept program goes, one of its own makes the step");
+        check(right(GpuExtern::step(x, 1.f, words, "7-9"), 1.f) && !there(pid) && p.pid != pid, "another model: the kept program goes, one of its own makes the step");
         setenv("NM_GPU_ARGS", "model=a b|type=int8", 1);
-        GpuExtern::step(x, 1.f, words);
+        GpuExtern::step(x, 1.f, words, "7-9");
         pid = p.pid;
     }
     unsetenv("NM_GPU_KEEP");
@@ -138,7 +139,7 @@ int main(int argc, char** argv) {
         GpuExtern::Picture picture([&] { return pressed.load(); });
         std::thread finger([&] { usleep(300000); pressed = true; });
         const auto t = now();
-        auto out     = GpuExtern::step(x, 1.f, words);
+        auto out     = GpuExtern::step(x, 1.f, words, "7-9");
         const double took = passed(t);
         finger.join();
         printf("       | %.1f s\n", took);
@@ -154,10 +155,10 @@ int main(int argc, char** argv) {
         setenv("FAKE", "good", 1);
         bool pressed = false;
         GpuExtern::Picture picture([&] { return pressed; });
-        GpuExtern::step(x, 1.f, words);
+        GpuExtern::step(x, 1.f, words, "7-9");
         pid = p.pid;
         MossExtern::write_all(p.to, "stop\n");
-        check(right(GpuExtern::step(x, 0.25f, words), 0.25f) && p.pid == pid, "a \"stop\" that came after the answer: the next step is right");
+        check(right(GpuExtern::step(x, 0.25f, words, "7-9"), 0.25f) && p.pid == pid, "a \"stop\" that came after the answer: the next step is right");
     }
     unsetenv("NM_GPU_KEEP");
     for (const char* how : {"refuse", "never", "crash", "hang", "error", "short"}) {
@@ -165,10 +166,10 @@ int main(int argc, char** argv) {
         GpuExtern::Picture picture(never);
         if (MossExtern::alive(p)) MossExtern::stop(p);
         const auto t = now();
-        const bool none = GpuExtern::step(x, 1.f, words).empty();
+        const bool none = GpuExtern::step(x, 1.f, words, "7-9").empty();
         check(none && passed(t) < 4 && !MossExtern::alive(p), (std::string("the program's fault \"") + how + "\": no numbers, and it is ended").c_str());
         setenv("FAKE", "good", 1);
-        check(right(GpuExtern::step(x, 1.f, words), 1.f), "    and the next try is right");
+        check(right(GpuExtern::step(x, 1.f, words, "7-9"), 1.f), "    and the next try is right");
     }
     {
         GpuExtern::Picture picture(never);
@@ -176,20 +177,38 @@ int main(int argc, char** argv) {
         setenv("FAKE", "hang", 1);
         none_goes = true;
         auto t    = now();
-        bool none = GpuExtern::step(x, 1.f, words).empty();
+        bool none = GpuExtern::step(x, 1.f, words, "7-9").empty();
         check(none && passed(t) < 6, "killed, and it does not go: the engine does not wait for it");
         setenv("FAKE", "good", 1);
         t    = now();
-        none = GpuExtern::step(x, 1.f, words).empty();
+        none = GpuExtern::step(x, 1.f, words, "7-9").empty();
         check(none && passed(t) < 1 && p.pid <= 0, "no second one is started beside it");
         none_goes = false;
         usleep(200000);
-        check(right(GpuExtern::step(x, 1.f, words), 1.f), "once it is gone, the next step is right");
+        check(right(GpuExtern::step(x, 1.f, words, "7-9"), 1.f), "once it is gone, the next step is right");
     }
+    for (const char* says : {"ready 7-8", "ready"}) {
+        setenv("FAKE_MARK", says, 1);
+        GpuExtern::Picture picture(never);
+        if (MossExtern::alive(p)) MossExtern::stop(p);
+        check(GpuExtern::step(x, 1.f, words, "7-9").empty() && !MossExtern::alive(p), "the program has another model's weights, or names none: no numbers, and it is ended");
+    }
+    unsetenv("FAKE_MARK");
+    setenv("NM_GPU_KEEP", "1", 1);
+    {
+        GpuExtern::Picture picture(never);
+        check(right(GpuExtern::step(x, 1.f, words, "7-9"), 1.f) && GpuExtern::step(x, 1.f, words, "7-8").empty(), "kept, and asked for another stub: no numbers");
+        check(GpuExtern::step(x, 1.f, words, "?").empty(), "a stub that names no weights: no numbers");
+    }
+    unsetenv("NM_GPU_KEEP");
+    const std::string root = "model.diffusion_model.";
+    using Names = std::map<std::string, int>;
+    check(GpuExtern::stub(Names{{root + "a", 1}}).empty() && GpuExtern::stub(Names{{root + "a", 1}, {root + "nm_stub.7-9", 1}}) == "7-9" && GpuExtern::stub(Names{{root + "net.nm_stub.5-1", 1}}) == "5-1" &&
+              GpuExtern::stub(Names{{root + "nm_stub", 1}}) == "?" && GpuExtern::stub(Names{{root + "nm_stub.", 1}}) == "?", "a stub is known by its entry, and the entry names the weights");
     setenv("NM_GPU_WORK", (work + "/missing").c_str(), 1);
-    { GpuExtern::Picture picture(never); check(GpuExtern::step(x, 1.f, words).empty(), "a folder that cannot be written: no numbers"); }
+    { GpuExtern::Picture picture(never); check(GpuExtern::step(x, 1.f, words, "7-9").empty(), "a folder that cannot be written: no numbers"); }
     unsetenv("NM_GPU_WORK");
-    check(GpuExtern::step(x, 1.f, words).empty(), "no folder named: no numbers");
+    check(GpuExtern::step(x, 1.f, words, "7-9").empty(), "no folder named: no numbers");
     printf(bad ? "%d failed\n" : "all passed\n", bad);
     return bad != 0;
 }

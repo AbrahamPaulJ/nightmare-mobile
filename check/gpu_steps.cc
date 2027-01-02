@@ -8,7 +8,7 @@
 //     Exit code 0, 10 or 20. Every way runs in a process of its own, so a driver that crashes takes only that one with it.
 //
 //   gpu_steps model=<rows file of Anima or FLUX.2 Klein> type=int8 lift=1 sum32=1 sum=0.0625 [parts= store=|swap= kernels= seconds=<for one step>]
-//     "ready" when it can be asked. Then line by line, until the input closes or "quit":
+//     "ready <mark>" when it can be asked: which weights file it has. Then line by line, until the input closes or "quit":
 //       dit <folder>    the folder holds x.f32 (the latent, channel by channel), x.shape ("width height channels"), t.f32 (the time, 1 to 0), text.f32
 //         -> done <ms>  the answer is in <folder>/out.f32, of x's shape
 //         -> stopped    a "stop" came; it is looked for between the short pieces that the GPU gets its work in
@@ -119,7 +119,7 @@ void Serve(md::cl::Environment* env, Options o, const WeightsFile& file) {
     if (m.words != words) f.Words(m), m.words = words;
   };
   g_idle = true;
-  Answer("ready");
+  Answer("ready " + file.Mark());
   for (std::string line; lines.Next(&line, true);) {
     if (line == "quit") _exit(0);
     if (line == "stop") continue;
