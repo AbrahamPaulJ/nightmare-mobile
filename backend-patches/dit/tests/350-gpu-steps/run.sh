@@ -1,6 +1,6 @@
 #!/bin/bash
 # run.sh <stable-diffusion.cpp tree> [faults]: dit/350, the steps a program of its own computes (t.cpp). About 30 s: some cases wait for a hang.
-# With a second word, "faults", it also breaks the header in seven places, all at the same time, and the test has to notice each.
+# With a second word, "faults", it also breaks the header in nine places, all at the same time, and the test has to notice each.
 H=$(cd "$(dirname "$0")" && pwd); B=$(mktemp -d)
 go() { mkdir -p "$2/inc/pipeline"; ${CXX:-g++} -std=c++17 -O1 -w -pthread -DGGML_MAX_NAME=160 -I"$2/inc" -I"$1/src" -I"$1/include" -I"$1/ggml/include" -I"$1/thirdparty" "$H/t.cpp" -o "$2/t" && "$2/t"; }
 go "$1" "$B/0" || exit 1; [ "$2" = faults ] || exit 0
@@ -21,5 +21,7 @@ Cancel does not reach the step~s.hooks.cancelled = std::move(cancelled);~
 it waits without an end~if (waitpid(p.pid, nullptr, WNOHANG) != 0) return true;~if (waitpid(p.pid, nullptr, 0) != 0) return true;
 another model gets the program that was kept~if (MossExtern::alive(s.p) && s.p.key != key) end(s, true);~
 another model's weights draw~if (s.mark != mark) return lost(~if (false) return lost(
+the LoRAs are left out without a word~s.loras = list;~
+the LoRAs of the picture before stay~unlink((dir + "/loras.txt").c_str());~
 L
 wait; cat "$B"/said-*; [ "$(cat "$B"/said-* | grep -c '^ok ')" = $n ] && ! grep -q ^FAIL "$B"/said-*
