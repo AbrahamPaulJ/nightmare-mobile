@@ -469,11 +469,22 @@ object VisionDescriber : DescribeModel {
 
     /** ⭐ Audit A05-2: [trim] leaves the process alone while [block] waits for its answer. */
     internal fun <T> whileAnswering(block: () -> T): T {
+        idle.begin()
         synchronized(answering) { answering.incrementAndGet() }
         try { return block() } finally {
             synchronized(answering) { if (answering.decrementAndGet() == 0 && trimOwed) { trimOwed = false; end() } }
+            idle.end()
         }
     }
+
+    /** ⭐ The model goes this long after the last answer, with the app in front too (Abraham, 2027-01-02: "5 minutes after the last answer"). */
+    internal const val IDLE_MS = 5 * 60_000L
+
+    /**
+     * ⚠⚠ Counted here, in the app: Android freezes the `:vlm` process once nobody is bound to it, and a frozen one never hears its own timer
+     * ([IdleExit]), so ~4 GB stayed taken until a Run. ⚠ Not [trim]: a question that has just come would owe it, and lose the model after its answer.
+     */
+    private val idle = com.abrah.nightmare.segment.IdleRelease(IDLE_MS) { synchronized(answering) { if (answering.get() == 0) end() } }
 
     /** Not now: a job holds the memory, or another answer is being written. The same question can work later. */
     internal class Busy(message: String) : IOException(message)
@@ -653,7 +664,7 @@ object VisionDescriber : DescribeModel {
 
     /**
      * ⭐ [VlmEngine.update] for question [n]. ⚠ Before [whileAnswering]: a Run waits for an answer, not for a download. Not while the
-     * `:vlm` process is up: that one goes on with the library it has open, and ends by itself soon ([VlmService.IDLE_MS]).
+     * `:vlm` process is up: that one goes on with the library it has open, and ends soon ([IDLE_MS]).
      */
     private fun newestEngine(ctx: Context, n: Int) {
         if (processes(ctx).isEmpty()) VlmEngine.update(ctx) { asks.isCancelled(n) }
@@ -871,7 +882,7 @@ object VisionDescriber : DescribeModel {
     /** ⚠ Before a new Describe, Enhance or swap: one that fails before it asks must not show the log of the one before. */
     internal fun forgetLog() = lastLog.set(0, null)
 
-    /** ⭐ The `:vlm` process that answered last, and what it has loaded ([loadKey]). It keeps that until it ends ([VlmService.IDLE_MS]). */
+    /** ⭐ The `:vlm` process that answered last, and what it has loaded ([loadKey]). It keeps that until it ends ([IDLE_MS]). */
     @Volatile
     private var loaded: Pair<Int, String>? = null
 

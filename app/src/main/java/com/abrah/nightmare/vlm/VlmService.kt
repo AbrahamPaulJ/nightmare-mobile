@@ -62,8 +62,8 @@ class VlmService : Service() {
     companion object {
         private const val TAG = "VlmService"
 
-        /** ⭐ Kept loaded this long after an answer, so a second picture does not pay the load again. */
-        const val IDLE_MS = 90_000L
+        /** ⭐ This process's own end, for when the app that counts ([VisionDescriber.IDLE_MS]) is gone. ⚠ Longer than the app's, or it comes first. */
+        const val IDLE_MS = VisionDescriber.IDLE_MS + 60_000L
 
         const val MSG_DESCRIBE = 1
         const val MSG_PART = 2
