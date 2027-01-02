@@ -21,7 +21,15 @@ description: "Make a 3D model (a GLB file) from one picture on the phone with TR
 1. **Flows → Image to 3D.** The first Run asks for the downloads that are still missing.
 2. Pick a **picture**. One thing that stands out from its background works best. The background is removed for you, and a
    picture that is already cut out is used as it is.
-3. **Run.** The line above Run names the stage it is on. The 3D model lands on the output node and in Results.
+3. If you have them, add pictures of its **other sides**: Left, Right, Back. Each is optional.
+4. **Run.** The line above Run names the stage it is on. The 3D model lands on the output node and in Results.
+
+## Pictures of the other sides
+
+- Use the **same thing in the same pose**, from its left, its right or its back. Less has to be made up that way. An edit model can draw them from your first picture.
+- In the **Left** picture a figure looks to the left, in the **Right** picture to the right.
+- **Each picture adds about 2.5 minutes** on a Galaxy S25 Ultra (8 Elite).
+- In Advanced they are the ports **left**, **right** and **back** of the node.
 
 ## Turn it, save it
 
@@ -41,6 +49,8 @@ the background included. The more of its space a thing fills, the longer it take
 | setting | what it does |
 |---|---|
 | **Model** | TRELLIS.2 |
+| **Steps** | 12 to 50, 12 at the start. How many passes the rough form, the shape and the colours each get. More take longer |
+| **Triangles** | 10,000 to 300,000, 150,000 at the start. Fewer make a smaller file, for games or printing, and small details such as eyes go flat |
 | **Seed** | Random: a new 3D model each run. Open it and keep a number to make the same one again |
 
 The info button on a result shows its triangles, its seed and the time it took.
@@ -50,4 +60,4 @@ The info button on a result shows its triangles, its seed and the time it took.
 - One thing with a clear shape comes out best: a toy, a tool, a piece of furniture, a figurine.
 - A face that looks straight at you comes out best. A small or turned one can smear.
 - The colours follow your picture. Where the 3D model fits it well, the front also takes its details from the picture itself. **Add details from image**, under Post-processing on the result, switches this off and on, without making the object again.
-- The side the picture does not show is made up, and small things such as eyes and buttons can be blurred.
+- A side that no picture shows is made up, and small things such as eyes and buttons can be blurred.
