@@ -1218,7 +1218,7 @@
     <string name="run_no_memory">Не хватило памяти телефона. Уменьшите размер или закройте другие приложения и запустите снова.</string>
     <string name="run_threw">Запуск остановился из-за ошибки (%1$s). Запустите снова или поделитесь отчётом.</string>
     <string name="run_cancelled">отменено</string>
-    <string name="run_cancelled_decoding">отменено. Движок ещё заканчивает декодирование этой картинки, следующий запуск начнётся после этого</string>
+    <string name="run_cancelled_decoding">отменено. Следующий запуск ждёт декодирования</string>
     <string name="cd_look_back">Предыдущий вариант</string>
     <string name="cd_look_forward">Следующий вариант</string>
     <string name="post_processing">Постобработка</string>
