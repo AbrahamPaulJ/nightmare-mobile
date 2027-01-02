@@ -311,6 +311,8 @@ data class ContextKey(
     val nets: Int = 0,
     /** ⭐ Klein 9B below the 16 GB class, text to image up to 1024x1024 or a small edit ([memoryBudget] tells them apart), and the Krea edits: the runs that may use smaller parts ([DitMemoryPlan.smallParts]). */
     val smallParts: Boolean = false,
+    /** ⭐ Anima from words alone on an older Snapdragon: the GPU's own program draws it ([GpuSteps.draws]), every other picture of the same model the processor. */
+    val gpuSteps: Boolean = false,
 ) {
     /**
      * ⭐ The clip this launch is for: a Wan clip streams when little memory is free AT LAUNCH ([DitMemoryPlan.footprint]).
@@ -324,7 +326,7 @@ data class ContextKey(
         (when (snapRef) { 0 -> ""; 1 -> if (snapRefStyle) " (SnapRef, style)" else " (SnapRef)"; else -> " (SnapRef, $snapRef characters)" }) +
         (snapRefStrength?.let { " (reference strength $it)" } ?: "") +
         (if (ownEngine) " (own engine)" else "") + (if (control) " (ControlNet)" else "") + (when (nets) { 0 -> ""; AnimaNets.SCENE -> " (Inpaint fix)"; AnimaNets.POSE -> " (Pose)"; else -> " (Inpaint fix, Pose)" }) +
-        (if (smallParts) " (small parts)" else "")
+        (if (smallParts) " (small parts)" else "") + (if (gpuSteps) " (GPU program)" else "")
 }
 
 /**

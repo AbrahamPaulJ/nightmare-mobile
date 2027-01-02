@@ -1013,6 +1013,7 @@
     <string name="run_download_named">%1$s скачивается: запустите, когда загрузка закончится</string>
     <string name="run_download_video">Видеомодели скачиваются: запустите, когда загрузка закончится</string>
     <string name="run_download_other">Модель скачивается: запустите, когда загрузка закончится</string>
+    <string name="run_gpu_testing">GPU проверяется для модели: запустите снова, когда проверка закончится</string>
     <string name="run_models_moving">Модели перемещаются: запустите, когда перенос закончится</string>
     <string name="models_finish_move">%1$s частично осталась в другой папке моделей: завершите перенос в разделе «Настройки → Модели → Папка моделей»</string>
     <string name="models_use_named">Использовать %1$s</string>
@@ -2382,4 +2383,15 @@
     <string name="gpu_steps_held">Предыдущая картинка ещё занимает GPU этого телефона. Подождите немного, а если это не пройдёт, перезагрузите телефон.</string>
     <string name="gpu_steps_stopped">GPU этого телефона остановился во время рисования. Попробуйте ещё раз или выберите меньший размер.</string>
     <string name="gpu_steps_closed">Две картинки подряд не удались на GPU этого телефона, поэтому модель здесь отключена.</string>
+    <string name="gpu_steps_wrong_cpu">GPU этого телефона даёт неверные результаты для этой модели, поэтому здесь её рисует CPU.</string>
+    <string name="gpu_steps_closed_cpu">Две картинки подряд не удались на GPU этого телефона, поэтому теперь эту модель рисует CPU.</string>
+    <string name="gpu_part_offer">Можно рисовать на GPU этого телефона, экспериментально: намного быстрее, если есть только промпт. Скачать: %1$s, займёт на телефоне ещё %2$s</string>
+    <string name="gpu_part_card">На %1$s экспериментально. Займёт на телефоне %2$s</string>
+    <string name="gpu_cpu_memory">Для GPU не хватает свободной памяти, поэтому эту картинку рисует CPU. Это дольше.</string>
+    <string name="gpu_cpu_storage">Для GPU не хватает места на телефоне, поэтому эту картинку рисует CPU. Это дольше.</string>
+    <string name="gpu_cpu_slow">GPU не ответил вовремя, поэтому эту картинку рисует CPU. Это дольше.</string>
+    <string name="gpu_cpu_failed">GPU не закончил эту картинку, поэтому её рисует CPU. Это дольше.</string>
+    <string name="gpu_cpu_test">Проверка GPU не завершилась, поэтому эту картинку рисует CPU. GPU будет проверен снова после перезапуска приложения.</string>
+    <string name="gpu_cpu_size">Этот размер дважды не удался на GPU, поэтому его рисует CPU. Это дольше.</string>
+    <string name="gpu_cpu_lora">В промпте есть LoRA, поэтому эту картинку рисует CPU. Это дольше.</string>
 </resources>

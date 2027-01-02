@@ -6828,6 +6828,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // ⭐ An imported embedding did nothing until the engine happened to start again, and a deleted one went on working.
         else if (BackendProcess.embeddingsStale(ctx, target.model)) "the embeddings changed since the engine started. Relaunching with them"
         else if (DitMemoryPlan.kreaLargeStale(target.memoryBudget, BackendProcess.launchedDitBudget, ErrorReport.availableRamBytes())) "there is memory for this size now. Relaunching with it"
+        // ⭐ An older Snapdragon's two ways ([GpuSteps.stale]).
+        else if (GpuSteps.stale(target.gpuSteps, BackendProcess.launchedGpuSteps)) "the free memory changed since the engine started. Relaunching"
         else null
 
     /** Up to 45 s for the launched backend to answer; false when it did not, or exited. */
@@ -6846,6 +6848,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         want: ContextKey?,
         upscalerOnly: Boolean,
         restorer: Boolean,
+        /** ⚠ The one start after a failed one on the GPU's program ([GpuSteps.startAgain]). */
+        again: Boolean = false,
     ): Boolean {
         val models = BackendProcess.modelsDir(ctx)
         say("models dir: ${models.absolutePath}")
@@ -6862,11 +6866,14 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             control = want?.control == true,
             nets = want?.nets ?: 0,
             smallParts = want?.smallParts == true,
+            gpuSteps = want?.gpuSteps == true,
             clip = want?.clip,
         )) {
             is BackendProcess.Start.Failed -> {
                 say("start failed. ${r.why}", bad = true)
                 drainBackendLog()
+                // ⚠ Not over one that is up: "already running" is another's, and may be drawing.
+                if (!BackendProcess.isRunning) GpuSteps.startAgain(again, ::stopBackend) { launchOnce(want, upscalerOnly, restorer, again = true) }?.let { return it }
                 return false
             }
             BackendProcess.Start.Ok -> {
@@ -6886,6 +6893,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                         bad = true,
                     )
                     drainBackendLog()
+                    // ⭐ An older Snapdragon has the processor for it: one more start, which goes there ([GpuSteps.begin]).
+                    GpuSteps.startAgain(again, ::stopBackend) { launchOnce(want, upscalerOnly, restorer, again = true) }?.let { return it }
                 } else BackendProcess.notKeptAtLaunch()?.let { say(it) }
                 return up
             }

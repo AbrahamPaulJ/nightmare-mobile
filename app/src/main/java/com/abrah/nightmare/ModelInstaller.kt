@@ -128,7 +128,9 @@ object ModelInstaller {
         )
         // ⭐ Less what a donor model holds whole ([ModelSpec.partsFrom]: Fun Control's umT5 and TAEHV).
         // ⭐ An update's bar counts what it downloads, not the parts that stay.
-        val fetchList = spec.toFetch(context, update).let { l -> if (update) spec.missingPreferred(context).let { m -> l.filter { it.name in m } } else l }
+        // ⚠ A stub whose weights are gone counts as there by its length: an older Snapdragon's model would never get them again.
+        if (GpuSteps.beside(spec) && !GpuSteps.made(modelDir)) File(modelDir, ModelSpec.DIT_WEIGHTS).takeIf { GpuSteps.isStub(it) }?.delete()
+        var fetchList = spec.toFetch(context, update).let { l -> if (update) spec.missingPreferred(context).let { m -> l.filter { it.name in m } } else l }
         // ⚠⚠ What the spec calls MISSING, not every file whose size differs from the catalogue's. A user-swapped
         // `llm.gguf` its header proves whole, or a bring-your-own `dit.safetensors`, passes [ModelSpec.missing] at
         // another size; fetched again, the smaller one was Range-resumed into a file of the official LENGTH made of
@@ -139,7 +141,9 @@ object ModelInstaller {
         val wanted = { f: RemoteFile -> missingNow == null || f.name in missingNow }
         // ⭐ …and an archive's own size, with its extras: the runtime ran a whole bar of its own to the end before the model's began.
         val archives = if (spec.active.isEmpty()) build.bytes + build.extras.sumOf { it.second } else 0L
-        val packageTotal = runtimeBytes + engineBytes + archives + fetchList.sumOf { maxOf(it.bytes, it.sourceBytes) }
+        // ⚠ Asked once, before anything is made: a file that is in place later still brought its download.
+        val sharers = fetchList.filter { fetchList.sharesDownload(it, modelDir) }.toMutableSet()
+        val packageTotal = runtimeBytes + engineBytes + archives + fetchList.sumOf { if (it in sharers) 0L else maxOf(it.bytes, it.sourceBytes) }
         if (runtimeBytes > 0) {
             BackendProcess.prepareRuntime(context, isCancelled) { p ->
                 onProgress(Progress(p.phase, p.done.coerceAtMost(runtimeBytes), packageTotal.coerceAtLeast(runtimeBytes)))
@@ -154,6 +158,19 @@ object ModelInstaller {
 
         // ⭐ The GPU's own test before gigabytes ([GpuSteps]): wrong answers end it here.
         if (GpuSteps.wants(spec)) GpuSteps.prepare(context, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled)
+        // ⭐ An older Snapdragon's model is not held up by it: the processor draws everything ([GpuSteps.begin]). Asked for alone, its failure is the answer.
+        var gpuPart = GpuSteps.part(spec, fetchList)?.takeIf(wanted)
+        // ⚠ Out of the list, not only passed over: the processor's file then brings the download, and the bar counts it there.
+        fun dropGpuPart() { gpuPart?.let { fetchList = fetchList - it }; sharers.clear(); gpuPart = null }
+        if (gpuPart != null) try {
+            val test = { GpuSteps.whileTesting { GpuSteps.prepare(context, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled) } }
+            // ⚠ A Run goes on beside this download, and its test fails for the memory a picture on the processor holds.
+            if (update && !GpuSteps.tested) whenIdle(spec, { onProgress(Progress("waiting for the render to end", 0, 0)) }, isCancelled, test) else test()
+        } catch (e: IOException) {
+            if (e is Cancelled || update) throw e
+            Log.w(TAG, "${spec.id} without the GPU's file: ${e.message}")
+            dropGpuPart()
+        }
 
         // ⭐⭐ A plain-file package (the DiT families): each file fetched into
         // the model dir under the name the backend expects, no zip, no extract.
@@ -162,17 +179,20 @@ object ModelInstaller {
         // A file already present at its full size is skipped by [fetch], which
         // is what lets an interrupted 7 GB install pick up where it stopped.
         if (spec.active.isNotEmpty()) {
-            val need = fetchList.filter(wanted).sumOf { f ->
+            fun room() = fetchList.filter(wanted).sumOf { f ->
                 val out = File(modelDir, f.name)
                 when {
                     // ⚠ downloads-3: what a `.part` or `.mt` already holds is not asked for again.
                     f.convert == null -> toFetch(f, out)
                     out.isFile && out.length() == f.bytes -> 0L
                     // ⚠ A conversion holds its source and its output at once.
-                    else -> f.sourceBytes - partialBytes(sourceOf(out)).coerceAtMost(f.sourceBytes) + f.madeBytes
+                    f in sharers -> f.madeBytes
+                    else -> f.sourceBytes - partialBytes(sourceOf(File(modelDir, f.source))).coerceAtMost(f.sourceBytes) + f.madeBytes
                 }
             }
-            requireFreeSpace(modelDir, need)
+            // ⭐ Room for the processor's files alone: those, and the card offers the GPU's when there is more.
+            if (gpuPart != null && !update && freeBytes(modelDir) < room()) { Log.w(TAG, "${spec.id} without the GPU's file: no room for both"); dropGpuPart() }
+            requireFreeSpace(modelDir, room())
             // ⭐⭐ ONE bar for the whole package, not one per file. Per file, it
             // ran to 100% on the 3.9 GB DiT and dropped to 0% for the next one
             // — which reads as "it started over" (reported 2026-09-19).
@@ -180,9 +200,12 @@ object ModelInstaller {
             // for the same reason.
             val total = packageTotal
             var before = runtimeBytes + engineBytes
-            for (f in fetchList) {
+            for ((i, f) in fetchList.withIndex()) {
                 val out = File(modelDir, f.name)
                 val convert = f.convert
+                // ⭐ The second file of one download: the bar stays where that ended.
+                val shares = f in sharers
+                val at = { done: Long -> if (shares) before else before + done }
                 if (!wanted(f)) {
                     Log.i(TAG, "kept ${f.name} (${out.length()} bytes): the spec accepts it as it is")
                 } else if (convert == null) {
@@ -197,19 +220,26 @@ object ModelInstaller {
                     // ⭐ Download the source beside the output (resumable, size-checked like
                     // any file), convert into a `.part`, check the EXACT size, then rename:
                     // a half-written output must never pass for an installed one.
-                    val src = sourceOf(out)
+                    val src = sourceOf(File(modelDir, f.source))
                     fetch(f.url, src, f.sourceBytes, "downloading", { p ->
-                        onProgress(Progress(p.phase, before + p.done, total))
+                        onProgress(Progress(p.phase, at(p.done), total))
                     }, isCancelled)
                     val part = File(modelDir, f.name + ".part")
                     // ⚠ A failed or cancelled conversion deletes its 2-3 GB `.part`; the source stays, so a retry
                     // converts again without downloading.
                     val written = try {
                         convert.run(src, part, { done, all ->
-                            onProgress(Progress("converting", before + convertedShare(done, all, f.sourceBytes), total))
+                            onProgress(Progress("converting", at(convertedShare(done, all, f.sourceBytes)), total))
                         }, isCancelled)
                     } catch (t: Throwable) {
                         part.delete()
+                        // ⭐ …and without the GPU's file the processor's is made all the same. ⚠ Not of a damaged download, which is gone by now.
+                        if (f === gpuPart && !update && t is IOException && t !is Cancelled && src.isFile) {
+                            Log.w(TAG, "${spec.id} without the GPU's file: ${t.message}")
+                            gpuPart = null
+                            before += f.sourceBytes
+                            continue
+                        }
                         throw t
                     }
                     // ⚠⚠ The WRITER's count, not `part.length()`: on Android 17 that read 0 for a finished
@@ -222,10 +252,10 @@ object ModelInstaller {
                         throw IOException("${f.name}: converted to $written bytes, expected ${f.bytes}")
                     }
                     if (!part.renameTo(out)) throw IOException("could not move ${part.name} into place")
-                    src.delete()
+                    if (fetchList.drop(i + 1).none { it.convert != null && it.source == f.source && wanted(it) }) src.delete()
                     Log.i(TAG, "converted ${f.name} (${f.bytes} bytes) from a ${f.sourceBytes}-byte download")
                 }
-                before += maxOf(f.bytes, f.sourceBytes)
+                if (!shares) before += maxOf(f.bytes, f.sourceBytes)
             }
             val missing = if (update) spec.missingPreferred(context) else spec.missing(context)
             if (missing.isNotEmpty()) {
@@ -234,6 +264,13 @@ object ModelInstaller {
             Log.i(TAG, "installed ${spec.id} (${spec.bytesOnDisk(context)} bytes)")
             // ⭐ One real step before the first picture ([GpuSteps.check]). ⚠ Only now: what it makes needs the room the download had.
             if (GpuSteps.wants(spec)) alone(GpuSteps.MIN_FREE_RAM) { GpuSteps.check(context, spec, modelDir, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled) }
+            if (gpuPart != null) try {
+                if (alone(GpuSteps.MIN_FREE_RAM) { GpuSteps.whileTesting { GpuSteps.check(context, spec, modelDir, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled) } }) GpuSteps.passed()
+                else Log.i(TAG, "${spec.id}: the GPU's step is not checked now, for the memory or a render. The model's next start does it")
+            } catch (e: IOException) {
+                if (e is Cancelled || update) throw e
+                Log.w(TAG, "${spec.id}: the processor draws it: ${e.message}")
+            }
             // ⭐ MOSS's newer weights are in, whole and checked: no mode reads the older ones again, so they go, with nothing rendering from them.
             if (MossModes.isSft(spec.id)) MossModes.oldWeights(context).takeIf { it.isNotEmpty() }?.let { old ->
                 whenIdle(spec, { onProgress(Progress("waiting for the render to end", total, total)) }, isCancelled) {

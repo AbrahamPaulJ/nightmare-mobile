@@ -53,7 +53,7 @@ class GpuStepsTest {
     }
 
     @Test fun `no Snapdragon's choice changes`() {
-        val chips = listOf("SM8450" to 69, "SM8550" to 73, "SM8650" to 75, "SM8750" to 79, "SM8350" to 68)
+        val chips = listOf("SM8450" to 69, "SM8550" to 73, "SM8650" to 75, "SM8750" to 79)
             .map { (soc, arch) -> DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = true, soc = soc, ramBytes = 11L shl 30) }
         fun all() = chips.flatMap { c -> ModelCatalog.all.map { listOf(c.soc, it.id, it.buildFor(c), routeOf(it, c), DitGpu.smallTae(it, c), it.ramNeeded(c)) } }
         val with = all()

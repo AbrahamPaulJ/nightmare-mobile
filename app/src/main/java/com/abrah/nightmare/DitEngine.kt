@@ -369,7 +369,7 @@ object DitEngine {
      * Still ABI 110. Its own tag and file name, so the stamp tells the two apart and a switch re-fetches.
      */
     private const val GPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi112-next21-gpu/dit-engine-abi112-next21-gpu.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi112-next22-gpu/dit-engine-abi112-next22-gpu.zip"
 
     /**
      * ⭐ The GPU variant built `-march=armv8.2-a+fp16+dotprod` (GitHub #147): the same patches, for cores without the int8
@@ -378,10 +378,10 @@ object DitEngine {
      * [GPU_URL]: a new GPU engine is built twice, the second time with that `cmake_args`.
      */
     private const val GPU_V82_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi112-next21-gpu-v82/dit-engine-abi112-next21-gpu-v82.zip"
-    private const val GPU_V82_BYTES = 24_262_982L
-    private const val GPU_V82_FILE_BYTES = 59_570_320L
-    private const val GPU_V82_SHA256 = "a5739ca736d8a5a0ac0d12d43c8ec478a4ba460150b6593d41c82c6a9a8d36c5"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi112-next22-gpu-v82/dit-engine-abi112-next22-gpu-v82.zip"
+    private const val GPU_V82_BYTES = 24_285_327L
+    private const val GPU_V82_FILE_BYTES = 59_604_984L
+    private const val GPU_V82_SHA256 = "e5dca77fef54ad7af32944c21d2605ccab64d9a449cc7aee171bbfed3098ed11"
 
     /**
      * ⭐ The same engine without OpenCL for cores without i8mm, for [GpuSteps]: the program beside it opens the driver itself, under each of its three names, so
@@ -398,7 +398,13 @@ object DitEngine {
      * a chip the app does not know, whose DiT is not sent to the GPU, got an engine that dies at its first product.
      * ⚠ Never where [GpuSteps] is asked: the GPU engines lack its patches, and their own route is the processor there ([DitGpu.offSnapdragon]).
      */
-    private val gpu: Boolean get() = !GpuSteps.here() && (DitGpu.wanted() || !CpuFeatures.hasI8mm)
+    internal val gpu: Boolean get() = !GpuSteps.here() && (DitGpu.wanted() || !CpuFeatures.hasI8mm)
+
+    /**
+     * ⚠ Whether [GPU_URL] and [GPU_V82_URL] hold dit/350 and 351: an older Snapdragon runs one of them, and without the two it computes a picture from a
+     * file that has no weights ([GpuSteps.older]). True in the change that pins two that do, never before.
+     */
+    internal const val GPU_KNOWS_STEPS = true
 
     /** ⭐ …and of the GPU's two, the ARMv8.2 build on cores without i8mm. Every phone with an NPU engine has them. */
     private val v82: Boolean get() = !CpuFeatures.hasI8mm
@@ -506,9 +512,9 @@ object DitEngine {
     // (`dit/025`). The plain Adreno Q4_0 GEMM accumulates in half8, so every Z-Image-family model (NitroFusion 2) came out
     // a flat green frame on any GPU without the dense DP4A kernel (item 84, an 8s Gen 4; the S25 with it off).
     // CI 44389663044, branch `dit-099-engine`. Still ABI 111, the wrapper only; the NPU engine is unchanged.
-    private const val GPU_BYTES = 24_263_893L
-    private const val GPU_FILE_BYTES = 59_572_368L
-    private const val GPU_SHA256 = "997908c4ba9ea1e49d35c922a654de8bf5cab40b2d0bfd008582a3489ffe7299"
+    private const val GPU_BYTES = 24_287_199L
+    private const val GPU_FILE_BYTES = 59_607_096L
+    private const val GPU_SHA256 = "6ca81444e235487fb68ded0b3fa275cea2591af1b4324c7da59fd1cc2c637250"
 
     /**
      * ⚠ A deviation from [com.abrah.nightmare.segment.Segmenter], which checks

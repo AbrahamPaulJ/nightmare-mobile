@@ -175,6 +175,14 @@ object RunFacts {
         if (parts.isNotEmpty()) parts[parts.lastIndex] = parts.last().copy(person = key, plainBody = plain)
     }
 
+    /** ⭐ The model that is drawing went on with another start ([GpuSteps]): where, and its line once more. Null where it is not the one named last. */
+    @Synchronized
+    fun movedTo(now: BackendProcess.Launched?): String? {
+        val last = parts.lastOrNull()?.takeIf { now != null && it.modelId == now.modelId } ?: return null
+        parts[parts.lastIndex] = last.copy(where = now!!.where, engine = now.engine, memory = now.memory)
+        return parts.last().line
+    }
+
     /** ⭐ The model that is drawing uses [InpaintFix]. */
     @Synchronized
     fun inpaintFix() {

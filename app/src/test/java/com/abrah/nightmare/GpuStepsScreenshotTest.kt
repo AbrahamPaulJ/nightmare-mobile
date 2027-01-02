@@ -52,7 +52,7 @@ class GpuStepsScreenshotTest {
     }
 
     @Before fun on() { chip("Google", "Tensor G4"); CpuFeatures.i8mmForTest = true; GpuSteps.ready = true; GpuSteps.verdictForTest(GpuSteps.Verdict.UNKNOWN) }
-    @After fun off() { GpuSteps.ready = GpuSteps.ON; GpuSteps.verdictForTest(GpuSteps.Verdict.UNKNOWN); CpuFeatures.i8mmForTest = null; chip("", "") }
+    @After fun off() { DitGpu.openClForTest = null; GpuSteps.engineKnows = DitEngine.GPU_KNOWS_STEPS; CpuFeatures.v82ForTest = null; GpuSteps.ready = GpuSteps.ON; GpuSteps.verdictForTest(GpuSteps.Verdict.UNKNOWN); CpuFeatures.i8mmForTest = null; chip("", "") }
 
     /** ⚠ The bar of a running test never rests, so the clock is stopped for every picture. What must be on it is asked too: an empty one passes no check. */
     private fun shoot(name: String, shows: String, open: String? = null, content: @androidx.compose.runtime.Composable () -> Unit) {
@@ -97,6 +97,21 @@ class GpuStepsScreenshotTest {
             assertEquals("the notice and both cards", 3, rule.onAllNodesWithText(said, substring = true).fetchSemanticsNodes().size)
         }
         shareIcon()
+    }
+
+    /** ⭐ A Snapdragon 888: what it takes before the download, and the GPU's files offered beside a copy that is there. */
+    @Test fun anOlderSnapdragon() {
+        chip("QTI", "SM8350"); DitGpu.openClForTest = true; GpuSteps.engineKnows = true; CpuFeatures.i8mmForTest = false; CpuFeatures.v82ForTest = true
+        val s = GpuSteps.IDS.sorted().map { ModelCatalog.byId(it)!! }
+        val rows = listOf(ModelRow(s[0], s[0].buildFor(caps), false, false), ModelRow(s[1], s[1].buildFor(caps), true, false, updateBytes = GpuSteps.Stub.BYTES))
+        assertEquals(R.string.gpu_part_card, cardLine(rows[0], caps)!!.res)
+        shoot("gpu-steps-older", ctx.getString(R.string.gpu_part_offer, com.abrah.nightmare.ui.addonSize(GpuSteps.Stub.BYTES), com.abrah.nightmare.ui.addonSize(GpuSteps.BESIDE_BYTES))) {
+            NightmareTheme(darkTheme = true) {
+                LibraryScreen(tab = LibraryTab.MODELS, onTab = {}, flows = {}, models = {
+                    ModelsScreen(rows = rows, busy = false, error = null, onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {})
+                })
+            }
+        }
     }
 
     @Test fun theLockedLora() = shoot("gpu-steps-lora", ctx.getString(R.string.gpu_steps_no_lora)) {

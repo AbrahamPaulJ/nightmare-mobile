@@ -994,6 +994,7 @@
     <string name="run_download_named">%1$s 다운로드 중입니다. 끝나면 실행하세요</string>
     <string name="run_download_video">비디오 모델 다운로드 중입니다. 끝나면 실행하세요</string>
     <string name="run_download_other">모델 다운로드 중입니다. 끝나면 실행하세요</string>
+    <string name="run_gpu_testing">모델에 쓸 GPU를 테스트하고 있습니다. 끝나면 다시 실행하세요</string>
     <string name="run_models_moving">모델을 옮기는 중입니다. 끝나면 실행하세요</string>
     <string name="models_finish_move">%1$s의 일부가 아직 다른 모델 폴더에 있습니다. 설정 → 모델 → 모델 폴더에서 이동을 마치세요</string>
     <string name="models_use_named">%1$s 사용</string>
@@ -2330,4 +2331,15 @@
     <string name="gpu_steps_held">이전 그림이 아직 이 폰의 GPU를 사용하고 있습니다. 잠시 기다리고, 계속되면 폰을 다시 시작하세요.</string>
     <string name="gpu_steps_stopped">이 폰의 GPU가 그림을 만드는 중에 멈췄습니다. 다시 시도하거나 더 작은 크기로 바꾸세요.</string>
     <string name="gpu_steps_closed">이 폰의 GPU에서 그림이 두 번 연속 실패하여 이 모델을 여기서 사용하지 않도록 했습니다.</string>
+    <string name="gpu_steps_wrong_cpu">이 폰의 GPU가 이 모델에서 잘못된 결과를 내므로 여기서는 CPU로 그립니다.</string>
+    <string name="gpu_steps_closed_cpu">이 폰의 GPU에서 그림이 두 번 연속 실패하여 이제 이 모델은 CPU로 그립니다.</string>
+    <string name="gpu_part_offer">이 폰의 GPU로 그릴 수 있습니다(실험적). 프롬프트만 쓸 때 훨씬 빠릅니다. 다운로드 %1$s, 폰 저장 공간 %2$s 추가 사용</string>
+    <string name="gpu_part_card">%1$s에서는 실험적입니다. 폰 저장 공간 %2$s 사용</string>
+    <string name="gpu_cpu_memory">GPU에 필요한 여유 메모리가 부족하여 이 그림은 CPU로 그립니다. 시간이 더 걸립니다.</string>
+    <string name="gpu_cpu_storage">GPU에 필요한 저장 공간이 부족하여 이 그림은 CPU로 그립니다. 시간이 더 걸립니다.</string>
+    <string name="gpu_cpu_slow">GPU가 제때 응답하지 않아 이 그림은 CPU로 그립니다. 시간이 더 걸립니다.</string>
+    <string name="gpu_cpu_failed">GPU가 이 그림을 끝내지 못하여 CPU로 그립니다. 시간이 더 걸립니다.</string>
+    <string name="gpu_cpu_test">GPU 테스트가 끝나지 않아 이 그림은 CPU로 그립니다. 앱을 다시 시작하면 GPU를 다시 시도합니다.</string>
+    <string name="gpu_cpu_size">이 크기는 GPU에서 두 번 실패하여 CPU로 그립니다. 시간이 더 걸립니다.</string>
+    <string name="gpu_cpu_lora">프롬프트에 LoRA가 있어 이 그림은 CPU로 그립니다. 시간이 더 걸립니다.</string>
 </resources>

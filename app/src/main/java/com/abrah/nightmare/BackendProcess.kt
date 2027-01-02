@@ -892,7 +892,9 @@ object BackendProcess {
     val launchedHexMoss: Boolean get() = launchedHexAnima && HexAnima.wantsMossSpec(launchedDitModel?.let { ModelCatalog.byId(it) })
 
     /** ⭐ The newest launch draws with the GPU's own program ([GpuSteps]). */
-    val launchedGpuSteps: Boolean get() = launchedDitModel?.let { ModelCatalog.byId(it) }.let { GpuSteps.wants(it) }
+    @Volatile
+    var launchedGpuSteps: Boolean = false
+        internal set
 
     /** ⭐ How many launches this app has tried: [launchedHexAnima] outlives a [stop], so "since then" is asked of this. */
     @Volatile
@@ -1094,8 +1096,10 @@ object BackendProcess {
     }.getOrDefault(0L)
 
     /** ⚠ The DiT file's size in [spec]'s folder (`dit.safetensors` / `dit.gguf`), or 0. */
-    private fun ditBytesOf(context: Context, spec: ModelSpec?): Long = runCatching {
-        spec?.dir(context)?.listFiles().orEmpty().filter { it.isFile && it.name.startsWith("dit.") }.maxOfOrNull { it.length() } ?: 0L
+    internal fun ditBytesOf(context: Context, spec: ModelSpec?): Long = runCatching {
+        val dits = spec?.dir(context)?.listFiles().orEmpty().filter { it.isFile && (it.name == ModelSpec.DIT_WEIGHTS || it.name == CustomModels.DIT_GGUF) }
+        // ⚠ An older Snapdragon has the GPU's stub beside the processor's file: its length is of numbers that are not there.
+        (if (dits.size > 1) dits.filterNot { GpuSteps.isStub(it) } else dits).maxOfOrNull { it.length() } ?: 0L
     }.getOrDefault(0L)
 
     /** ⚠ Diagnostic: the engine's VRAM budget (`DIT_MAX_VRAM`, GiB) on any chip. */
@@ -1147,10 +1151,10 @@ object BackendProcess {
      */
     internal fun keyStarted(
         modelId: String, res: Res, memoryBudget: String?, npu: Boolean, flowShift: String?, plainStart: Boolean, snapRef: Int, snapRefStrength: String?,
-        snapRefStyle: Boolean, ownEngine: Boolean, control: Boolean, nets: Int, smallParts: Boolean,
+        snapRefStyle: Boolean, ownEngine: Boolean, control: Boolean, nets: Int, smallParts: Boolean, gpuSteps: Boolean,
     ) = ContextKey(
         ModelCatalog.backendTypeOf(modelId), modelId, res.width, res.height, memoryBudget, npu, flowShift, plainStart, snapRef, snapRefStrength, snapRefStyle,
-        ownEngine, control, nets, smallParts,
+        ownEngine, control, nets, smallParts, gpuSteps,
     )
 
     /**
@@ -1170,15 +1174,15 @@ object BackendProcess {
      * ⭐ Pure: the run log's route line, "route: GPU (Auto)", "route: NPU without HMX (Run on: NPU)". The same decisions the
      * launch makes: [gpuRoute] (the GPU and the free RAM), a CPU pick or a chip whose DiTs run on the CPU, else the NPU.
      */
-    internal fun routeLine(spec: ModelSpec, gpuRoute: Boolean, caps: DeviceProbe.Caps, ownEngine: Boolean = false): String {
+    internal fun routeLine(spec: ModelSpec, gpuRoute: Boolean, caps: DeviceProbe.Caps, ownEngine: Boolean = false, program: Boolean = GpuSteps.wants(spec, caps)): String {
         val pick = DitRoute.effective(spec, caps)
-        return "route: ${routeWhere(spec, gpuRoute, caps, ownEngine)} (" + (if (pick == RunOn.AUTO) "Auto" else "Run on: ${pick.name}") + ")"
+        return "route: ${routeWhere(spec, gpuRoute, caps, ownEngine, program)} (" + (if (pick == RunOn.AUTO) "Auto" else "Run on: ${pick.name}") + ")"
     }
 
     /** ⭐ Pure: [routeLine]'s route alone, which both logs name ([RunFacts.modeName]). */
-    internal fun routeWhere(spec: ModelSpec, gpuRoute: Boolean, caps: DeviceProbe.Caps, ownEngine: Boolean = false): String =
+    internal fun routeWhere(spec: ModelSpec, gpuRoute: Boolean, caps: DeviceProbe.Caps, ownEngine: Boolean = false, program: Boolean = GpuSteps.wants(spec, caps)): String =
         when {
-            !ownEngine && GpuSteps.wants(spec, caps) -> GpuSteps.WHERE
+            !ownEngine && program -> GpuSteps.WHERE
             gpuRoute -> if (DitGpu.offSnapdragon(caps)) "CPU" else if (DitGpu.failed) "CPU (this GPU would not start)" else "GPU"
             // ⭐ HexAnima's route first, as the run log and the card's badge ask it (`docs/HEXANIMA-V69.md` §11): the engine's
             // backend is the CPU there while HexAnima's runners put the DiT on the NPU. TG-001: an 8 Gen 1 MOSS report said "CPU (Auto)".
@@ -1197,7 +1201,7 @@ object BackendProcess {
 
     @Volatile
     var launched: Launched? = null
-        private set
+        internal set
 
     /** ⚠ Pure: the mode a DiT launch really started in: INT8 only when its environment asks for it (Diagnose's control does not). */
     internal fun launchedMode(where: String, env: Map<String, String>): String =
@@ -1388,6 +1392,8 @@ object BackendProcess {
         nets: Int = 0,
         /** ⭐ [ContextKey.smallParts]: Klein 9B may use its smallest parts for this launch. */
         smallParts: Boolean = false,
+        /** ⭐ [ContextKey.gpuSteps]: the GPU's own program draws it, if everything of it is right here ([GpuSteps.begin]). */
+        gpuSteps: Boolean = false,
         /** ⭐ [ContextKey.clip]: the clip this launch is for, held whole or streamed by the memory free now. */
         clip: DitMemoryPlan.Clip? = null,
     ): Start =
@@ -1410,6 +1416,7 @@ object BackendProcess {
             launchedWithoutRowRule = false
             launchedDitModel = modelId.takeUnless { upscalerOnly }
             launchedHexAnima = false
+            launchedGpuSteps = false
             // ⭐ GitHub #154 on 1.6.369: the launch after a Cancel or a crash carries the doubt ([restartCleanInstead]).
             // ⚠ Kept pending until a render finishes or a clean restart spends it: on the S25 (1.6.370) a launch after a
             // Cancel served a cached picture and was released without rendering, and cleared here it took the doubt along.
@@ -1461,6 +1468,14 @@ object BackendProcess {
                         return@withContext Start.Failed(e.message ?: "could not update this import")
                     }
                 }
+                // ⭐ An older Snapdragon's picture from words alone: the folder to start from, or null and the processor draws it ([GpuSteps.begin]).
+                val besides = if (!gpuSteps || !dit || diagnosing || ownEngine || spec == null) null else try {
+                    GpuSteps.begin(context, spec, model, { p -> onPrepare(phaseText(context, p.phase)) }, { job?.isActive == false })
+                } catch (e: ModelInstaller.Cancelled) {
+                    return@withContext gpuStepsFailure(context, e)
+                }
+                // ⭐ Anima on the GPU's own program, for this launch ([GpuSteps]).
+                val onProgram = besides != null || dit && !diagnosing && !ownEngine && GpuSteps.wants(spec)
                 // ⭐ Settings → Memory → Video: stream the model (GitHub #48/#59) arrives HERE, in the key: its budget
                 // depends on the clip (`WanVideoNode.memoryBudget`), which a launch-time default could not see.
                 val budget = memoryBudget
@@ -1494,7 +1509,7 @@ object BackendProcess {
                         "${spec?.let { routeWhere(it, false, hmxCaps(context, DeviceProbe.caps()), ownEngine) }} this time (GitHub #105)",
                 )
                 // ⭐ The run log says which route ran and why (the user, 2026-12-13).
-                if (dit && spec != null) say(routeLine(spec, gpuRoute, hmxCaps(context, DeviceProbe.caps()), ownEngine))
+                if (dit && spec != null) say(routeLine(spec, gpuRoute, hmxCaps(context, DeviceProbe.caps()), ownEngine, onProgram))
                 val memPlan = if (dit) DitMemoryPlan.launch(
                     keyBudget = budget,
                     req = ditReq.copy(gpu = gpuRoute),
@@ -1551,9 +1566,9 @@ object BackendProcess {
                     }
                 } else null
                 launchedHexAnima = hexTiles != null
-                // ⭐ Anima on the GPU of a phone without a Snapdragon ([GpuSteps]).
-                val gpuSteps = dit && !diagnosing && !ownEngine && GpuSteps.wants(spec)
-                if (gpuSteps) {
+                launchedGpuSteps = onProgram
+                // ⭐ Anima on the GPU of a phone without a Snapdragon ([GpuSteps]), which has no other way.
+                if (onProgram && besides == null) {
                     if (ditDevice.availBytes in 1 until GpuSteps.MIN_FREE_RAM) return@withContext Start.Failed(
                         context.getString(R.string.gpu_steps_memory, spec?.label, freeGb(GpuSteps.MIN_FREE_RAM), freeGb(ditDevice.availBytes))
                     )
@@ -1649,7 +1664,7 @@ object BackendProcess {
                     } else {
                         // ⭐ The donor's folder when the DiT is the donor's file ([ModelSpec.launchDir]); either through its links.
                         val dir = ModelCatalog.byId(modelId)?.launchDir(model) ?: model
-                        addAll(modelLaunchArgs(ModelCatalog.backendTypeOf(modelId), if (dir == model) look else lentDir(context, spec, dir)))
+                        addAll(modelLaunchArgs(ModelCatalog.backendTypeOf(modelId), besides ?: if (dir == model) look else lentDir(context, spec, dir)))
                     }
                     // ⭐ Always the runtime dir. ⚠ It used to be the NATIVE
                     // dir for DiT types (upstream BackendService's shape),
@@ -1784,7 +1799,7 @@ object BackendProcess {
                         (flowShift ?: spec?.flowShift)?.let { put("NM_DIT_FLOW_SHIFT", it) }
                         // ⭐ Weights kept between renders, and Spectrum where it is turned on ([ditSpeedEnv]).
                         // ⚠ Nor [GpuSteps]: its program has the weights, and was compared without a predicted step.
-                        if (!diagnosing && hexTiles == null && !gpuSteps) putAll(ditSpeedEnv(spec, DeviceProbe.caps().ramBytes, Prefs.ditSpectrum))
+                        if (!diagnosing && hexTiles == null && !onProgram) putAll(ditSpeedEnv(spec, DeviceProbe.caps().ramBytes, Prefs.ditSpectrum))
 
                         // ⚠ Diagnostic only, and absent on every ordinary launch.
                         readDitBackendOverride(context)?.let { put("NM_DIT_BACKEND", it) }
@@ -1867,7 +1882,7 @@ object BackendProcess {
                         hexTiles?.let {
                             putAll(if (hexWan) HexAnima.wanEnv(context, it) else if (HexAnima.wantsMossSpec(spec)) HexAnima.mossEnv(context, model, it) else HexAnima.animaEnv(context, model, it))
                         }
-                        if (gpuSteps && spec != null) putAll(GpuSteps.env(context, spec, model))
+                        if (onProgram && spec != null) putAll(GpuSteps.env(context, spec, model))
                         putAll(readDitEnvOverride(context))
                         // ⭐ Last, so a Diagnose leg wins over everything above ([BlankDiagnosis]).
                         putAll(diagnosticEnv - BlankDiagnosis.OPFILTER_ADD)
@@ -1922,7 +1937,7 @@ object BackendProcess {
                 MnnRoute.lastOnGpu = false  // ⚠ A cancelled picture leaves it on: a crash of this engine is not that GPU's.
                 launched = if (upscalerOnly || spec == null) null else Launched(
                     modelId,
-                    where = if (dit) launchedMode(routeWhere(spec, gpuRoute, hmxCaps(context, DeviceProbe.caps()), ownEngine), env) else MnnRoute.where(spec) ?: "NPU",
+                    where = if (dit) launchedMode(routeWhere(spec, gpuRoute, hmxCaps(context, DeviceProbe.caps()), ownEngine, onProgram), env) else MnnRoute.where(spec) ?: "NPU",
                     engine = if (dit) DitEngine.pin + (if (hexTiles != null) " + HexAnima" else "") else if (MnnRoute.takes(spec)) "MNN" else QnnPack.SDK,
                     memory = if (dit && memPlan != null) {
                         RunFacts.ditMemory(memPlan, spectrum = "NM_SPECTRUM" in env, keepsRunners = "NM_KEEP_RUNNERS" in env, availBytes = ditDevice.availBytes) +
@@ -1954,7 +1969,7 @@ object BackendProcess {
                 // ⚠ Null for an upscale-only process: it holds no checkpoint, so
                 // there is no context key and nothing for the readout to name.
                 launchedKey = if (upscalerOnly) null else keyStarted(
-                    modelId, res, memoryBudget, npu, flowShift, plainStart, snapRef, snapRefStrength, snapRefStyle, ownEngine, control, nets, smallParts,
+                    modelId, res, memoryBudget, npu, flowShift, plainStart, snapRef, snapRefStrength, snapRefStyle, ownEngine, control, nets, smallParts, gpuSteps,
                 )
                 upscalerServer = upscalerOnly
                 restorerServer = upscalerOnly && restorer
