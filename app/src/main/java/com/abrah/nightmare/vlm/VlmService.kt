@@ -72,6 +72,8 @@ class VlmService : Service() {
         /** `arg1`: the question it is for, its [K_ASK]. */
         const val MSG_STOP = 5
         const val MSG_EXIT = 6
+        /** What a question hears that [MSG_EXIT] cut off. */
+        internal const val CLOSED = "the vision model was closed before it finished. Try again"
         /** ⭐ The question's turn has come: until then an end of the process is not about it ([VisionDescriber]). */
         const val MSG_TAKEN = 7
 
@@ -199,7 +201,7 @@ class VlmService : Service() {
                 val text = String(out, Charsets.UTF_8)
                 Log.i(TAG, "described in ${(System.nanoTime() - t1) / 1_000_000} ms, ${text.length} chars")
                 // ⚠ Audit A05-2: cut short by an exit, it is not an answer.
-                if (exiting) send(reply, MSG_FAIL, "the vision model was closed before it finished. Try again")
+                if (exiting) send(reply, MSG_FAIL, CLOSED)
                 else send(reply, MSG_DONE, text, stats(loadMs, firstMs, (System.nanoTime() - t1) / 1_000_000, d.getString(K_DEVICES, "none")))
             } catch (e: Throwable) {
                 Log.w(TAG, "describe failed", e)

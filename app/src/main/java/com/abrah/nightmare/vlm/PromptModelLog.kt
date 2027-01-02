@@ -57,8 +57,8 @@ internal class VlmExit(private val reason: Int, private val status: Int, private
     }
 }
 
-/** The `:vlm` process went away under its question ([VisionDescriber.PROCESS_ENDED]); [exit]: why, when Android says; [taken]: whether the question was at work in it. */
-internal class VlmEnded(val exit: VlmExit?, val taken: Boolean = true) : IOException(VisionDescriber.PROCESS_ENDED)
+/** The `:vlm` process went away under its question ([VisionDescriber.PROCESS_ENDED]); [exit]: why, when Android says; [taken]: whether the question was at work in it; [ours]: the app ended it, for another question. */
+internal class VlmEnded(val exit: VlmExit?, val taken: Boolean = true, val ours: Boolean = false) : IOException(VisionDescriber.PROCESS_ENDED)
 
 /**
  * ⭐⭐ What one question to a prompt model on this phone ran on and how it went, for the failure's share icon (Abraham, 2026-12-31:
@@ -77,7 +77,7 @@ internal class PromptModelLog(head: List<String>) {
             (if (!twoMaps || route.devices == "none") "" else if (route.lowMap) ", model mapped below 4 GB" else ", model mapped above 4 GB") +
             (if (picture) ", picture read on the ${if (route.visionNpu) "NPU" else "CPU"}" else "") +
             String.format(Locale.ROOT, ", %.1f s: ", took / 1000.0) + (error?.let { it.message ?: it.javaClass.simpleName } ?: ("answered" + (signs?.let { ", ${VisionDescriber.REPEATED_SIGNS}: $it" } ?: "")))
-        if (error is VlmEnded) lines += "  the process: " + (error.exit?.words() ?: "Android kept no reason")
+        if (error is VlmEnded) lines += "  the process: " + (if (error.ours) "ended by the app, for another question" else error.exit?.words() ?: "Android kept no reason")
         if (engine.isNotEmpty()) { lines += "  the engine's last lines:"; engine.forEach { lines += "    $it" } }
     }
 

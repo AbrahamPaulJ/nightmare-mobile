@@ -58,10 +58,10 @@ class DescribeUnderRenderTest {
 
 /** What Android lists for this app: the vision model's process [pid], or none. */
 /** ⭐ As on a phone: the process runs, and is listed, before a question is connected to it. Without that the app knows no pid and reads none of its log. */
-internal class ListedAtTheBind(app: android.content.Context) : android.content.ContextWrapper(app) {
+internal class ListedAtTheBind(app: android.content.Context, private val pid: Int = 4301) : android.content.ContextWrapper(app) {
     override fun getApplicationContext(): android.content.Context = this
     override fun bindService(service: android.content.Intent, conn: android.content.ServiceConnection, flags: Int): Boolean {
-        if (flags and BIND_IMPORTANT != 0) vlmProcess(baseContext, 4301)
+        if (flags and BIND_IMPORTANT != 0) vlmProcess(baseContext, pid)
         return super.bindService(service, conn, flags)
     }
 }

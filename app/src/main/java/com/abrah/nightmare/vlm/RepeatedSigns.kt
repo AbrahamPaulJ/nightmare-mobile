@@ -5,7 +5,7 @@ package com.abrah.nightmare.vlm
  * the prompt. An NPU that calculates wrongly fails with no error, so the words are looked at as they come ([add], in pieces cut anywhere).
  *
  * [found]: [ROW] signs in a row with nothing between them, at most [KINDS] different. A sign is one Chinese, Japanese or Korean letter, a scrap of another
- * script stuck between them, or "!" (this model family's word number 0, what is picked when every number is 0 or none is one).
+ * script stuck between them, or "!", full-width too (this model family's word number 0, what is picked when every number is 0 or none is one).
  * ⚠ Only a row that begins within the first [HEAD] characters: TG-100 was wrong from its first word, and a model that falls into a loop after a good
  * answer has its good words kept.
  * ⚠ A space, a line break, a comma, any other mark or a digit begins a new row: tag lists, tables, layouts, code, verses and a model that repeats its tags
@@ -57,6 +57,6 @@ internal class RepeatedSigns {
         )
 
         // ⚠ The long-vowel mark belongs to both kana, so to no script.
-        private fun isSign(c: Int) = c == '!'.code || c == 'ー'.code || Character.isLetter(c) && Character.UnicodeScript.of(c) in SCRIPTS
+        private fun isSign(c: Int) = c == '!'.code || c == '！'.code || c == 'ー'.code || Character.isLetter(c) && Character.UnicodeScript.of(c) in SCRIPTS
     }
 }

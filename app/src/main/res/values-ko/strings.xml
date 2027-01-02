@@ -232,6 +232,7 @@
     <string name="prompt_model_option">%1$s (%2$s에서)</string>
     <string name="enhance_write">쓰기</string>
     <string name="enhance_working">폰에서 더 자세한 프롬프트를 쓰는 중…</string>
+    <string name="prompt_again">잘 되지 않았습니다. 다시 시도하는 중…</string>
     <string name="prompt_again_less">모델이 멈췄습니다. 메모리를 줄여 다시 시도하는 중…</string>
     <string name="prompt_on_cpu">이제 CPU에서 실행합니다. 더 오래 걸립니다…</string>
     <string name="prompt_engine_coming">새 프롬프트 엔진을 받는 중…</string>

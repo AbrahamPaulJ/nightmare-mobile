@@ -10,6 +10,8 @@ import com.abrah.nightmare.sparseFile
 import com.abrah.nightmare.vlm.VisionDescriber.Route
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -71,6 +73,8 @@ class RepeatedSignsTest {
         assertEquals("at once, with the scraps still in the row", "48 in a row, 4 different", seen(tg100))
         assertFalse("before its end", RepeatedSigns().apply { add(tg100.dropLast(40)) }.found == null)
         assertEquals("48 in a row, 1 different", seen("!".repeat(60)))
+        assertEquals("48 in a row, 1 different", seen("！".repeat(60)))
+        assertNotNull("full-width marks between the signs", seen("其所！".repeat(30)))
         assertNotNull(seen("A girl by the sea" + "其fabric以".repeat(20)))
         // The edge: one short of a row, and one kind too many.
         assertNull(seen("其".repeat(RepeatedSigns.ROW - 1)))
@@ -115,6 +119,7 @@ class RepeatedSignsTest {
     private val said = CopyOnWriteArrayList<Int>()
     private val good = "A girl by the sea."
     @Volatile private var slow = false
+    private var ctx: android.content.Context = app
 
     @Before
     fun phone() {
@@ -173,7 +178,7 @@ class RepeatedSignsTest {
 
     private fun started(): () -> Result<String>? {
         var out: Result<String>? = null
-        Thread { out = runCatching { VisionDescriber.rewrite(app, VisionPrompts.Ask("s", "a girl", 50)) } }.start()
+        Thread { out = runCatching { VisionDescriber.rewrite(ctx, VisionPrompts.Ask("s", "a girl", 50)) } }.start()
         return { out }
     }
 
@@ -202,6 +207,8 @@ class RepeatedSignsTest {
         engine { tries, _ -> tries == 1 }
         assertEquals(good, enhance())
         assertEquals(listOf(two, two), asked.toList())
+        assertEquals("the window is not blank meanwhile", listOf(R.string.prompt_again), said.toList())
+        assertNull("and says it no longer", vd.again.value)
         assertNull(signs())
         val log = VisionDescriber.lastLog(chat = false)!!
         assertTrue(log, "try 1: NPU sessions $two" in log && "the answer became repeated signs: 48 in a row, 2 different" in log)
@@ -234,7 +241,7 @@ class RepeatedSignsTest {
         assertEquals(4, asked.size)
         assertTrue("$asked", asked.last().startsWith("none"))
         assertEquals("cpu 1", signs())
-        assertEquals("the CPU is slow, and it is said", listOf(R.string.prompt_on_cpu), said.toList())
+        assertEquals("the CPU is slow, and it is said", listOf(R.string.prompt_again, R.string.prompt_again, R.string.prompt_on_cpu), said.toList())
         assertFalse("what a load that failed is remembered by is not touched", prefs.all.any { it.key.startsWith("vision_cpu") || it.key.startsWith("devices") && it.value == "none" })
         asked.clear()
         assertEquals(good, enhance())
@@ -295,9 +302,9 @@ class RepeatedSignsTest {
     @Test
     fun theChatIsAskedAgainToo() {
         engine { tries, _ -> tries == 1 }
-        vlmProcess(app, 4311)
+        ctx = ListedAtTheBind(app, 4311)
         var out: Result<String>? = null
-        Thread { out = runCatching { vd.chat(app, vd.source(app, picture = false)!!, VisionPrompts.Ask("s", "go", 50)) {} } }.start()
+        Thread { out = runCatching { vd.chat(ctx, vd.source(app, picture = false)!!, VisionPrompts.Ask("s", "go", 50)) {} } }.start()
         assertEquals(good, wait { out }.getOrThrow())
         assertEquals(2, asked.size)
         assertTrue(ShadowProcess.wasKilled(4311))
@@ -307,7 +314,7 @@ class RepeatedSignsTest {
     /** ⚠⚠ The signs in the window invite a Cancel and a new question: that one meets the same process, and must not be ended with it. */
     @Test
     fun aCancelAtTheSignsLeavesTheNextQuestionAlone() {
-        vlmProcess(app, 4301)
+        ctx = ListedAtTheBind(app)
         val logcat = PromptModelLog.logcat
         var second: (() -> Result<String>?)? = null
         PromptModelLog.logcat = {
@@ -327,6 +334,48 @@ class RepeatedSignsTest {
         } finally {
             PromptModelLog.logcat = logcat
         }
+    }
+
+    /**
+     * ⚠⚠ The Chat writes signs and an 8B's Enhance, waiting behind it in the same process, starts just before that is ended. Its end is the app's own
+     * doing: asked again once the Chat is through, and no mark that the 8B does not load here.
+     */
+    @Test
+    fun aQuestionHitByTheEndOfAnothersProcessIsAskedAgain() {
+        sparseFile(File(ModelCatalog.root(app), "flux2_klein_9b/llm.gguf"), PromptSources.QWEN3_8B.bytes)
+        val small = vd.source(app, picture = false)!!
+        EnhanceSettings.setModel(app, PromptSources.Kind.QWEN3_8B)
+        ctx = ListedAtTheBind(app, 4312)
+        val began = CopyOnWriteArrayList<String>()
+        val inside = CountDownLatch(1)
+        var enhance: (() -> Result<String>?)? = null
+        val s = Robolectric.buildService(VlmService::class.java).create().get()
+        VlmService.standIn = { d, part ->
+            val who = if (d.getString(VlmService.K_USER) == "go") "chat" else "enhance"
+            began += who
+            when {
+                who == "chat" && began.count { it == who } == 1 -> { repeat(200) { if (part("其所")) Thread.sleep(2) }; "其所" }
+                who == "enhance" && began.count { it == who } == 1 -> {
+                    inside.countDown()
+                    for (i in 1..500) if (ShadowProcess.wasKilled(4312)) break else Thread.sleep(10)
+                    throw IllegalStateException(VisionDescriber.PROCESS_ENDED)
+                }
+                else -> good
+            }
+        }
+        shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, VlmService::class.java), s.onBind(null))
+        PromptModelLog.logcat = {
+            // Between the signs and the end of their process: Enhance's turn has come.
+            if (enhance == null) { enhance = started(); inside.await(10, TimeUnit.SECONDS) }
+            emptyList()
+        }
+        var chat: Result<String>? = null
+        Thread { chat = runCatching { vd.chat(ctx, small, VisionPrompts.Ask("s", "go", 50)) {} } }.start()
+        assertEquals(good, wait { chat }.getOrThrow())
+        assertEquals(good, wait(enhance!!).getOrThrow())
+        assertEquals(2, began.count { it == "enhance" })
+        assertFalse("no mark against the 8B", prefs.all.keys.any { it.startsWith("one_no_step") || it.startsWith("one_step") })
+        assertEquals(PromptSources.Kind.QWEN3_8B, vd.source(app, picture = false)?.kind)
     }
 
     /** ⚠ Asked for, or a damaged file: the words come, and no route is blamed. */

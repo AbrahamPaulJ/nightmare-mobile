@@ -451,7 +451,7 @@ object VisionDescriber : DescribeModel {
     /** ⭐ Enhance is writing: its dialog comes back when a tap on the model popup started it ([com.abrah.nightmare.canvas.EnhanceToggle]). */
     internal val rewriting = kotlinx.coroutines.flow.MutableStateFlow(false)
 
-    /** ⭐ What the window says in place of its own line while the model tries again with less, or runs on the CPU because of it ([nextRoute]); null = nothing. */
+    /** ⭐ What the window says in place of its own line while the model tries again, or runs on the CPU because of it ([nextRoute]); null = nothing. */
     internal val again = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
 
     private val asks = Asks()
@@ -555,6 +555,7 @@ object VisionDescriber : DescribeModel {
     private fun end() = synchronized(answering) {
         val ctx = appContext ?: return@synchronized
         ending = processes(ctx).filter { it > 0 && it != android.os.Process.myPid() }.toSet()
+        if (ending.isNotEmpty()) ends.incrementAndGet()
         ending.forEach { Log.i(TAG, "ending the vision process $it"); android.os.Process.killProcess(it) }
     }
 
@@ -658,6 +659,12 @@ object VisionDescriber : DescribeModel {
         if (processes(ctx).isEmpty()) VlmEngine.update(ctx) { asks.isCancelled(n) }
     }
 
+    /** ⭐ How often the app itself ended the `:vlm` process ([end], [endProcess]): a question cut off by that has not failed ([VlmEnded.ours]). */
+    private val ends = java.util.concurrent.atomic.AtomicInteger()
+
+    /** The questions sent to the process now: the Chat's and a window's can both be. */
+    private val sent = java.util.concurrent.atomic.AtomicInteger()
+
     /** ⚠ A process [end] killed a moment ago would take the next question down with it. */
     private fun waitForEnding(ctx: Context) {
         val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(endMs)
@@ -712,6 +719,7 @@ object VisionDescriber : DescribeModel {
         val fileOk = modelOverride?.let { File(it).isFile } ?: source.whole()
         val pinned = devicesOverride != null
         var askedAgain = false
+        var cutOff = false
         /** The sessions a load was refused down to, and whether the encoder alone went to the CPU: these two are kept as they always were. */
         var refusedTo: String? = null
         var readOnCpu = false
@@ -734,8 +742,16 @@ object VisionDescriber : DescribeModel {
             if (asks.isCancelled(n)) throw java.util.concurrent.CancellationException("cancelled")
             try { freeMemoryFor(ctx, room, chat = n < 0) } catch (b: Busy) { throw log.onto(b) }
         }
+        fun say(r: Route) {
+            if (asks.shows(n)) again.value = when {
+                step == STEP_CPU || r.devices == "none" && STEP_CPU in listOf(signsTo, signsStep) -> R.string.prompt_on_cpu
+                r.less && !first.less -> R.string.prompt_again_less
+                r.again || cutOff -> R.string.prompt_again
+                else -> null
+            }
+        }
         try { while (true) {
-            if (asks.shows(n)) again.value = if (step == STEP_CPU || route.devices == "none" && STEP_CPU in listOf(signsTo, signsStep)) R.string.prompt_on_cpu else if (route.less && !first.less) R.string.prompt_again_less else null
+            say(route)
             val since = System.currentTimeMillis()
             vlmPid = 0
             val seen = RepeatedSigns()
@@ -769,9 +785,16 @@ object VisionDescriber : DescribeModel {
                 log.tried(route, picture, System.currentTimeMillis() - since, e, engine)
                 // ⭐⭐ The process ended before this question's turn came (its idle time was up): asked once more, and no word on the route or the
                 // model. ⚠ Loaded anew, so its memory is asked for as for a first question.
-                if (e is VlmEnded && !e.taken && !askedAgain) {
-                    askedAgain = true
-                    Log.w(TAG, "the process ended before it took the question: asked once more")
+                // ⭐⭐ The app ended it for another question ([ends]): the same, each time. ⚠ Only once that one is through, or two questions on
+                // different sessions would end each other's process in turn.
+                if (e is VlmEnded && (e.ours || !e.taken && !askedAgain)) {
+                    if (e.ours) {
+                        cutOff = true
+                        say(route)
+                        while (sent.get() > 0 && !asks.isCancelled(n)) Thread.sleep(50)
+                        waitForEnding(ctx)
+                    } else askedAgain = true
+                    Log.w(TAG, "the process ended " + (if (e.ours) "for another question" else "before it took the question") + ": asked once more")
                     loaded = null
                     roomAgain()
                     continue
@@ -817,6 +840,7 @@ object VisionDescriber : DescribeModel {
                     else -> refusedTo = next.devices
                 }
                 if (e is VlmEnded && !mapOnly) { fellNow = true; step?.let(::keep) }
+                say(next)
                 if (next.visionNpu != route.visionNpu && !signs) npuError = msg
                 // ⚠ The sessions are read once per process ([VlmService]), and a session whose graph failed is not
                 // trusted with the next try: a fresh `:vlm` process either way.
@@ -912,6 +936,7 @@ object VisionDescriber : DescribeModel {
         val gone = CountDownLatch(1)
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                ends.incrementAndGet()
                 runCatching { Messenger(service).send(Message.obtain(null, VlmService.MSG_EXIT)) }
             }
             override fun onServiceDisconnected(name: ComponentName?) { gone.countDown() }
@@ -968,6 +993,7 @@ object VisionDescriber : DescribeModel {
         val raw = try {
             // ⚠ What a dialog shows is screened at every piece: a refused answer is never readable while it is written.
             val soFar = StringBuilder()
+            sent.incrementAndGet()
             call(ctx, n, req, { if (watched) seen.found else null }) { part ->
                 seen.add(part)
                 // ⚠ A think block, if a model still writes one, is never shown ([PromptSources.stripThink]).
@@ -976,6 +1002,7 @@ object VisionDescriber : DescribeModel {
                 onPart(part)
             }
         } finally {
+            sent.decrementAndGet()
             // ⚠ Not over a newer question's words; a given-up one leaves none behind.
             if (asks.shows(n) || n > 0 && asks.isCancelled(n)) live.value = ""
         }
@@ -1086,6 +1113,7 @@ object VisionDescriber : DescribeModel {
         val thread = HandlerThread("vlm-client").apply { start() }
         val done = CountDownLatch(1)
         val since = System.currentTimeMillis()
+        val endsBefore = ends.get()
         var result: String? = null
         var error: String? = null
         // ⭐ Any word from the process: the question was at work in it.
@@ -1148,6 +1176,7 @@ object VisionDescriber : DescribeModel {
         }
         // ⚠ Also for an answer that was whole before the look at it.
         spoilt()?.let { throw IOException("$REPEATED_SIGNS: $it") }
+        if (ends.get() != endsBefore && (error == PROCESS_ENDED || error == VlmService.CLOSED)) throw VlmEnded(null, taken.get(), ours = true)
         error?.let { throw if (it == PROCESS_ENDED) VlmEnded(VlmExit.of(ctx, vlmPid, since), taken.get()) else IOException(it) }
         return result.orEmpty()
     }
