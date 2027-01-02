@@ -1,0 +1,35 @@
+# dit/357: a text encoder on the processor in parts. The engine's own code on an ARM runner, an encoder as it is published and as Q4_0. Weights: for the run only.
+name: dit-te-parts
+on:
+  push:
+    branches: [engine-te-parts]
+    paths: [".github/workflows/dit-te-parts.yml", "backend-patches/dit/357*", "backend-patches/dit/tests/357-te-parts/**"]
+permissions:
+  contents: read
+env:
+  ANIMA: https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files
+jobs:
+  parts:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "te-parts-${{ github.sha }}", restore-keys: "te-parts-" }
+      - name: sd-cli with the engine's patches
+        run: |
+          set -euo pipefail; sudo apt-get install -qq -y ninja-build ccache > /dev/null
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld; cd /tmp/ld
+          git submodule update -q --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp; D=/tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          for p in $(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series" | tr -d '\r'); do
+            case $p in *.ggml.patch) r=$D/ggml;; *.sdcpp.patch) r=$D;; *) continue;; esac; patch -s -p1 -d $r < "$GITHUB_WORKSPACE/$p"; done
+          cmake -S $D -B /tmp/b -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_BUILD_EXAMPLES=ON -DGGML_CCACHE=OFF -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16 > /dev/null
+          cmake --build /tmp/b -j "$(nproc)" --target sd-cli | tail -1; cp "$(find /tmp/b -type f -name sd-cli | head -1)" /tmp/sd-cli
+      - name: Whole and in parts
+        run: |
+          set -euo pipefail; mkdir /tmp/w; cd /tmp/w; g() { curl -sSfL --retry 5 --retry-all-errors -o "$1" "$ANIMA/$2"; }
+          g d.safetensors diffusion_models/anima-turbo-v1.1.safetensors & a=$!; g te.safetensors text_encoders/qwen_3_06b_base.safetensors & b=$!; g v.safetensors vae/qwen_image_vae.safetensors & c=$!; wait $a; wait $b; wait $c
+          /tmp/sd-cli -M convert -m te.safetensors -o te-q4.gguf --type q4_0 > c.txt 2>&1 || { tail c.txt; exit 1; }; ls -la
+          M="--diffusion-model d.safetensors --vae v.safetensors -W 256 -H 256 --steps 1 --cfg-scale 1 -t 4"; r=0
+          for f in te.safetensors te-q4.gguf; do echo "== $f"; python3 $GITHUB_WORKSPACE/backend-patches/dit/tests/357-te-parts/run.py /tmp/sd-cli $f $M || r=1; done; exit $r

@@ -41,7 +41,8 @@
 # 351 (engine only, sd.cpp; needs 350): the same for Anima. The text's own layers stay in the stub and are computed here, once for every prompt.
 # 352 (engine only, sd.cpp; needs 350): a request's LoRAs are named to that program, which lays them beside its layers; 350 refused them. Test: tests/350-gpu-steps.
 # 342 (engine only, sd.cpp, since next22; off unless asked for): GitHub #246, the tiles of a MiniMax-H3 clip compared where they overlap. A piece of the clip whose tiles differ by more than NM_H3_TILE_CHECK levels of 255 is decoded once more, and the better one is kept. The log names the largest difference. The limit is not measured yet: 1000 only measures. Tests: tests/342-tile-check.
-# Numbers: 352 is the LoRA files for the GPU program. 347 to 349 are written but in no list. Next free: 357.
+# 357 (engine only, sd.cpp; off unless NM_TE_PARTS=1): a text encoder on the processor runs part by part and lets each part go, where it was held whole (2.1 GB for the 4B one of Krea 2 and Z-Image files). Needs weights that can be read again (all=disk). Test: tests/357-te-parts.
+# Numbers: 352 is the LoRA files for the GPU program. 347 to 349 are written but in no list. Next free: 358.
 # 354 (ggml, its DSP library and sd.cpp, in no engine yet; off unless NM_SIGMOID_GATE=1): x*sigmoid(g) in one pass: the gate on Krea 2's and Iris' attention, two passes before.
 # 353 (ggml and its DSP library, in no engine yet; off unless NM_NORM_MODULATE=1): a modulation norms its input itself (rms with weights, or mean and variance): one pass over main memory for Krea 2's three, and for the two of Anima, Klein, Z-Image, MOSS and the others that modulate through ggml_modulate.
 # 339 (engine only, sd.cpp, since next22): Krea 2 in parts makes the timestep's two vectors once a step, not in each of its 28 blocks again (260 M weights on the processor; 36 ms before each block's NPU work on the S25, by a profile). Its blocks have no work on the processor then, so 333 applies to them. NM_KREA_TIME_ONCE=0 as before. On the S25, 1024x1024, 8 steps, INT8: steps 75.5 to 69.8 s, two runs each way. Tests: tests/339-krea-time.
@@ -320,3 +321,4 @@ backend-patches/dit/354-sigmoid-gate.sdcpp.patch
 backend-patches/dit/355-hexagon-dw-gelu-erf.ggml.patch
 backend-patches/dit/356-hexagon-mm-check.ggml.patch
 backend-patches/dit/360-dreamlite2.sdcpp.patch
+backend-patches/dit/357-te-parts-cpu.sdcpp.patch

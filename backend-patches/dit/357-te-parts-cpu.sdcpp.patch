@@ -1,0 +1,57 @@
+diff --git a/src/core/ggml_runner.cpp b/src/core/ggml_runner.cpp
+index 54b857c..2e8261c 100644
+--- a/src/core/ggml_runner.cpp
++++ b/src/core/ggml_runner.cpp
+@@ -834,10 +834,11 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+         return std::nullopt;
+     }
+     auto manager         = residency_manager.lock();
+-    const bool segmented = !is_multi_device() && !sd_backend_is_cpu(runtime_backend) &&
++    const bool cpu_parts = nm_parts_on_cpu_ && sd_backend_is_cpu(runtime_backend);  // dit/357: no memory of the processor's own to fit into, so always
++    const bool segmented = !is_multi_device() && (cpu_parts || !sd_backend_is_cpu(runtime_backend)) &&
+                            manager != nullptr && manager->segmented_compute_enabled() &&
+                            plan.valid && plan.has_cuts && plan.segments.size() > 1 &&
+-                           (always_segment_ || !fits(memory_requests(full_measurement.buffers, cache_.pending_bytes(graph)), params));
++                           (always_segment_ || (cpu_parts || !fits(memory_requests(full_measurement.buffers, cache_.pending_bytes(graph)), params)));
+     if (!segmented) {
+         ggml_graph_cut::Segment segment;
+         segment.group_name          = "graph";
+@@ -887,6 +888,9 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+     for (size_t index = 0; index < plan.segments.size(); ++index) {
+         const auto& segment = plan.segments[index];
+         const bool last     = index + 1 == plan.segments.size();
++        if (cpu_parts && segmented && index > 0) {
++            manager->evict_compute_backend_params(weights.params(index - 1));
++        }
+         auto fail_segment   = [&](const char* phase) {
+             LOG_ERROR("%s segment %zu/%zu (%s) failed during %s", get_desc().c_str(),
+                         index + 1, plan.segments.size(), segment.group_name.c_str(), phase);
+diff --git a/src/core/ggml_runner.h b/src/core/ggml_runner.h
+index 4a86c5c..3cc2617 100644
+--- a/src/core/ggml_runner.h
++++ b/src/core/ggml_runner.h
+@@ -163,6 +163,7 @@ protected:
+     bool graph_active_        = false;
+ 
+     size_t max_graph_vram_bytes        = 0;
++    bool nm_parts_on_cpu_              = false;  // nightmare (dit/357): this graph runs part by part on the processor too, each let go after it ran
+     bool graph_cut_layer_split_enabled = false;
+     std::vector<size_t> graph_cut_layer_split_backend_vram_limits_;
+ 
+diff --git a/src/model/te/llm.hpp b/src/model/te/llm.hpp
+index b47515d..9d41ded 100644
+--- a/src/model/te/llm.hpp
++++ b/src/model/te/llm.hpp
+@@ -2338,6 +2338,12 @@ namespace LLM {
+                 LOG_WARN("text encoder in pieces failed, once more in one");
+                 runner_end();
+             }
++            // nightmare (dit/357): NM_TE_PARTS=1: an encoder on the processor whose weights can be read from disk again is never in memory whole.
++            static const bool parts = [] {
++                const char* e = std::getenv("NM_TE_PARTS");
++                return e != nullptr && e[0] == '1';
++            }();
++            nm_parts_on_cpu_ = parts && image_embeds.empty();
+             return restore_trailing_singleton_dims(GGMLRunner::compute(get_graph, n_threads, auto_runner_end),
+                                                    input_ids.dim() + 1);
+         }
