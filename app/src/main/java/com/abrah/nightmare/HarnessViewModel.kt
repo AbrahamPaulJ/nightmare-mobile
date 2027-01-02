@@ -16472,7 +16472,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (spec?.isDit == true && !DitEngine.isInstalled(getApplication())) return false
         // ⭐ An Update of a model that is whole here (MOSS-Image SFT, MiniMax H3): the run goes on with the file it has. The newer one lands
         // under another name, and takes its place only while nothing runs and with the backend let go ([ModelInstaller.whenIdle]).
-        if (spec?.offersUpdate == true && spec.installed(getApplication())) return true
+        // ⭐ …and so does Anima on an older Snapdragon while the GPU's files come: they lie beside the processor's, which nothing touches ([GpuSteps.both]).
+        if ((spec?.offersUpdate == true || GpuSteps.beside(spec)) && spec?.installed(getApplication()) == true) return true
         return runCatching { downloading !in uses() }.getOrDefault(false)
     }
 

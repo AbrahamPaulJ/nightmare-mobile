@@ -2373,4 +2373,11 @@
     <string name="gpu_steps_closed_cpu">Две картинки подряд не удались на GPU этого телефона, поэтому теперь эту модель рисует CPU.</string>
     <string name="gpu_part_offer">Можно рисовать на GPU этого телефона, экспериментально: намного быстрее, если есть только промпт. Скачать: %1$s, займёт на телефоне ещё %2$s</string>
     <string name="gpu_part_card">На %1$s экспериментально. Займёт на телефоне %2$s</string>
+    <string name="gpu_cpu_memory">Для GPU не хватает свободной памяти, поэтому эту картинку рисует CPU. Это дольше.</string>
+    <string name="gpu_cpu_storage">Для GPU не хватает места на телефоне, поэтому эту картинку рисует CPU. Это дольше.</string>
+    <string name="gpu_cpu_slow">GPU не ответил вовремя, поэтому эту картинку рисует CPU. Это дольше.</string>
+    <string name="gpu_cpu_failed">GPU не закончил эту картинку, поэтому её рисует CPU. Это дольше.</string>
+    <string name="gpu_cpu_test">Проверка GPU не завершилась, поэтому эту картинку рисует CPU. Позже GPU будет проверен снова.</string>
+    <string name="gpu_cpu_size">Этот размер дважды не удался на GPU, поэтому его рисует CPU. Это дольше.</string>
+    <string name="gpu_cpu_lora">В промпте есть LoRA, поэтому эту картинку рисует CPU. Это дольше.</string>
 </resources>

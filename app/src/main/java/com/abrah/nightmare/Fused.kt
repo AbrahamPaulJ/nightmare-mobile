@@ -1458,7 +1458,16 @@ class SdSampler(
     /** ⭐ Anima from words alone on an older Snapdragon ([GpuSteps.draws]). ⚠ Whatever else a node asks for, the processor does as before: nothing is locked there. */
     private fun onProgram(node: Node, key: ContextKey, pictures: Int): Boolean =
         family == Family.ANIMA_DIT && !inpaint && pictures == 0 && key.snapRef == 0 && !key.control && key.nets == 0 && !detailWanted(node) &&
-            LoraSpec.parse(effectiveParams(node)[LORAS]).isEmpty() && GpuSteps.draws(ModelCatalog.byId(key.model))
+            LoraSpec.parse(effectiveParams(node)[LORAS]).isEmpty() && GpuSteps.draws(ModelCatalog.byId(key.model)) && !GpuSteps.skips(askedSize(node))
+
+    /** ⭐ The size a node asks for, for [GpuSteps.skips]. */
+    private fun askedSize(node: Node): String = effectiveParams(node).let { "${it["width"]}x${it["height"]}" }
+
+    /** ⭐ An older Snapdragon's processor takes this picture from here on, and [why] is said. */
+    private suspend fun toProcessor(ctx: NodeCtx, node: Node, why: Int) {
+        ctx.note(ctx.text(why, "the CPU draws this picture"))
+        if (ctx.switchKey?.invoke(contextKey(node).copy(gpuSteps = false)) != true) throw IllegalStateException(ctx.text(why, "the CPU draws this picture"))
+    }
 
     /** ⭐ A MOSS render that reads a picture, on a phone whose MOSS takes HexAnima's text to image route ([ContextKey.ownEngine]). */
     internal fun offHexAnima(node: Node, spec: ModelSpec?): Boolean =
@@ -1557,6 +1566,8 @@ class SdSampler(
             R.string.run_dit_all_cpu -> ctx.note(ctx.text(R.string.run_dit_all_cpu,
                 "This phone runs %1\$s on its CPU: its NPU cannot run this model and the GPU route does not take it. Each step can take minutes, a large picture over an hour (a tester's 18 steps at 1024x1024 took 96 min). A smaller canvas or fewer steps finish sooner.",
                 spec.label))
+            null -> {}
+            else -> cpuWords(node, spec, DeviceProbe.caps())?.let { ctx.note(ctx.text(it, "the CPU draws this picture")) }
         } }
         // ⭐⭐ The picture under the fix, remembered without the fix's own params ([com.abrah.nightmare.detail.Detailer.PARAMS]): Fix faces
         // switched on, or a new Fix strength or Fix seed, redraws the faces on the picture already made (Saved #7072,
@@ -1580,7 +1591,10 @@ class SdSampler(
     internal fun cpuWords(node: Node, spec: ModelSpec, caps: DeviceProbe.Caps): Int? = when {
         !ditAllOnCpu(spec, caps, offHexAnima(node, spec)) -> null
         // ⭐ The GPU's own program has it, this time ([GpuSteps.begin]).
-        GpuSteps.beside(spec, caps) && BackendProcess.launchedGpuSteps -> null
+        GpuSteps.besideNow && spec.id in GpuSteps.IDS -> null
+        // ⭐ …or could have had it: why not, in place of words that say the GPU does not take this model.
+        GpuSteps.beside(spec, caps) && contextKey(node).gpuSteps && GpuSteps.reason != null -> GpuSteps.reason
+        GpuSteps.beside(spec, caps) && GpuSteps.made(spec) && GpuSteps.skips(askedSize(node)) -> R.string.gpu_cpu_size
         // ⚠ One step at 512x512 on its card already: the words are of an NPU, a GPU and minutes a step of another model.
         spec.anyPhone && DitGpu.offSnapdragon(caps) -> null
         offHexAnima(node, spec) -> R.string.run_moss_off_npu
@@ -1805,9 +1819,7 @@ class SdSampler(
         }
         val p = withPromptLoras(ctx, node, effectiveParams(node), pos.tags)
         // ⚠ A LoRA that stands in the prompt is not in the node, so the launch key could not know: the processor takes this one.
-        if (BackendProcess.launchedGpuSteps && LoraSpec.parse(p[LORAS]).isNotEmpty() && ModelCatalog.byId(p["model"].orEmpty()).let { !GpuSteps.wants(it) && GpuSteps.beside(it) }) {
-            if (ctx.switchKey?.invoke(contextKey(node).copy(gpuSteps = false)) != true) throw IllegalStateException("the backend did not start again for the prompt's LoRA")
-        }
+        if (GpuSteps.besideNow && LoraSpec.parse(p[LORAS]).isNotEmpty()) toProcessor(ctx, node, R.string.gpu_cpu_lora)
         // ⚠ Here and not in [run]: a speed-up LoRA may stand in the prompt as a tag.
         fewMossSteps(p)?.let { own ->
             // ⭐ On the 8 Gen 1 route N steps are the first N of the LoRA author's own codes, each trained as an end: not a warning (GitHub #222).
@@ -2949,9 +2961,11 @@ class SdSampler(
         val w = canvas.width
         val h = canvas.height
         // ⭐ The GPU's program loads the model again for each picture: short of this it stops itself half way ([GpuSteps.MIN_FREE_RAM]).
-        ModelCatalog.byId(p["model"].orEmpty())?.takeIf { BackendProcess.launchedGpuSteps && BackendProcess.isRunning && (GpuSteps.wants(it) || GpuSteps.beside(it)) }?.let { m ->
+        ModelCatalog.byId(p["model"].orEmpty())?.takeIf { BackendProcess.launchedGpuSteps && GpuSteps.up() && it.id in GpuSteps.IDS }?.let { m ->
             val free = ErrorReport.availableRamBytes()
-            if (free in 1 until GpuSteps.MIN_FREE_RAM) throw IllegalStateException(
+            if (free !in 1 until GpuSteps.MIN_FREE_RAM) return@let
+            if (GpuSteps.besideNow) toProcessor(ctx, node, R.string.gpu_cpu_memory)
+            else throw IllegalStateException(
                 ctx.text(R.string.gpu_steps_memory, "%1\$s needs %2\$s GB of free memory on this phone and %3\$s GB is free. Close other apps or restart the phone, then try again",
                     m.label, BackendProcess.freeGb(GpuSteps.MIN_FREE_RAM), BackendProcess.freeGb(free))
             )
@@ -3133,7 +3147,7 @@ class SdSampler(
         // ⭐ On the GPU's own program a failure is this request's alone: counted here and nowhere else ([GpuSteps.failed]).
         val onGpu = BackendProcess.launchedGpuSteps
         val before = if (onGpu) GpuSteps.line(BackendProcess.newestLaunch()) else null
-        val r = ctx.host.generate(
+        suspend fun draw() = ctx.host.generate(
             prompt = if (matte) Matte.INSTRUCTION else text,
             negative = if (matte) "" else prompt.negative,
             steps = p["steps"]?.toIntOrNull() ?: 4,
@@ -3151,13 +3165,20 @@ class SdSampler(
             scheduler = scheduler,
             control = steered,
         )
-        if (onGpu) when (r) {
+        var drawn = draw()
+        // ⭐ An older Snapdragon: whatever went wrong on the GPU, the processor draws this one, in the same Run. ⚠ A Cancel is none of it.
+        if (GpuSteps.besideNow && drawn is Ops.Result.Err) {
+            kotlinx.coroutines.yield()
+            toProcessor(ctx, node, ctx.android?.let { GpuSteps.fell(it, BackendProcess.newestLaunch(), rw * rh, before, askedSize(node)) } ?: R.string.gpu_cpu_failed)
+            drawn = draw()
+        } else if (onGpu) when (drawn) {
             is Ops.Result.Ok -> GpuSteps.worked()
             is Ops.Result.Err -> {
                 kotlinx.coroutines.yield()  // ⚠ A Cancel ends here: it is no failure, also when the program had to be ended
                 ctx.android?.let { GpuSteps.failed(it, BackendProcess.newestLaunch(), rw * rh, before) }?.let { throw IllegalStateException(it) }
             }
         }
+        val r = drawn
         val out = when (r) {
             is Ops.Result.Ok -> r.value.also { finishedEarly(ctx, it) }
             is Ops.Result.Err -> throw OpFailure("generate", r.code, r.body) { tooLargeHere(ctx, p["model"].orEmpty(), rw, rh) }
@@ -3243,7 +3264,7 @@ class SdSampler(
         val big = UpscaleNode.upscaleTo(ctx, node.id, img, upscaler, 2, quick = true)
         val native = spec.native
         val square = ContextKey(ModelCatalog.backendTypeOf(spec.id), spec.id, native.width, native.height)
-        if (backendContextKey(node) != square && ctx.switchKey?.invoke(square) != true) {
+        if ((backendContextKey(node) != square || GpuSteps.besideNow) && ctx.switchKey?.invoke(square) != true) {
             ctx.dontCache(); ctx.note(ctx.text(R.string.run_hires_no_square, "Hires fix skipped: could not load the model at %1\$dx%2\$d for it", native.width, native.height))
             return img
         }

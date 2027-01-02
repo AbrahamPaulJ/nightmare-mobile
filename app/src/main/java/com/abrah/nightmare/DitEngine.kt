@@ -398,7 +398,13 @@ object DitEngine {
      * a chip the app does not know, whose DiT is not sent to the GPU, got an engine that dies at its first product.
      * ⚠ Never where [GpuSteps] is asked: the GPU engines lack its patches, and their own route is the processor there ([DitGpu.offSnapdragon]).
      */
-    private val gpu: Boolean get() = !GpuSteps.here() && (DitGpu.wanted() || !CpuFeatures.hasI8mm)
+    internal val gpu: Boolean get() = !GpuSteps.here() && (DitGpu.wanted() || !CpuFeatures.hasI8mm)
+
+    /**
+     * ⚠ Whether [GPU_URL] and [GPU_V82_URL] hold dit/350 and 351: an older Snapdragon runs one of them, and without the two it computes a picture from a
+     * file that has no weights ([GpuSteps.older]). True in the change that pins two that do, never before.
+     */
+    internal const val GPU_KNOWS_STEPS = false
 
     /** ⭐ …and of the GPU's two, the ARMv8.2 build on cores without i8mm. Every phone with an NPU engine has them. */
     private val v82: Boolean get() = !CpuFeatures.hasI8mm

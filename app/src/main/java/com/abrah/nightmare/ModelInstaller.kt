@@ -141,7 +141,9 @@ object ModelInstaller {
         val wanted = { f: RemoteFile -> missingNow == null || f.name in missingNow }
         // ⭐ …and an archive's own size, with its extras: the runtime ran a whole bar of its own to the end before the model's began.
         val archives = if (spec.active.isEmpty()) build.bytes + build.extras.sumOf { it.second } else 0L
-        val packageTotal = runtimeBytes + engineBytes + archives + fetchList.sumOf { if (fetchList.sharesDownload(it)) 0L else maxOf(it.bytes, it.sourceBytes) }
+        // ⚠ Asked once, before anything is made: a file that is in place later still brought its download.
+        val sharers = fetchList.filter { fetchList.sharesDownload(it, modelDir) }.toMutableSet()
+        val packageTotal = runtimeBytes + engineBytes + archives + fetchList.sumOf { if (it in sharers) 0L else maxOf(it.bytes, it.sourceBytes) }
         if (runtimeBytes > 0) {
             BackendProcess.prepareRuntime(context, isCancelled) { p ->
                 onProgress(Progress(p.phase, p.done.coerceAtMost(runtimeBytes), packageTotal.coerceAtLeast(runtimeBytes)))
@@ -158,14 +160,14 @@ object ModelInstaller {
         if (GpuSteps.wants(spec)) GpuSteps.prepare(context, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled)
         // ⭐ An older Snapdragon's model is not held up by it: the processor draws everything ([GpuSteps.begin]). Asked for alone, its failure is the answer.
         var gpuPart = GpuSteps.part(spec, fetchList)?.takeIf(wanted)
+        // ⚠ Out of the list, not only passed over: the processor's file then brings the download, and the bar counts it there.
+        fun dropGpuPart() { gpuPart?.let { fetchList = fetchList - it }; sharers.clear(); gpuPart = null }
         if (gpuPart != null) try {
             GpuSteps.prepare(context, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled)
         } catch (e: IOException) {
             if (e is Cancelled || update) throw e
             Log.w(TAG, "${spec.id} without the GPU's file: ${e.message}")
-            // ⚠ Out of the list, not only passed over: the processor's file then brings the download, and the bar counts it there.
-            fetchList = fetchList - gpuPart
-            gpuPart = null
+            dropGpuPart()
         }
 
         // ⭐⭐ A plain-file package (the DiT families): each file fetched into
@@ -175,18 +177,20 @@ object ModelInstaller {
         // A file already present at its full size is skipped by [fetch], which
         // is what lets an interrupted 7 GB install pick up where it stopped.
         if (spec.active.isNotEmpty()) {
-            val need = fetchList.filter(wanted).let { l -> l.sumOf { f ->
+            fun room() = fetchList.filter(wanted).sumOf { f ->
                 val out = File(modelDir, f.name)
                 when {
                     // ⚠ downloads-3: what a `.part` or `.mt` already holds is not asked for again.
                     f.convert == null -> toFetch(f, out)
                     out.isFile && out.length() == f.bytes -> 0L
                     // ⚠ A conversion holds its source and its output at once.
-                    l.sharesDownload(f) -> f.madeBytes
+                    f in sharers -> f.madeBytes
                     else -> f.sourceBytes - partialBytes(sourceOf(File(modelDir, f.source))).coerceAtMost(f.sourceBytes) + f.madeBytes
                 }
-            } }
-            requireFreeSpace(modelDir, need)
+            }
+            // ⭐ Room for the processor's files alone: those, and the card offers the GPU's when there is more.
+            if (gpuPart != null && !update && freeBytes(modelDir) < room()) { Log.w(TAG, "${spec.id} without the GPU's file: no room for both"); dropGpuPart() }
+            requireFreeSpace(modelDir, room())
             // ⭐⭐ ONE bar for the whole package, not one per file. Per file, it
             // ran to 100% on the 3.9 GB DiT and dropped to 0% for the next one
             // — which reads as "it started over" (reported 2026-09-19).
@@ -198,7 +202,7 @@ object ModelInstaller {
                 val out = File(modelDir, f.name)
                 val convert = f.convert
                 // ⭐ The second file of one download: the bar stays where that ended.
-                val shares = fetchList.sharesDownload(f)
+                val shares = f in sharers
                 val at = { done: Long -> if (shares) before else before + done }
                 if (!wanted(f)) {
                     Log.i(TAG, "kept ${f.name} (${out.length()} bytes): the spec accepts it as it is")

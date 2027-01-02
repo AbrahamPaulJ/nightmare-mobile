@@ -38,9 +38,9 @@ data class RemoteFile(
     val source: String = name,
 )
 
-/** ⭐ What [f] of this list adds to a download: nothing where an earlier one brought its [RemoteFile.source]. */
-internal fun List<RemoteFile>.sharesDownload(f: RemoteFile): Boolean =
-    f.convert != null && takeWhile { it !== f }.any { it.convert != null && it.source == f.source }
+/** ⭐ Whether an earlier file of this list brings [f]'s [RemoteFile.source]. ⚠ Not one that is in [dir] already: that brings nothing. */
+internal fun List<RemoteFile>.sharesDownload(f: RemoteFile, dir: java.io.File): Boolean =
+    f.convert != null && takeWhile { it !== f }.any { it.convert != null && it.source == f.source && java.io.File(dir, it.name).length() != it.bytes }
 
 /**
  * ⭐ Turns a downloaded source file into the file the backend loads ([RemoteFile.convert]).
@@ -1442,7 +1442,7 @@ data class ModelSpec(
                 val out = File(own, f.name)
                 // ⚠ A converted file's `.part` is the conversion's: what is downloaded is its source, larger than the file it becomes.
                 if (f.convert == null) ModelInstaller.toFetch(f, out)
-                else if (out.isFile && out.length() == f.bytes || list.sharesDownload(f)) 0L
+                else if (out.isFile && out.length() == f.bytes || list.sharesDownload(f, own)) 0L
                 else (f.sourceBytes - ModelInstaller.partialBytes(ModelInstaller.sourceOf(File(own, f.source)))).coerceAtLeast(0L)
             }
         } else build?.let { (it.bytes - ModelInstaller.partialBytes(archiveOf(context, it))).coerceAtLeast(0L) } ?: 0L
@@ -1603,10 +1603,10 @@ data class ModelSpec(
     fun loadedBytes(context: Context): Long {
         if (GpuSteps.wants(this)) return GpuSteps.loadedBytes(this)
         val d = dir(context)
-        // ⭐ Where both ways lie in one folder, a launch takes one of them.
-        val two = GpuSteps.beside(this) && GpuSteps.made(d)
-        if (two && BackendProcess.launchedGpuSteps) return GpuSteps.loadedBytes(this)
-        val own = bytesOnDisk(context) - (if (two) GpuSteps.besideOnDisk(d) else 0L)
+        // ⭐ Where both ways lie in one folder, a launch takes one of them. ⚠ Whether the GPU's is used or not: refused, or with a pick under "Runs on", its files stay.
+        val two = id in GpuSteps.IDS && File(d, CustomModels.DIT_GGUF).isFile
+        if (two && GpuSteps.besideNow && BackendProcess.launchedKey?.model == id) return GpuSteps.loadedBytes(this)
+        val own = bytesOnDisk(context) - (if (two) GpuSteps.besideOnDisk(d) + ModelInstaller.sourceOf(File(d, CustomModels.DIT_GGUF)).length() else 0L)
         // ⚠⚠ …and a part the DONOR lends ([partsFrom], the same [borrows] rule [missingIn] and
         // [toFetch] use): MOSS Base beside SFT reads SFT's 5.38 GB `llm.gguf`, and counting only
         // its own folder told the residency gate ~4.4 GB for a ~10 GB load (Wan Fun's umT5 alike).

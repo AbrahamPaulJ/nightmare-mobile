@@ -878,7 +878,7 @@ object BackendProcess {
     /** ⭐ The newest launch draws with the GPU's own program ([GpuSteps]). */
     @Volatile
     var launchedGpuSteps: Boolean = false
-        private set
+        internal set
 
     /** ⭐ How many launches this app has tried: [launchedHexAnima] outlives a [stop], so "since then" is asked of this. */
     @Volatile
@@ -1080,7 +1080,7 @@ object BackendProcess {
     }.getOrDefault(0L)
 
     /** ⚠ The DiT file's size in [spec]'s folder (`dit.safetensors` / `dit.gguf`), or 0. */
-    private fun ditBytesOf(context: Context, spec: ModelSpec?): Long = runCatching {
+    internal fun ditBytesOf(context: Context, spec: ModelSpec?): Long = runCatching {
         val dits = spec?.dir(context)?.listFiles().orEmpty().filter { it.isFile && it.name.startsWith("dit.") }
         // ⚠ An older Snapdragon has the GPU's stub beside the processor's file: its length is of numbers that are not there.
         (if (dits.size > 1) dits.filterNot { GpuSteps.isStub(it) } else dits).maxOfOrNull { it.length() } ?: 0L

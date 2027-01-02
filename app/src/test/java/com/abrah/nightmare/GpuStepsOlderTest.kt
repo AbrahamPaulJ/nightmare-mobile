@@ -38,7 +38,8 @@ class GpuStepsOlderTest {
         GpuSteps.play = false; GpuSteps.ready = true; GpuSteps.forced = false; GpuSteps.stand = null
         GpuSteps.load(ctx); GpuSteps.forced = false
         GpuSteps.verdictForTest(GpuSteps.Verdict.UNKNOWN); GpuSteps.freshForTest(); GpuSteps.stubBytes = LEN
-        DitGpu.openClForTest = true; CpuFeatures.i8mmForTest = true
+        // ⚠ As an 888: cores without i8mm, so the OpenCL engine of the ARMv8.2 kind.
+        DitGpu.openClForTest = true; CpuFeatures.i8mmForTest = false; CpuFeatures.v82ForTest = true; GpuSteps.engineKnows = true
         DeviceProbe.measuredForTest(old)
         server = ServerSocket(0, 16, java.net.InetAddress.getLoopbackAddress())
         Thread {
@@ -52,11 +53,13 @@ class GpuStepsOlderTest {
     }
 
     @After fun off() {
-        server.close()
+        server.close(); File(BackendProcess.lorasDir(ctx), "nobody.safetensors").delete()
         ModelCatalog.root(ctx).deleteRecursively(); BackendProcess.runtimeDir(ctx).deleteRecursively()
-        GpuSteps.ready = GpuSteps.ON; GpuSteps.stand = null; GpuSteps.stubBytes = GpuSteps.Stub.BYTES; GpuSteps.freshForTest()
+        GpuSteps.ready = GpuSteps.ON; GpuSteps.forced = false; GpuSteps.stand = null; GpuSteps.stubBytes = GpuSteps.Stub.BYTES; GpuSteps.freshForTest()
         GpuSteps.verdictForTest(GpuSteps.Verdict.UNKNOWN); DitRoute.setForTest(emptyMap())
-        DitGpu.openClForTest = null; CpuFeatures.i8mmForTest = null; DeviceProbe.measuredForTest(null); ErrorReport.availableForTest = null
+        GpuSteps.engineKnows = DitEngine.GPU_KNOWS_STEPS; GpuSteps.clock = { android.os.SystemClock.elapsedRealtime() }; GpuSteps.up = { BackendProcess.isRunning }
+        BackendProcess.launchedGpuSteps = false; GpuSteps.takeClosed(); GpuSteps.worked(); synchronized(BackendProcess.output) { BackendProcess.output.clear() }
+        DitGpu.openClForTest = null; CpuFeatures.i8mmForTest = null; CpuFeatures.v82ForTest = null; DeviceProbe.measuredForTest(null); ErrorReport.availableForTest = null
         org.robolectric.shadows.ShadowStatFs.reset()
     }
 
@@ -87,6 +90,17 @@ class GpuStepsOlderTest {
         DitGpu.openClForTest = true
         GpuSteps.play = true
         assertFalse("the licence", GpuSteps.beside(turbo, old))
+    }
+
+    /** ⚠ The engine of before knows nothing of the program: with the GPU's file as its only weights it would compute a picture from zeros. */
+    @Test fun `only with an engine that knows the program`() {
+        assertTrue("an 888 runs the OpenCL engine", DitEngine.gpu && "-v82" in DitEngine.URL)
+        assertEquals("the pinned one has dit/350 and 351", DitEngine.GPU_KNOWS_STEPS, "next21" !in DitEngine.URL)
+        GpuSteps.engineKnows = false
+        assertFalse(GpuSteps.older(old))
+        assertFalse(GpuSteps.beside(turbo, old))
+        oldCopy(); gpuPart()
+        assertFalse(key().gpuSteps)
     }
 
     @Test fun `every other model of the phone, and Anima on every other one, is what it was`() {
@@ -164,9 +178,19 @@ class GpuStepsOlderTest {
         assertTrue(from.toString(), ModelSpec.DIT_WEIGHTS in from && "llm.gguf" in from && CustomModels.DIT_GGUF !in from)
         var tries = 0
         GpuSteps.stand = GpuSteps.Stand({ _, _, _, _ -> 0L }, prepare = { tries++; throw IOException("the GPU's test") })
+        var now = 1_000L
+        GpuSteps.clock = { now }
+        ErrorReport.availableForTest = 4_000_000_000L
         assertNull(begin(4_000_000_000L))
+        assertEquals(R.string.gpu_cpu_test, GpuSteps.reason)
         assertNull(begin(4_000_000_000L))
         assertEquals("its test is not run before every picture", 1, tries)
+        assertEquals("still said", R.string.gpu_cpu_test, GpuSteps.reason)
+        assertFalse(GpuSteps.stale(asked = true, onProgram = false))
+        now += 11 * 60_000L
+        assertTrue("later it is asked again", GpuSteps.stale(asked = true, onProgram = false))
+        assertNull(begin(4_000_000_000L))
+        assertEquals(2, tries)
         GpuSteps.freshForTest()
         GpuSteps.stand = GpuSteps.Stand({ _, _, _, _ -> 0L }, check = { throw ModelInstaller.Cancelled() })
         assertTrue("a Cancel is no failure", runCatching { begin(4_000_000_000L) }.exceptionOrNull() is ModelInstaller.Cancelled)
@@ -176,15 +200,17 @@ class GpuStepsOlderTest {
 
     @Test fun `short of memory the processor draws, and the GPU again when there is some`() {
         val m = GpuSteps.MIN_FREE_RAM
-        assertTrue("it fell while the engine is up", GpuSteps.stale(true, onProgram = true, wasShort = false, free = m - 1))
-        assertFalse(GpuSteps.stale(true, onProgram = true, wasShort = false, free = m))
-        assertTrue("it is back", GpuSteps.stale(true, onProgram = false, wasShort = true, free = m))
-        assertFalse("another reason than memory", GpuSteps.stale(true, onProgram = false, wasShort = false, free = m))
-        assertFalse(GpuSteps.stale(true, onProgram = false, wasShort = true, free = m - 1))
-        assertFalse("a picture for the processor", GpuSteps.stale(false, onProgram = false, wasShort = true, free = m))
-        assertFalse("nobody knows", GpuSteps.stale(true, onProgram = true, wasShort = false, free = 0L))
+        assertTrue("it fell while the engine is up", GpuSteps.stale(true, onProgram = true, again = false, free = m - 1))
+        assertFalse(GpuSteps.stale(true, onProgram = true, again = false, free = m))
+        assertTrue("it is back", GpuSteps.stale(true, onProgram = false, again = true, free = m))
+        assertFalse("another reason than memory", GpuSteps.stale(true, onProgram = false, again = false, free = m))
+        assertFalse(GpuSteps.stale(true, onProgram = false, again = true, free = m - 1))
+        assertFalse("a picture for the processor", GpuSteps.stale(false, onProgram = false, again = true, free = m))
+        assertFalse("nobody knows", GpuSteps.stale(true, onProgram = true, again = false, free = 0L))
         oldCopy(); gpuPart()
         GpuSteps.stand = GpuSteps.Stand({ _, _, _, _ -> 0L })
+        assertNull("short all the while", begin(m - 1))
+        assertEquals(R.string.gpu_cpu_memory, GpuSteps.reason)
         assertTrue("the engine of before gives its memory back in some seconds", begin(m - 1, m - 1, m + 1) != null)
     }
 
@@ -197,6 +223,109 @@ class GpuStepsOlderTest {
         assertEquals(R.string.gpu_steps_wrong_cpu, GpuSteps.whyNot(GpuSteps.Verdict.WRONG))
         assertFalse(GpuSteps.refused(turbo, old))
         assertTrue(turbo.installed(ctx))
+    }
+
+    @Test fun `numbers that come out wrong, and the file's making, leave the processor's model whole`() {
+        oldCopy(); gpuPart()
+        GpuSteps.dropOld(dir)
+        assertTrue("made beside it", File(dir, CustomModels.DIT_GGUF).isFile)
+        GpuSteps.reject(ctx, turbo, dir)
+        assertEquals("only the GPU's files go", turbo.files.map { it.name }.toSet(), dir.list()!!.toSet())
+        assertTrue(turbo.installed(ctx))
+        gpuPart()
+        GpuSteps.forced = true
+        GpuSteps.dropOld(dir)
+        assertFalse("elsewhere nothing reads it", File(dir, CustomModels.DIT_GGUF).exists())
+        GpuSteps.reject(ctx, turbo, dir)
+        assertFalse("elsewhere nothing could use the rest", File(dir, ModelSpec.DIT_WEIGHTS).exists())
+    }
+
+    /** ⚠ Refused, or with a pick under "Runs on", the GPU's files stay: counted in, the engine was let go after every picture. */
+    @Test fun `only the way in use counts as memory`() {
+        oldCopy()
+        val cpu = turbo.loadedBytes(ctx)
+        gpuPart()
+        assertEquals(cpu, turbo.loadedBytes(ctx))
+        GpuSteps.verdictForTest(GpuSteps.Verdict.STOPPED)
+        assertEquals("refused", cpu, turbo.loadedBytes(ctx))
+        GpuSteps.verdictForTest(GpuSteps.Verdict.UNKNOWN); DitRoute.setForTest(mapOf(turbo.id to RunOn.CPU))
+        assertEquals("the person's pick", cpu, turbo.loadedBytes(ctx))
+        sparse(ModelInstaller.sourceOf(File(dir, CustomModels.DIT_GGUF)), 3_000_000_000L)
+        assertEquals("a stopped second download", cpu, turbo.loadedBytes(ctx))
+        assertEquals("the plan of a start sees the processor's file", File(dir, CustomModels.DIT_GGUF).length(), BackendProcess.ditBytesOf(ctx, turbo))
+    }
+
+    // ---- a whole Run ----
+
+    private val starts = ArrayList<ContextKey>()
+    private var launched: ContextKey? = null
+    private val notes = ArrayList<String>()
+    /** A Run as the app makes it. ⚠ A start for another key alone, as [HarnessOps.ensureBackend]. [fails]: what the program does to each picture. */
+    private fun run(side: Int, prompt: String = "a castle", fails: (() -> Ops.Result.Err?) = { null }): Pair<String?, Int> {
+        var onGpu = 0
+        val whole = WholeRenderHost()
+        val host = object : OpHost by whole {
+            override suspend fun generate(
+                prompt: String, negative: String, steps: Int, cfg: Double, seed: Int, width: Int, height: Int, imagePng: ByteArray?, denoise: Double,
+                maskPng: ByteArray?, referencePngs: List<ByteArray>, loras: List<Pair<String, Double>>, onProgress: (Ops.Progress) -> Unit, scheduler: String?, control: DepthControl?,
+            ): Ops.Result<Ops.Decoded> {
+                if (BackendProcess.launchedGpuSteps) { onGpu++; fails()?.let { return it } }
+                return whole.generate(prompt, negative, steps, cfg, seed, width, height, imagePng, denoise, maskPng, referencePngs, loras, onProgress, scheduler, control)
+            }
+        }
+        val type = SdSampler.typeFor(turbo.family, inpaint = false)
+        val g = Graph(listOf(
+            Node("prompt", "core.prompt", mapOf("prompt" to prompt, "negative" to "")),
+            Node("s", type, mapOf("model" to turbo.id, "width" to "$side", "height" to "$side", "seed" to "${++seed}", "steps" to "4"), mapOf("prompt" to Source("prompt", "prompt"))),
+        ))
+        val start = { k: ContextKey -> if (k != launched) { starts += k; launched = k; BackendProcess.launchedGpuSteps = k.gpuSteps }; true }
+        val ex = Executor(host, android = ctx, loadedKey = { launched }, switchKey = { k -> start(k) })
+        return kotlinx.coroutines.runBlocking { ex.run(g, onLog = { _, l -> notes += l }) }.error to onGpu
+    }
+    private var seed = 0
+    private fun said(res: Int) = notes.count { ctx.getString(res) in it }
+    private fun engineSays(why: String) = Ops.Result.Err(500, "no").also { synchronized(BackendProcess.output) { BackendProcess.output.clear(); listOf("Req Rcvd", "[ERROR] gpu steps: $why; its log: /x").forEach { l -> BackendProcess.output.addFirst(l) } } }
+
+    @Test fun `a picture that fails on the GPU is drawn by the processor in the same Run, and twice means that size stays there`() {
+        oldCopy(); gpuPart()
+        ErrorReport.availableForTest = 4_000_000_000L
+        val memory = { engineSays("a step failed, the program ended without a word") }
+        for (n in 1..2) {
+            launched = null
+            assertEquals("Run $n", null to 1, run(1024, fails = memory))
+            assertFalse("the processor is up", BackendProcess.launchedGpuSteps)
+            assertEquals("said once a Run", n, said(R.string.gpu_cpu_memory))
+        }
+        assertEquals("the third asks the GPU no more", null to 0, run(1024, fails = memory))
+        assertEquals(1, said(R.string.gpu_cpu_size))
+        assertEquals("another size does", null to 1, run(512))
+        assertTrue(BackendProcess.launchedGpuSteps)
+        assertEquals("an engine that is gone, with no word of the program", null to 1, run(512, fails = { Ops.Result.Err(0, "gone") }))
+        assertEquals(1, said(R.string.gpu_cpu_failed))
+    }
+
+    @Test fun `memory that falls after the start, and a LoRA in the prompt, go to the processor`() {
+        oldCopy(); gpuPart()
+        GpuSteps.up = { true }
+        ErrorReport.availableForTest = GpuSteps.MIN_FREE_RAM - 1
+        assertEquals(null to 0, run(512))
+        assertEquals(1, said(R.string.gpu_cpu_memory))
+        assertEquals(listOf(true, false), starts.map { it.gpuSteps })
+        ErrorReport.availableForTest = 4_000_000_000L
+        starts.clear()
+        File(BackendProcess.lorasDir(ctx).apply { mkdirs() }, "nobody.safetensors").writeBytes(ByteArray(64))
+        assertEquals(null to 0, run(512, prompt = "a castle <lora:nobody:0.8>"))
+        assertEquals(listOf(true, false), starts.map { it.gpuSteps })
+        assertEquals(1, said(R.string.gpu_cpu_lora))
+    }
+
+    @Test fun `a Run goes on beside the second download`() {
+        oldCopy()
+        val vm = HarnessViewModel(ctx as android.app.Application)
+        sparse(File(DitEngine.dir(ctx), DitEngine.FILE), DitEngine.FILE_BYTES); File(DitEngine.dir(ctx), ".dit-engine").writeText(DitEngine.URL)
+        assertTrue(vm.runsBesideDownload(turbo.id) { listOf(turbo.id) })
+        File(dir, CustomModels.DIT_GGUF).delete()
+        assertFalse("nothing to draw with yet", vm.runsBesideDownload(turbo.id) { listOf(turbo.id) })
     }
 
     // ---- through the real installer ----
@@ -252,6 +381,39 @@ class GpuStepsOlderTest {
             assertTrue(at, s.installed(ctx))
             assertFalse("no download is left: $at", dir.list()!!.any { it.endsWith(".source") })
         }
+    }
+
+    @Test fun `with room for the processor's files alone those come, and the rest is offered`() {
+        GpuSteps.stand = right
+        val s = small()
+        // both: 2.25 GB for the GPU's and a little; a block is 4 KB
+        org.robolectric.shadows.ShadowStatFs.registerStats(dir, 1_000_000, 200_000, 200_000)
+        install(s)
+        assertEquals(1, asked.size)
+        assertEquals(listOf("processor"), made.toList())
+        assertTrue(s.installed(ctx))
+        assertTrue("offered", s.updateBytes(ctx) > 0)
+        assertTrue("asked for alone it says so", runCatching { install(s, update = true) }.exceptionOrNull() is IOException)
+        assertTrue(s.installed(ctx))
+    }
+
+    @Test fun `a Cancel between the two, then on, and the GPU's file alone`() {
+        GpuSteps.stand = right
+        val s = small()
+        val gguf = s.files.first { it.name == CustomModels.DIT_GGUF }
+        var stop = true
+        val once = gguf.copy(convert = { a, b, on, c -> if (stop) throw ModelInstaller.Cancelled() else gguf.convert!!.run(a, b, on, c) })
+        val t = s.files.map { if (it === gguf) once else it }.let { f -> s.copy(files = f, builds = listOf(s.builds.first().copy(files = f))) }
+        assertTrue(runCatching { install(t) }.exceptionOrNull() is ModelInstaller.Cancelled)
+        assertTrue("its download is kept", ModelInstaller.sourceOf(File(dir, CustomModels.DIT_GGUF)).isFile)
+        assertEquals("nothing is left to fetch", 0L, t.fetchBytes(ctx, t.buildFor(old)))
+        stop = false
+        install(t)
+        assertEquals("one download in all", 1, asked.size)
+        assertTrue(t.installed(ctx) && GpuSteps.made(dir))
+        // ⚠ The GPU's file is here and the processor's is not: it brings its own download, which the card says and the bar counts.
+        File(dir, CustomModels.DIT_GGUF).delete()
+        assertEquals(body.size.toLong(), t.fetchBytes(ctx, t.buildFor(old)))
     }
 
     @Test fun `the second download leaves the old copy whole, whatever becomes of it`() {

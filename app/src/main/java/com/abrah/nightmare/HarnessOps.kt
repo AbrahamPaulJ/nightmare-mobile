@@ -6869,6 +6869,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             is BackendProcess.Start.Failed -> {
                 say("start failed. ${r.why}", bad = true)
                 drainBackendLog()
+                if (GpuSteps.besideNow) { GpuSteps.startFailed(); return launchOnce(want, upscalerOnly, restorer) }
                 return false
             }
             BackendProcess.Start.Ok -> {
@@ -6888,6 +6889,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                         bad = true,
                     )
                     drainBackendLog()
+                    // ⭐ An older Snapdragon has the processor for it: one more start, which goes there ([GpuSteps.begin]).
+                    if (GpuSteps.besideNow) { GpuSteps.startFailed(); return launchOnce(want, upscalerOnly, restorer) }
                 } else BackendProcess.notKeptAtLaunch()?.let { say(it) }
                 return up
             }

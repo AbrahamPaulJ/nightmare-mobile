@@ -2372,4 +2372,11 @@
     <string name="gpu_steps_closed_cpu">Two pictures in a row failed on this phone\'s GPU, so the CPU draws this model from now on.</string>
     <string name="gpu_part_offer">Can be drawn on this phone\'s GPU, experimental: much faster with a prompt alone. %1$s to download, %2$s more on the phone</string>
     <string name="gpu_part_card">Experimental on the %1$s. Takes %2$s on the phone</string>
+    <string name="gpu_cpu_memory">Too little memory is free for the GPU, so the CPU draws this picture. That takes longer.</string>
+    <string name="gpu_cpu_storage">The storage is too full for the GPU, so the CPU draws this picture. That takes longer.</string>
+    <string name="gpu_cpu_slow">The GPU gave no answer in time, so the CPU draws this picture. That takes longer.</string>
+    <string name="gpu_cpu_failed">The GPU did not finish this picture, so the CPU draws it. That takes longer.</string>
+    <string name="gpu_cpu_test">The GPU\'s test did not finish, so the CPU draws this picture. The GPU is tried again later.</string>
+    <string name="gpu_cpu_size">This size failed twice on the GPU, so the CPU draws it. That takes longer.</string>
+    <string name="gpu_cpu_lora">The prompt has a LoRA, so the CPU draws this picture. That takes longer.</string>
 </resources>

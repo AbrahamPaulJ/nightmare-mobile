@@ -2327,4 +2327,11 @@
     <string name="gpu_steps_closed_cpu">此手机的 GPU 连续两次未能生成图片，因此该模型今后由 CPU 生成图片。</string>
     <string name="gpu_part_offer">可以用此手机的 GPU 生成图片（实验性）：只用提示词时快得多。需下载 %1$s，另占手机 %2$s</string>
     <string name="gpu_part_card">在 %1$s 上为实验性功能。占用手机 %2$s</string>
+    <string name="gpu_cpu_memory">空闲内存不足以使用 GPU，因此这张图片由 CPU 生成，耗时更长。</string>
+    <string name="gpu_cpu_storage">存储空间不足以使用 GPU，因此这张图片由 CPU 生成，耗时更长。</string>
+    <string name="gpu_cpu_slow">GPU 未及时响应，因此这张图片由 CPU 生成，耗时更长。</string>
+    <string name="gpu_cpu_failed">GPU 未能完成这张图片，因此由 CPU 生成，耗时更长。</string>
+    <string name="gpu_cpu_test">GPU 测试未完成，因此这张图片由 CPU 生成。稍后会再次尝试 GPU。</string>
+    <string name="gpu_cpu_size">此尺寸在 GPU 上失败了两次，因此由 CPU 生成，耗时更长。</string>
+    <string name="gpu_cpu_lora">提示词中包含 LoRA，因此这张图片由 CPU 生成，耗时更长。</string>
 </resources>
