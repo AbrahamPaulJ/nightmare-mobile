@@ -78,6 +78,15 @@ class GpuStepsTest {
         assertEquals(0L, turbo.ramNeeded(exynos))
     }
 
+    /** ⚠ "Wrong answers" closes the models for good; a way that ran out of memory has given none. */
+    @Test fun `a way that ran out of memory is not a wrong answer`() {
+        val log = "0.9 s way 1: exit 10\n1.9 s STOPPED: only 890 MB of memory left\n2.0 s way 2: exit 3\n"
+        assertEquals(GpuSteps.Verdict.FAILED, GpuSteps.read("wrong answers", log))
+        assertEquals(GpuSteps.Verdict.FAILED, GpuSteps.read("wrong small", log.replace("exit 10", "exit 11")))
+        assertEquals("both ways ended by themselves", GpuSteps.Verdict.WRONG, GpuSteps.read("wrong answers", "way 1: exit 10\nway 2: exit 11\n"))
+        assertEquals("the second way is right", GpuSteps.Verdict.PLAIN, GpuSteps.read("right way=2", "way 1: exit 3\nway 2: exit 0\n"))
+    }
+
     @Test fun `the program's answers are read, and anything else is a failure that refuses nothing`() {
         assertEquals(GpuSteps.Verdict.FAST, GpuSteps.read("right way=1\n"))
         assertEquals(GpuSteps.Verdict.PLAIN, GpuSteps.read("right way=2"))
@@ -370,11 +379,12 @@ class GpuStepsTest {
         assertFalse(GpuSteps.says(ctx, ctx.getString(R.string.gpu_steps_driver)))
     }
 
-    /** Measured 2027-01-02: 1.1 to 1.3 GB a picture, engine included, in four parts. ⚠ The limit, the line and the parts belong together. */
+    /** Measured in the app 2027-01-02, in four parts, engine included: 1.17 to 1.28 GB a picture, the first one the most. ⚠ The limit, the line and the parts belong together. */
     @Test fun `the program works in quarters and stops itself before Android closes apps`() {
         val args = GpuSteps.env(ctx, turbo, tmp.root)["NM_GPU_ARGS"]!!.split("|")
         assertTrue(args.toString(), "parts=4" in args && "floor=900" in args)
-        assertEquals(1_300_000_000.0, GpuSteps.MIN_FREE_RAM - 900.0 * (1 shl 20), 50_000_000.0)
+        val left = GpuSteps.MIN_FREE_RAM - 900L * (1 shl 20)
+        assertTrue("$left", left in 1_280_000_000L..1_330_000_000L)
     }
 
     /** ⚠ "Run again" in an error starts the Run once more by itself: short of memory it met the same refusal. */

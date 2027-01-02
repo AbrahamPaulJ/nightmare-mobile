@@ -7,7 +7,7 @@ description: "Which chips (Snapdragon, and Dimensity, Exynos or Tensor for Anima
 
 **For Nightmare Mobile: a phone with a Snapdragon 888 or newer and Android 12 or newer makes Stable Diffusion 1.5 pictures. For SDXL
 you need a Snapdragon 8 Gen 2, 8s Gen 3 or newer, and for the largest models also 12 GB of RAM.** Phones with MediaTek Dimensity, Exynos or
-Google Tensor can make Anima pictures on the graphics chip (GPU, experimental), and Stable Diffusion 1.5 pictures on the processor (CPU) or graphics chip, more slowly, and NitroFusion 2 pictures on the processor. You need a connection to download a model, and none after that.
+Google Tensor make Stable Diffusion 1.5 pictures too, more slowly, on the processor (CPU) or graphics chip (GPU), and NitroFusion 2 pictures on the processor. Anima on their graphics chip is new and experimental: no picture from such a phone yet. You need a connection to download a model, and none after that.
 
 Checked against app version 1.6.492, December 2026.
 
@@ -77,12 +77,12 @@ Older chips are slower. The first Run after you choose a model also loads it.
 
 ## My phone has no Snapdragon
 
-On MediaTek Dimensity, Samsung Exynos and Google Tensor, Anima Turbo can run on the graphics chip (GPU), Stable Diffusion 1.5 on the processor (CPU) or the graphics chip (GPU), and NitroFusion 2 on the processor. This is
+On MediaTek Dimensity, Samsung Exynos and Google Tensor, Anima Turbo can be tried on the graphics chip (GPU, experimental), Stable Diffusion 1.5 runs on the processor (CPU) or the graphics chip (GPU), and NitroFusion 2 on the processor. This is
 experimental. Tell us how it goes on [GitHub](https://github.com/AbrahamPaulJ/nightmare-mobile/issues).
 
-- **Anima Turbo 1.1 and 1.2b:** [Text to image](../flows/text-to-image.md) on the graphics chip. You need 8 GB of RAM or more and a download of about 5 GB. The app tests the
-  graphics chip before the download and the model after it. If one of them fails, it says so and the model stays off. New pictures start at 512x512. On the graphics chip
-  of a Galaxy S21 FE with a Snapdragon 888, a picture at that size took about 2 min 20 s in 10 steps. On a Google Tensor G3 the app's test calculation came out right; we have no picture from a phone without a Snapdragon yet. LoRAs, a start picture and a mask do not work there yet. If the app says that too little memory is
+- **Anima Turbo 1.1 and 1.2b:** [Text to image](../flows/text-to-image.md) on the graphics chip. You need 8 GB of RAM or more and a download of about 5 GB, with about 7.3 GB free while it is made ready. About 5 GB stay on the phone. The app tests the
+  graphics chip before the download and the model after it. If one of them does not pass, it says so. If the results are wrong, the model is removed and stays off. New pictures start at 512x512. So far it has made pictures on the graphics
+  chip of a Galaxy S21 FE with a Snapdragon 888, where one at that size took about 2 min 20 s in 10 steps. On a Google Tensor G3 the app's test calculation came out right; we have no picture from a phone without a Snapdragon yet. LoRAs, a start picture and a mask do not work there yet. If the app says that too little memory is
   free, close other apps or restart the phone.
 - **What works with Stable Diffusion 1.5:** [Text to image](../flows/text-to-image.md), [Image to image](../flows/image-to-image.md) and [Inpaint](../flows/inpaint.md), up to 512x512. On a phone with 6 GB of memory or less it starts at 384x384, and you can change the size.
   [Remove background](../flows/remove-background.md) and some [upscalers](../flows/upscale.md) run there too.

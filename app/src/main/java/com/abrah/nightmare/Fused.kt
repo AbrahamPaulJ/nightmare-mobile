@@ -2936,7 +2936,7 @@ class SdSampler(
         }
         val w = canvas.width
         val h = canvas.height
-        // ⭐ The GPU's program loads the model again for each picture: short of this Android closes it half way ([GpuSteps.MIN_FREE_RAM]).
+        // ⭐ The GPU's program loads the model again for each picture: short of this it stops itself half way ([GpuSteps.MIN_FREE_RAM]).
         ModelCatalog.byId(p["model"].orEmpty())?.takeIf { BackendProcess.launchedGpuSteps && BackendProcess.isRunning && GpuSteps.wants(it) }?.let { m ->
             val free = ErrorReport.availableRamBytes()
             if (free in 1 until GpuSteps.MIN_FREE_RAM) throw IllegalStateException(

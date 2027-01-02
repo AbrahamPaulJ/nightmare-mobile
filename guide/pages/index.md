@@ -1,6 +1,6 @@
 ---
 title: "Local AI image generation on Android, offline and free"
-description: "On-device AI image generation on Android: Stable Diffusion, SDXL, Anima, MOSS-Image, FLUX.2, Z-Image and more, video with Wan 2.2 and MiniMax H3, and music. Free, no account, offline after the model download. For Snapdragon phones; Stable Diffusion 1.5 and NitroFusion 2 on others too."
+description: "On-device AI image generation on Android: Stable Diffusion, SDXL, Anima, MOSS-Image, FLUX.2, Z-Image and more, video with Wan 2.2 and MiniMax H3, and music. Free, no account, offline after the model download. For Snapdragon phones; on others Stable Diffusion 1.5, NitroFusion 2 and, experimental, Anima."
 ---
 
 # Nightmare Mobile: local AI image generation on Android
@@ -58,7 +58,7 @@ step.
 ## What your phone needs
 
 - **Android 12 or newer**, and for most models a **Snapdragon** processor. On other chips (MediaTek Dimensity, Exynos,
-  Google Tensor) Anima Turbo can run on the GPU, Stable Diffusion 1.5 on the CPU or GPU, and NitroFusion 2 on the CPU (all experimental): see [My phone has no Snapdragon](howto/which-phones.md#my-phone-has-no-snapdragon).
+  Google Tensor) Anima Turbo can be tried on the GPU, Stable Diffusion 1.5 runs on the CPU or GPU, and NitroFusion 2 on the CPU (all experimental): see [My phone has no Snapdragon](howto/which-phones.md#my-phone-has-no-snapdragon).
 - Which models you can use depends on the chip:
 
 | chip | can run |

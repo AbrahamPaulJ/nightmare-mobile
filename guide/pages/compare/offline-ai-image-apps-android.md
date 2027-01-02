@@ -31,7 +31,7 @@ SDAI can also use servers, so there it depends on the source you choose.
 
 | app | runs on | picture models | code licence |
 |---|---|---|---|
-| **Nightmare Mobile** | Android 12+, Snapdragon 888 or newer; on other chips Anima on the graphics chip, SD 1.5 on the processor or graphics chip, and NitroFusion 2 on the processor | SD 1.5, SDXL, Anima, FLUX.2 Klein, Z-Image, Qwen Image 2.1, Krea 2, MOSS-Image and more | CC BY-NC 4.0, non-commercial |
+| **Nightmare Mobile** | Android 12+, Snapdragon 888 or newer; on other chips SD 1.5 on the processor or graphics chip, NitroFusion 2 on the processor, and Anima on the graphics chip (experimental) | SD 1.5, SDXL, Anima, FLUX.2 Klein, Z-Image, Qwen Image 2.1, Krea 2, MOSS-Image and more | CC BY-NC 4.0, non-commercial |
 | **Local Dream** | Snapdragon NPU, or processor and graphics chip on most recent Android phones | SD 1.5, SDXL. More in the 3.0 test versions | CC BY-NC 4.0, non-commercial |
 | **Off Grid AI Mobile** | Android and iPhone | SD 1.5 models, three SDXL models, FLUX.2 Klein 4B | MIT, open source |
 | **Local Diffusion** | Android | SD 1.x, 2.x, SDXL, SD 3 and 3.5, FLUX.1 | Apache 2.0, open source |
@@ -145,7 +145,7 @@ connect, or, as an experiment, a small model on the phone (8 Gen 3 and newer wit
 
 </div>
 
-This table is about pictures. *SD 1.5, NitroFusion 2*: without a Snapdragon, Nightmare Mobile has Anima Turbo, which runs on the graphics chip with 8 GB of RAM or more, five SD 1.5 models to download, and NitroFusion 2, which runs on the processor at 512x512 with 8 GB of RAM or more and takes minutes for a picture. It also takes SD 1.5 and SDXL models in MNN format that you import. This is new and experimental. *Some chips*: by its
+This table is about pictures. *SD 1.5, NitroFusion 2*: without a Snapdragon, Nightmare Mobile has five SD 1.5 models to download, Anima Turbo, which can be tried on the graphics chip with 8 GB of RAM or more (experimental: so far it has made pictures on the graphics chip of a Snapdragon 888, none on such a phone), and NitroFusion 2, which runs on the processor at 512x512 with 8 GB of RAM or more and takes minutes for a picture. It also takes SD 1.5 and SDXL models in MNN format that you import. This is new and experimental. *Some chips*: by its
 public code, LLM Hub on Android makes pictures on the Google Tensor G5 and G6 and the MediaTek Dimensity 9400 and 9500. *Other editions*:
 Metheus has two separate test apps, for some MediaTek Dimensity devices and some Galaxy phones. A *no* under licence means that the
 source code is public, but only for non-commercial use. *Test version*: the iPhone app of Mine StableDiffusion is a beta.
@@ -270,7 +270,7 @@ counts. They cannot be put side by side, and the other apps were not tested agai
 
 ## How to choose in one minute
 
-1. **Look up your chip.** No Snapdragon: Local Dream, Off Grid or Local Diffusion. Nightmare Mobile runs Anima, SD 1.5 and NitroFusion 2 there too, as an experiment. Snapdragon 8 Gen 1 or 8+ Gen 1: HexAnima too.
+1. **Look up your chip.** No Snapdragon: Local Dream, Off Grid or Local Diffusion. Nightmare Mobile runs SD 1.5 and NitroFusion 2 there too, and lets you try Anima, all experimental. Snapdragon 8 Gen 1 or 8+ Gen 1: HexAnima too.
    Snapdragon 8 Gen 2 or newer: Metheus too.
 2. **Look at your RAM.** With 8 GB, start with a Stable Diffusion 1.5 model.
 3. **Think of the job.** One quick picture: Off Grid or Local Dream. Editing, video, music or your own flows: Nightmare Mobile.

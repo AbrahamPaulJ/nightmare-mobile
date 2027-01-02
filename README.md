@@ -5,7 +5,7 @@ Anima, MOSS-Image, FLUX.2, Z-Image, Qwen Image, Ideogram 4.6, Wan 2.2 video and 
 over 110 ready models, plus your own from CivitAI, with ComfyUI-style nodes made for touch. Download a model once: after that,
 no server, no account, no cloud.
 
-No Snapdragon? Anima can now run on the GPU of Dimensity, Exynos and Tensor phones too (experimental). Stable Diffusion 1.5 runs there on the CPU or GPU, and NitroFusion 2
+No Snapdragon? Anima on the GPU of Dimensity, Exynos and Tensor phones is new and experimental: no picture from such a phone yet. Stable Diffusion 1.5 runs there on the CPU or GPU, and NitroFusion 2
 on the CPU. More models for these phones are planned.
 
 **[Download the APK](https://github.com/AbrahamPaulJ/nightmare-mobile/releases/latest)** ·
@@ -18,7 +18,7 @@ on the CPU. More models for these phones are planned.
 **Works on** Android 12 or newer with a Snapdragon 888, any Snapdragon 8 Gen, 8s Gen or 8 Elite, a 7+ Gen 2 or 7+ Gen 3, a 7s Gen 3
 or a 7 Gen 4. [What runs on your chip](#what-your-phone-needs).
 
-**No Snapdragon?** On a MediaTek Dimensity, Samsung Exynos or Google Tensor phone with 8 GB of RAM or more, **Anima Turbo** can run on the **GPU** (experimental).
+**No Snapdragon?** On a MediaTek Dimensity, Samsung Exynos or Google Tensor phone with 8 GB of RAM or more, **Anima Turbo** can be tried on the **GPU** (experimental).
 Stable Diffusion 1.5 runs on the **CPU or GPU**: five models to download, or your own (experimental). NitroFusion 2 runs on the **CPU** there too, at 512x512, with 8 GB of RAM or more (experimental):
 a picture takes minutes, not seconds. The other models need a Snapdragon. [More](#without-a-snapdragon).
 
@@ -183,10 +183,10 @@ pick it, and the app shows which ones your phone can run.
 
 ### Without a Snapdragon
 
-On a MediaTek Dimensity, Samsung Exynos or Google Tensor phone, **Anima Turbo 1.1 and 1.2b can run on the GPU**, for Text to image (experimental):
+On a MediaTek Dimensity, Samsung Exynos or Google Tensor phone, **Anima Turbo 1.1 and 1.2b can be tried on the GPU**, for Text to image (experimental):
 
-- It needs 8 GB of RAM or more and a download of about 5 GB. The app tests the phone's GPU before the download and the model after it, and says so if it cannot run there.
-- New pictures start at 512x512. On the graphics chip of a Galaxy S21 FE with a Snapdragon 888, one took about 2 min 20 s in 10 steps. On a Google Tensor G3 the app's test calculation came out right; we have no picture from a phone without a Snapdragon yet.
+- It needs 8 GB of RAM or more and a download of about 5 GB, with about 7.3 GB free while it is made ready. About 5 GB stay on the phone. The app tests the phone's GPU before the download and the model after it, and says so if it cannot run there.
+- New pictures start at 512x512. So far it has made pictures on the GPU of a Galaxy S21 FE with a Snapdragon 888, where one took about 2 min 20 s in 10 steps. On a Google Tensor G3 the app's test calculation came out right; we have no picture from a phone without a Snapdragon yet.
 - No LoRAs, no start picture and no mask there yet.
 
 **Stable Diffusion 1.5 runs on the CPU or GPU**, for Text to image,
