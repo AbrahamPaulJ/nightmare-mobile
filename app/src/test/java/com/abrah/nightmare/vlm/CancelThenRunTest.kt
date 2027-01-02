@@ -189,7 +189,8 @@ class CancelThenRunTest {
             until("said") { taken() != null }
             assertTrue("${taken()}", taken()!!.isFailure)
             assertEquals(1, asked())
-            assertEquals("a real end is remembered", mapOf<String, Any?>("not_loaded:${nine.key}" to true), prefs.all.toMap())
+            assertEquals("a real end is remembered", setOf("one_no_step:${nine.key}"), prefs.all.keys)
+            assertTrue("once: for a day", prefs.getString("one_no_step:${nine.key}", "")!!.startsWith("no 1 "))
             prefs.edit().clear().commit()
 
             // Never taken, twice: said, not asked for ever.

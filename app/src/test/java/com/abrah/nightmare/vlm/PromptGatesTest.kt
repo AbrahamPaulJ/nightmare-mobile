@@ -125,7 +125,8 @@ class PromptGatesTest {
             // ⚠ The mark of 1.6.501 and before was also written for an idle end: it counts no longer, and the model gets a fresh try.
             marks.edit().putString("devices:llm.gguf:${PromptSources.QWEN3_8B.bytes}", "none").commit()
             assertEquals(PromptSources.Kind.QWEN3_8B, vd.source(app, picture = false)?.kind)
-            marks.edit().putBoolean("not_loaded:llm.gguf:${PromptSources.QWEN3_8B.bytes}", true).commit()
+            val where = "${VlmEngine.URL.substringAfterLast('/').removeSuffix(".zip")}@${com.abrah.nightmare.DeviceProbe.caps().soc}".replace(' ', '_')
+            marks.edit().putString("one_no_step:llm.gguf:${PromptSources.QWEN3_8B.bytes}", "no 1 ${System.currentTimeMillis()} $where").commit()
             vm.promptModelFailed(PromptSources.Kind.QWEN3_8B) {}
             val f = vm.missingModel as HarnessViewModel.MissingModel.Describe
             assertEquals(app.getString(com.abrah.nightmare.R.string.prompt_model_did_not_load, "Qwen3 8B"), f.failed)

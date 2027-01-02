@@ -236,14 +236,43 @@ class BigOnOneSessionTest {
         assertEquals(listOf(whole), walked())
     }
 
-    /** ⭐ A phone that met this before the repair is marked "did not load": it gets its try again. ⚠ Two sessions keep their mark. */
+    /** ⭐ Two sessions (v75, v79) try it once, and it is passed over for a day, then for a month: up to 1.6.501 one failure there was for good. */
     @Test
-    fun theOldMarkCountsNoLongerOnOneSession() {
+    fun onTwoSessionsItIsAskedAgainToo() {
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 15L shl 30))
+        fun asked() = vd.source(app, picture = false)?.kind == PromptSources.Kind.QWEN3_8B
+        fun mark(change: (List<String>) -> List<String>) = marks.edit().putString("one_no_step:$key", change(marks.getString("one_no_step:$key", null)!!.split(' ')).joinToString(" ")).commit()
+        fun age(ms: Long) = mark { (n, falls, at, where) -> listOf(n, falls, "${at.toLong() - ms}", where) }
+        phone { ended(crash) }
+        for (wait in listOf(VisionDescriber.FIRST_MS, VisionDescriber.LATER_MS)) {
+            assertTrue(enhance().exceptionOrNull() is VisionDescriber.DidNotLoad)
+            assertEquals("one try, as before", listOf(VisionDescriber.TWO_SESSIONS), tries.map { it.devices })
+            assertFalse("passed over", asked())
+            age(wait - 60_000L)
+            assertFalse("still, a minute before $wait ms", asked())
+            age(60_000L)
+            assertTrue("asked again after $wait ms", asked())
+        }
+        // Another engine has not failed yet, however young the mark is.
+        assertTrue(enhance().isFailure)
+        assertFalse(asked())
+        mark { (n, falls, at, where) -> listOf(n, falls, at, "vlm-engine-5@${where.substringAfter('@')}") }
+        assertTrue(asked())
+        phone { "A cat." }
+        assertEquals("A cat.", enhance().getOrThrow())
+        assertFalse("an answer ends it", marks.contains("one_no_step:$key"))
+    }
+
+    /** ⭐ A phone that met this before the repair is marked "did not load": it gets its try again, with one session or two. */
+    @Test
+    fun theOldMarkCountsNoLonger() {
         phone { "A cat." }
         marks.edit().putBoolean("not_loaded:$key", true).commit()
         assertEquals(PromptSources.Kind.QWEN3_8B, vd.source(app, picture = false)?.kind)
         DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11L shl 30))
-        assertNull(vd.source(app, picture = false))
+        assertEquals(PromptSources.Kind.QWEN3_8B, vd.source(app, picture = false)?.kind)
+        vd.forgetDevices(app)
+        assertFalse("and it is cleared away with the rest", marks.contains("not_loaded:$key"))
     }
 
     /** ⚠ The smaller context never cuts a question: a long one keeps the usual size, and nothing else gets the small one. */
