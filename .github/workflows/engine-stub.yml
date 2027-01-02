@@ -37,10 +37,10 @@ jobs:
           cp "$(find "$T/b" -type f -name sd-cli | head -1)" "$T/sd-cli"
       - name: With the weights, and without
         run: |
-          set -uo pipefail; T="$RUNNER_TEMP"; cd "$T"; E="$GITHUB_WORKSPACE/engine"; chmod +x sd-cli "$E/replay.py"; R=0
+          set +e -uo pipefail; T="$RUNNER_TEMP"; cd "$T"; E="$GITHUB_WORKSPACE/engine"; chmod +x sd-cli "$E/replay.py"; R=0
           H=https://huggingface.co/zhiyuanasad/flux2_klein_adreno/resolve/main
           curl -sfL --retry 5 -o fp8.safetensors https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8/resolve/main/flux-2-klein-4b-fp8.safetensors && curl -sfL --retry 5 -o llm.gguf $H/llm.gguf && curl -sfL --retry 5 -o vae.safetensors $H/vae.safetensors || exit 1
-          python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
+          python3 -c 'import numpy, PIL' 2>/dev/null || pip install -q --break-system-packages numpy pillow
           python3 "$GITHUB_WORKSPACE/klein/weights.py" fp8.safetensors full.safetensors f16 "$GITHUB_WORKSPACE/check/weights_file.h" && rm fp8.safetensors || exit 1
           export NM_FLUX_FUSED=0  # as in klein-step: the fused blocks are not for a processor
           python3 "$E/stub.py" full.safetensors stub.safetensors || exit 1
@@ -52,11 +52,21 @@ jobs:
           ok() { if "${@:2}"; then echo "ok     $1"; else echo "FAILED $1"; R=1; fi; }
           mb() { tail -1 $1.time | awk '{print int($1 / 1024)}'; }
           mkdir -p ref work
-          NM_TAP="$T/ref" draw with full || { tr "\r" "\n" < with.log | tail -40; exit 1; }; ls ref
+          NM_LATENT_OUT="$T/with.f32" NM_TAP="$T/ref" draw with full || { tr "\r" "\n" < with.log | tail -40; exit 1; }; ls ref
           export NM_GPU_WORK="$T/work"
           export NM_GPU_STEPS="$E/replay.py" NM_GPU_ARGS="$T/ref"
-          draw without stub || tr "\r" "\n" < without.log | tail -40
-          cat work/gpu_steps.log; ok "without the weights: the same picture, byte for byte" cmp with.png without.png
+          NM_LATENT_OUT="$T/without.f32" draw without stub || tr "\r" "\n" < without.log | tail -40
+          cat work/gpu_steps.log; ok "without the weights: the same numbers after the last step, byte for byte" cmp with.f32 without.f32
+          cat > same.py <<'P'
+          import sys
+          from PIL import Image
+          a, b = (Image.open(p) for p in sys.argv[1:3]); ta, tb = (dict(x.info) for x in (a, b))
+          for k in sorted(set(ta) | set(tb)):
+              if ta.get(k) != tb.get(k):
+                  x, y = str(ta.get(k)), str(tb.get(k)); i = next((i for i in range(min(len(x), len(y))) if x[i] != y[i]), 0); print(f'  the text "{k}" differs: ...{x[max(0, i - 30):i + 30]!r} and ...{y[max(0, i - 30):i + 30]!r}')
+          sys.exit(a.size != (512, 512) or a.convert('RGB').tobytes() != b.convert('RGB').tobytes())
+          P
+          ok "and the same picture, every pixel" python3 same.py with.png without.png
           ok "and without having read them: $(mb without) MB at most, $(mb with) with them" [ $(mb without) -lt $(( $(mb with) - 300 )) ]
           ok "the program is gone after the picture" [ ! -d /proc/$(cat ref/pid) ]
           ok "the stub takes no storage" [ $(du -k stub.safetensors | cut -f1) -lt 1000 ]
