@@ -18,7 +18,7 @@ copy("pieces", "src/core/ggml_runner.cpp", (r"const bool segmented = .*?;", "con
 push = r"if \(spare_\.size\(\) >= 4\) \{\s*spare_\.erase\(spare_\.begin\(\)\);\s*\}\s*spare_\.push_back\(std::move\(it->second\)\);"
 copy("limit", "src/core/runner_cache.cpp", (push, "if (spare_.size() >= 4) { spare_.erase(spare_.begin()); } spare_.push_back(std::move(it->second)); GGML_ASSERT(spare_.size() <= 4);"))
 copy("before", "src/core/runner_cache.cpp", (push, "if (spare_.size() < 4) { spare_.push_back(std::move(it->second)); }"))
-copy("early", "src/core/runner_cache.cpp", (r"target->data( *)= entry->tensor->data;", "target->data = tensors_.empty() ? entry->tensor->data : tensors_.begin()->second->tensor->data;"))
+copy("early", "src/core/runner_cache.cpp", (r"target->data( *)= entry->tensor->data;", "target->data = tensors_.empty() || ggml_nbytes(tensors_.begin()->second->tensor) < ggml_nbytes(target) ? entry->tensor->data : tensors_.begin()->second->tensor->data;"))
 P
 for f in pieces limit before early; do g++ $F $I -c "$o/$f.cpp" -o "$o/$f.o" & done; wait
 link() { g++ $F $I "$here/t.cpp" "${@:2}" -o "$o/t-$1" -Wl,--start-group $libs -Wl,--end-group -fopenmp -lpthread -ldl || { echo "FAIL $1 did not link"; exit 1; }; }
