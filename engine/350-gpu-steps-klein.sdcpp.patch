@@ -1,0 +1,215 @@
+diff --git a/src/model/diffusion/flux.hpp b/src/model/diffusion/flux.hpp
+index 862f35f..3413f48 100644
+--- a/src/model/diffusion/flux.hpp
++++ b/src/model/diffusion/flux.hpp
+@@ -14,6 +14,7 @@
+ #include "model/diffusion/model.hpp"
+ #include "model/diffusion/sefi_image.hpp"
+ #include "model_loader.h"
++#include "pipeline/gpu_extern.hpp"
+ 
+ #define FLUX_GRAPH_SIZE 10240
+ 
+@@ -1625,6 +1626,7 @@ namespace Flux {
+         sd::Tensor<float> guidance_tensor;
+         SDVersion version;
+         bool use_mask = true;
++        bool stub     = false;  // nightmare (dit/350): the file has no weights, only gpu_extern.hpp's program does
+ 
+         FluxRunner(ggml_backend_t backend,
+                    const String2TensorStorage& tensor_storage_map      = {},
+@@ -1652,6 +1654,7 @@ namespace Flux {
+ 
+             flux = Flux(config);
+             flux.init(params_ctx, tensor_storage_map, prefix);
++            stub = tensor_storage_map.find(prefix + ".nm_stub") != tensor_storage_map.end();
+         }
+ 
+         std::string get_desc() override {
+@@ -1858,6 +1861,21 @@ namespace Flux {
+             const auto* extra = diffusion_extra_as<FluxDiffusionExtra>(diffusion_params);
+             static const std::vector<sd::Tensor<float>> empty_ref_latents;
+             static const std::vector<int> empty_skip_layers;
++            // nightmare (dit/350): FLUX.2 Klein 4B, a picture out of words alone, on the phone GPU's own program.
++            if (stub || GpuExtern::enabled()) {
++                const auto& x       = *diffusion_params.x;
++                const auto& context = tensor_or_empty(diffusion_params.context);
++                const bool refs     = diffusion_params.ref_latents && diffusion_params.ref_image_params.pass_to_dit && !diffusion_params.ref_latents->empty();
++                if (GpuExtern::enabled() && sd_version_is_flux2(version) && config.hidden_size == 3072 && config.depth == 5 && config.depth_single_blocks == 20 && !refs &&
++                    x.dim() >= 3 && x.numel() == x.shape()[0] * x.shape()[1] * 128 && context.numel() == 512 * 7680 && !diffusion_params.timesteps->empty() &&
++                    tensor_or_empty(diffusion_params.c_concat).empty() && tensor_or_empty(extra->pulid_id).empty() && (!extra->skip_layers || extra->skip_layers->empty())) {
++                    return GpuExtern::step(x, diffusion_params.timesteps->values()[0], context);
++                }
++                if (stub) {
++                    LOG_ERROR("gpu steps: this request is not for the GPU program, and the model file here has no weights");
++                    return {};
++                }
++            }
+             return compute(n_threads,
+                            *diffusion_params.x,
+                            *diffusion_params.timesteps,
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index 8870f50..9a6695b 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -45,6 +45,7 @@
+ #include "model/vae/ltx_vae.hpp"
+ #include "model/vae/nm_encoded_pictures.hpp"
+ #include "model/vae/vae.hpp"
++#include "pipeline/gpu_extern.hpp"
+ #include <cstdlib>
+ 
+ #include "runtime/denoiser.hpp"
+@@ -1154,6 +1155,7 @@ bool StableDiffusionGGML::validate_and_load_runners() {
+         extension->add_ignore_tensors(ignore_tensors);
+     }
+     ignore_tensors.insert("model.diffusion_model.__x0__");
++    ignore_tensors.insert("model.diffusion_model.nm_stub");  // nightmare (dit/350)
+     ignore_tensors.insert("model.diffusion_model.__32x32__");
+     ignore_tensors.insert("model.diffusion_model.__index_timestep_zero__");
+ 
+@@ -2468,6 +2470,8 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+     bool nm_finished                         = false;
+     const std::vector<int64_t> nm_full_shape = x_t.shape();
+ 
++    GpuExtern::Picture nm_gpu([this] { return get_cancel_flag() == SD_CANCEL_ALL; });  // nightmare (dit/350)
++
+     auto denoise = [&](const sd::Tensor<float>& x, float sigma, int step) -> sd::guidance::GuiderOutput {
+         if (get_cancel_flag() == SD_CANCEL_ALL) {
+             LOG_VERBOSE("cancelling generation");
+diff --git a/src/pipeline/gpu_extern.hpp b/src/pipeline/gpu_extern.hpp
+new file mode 100644
+index 0000000..0519676
+--- /dev/null
++++ b/src/pipeline/gpu_extern.hpp
+@@ -0,0 +1,130 @@
++#ifndef __SD_PIPELINE_GPU_EXTERN_HPP__
++#define __SD_PIPELINE_GPU_EXTERN_HPP__
++
++// Nightmare (backend-patches/dit/350): a model's step on a phone's GPU by a program of its own (gpu_steps, on Google's ML
++// Drift), for GPUs this engine's own OpenCL code does not serve. Inert unless NM_GPU_STEPS names the program. The text encoder,
++// the sampler, previews and the decoder stay here, and the weights the program computes with are its own file, so this engine's
++// model file may be a stub: the real list of tensors with an empty body and one more entry, model.diffusion_model.nm_stub.
++// A stub is never computed here: a request the program does not cover ends with an error instead of a picture of nothing.
++//   NM_GPU_STEPS    the program                NM_GPU_ARGS  its arguments, with | between them (model=...|type=int8|...)
++//   NM_GPU_WORK     a folder for the numbers that go over, and gpu_steps.log
++//   NM_GPU_LINKER   /system/bin/linker64, where a program in app data cannot be started itself
++//   NM_GPU_LD       its LD_LIBRARY_PATH        NM_GPU_TIMEOUT  seconds one step may take (default 300; the first one also loads)
++//   NM_GPU_KEEP=1   it stays loaded after a picture; without it its memory is free for the decoder and the next prompt
++// A LoRA on the model does not reach the program: the app does not offer one on this route.
++
++#include <functional>
++#include <mutex>
++#include <string>
++#include <vector>
++
++#include "pipeline/moss_extern.hpp"
++
++namespace GpuExtern {
++
++    inline bool enabled() { return MossExtern::env("NM_GPU_STEPS") != nullptr; }
++
++    struct State {
++        std::mutex mu;
++        MossExtern::Proc p;
++        MossExtern::Hooks hooks;  // the engine's cancel flag, while a picture is being sampled
++    };
++    inline State& state() {
++        static State s;
++        return s;
++    }
++
++    // While a picture is sampled. Afterwards the program is ended, unless it is to be kept.
++    struct Picture {
++        explicit Picture(std::function<bool()> cancelled) {
++            if (enabled()) state().hooks.cancelled = std::move(cancelled);
++        }
++        ~Picture() {
++            if (!enabled()) return;
++            State& s = state();
++            std::lock_guard<std::mutex> lock(s.mu);
++            s.hooks.cancelled = nullptr;
++            if (!MossExtern::env("NM_GPU_KEEP")) MossExtern::stop(s.p);
++        }
++        Picture(const Picture&)            = delete;
++        Picture& operator=(const Picture&) = delete;
++    };
++
++    inline bool put(const std::string& path, const float* d, size_t n) {
++        FILE* f = fopen(path.c_str(), "wb");
++        if (!f) return false;
++        const bool ok = fwrite(d, 4, n, f) == n;
++        return fclose(f) == 0 && ok;
++    }
++
++    // x is [C][H][W] (ne W, H, C, 1), the time runs from 1 to 0. Empty on failure or when cancelled; the engine then ends the request.
++    inline sd::Tensor<float> step(const sd::Tensor<float>& x, float time, const sd::Tensor<float>& context) {
++        const char *exe = MossExtern::env("NM_GPU_STEPS"), *args = MossExtern::env("NM_GPU_ARGS"), *work = MossExtern::env("NM_GPU_WORK");
++        if (!args || !work) {
++            LOG_ERROR("gpu steps: NM_GPU_ARGS and NM_GPU_WORK are needed");
++            return {};
++        }
++        State& s = state();
++        std::lock_guard<std::mutex> lock(s.mu);
++        const std::string dir = work;
++        const int64_t t0      = ggml_time_ms();
++        const char* seconds   = MossExtern::env("NM_GPU_TIMEOUT");
++        const int limit       = (seconds && atoi(seconds) > 0 ? atoi(seconds) : 300) * 1000;
++        std::string line;
++        auto lost = [&](const std::string& why) {
++            LOG_ERROR("gpu steps: %s; its log: %s/gpu_steps.log", why.c_str(), work);
++            MossExtern::kill_now(s.p);
++            return sd::Tensor<float>();
++        };
++        auto said = [&](MossExtern::Got g) {
++            return g == MossExtern::ENDED ? std::string("the program ended without a word") : g == MossExtern::SILENT ? std::string("no answer in time") : "\"" + line + "\"";
++        };
++        // Cancelled: the program looks for a "stop" between two parts. One that does not hear it is ended.
++        auto cancel = [&]() {
++            const bool heard = MossExtern::write_all(s.p.to, "stop\n") && MossExtern::read_line(s.p, line, 15000, {}) == MossExtern::LINE &&
++                               (MossExtern::starts(line, "stopped") || MossExtern::starts(line, "done"));
++            LOG_INFO("gpu steps: cancelled after %.1fs, %s", (ggml_time_ms() - t0) / 1000.0, heard ? line.c_str() : "the program had to be ended");
++            if (!heard) MossExtern::kill_now(s.p);
++            return sd::Tensor<float>();
++        };
++        if (!MossExtern::alive(s.p)) {
++            setenv("NM_MOSS_WORK", work, 1);  // where spawn() works and puts the log
++            if (const char* lk = MossExtern::env("NM_GPU_LINKER")) setenv("NM_MOSS_LINKER", lk, 1);
++            std::vector<std::string> argv = {exe, ""};
++            for (const char* c = args; *c; c++) {
++                if (*c == '|') argv.emplace_back();
++                else argv.back() += *c;
++            }
++            MossExtern::EnvOverrides over;
++            if (const char* ld = MossExtern::env("NM_GPU_LD")) over.push_back({"LD_LIBRARY_PATH", ld});
++            if (!MossExtern::spawn(s.p, "gpu_steps", argv, over)) return lost("the program cannot be started");
++            const MossExtern::Got g = MossExtern::read_line(s.p, line, limit, s.hooks);
++            if (g == MossExtern::STOPPED) {
++                MossExtern::kill_now(s.p);
++                return {};
++            }
++            if (g != MossExtern::LINE || line != "ready") return lost("not started, " + said(g));
++        }
++        sd::Tensor<float> out(x.shape());
++        const std::string shape = std::to_string(x.shape()[0]) + " " + std::to_string(x.shape()[1]) + " " + std::to_string(x.shape()[2]) + "\n";
++        FILE* f                 = fopen((dir + "/x.shape").c_str(), "wb");
++        bool ok                 = f && fputs(shape.c_str(), f) >= 0;
++        ok                      = f && fclose(f) == 0 && ok;
++        if (!ok || !put(dir + "/x.f32", x.data(), (size_t)x.numel()) || !put(dir + "/t.f32", &time, 1) || !put(dir + "/text.f32", context.data(), (size_t)context.numel())) {
++            return lost("the numbers cannot be written, is the storage full?");
++        }
++        if (!MossExtern::write_all(s.p.to, "dit " + dir + "\n")) return lost("its input is closed");
++        const MossExtern::Got g = MossExtern::read_line(s.p, line, limit, s.hooks);
++        if (g == MossExtern::STOPPED) return cancel();
++        if (g != MossExtern::LINE || !MossExtern::starts(line, "done")) return lost("a step failed, " + said(g));
++        f  = fopen((dir + "/out.f32").c_str(), "rb");
++        ok = f && fread(out.data(), 4, (size_t)out.numel(), f) == (size_t)out.numel();
++        if (f) fclose(f);
++        if (!ok) return lost("its answer cannot be read");
++        LOG_INFO("gpu steps: t %.4f in %.2fs (%s ms in the program)", time, (ggml_time_ms() - t0) / 1000.0, line.c_str());
++        return out;
++    }
++
++}  // namespace GpuExtern
++
++#endif  // __SD_PIPELINE_GPU_EXTERN_HPP__
