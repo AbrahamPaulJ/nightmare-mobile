@@ -103,34 +103,8 @@ internal fun ReferencesRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             slots.forEachIndexed { i, s ->
-                Box(
-                    Modifier.size(64.dp).clip(RoundedCornerShape(10.dp))
-                        .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(10.dp))
-                        .clickable(enabled = s.pickable) { replacing = s.sourceNode; pickReplace() },
-                ) {
-                    s.picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp)) }
-                    // ⭐ The number the prompt uses: the base picture is image 1.
-                    Text(
-                        "${i + 2}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
-                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp))
-                            .padding(horizontal = 5.dp),
-                    )
-                    val remove = rememberIconHint(stringResource(R.string.references_remove, i + 2))
-                    Box(
-                        Modifier.align(Alignment.TopEnd).padding(2.dp).size(20.dp).iconHint(remove)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f), RoundedCornerShape(10.dp))
-                            .clickable { onRemove(s.port) },
-                    ) {
-                        Icon(
-                            Icons.Filled.Close, contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp),
-                        )
-                        IconHintBubble(remove)
-                    }
-                }
+                // ⭐ The number the prompt uses: the base picture is image 1.
+                ReferenceTile(s, "${i + 2}", stringResource(R.string.references_remove, i + 2), { onRemove(s.port) }) { replacing = s.sourceNode; pickReplace() }
             }
             val dead = when {
                 slots.size >= most - 1 -> full
@@ -164,6 +138,38 @@ internal fun referenceNote(
     val fits = com.abrah.nightmare.SdSampler.expectedPictures(family, caps.arch, caps.ramBytes, w, h)
     return if (fits != null && pictures > fits) context.getString(R.string.run_refs_over, pictures, fits)
     else if (wired > 0 && pictures < com.abrah.nightmare.SdSampler.maxPictures(family)) referenceRoomless(context, w, h, wired, family, modelId) else null
+}
+
+/** ⭐ One picture of the row: a tap picks another ([ReferenceSlot.pickable]), the x takes it out. [number] on its corner, where a prompt names it. */
+@Composable
+internal fun ReferenceTile(s: ReferenceSlot, number: String?, removeHint: String, onRemove: () -> Unit, onPick: () -> Unit) {
+    Box(
+        Modifier.size(64.dp).clip(RoundedCornerShape(10.dp))
+            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(10.dp))
+            .clickable(enabled = s.pickable, onClick = onPick),
+    ) {
+        s.picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp)) }
+        if (number != null) Text(
+            number,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
+                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp))
+                .padding(horizontal = 5.dp),
+        )
+        val remove = rememberIconHint(removeHint)
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(2.dp).size(20.dp).iconHint(remove)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f), RoundedCornerShape(10.dp))
+                .clickable(onClick = onRemove),
+        ) {
+            Icon(
+                Icons.Filled.Close, contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp),
+            )
+            IconHintBubble(remove)
+        }
+    }
 }
 
 /**

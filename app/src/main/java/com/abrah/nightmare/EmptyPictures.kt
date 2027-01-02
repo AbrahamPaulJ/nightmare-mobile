@@ -53,5 +53,7 @@ private fun optionalPicture(type: String, port: String): Boolean = when (port) {
     // same node wired into `reference` was skipped with a warning.
     in SdSampler.EXTRA_REFS, SnapRef.SECOND -> type in IMAGE_SAMPLER_TYPES
     "image" -> type in IMAGE_SAMPLER_TYPES && type !in INPAINT_TYPES
+    // ⭐ A side of a 3D object: it is made from the others.
+    in com.abrah.nightmare.three.ObjectNode.Side.entries.map { it.port } -> type == com.abrah.nightmare.three.ObjectNode.name
     else -> false
 }

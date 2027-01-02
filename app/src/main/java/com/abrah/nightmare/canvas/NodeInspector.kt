@@ -345,7 +345,7 @@ fun NodeInspector(
     /** ⭐ The Default view's sampler Reset defaults — [CanvasState.resetSamplerDefaults]. */
     onResetDefaults: ((String) -> Unit)? = null,
     /** ⭐ A DiT edit's References row ([ReferencesRow]): add (sampler, uri) and remove (sampler, port). */
-    onAddReference: ((String, String) -> Unit)? = null,
+    onAddReference: ((String, String, String?) -> Unit)? = null,
     onRemoveReference: ((String, String) -> Unit)? = null,
     /** ⭐⭐ Download the segmenter from an inpaint node's Tap-select row. */
     onInstallSegmenter: (() -> Unit)? = null,
@@ -787,7 +787,7 @@ fun NodeInspector(
             busy = busy,
             onReset = onReset,
             onResetDefaults = onResetDefaults,
-            references = if (onAddReference == null || !nodeShowsReferences(node, types)) null else
+            references = if (onAddReference != null && node.type == com.abrah.nightmare.three.ObjectNode.name) sideSlots(state, nodeId, types, imageFor) else if (onAddReference == null || !nodeShowsReferences(node, types)) null else
                 referenceSlots(state, nodeId, state.referencePorts(nodeId, types), types, imageFor),
             characterSlots = referenceSlots(state, nodeId, com.abrah.nightmare.SnapRef.PORTS, types, imageFor).takeIf { it.size == com.abrah.nightmare.SnapRef.PORTS.size },
             referenceRoom = if (!nodeShowsReferences(node, types)) null else {
@@ -802,7 +802,7 @@ fun NodeInspector(
                     else null to referenceNote(ctx, w, h, wired, wired + if (node.inputs["image"] != null) 1 else 0, family, node.params["model"])
                 }
             },
-            onAddReference = onAddReference?.let { f -> { uri: String -> f(nodeId, uri) } },
+            onAddReference = onAddReference?.let { f -> { uri: String, side: String? -> f(nodeId, uri, side) } },
             onRemoveReference = onRemoveReference?.let { f -> { port: String -> f(nodeId, port) } },
             // ⚠⚠ **Not offered when the node ALREADY auto-upscales** — the
             // user's call, 2026-09-22. The button's whole job is to put an
@@ -1319,7 +1319,7 @@ internal fun NodeInspectorBody(
     characterSlots: List<ReferenceSlot>? = null,
     /** ⭐ Why another reference cannot be added, and what to say of those there are ([ReferencesRow]). */
     referenceRoom: Pair<String?, String?>? = null,
-    onAddReference: ((String) -> Unit)? = null,
+    onAddReference: ((String, String?) -> Unit)? = null,
     onRemoveReference: ((String) -> Unit)? = null,
     /** ⭐⭐ Download the segmenter from the Tap-select row; null hides the button. */
     onInstallSegmenter: (() -> Unit)? = null,
@@ -2283,12 +2283,15 @@ internal fun NodeInspectorBody(
         SnapRefControls(node, type, { k, v -> onSetParam(nodeId, k, v) }, onAddReference, onRemoveReference)
         // ⭐ The Default view's References row on a DiT edit (images 2 to 4); Advanced wires them ([ReferencesRow]).
         if (!nodeActions && references != null && onAddReference != null && onRemoveReference != null) {
-            ReferencesRow(
+            // ⭐ …and a 3D object's other sides in the same place ([ObjectSides]).
+            if (node.type == com.abrah.nightmare.three.ObjectNode.name) ObjectSides(
+                references, onAdd = { uri, side -> onAddReference(uri, side) }, onReplace = { src, uri -> onSetParam(src, "uri", uri) }, onRemove = onRemoveReference,
+            ) else ReferencesRow(
                 slots = references,
                 roomless = referenceRoom?.first,
                 most = com.abrah.nightmare.SdSampler.maxPictures((type as com.abrah.nightmare.SdSampler).family),
                 note = referenceRoom?.second,
-                onAdd = onAddReference,
+                onAdd = { uri -> onAddReference(uri, null) },
                 onReplace = { src, uri -> onSetParam(src, "uri", uri) },
                 onRemove = onRemoveReference,
             )
@@ -2656,9 +2659,9 @@ internal fun NodeInspectorBody(
         }
         // ⭐ Scheduler, seed and CFG: their own fold on an image sampler ([SAMPLING_KNOBS]).
         val (samplingUnsorted, mainWidgets) = notMore.partition {
-            // ⭐ …and Image to 3D's seed, in the same fold: "Random" until one is set.
+            // ⭐ …and Image to 3D's steps, triangles and seed, in the same fold: it has no other knob.
             (node.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES && it.name in SAMPLING_KNOBS) ||
-                (node.type == com.abrah.nightmare.three.ObjectNode.name && it.name == com.abrah.nightmare.three.ObjectNode.SEED)
+                (node.type == com.abrah.nightmare.three.ObjectNode.name && it.name in com.abrah.nightmare.three.ObjectNode.FOLD)
         }
         // ⚠ In the title's order (Scheduler, seed and CFG), inside and in the closed summary.
         val samplingWidgets = samplingUnsorted.sortedBy { SAMPLING_KNOBS.indexOf(it.name) }
@@ -2670,6 +2673,8 @@ internal fun NodeInspectorBody(
                 "seed" -> if (v.isBlank() || v == "0") stringResource(R.string.inspector_seed_random)
                     else stringResource(R.string.sampling_seed_value, v)
                 "cfg" -> stringResource(R.string.sampling_cfg_value, v)
+                com.abrah.nightmare.three.ObjectNode.STEPS -> stringResource(R.string.sampling_steps_value, com.abrah.nightmare.three.ObjectNode.stepsFor(node))
+                com.abrah.nightmare.three.ObjectNode.TRIANGLES -> stringResource(R.string.object_triangles, grouped(com.abrah.nightmare.three.ObjectNode.trianglesFor(node)))
                 // ⭐ Shift only when set: 0 is the model's own, and the fallthrough read "0.0" as a scheduler ("DPM++ 2M").
                 com.abrah.nightmare.SdSampler.SHIFT -> com.abrah.nightmare.SdSampler.shiftOf(mapOf(w.name to v))
                     ?.let { stringResource(R.string.sampling_shift_value, it) }
@@ -2704,7 +2709,8 @@ internal fun NodeInspectorBody(
                     com.abrah.nightmare.Prefs.setSamplingOpen(prefsContext, samplingOpen)
                 },
                 // ⚠ The seed alone (MOSS on the 8 Gen 1) is not "Scheduler, seed and CFG".
-                title = if (samplingWidgets.all { it.name == "seed" || hiddenKnob(node, it.name) }) R.string.knob_seed else R.string.sampling_fold,
+                title = if (node.type == com.abrah.nightmare.three.ObjectNode.name) R.string.object_fold
+                    else if (samplingWidgets.all { it.name == "seed" || hiddenKnob(node, it.name) }) R.string.knob_seed else R.string.sampling_fold,
                 summary = samplingSummary,
             )
             if (!samplingOpen) continue

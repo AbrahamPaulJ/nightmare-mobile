@@ -129,9 +129,42 @@ class ObjectFlowTest {
             .let { SolidEngine.arguments("p.png", "o.glb", "m", 7, ObjectNode.stepsFor(it), ObjectNode.trianglesFor(it)) }
         assertEquals(before, started())
         assertEquals("the values on the page", before, started("steps" to ObjectNode.widgets.first { it.name == "steps" }.default!!, "triangles" to ObjectNode.widgets.first { it.name == "triangles" }.default!!))
-        assertEquals(before + listOf("--steps", "8"), started("steps" to "8"))
+        assertEquals(before + listOf("--steps", "20"), started("steps" to "20"))
+        assertEquals("fewer than 12 leave an object broken", before, started("steps" to "8"))
+        assertEquals("50 at most", before + listOf("--steps", "50"), started("steps" to "60"))
         assertEquals(before + listOf("--faces", "50000"), started("triangles" to "50000"))
-        assertEquals("within what the page offers", before + listOf("--steps", "1", "--faces", "300000"), started("steps" to "0", "triangles" to "9000000"))
+        assertEquals("within what the page offers", before + listOf("--faces", "300000"), started("steps" to "0", "triangles" to "9000000"))
+    }
+
+    /** ⭐ GitHub #262: each picture goes to its own side; one alone is the run it was. */
+    @Test
+    fun picturesOfOtherSidesStayOnTheirSide() {
+        val types = com.abrah.nightmare.NODE_TYPES
+        fun node(s: com.abrah.nightmare.canvas.CanvasState) = s.workflow.graph.byId.getValue("object")
+        fun slots(s: com.abrah.nightmare.canvas.CanvasState) = com.abrah.nightmare.canvas.sideSlots(s, "object", types) { null }.associate { it.port to it.sourceNode }
+        val one = com.abrah.nightmare.canvas.CanvasState(imageTo3dWorkflow())
+        assertEquals("all there, none filled", mapOf("left" to "", "right" to "", "back" to ""), slots(one))
+        assertEquals("object.sample", ObjectNode.timeKey(node(one)))
+        // The back alone, then the left: nothing moves up into a place it was not put in.
+        val two = one.addReference("object", "content://back", types, "back").addReference("object", "content://left", types, "left")
+        assertEquals(mapOf("left" to "left", "right" to "", "back" to "back"), slots(two))
+        assertEquals("content://back", two.workflow.graph.byId.getValue("back").params["uri"])
+        assertEquals("the picture itself is untouched", "image", node(two).inputs.getValue("image").node)
+        assertEquals(3, ObjectNode.pictures(node(two)))
+        assertEquals("object.sample+3", ObjectNode.timeKey(node(two)))
+        val less = two.removeReference("object", "left", types)
+        assertEquals(mapOf("left" to "", "right" to "", "back" to "back"), slots(less))
+        assertEquals("its picture node goes with it", null, less.workflow.graph.byId["left"])
+        // An empty one is left out of the Run; the front is not.
+        val (run, skipped) = com.abrah.nightmare.skipEmptyPictures(one.addReference("object", "", types, "right").setParam("image", "uri", "content://front").workflow.graph)
+        assertEquals(listOf("right"), skipped.map { it.port })
+        assertEquals(setOf("image"), run.byId.getValue("object").inputs.keys)
+        // An edit's picture fits as well as a photo.
+        assertEquals(listOf("IMAGE"), ObjectNode.inputs.map { it.type }.distinct())
+        val before = SolidEngine.arguments("p.png", "o.glb", "m", 7, SolidEngine.STEPS, SolidEngine.TRIANGLES)
+        assertEquals(before + listOf("--blend-temp", "4", "--view", "l.png:90:0", "--view", "b.png:180:0"),
+            SolidEngine.arguments("p.png", "o.glb", "m", 7, SolidEngine.STEPS, SolidEngine.TRIANGLES, listOf("l.png" to 90, "b.png" to 180)))
+        assertEquals(listOf(90, 270, 180), ObjectNode.Side.entries.map { it.degrees })
     }
 
     @Test

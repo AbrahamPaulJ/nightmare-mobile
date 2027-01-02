@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
@@ -90,6 +91,23 @@ class ObjectScreensTest {
         rule.waitForIdle()
     }
 
+    /** ⭐ GitHub #262: the back filled, the other two open, at both widths. */
+    private fun sides(name: String) {
+        state = state.addReference("object", "content://back", NODE_TYPES, "back")
+        page(made = true)
+        rule.onNode(androidx.compose.ui.test.hasText(text(R.string.object_sides)), useUnmergedTree = true).performScrollTo()
+        rule.waitForIdle()
+        assertTrue("each side named", listOf(R.string.object_side_left, R.string.object_side_right, R.string.object_side_back).all { says(it) })
+        shoot(name)
+    }
+
+    @Test
+    fun theOtherSides() = sides("sides")
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun theOtherSidesNarrow() = sides("sides-w320")
+
     @Test
     fun thePageBeforeARun() {
         page(made = false)
@@ -112,7 +130,7 @@ class ObjectScreensTest {
     @Test
     fun thePageOffersTheRepainting() = withRepaint {
         page(made = false)
-        assertTrue(says(R.string.post_processing) && says(R.string.knob_repaint_object)); assertTrue(says(R.string.inspector_seed_random))
+        assertTrue(says(R.string.post_processing) && says(R.string.knob_repaint_object)); assertTrue("in the closed fold's line", says(R.string.inspector_seed_random, within = true))
         assertTrue("nothing of a picture's", !says(R.string.post_upscale_title) && !says(R.string.post_colour_title) && !says(R.string.post_adjust_title))
         shoot("page-repaint")
     }
@@ -148,6 +166,24 @@ class ObjectScreensTest {
         rule.onNodeWithTag("object-on-page").performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
         assertEquals("p", state.viewing)
+    }
+
+    /** ⭐ Steps, triangles and seed: one fold, closed at first, its second line says what is set; open, the three stand in that order. */
+    @Test
+    fun theOneFold() {
+        page(made = false)
+        assertTrue(says(R.string.object_fold))
+        val line = listOf(rule.activity.getString(R.string.sampling_steps_value, 12), rule.activity.getString(R.string.object_triangles, "150,000"), text(R.string.inspector_seed_random)).joinToString(" · ")
+        rule.onNode(androidx.compose.ui.test.hasText(line), useUnmergedTree = true).assertExists()
+        assertTrue("closed at first", rule.onAllNodes(androidx.compose.ui.test.hasText("Steps   12"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        rule.onNode(androidx.compose.ui.test.hasText(text(R.string.object_fold)), useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        try {
+            for (t in listOf("Steps   12", "Triangles   150,000")) rule.onNode(androidx.compose.ui.test.hasText(t), useUnmergedTree = true).assertExists()
+            shoot("page-fold-open")
+        } finally {
+            com.abrah.nightmare.Prefs.setSamplingOpen(rule.activity, false)
+        }
     }
 
     /** ⚠ The seed's buttons keep their size beside a long count of triangles: they go under it. */

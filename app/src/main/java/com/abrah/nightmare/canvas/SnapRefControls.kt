@@ -18,7 +18,7 @@ import com.abrah.nightmare.SnapRef
 @Composable
 internal fun SnapRefControls(
     node: Node, type: NodeType?, onSetParam: (String, String) -> Unit,
-    onAddReference: ((String) -> Unit)?, onRemoveReference: ((String) -> Unit)?,
+    onAddReference: ((String, String?) -> Unit)?, onRemoveReference: ((String) -> Unit)?,
 ) {
     val sampler = type as? SdSampler ?: return
     val characters = SnapRef.characters(sampler.family, sampler.inpaint, node)
@@ -49,7 +49,7 @@ internal fun SnapRefControls(
             options = listOf(one, two),
             current = if (characters > 1) two else one,
             onPick = {
-                if (it == two && characters == 1) onAddReference("")
+                if (it == two && characters == 1) onAddReference("", null)
                 else if (it == one && characters > 1) onRemoveReference(SnapRef.SECOND)
             },
         )

@@ -14620,13 +14620,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val nodes = graph.nodes.mapNotNull { n ->
             progressKeyOf(n)?.let { com.abrah.nightmare.canvas.Ahead(n.id, it, decodes = ModelCatalog.byId(it)?.isDit == true, fixes = fixesOf(n)) } ?: when {
                 n.type == com.abrah.nightmare.music.MusicNode.name -> "music:" + com.abrah.nightmare.music.MusicNode.effectiveParams(n)[com.abrah.nightmare.music.MusicNode.MODEL]
-                n.type == com.abrah.nightmare.portrait.AnimatePortraitNode.name || n.type == com.abrah.nightmare.three.ObjectNode.name -> n.type
+                n.type == com.abrah.nightmare.portrait.AnimatePortraitNode.name -> n.type
+                n.type == com.abrah.nightmare.three.ObjectNode.name -> com.abrah.nightmare.three.ObjectNode.timeKey(n)
                 com.abrah.nightmare.three.ObjectNode.details(n) && MediaOutputNode.takesObject(graph, n) ->
                     // ⚠ A repainting takes minutes, and what is learned is the node's whole time: never one number for both.
                     com.abrah.nightmare.three.ObjectNode.DETAILS + if (com.abrah.nightmare.three.ObjectNode.repaints(n)) "+" + com.abrah.nightmare.three.ObjectNode.REPAINT else ""
                 MediaOutputNode.autoUpscales(n) -> "upscale:" + MediaOutputNode.effectiveParams(n)[MediaOutputNode.UPSCALER]
                 else -> null
-            }?.let { com.abrah.nightmare.canvas.Ahead(n.id, it, whole = true, usualMs = if (n.type == com.abrah.nightmare.three.ObjectNode.name) com.abrah.nightmare.three.SolidLine.allMs(com.abrah.nightmare.three.ObjectNode.stepsFor(n)) else null) }
+            }?.let { com.abrah.nightmare.canvas.Ahead(n.id, it, whole = true, usualMs = if (n.type == com.abrah.nightmare.three.ObjectNode.name) com.abrah.nightmare.three.SolidLine.allMs(com.abrah.nightmare.three.ObjectNode.stepsFor(n), com.abrah.nightmare.three.ObjectNode.pictures(n)) else null) }
         }
         statusLine.starts(nodes.firstNotNullOfOrNull { ModelCatalog.byId(it.key)?.label }, nodes, goesOn)
     }

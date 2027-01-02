@@ -36,6 +36,9 @@ object ObjectNode : NodeType {
     /** ⭐ GitHub #250: passes of each of the three drawing stages, and how many triangles the object keeps at most. At their start the run is the one it was. */
     const val STEPS = "steps"
     const val TRIANGLES = "triangles"
+
+    /** ⭐ Its one closed fold on the page (Abraham's page stays as short as it was). */
+    val FOLD = setOf(STEPS, TRIANGLES, SEED)
     /** ⭐ A switch of the OUTPUT this node feeds ([com.abrah.nightmare.MediaOutputNode]), under Post-processing (Abraham, 2027-01-01), off at the start. */
     const val REPAINT = "repaint"
 
@@ -77,7 +80,23 @@ object ObjectNode : NodeType {
     /** ⚠ The program reads a 32 bit number: a longer seed is folded, or two that differ would make one object. */
     const val SEED_MAX = Int.MAX_VALUE
 
-    override val inputs = listOf(Port("image", "IMAGE"))
+    /** ⭐ What the run line learns this node's time under: other steps are other times, and so are more pictures. */
+    fun timeKey(node: Node): String = name + (if (pictures(node) == 1) "" else "+${pictures(node)}") + if (stepsFor(node) == SolidEngine.STEPS) "" else "@${stepsFor(node)}"
+
+    /**
+     * ⭐ GitHub #262: pictures of the same thing from its other sides, each optional, by how far round it was taken ("--view"). ⚠ The thing's OWN left, 90 in
+     * the engine: a figure that looks at you has it on the right of its picture.
+     */
+    enum class Side(val port: String, val degrees: Int, @androidx.annotation.StringRes val title: Int) {
+        LEFT("left", 90, R.string.object_side_left), RIGHT("right", 270, R.string.object_side_right), BACK("back", 180, R.string.object_side_back),
+    }
+
+    fun side(port: String): Side? = Side.entries.firstOrNull { it.port == port }
+
+    /** ⭐ How many pictures [node] is made from. */
+    fun pictures(node: Node): Int = 1 + Side.entries.count { it.port in node.inputs }
+
+    override val inputs = listOf(Port("image", "IMAGE")) + Side.entries.map { Port(it.port, "IMAGE") }
     override val outputs = listOf(Port("object", "OBJECT"))
     override val category = "generate"
     override val paletteName = "Image to 3D"
@@ -91,7 +110,8 @@ object ObjectNode : NodeType {
         Widget(MODEL, "string", Trellis.ID, options = listOf(Trellis.ID)),
         // ⚠ No range, as no seed has one: with it the page drew a slider.
         Widget(SEED, "int", "0", hintRes = R.string.hint_seed),
-        Widget(STEPS, "int", "${SolidEngine.STEPS}", 1.0, com.abrah.nightmare.STEPS_MAX.toDouble(), hintRes = R.string.hint_object_steps),
+        // ⚠ Not under 12: with 8 both objects tried came out broken (one without a face, one with a loose rod, S25 Ultra).
+        Widget(STEPS, "int", "${SolidEngine.STEPS}", SolidEngine.STEPS.toDouble(), SolidEngine.STEPS_MAX.toDouble(), hintRes = R.string.hint_object_steps),
         Widget(TRIANGLES, "int", "${SolidEngine.TRIANGLES}", 10_000.0, 300_000.0, hintRes = R.string.hint_object_triangles, step = 10_000),
     )
 
@@ -139,6 +159,9 @@ object ObjectNode : NodeType {
         val android = ctx.android ?: throw IllegalStateException("Image to 3D needs the app")
         val photo = ctx.images.get(src.id)
             ?: throw IllegalStateException("node \"${node.id}\": the picture is no longer held. Run again")
+        val sides = Side.entries.mapNotNull { s -> (inputs[s.port] as? Value.Image)?.let { v ->
+            s to (ctx.images.get(v.id) ?: throw IllegalStateException("node \"${node.id}\": the picture \"${s.port}\" is no longer held. Run again"))
+        } }
         // ⚠ Asked before the cut, which takes seconds and up to 1.7 GB.
         SolidEngine.ready(android)
         com.abrah.nightmare.LastUse.mark(android, Trellis.ID)
@@ -147,18 +170,22 @@ object ObjectNode : NodeType {
         val folder = File(android.cacheDir, "solid").apply { mkdirs() }
         dropOldPictures(folder)
         val picture = File(folder, "$OURS${System.nanoTime()}.png")
+        val views = sides.map { (s, _) -> File(folder, "$OURS${System.nanoTime()}_${s.port}.png") to s.degrees }
         try {
             withContext(Dispatchers.Default) {
-                val cut = ObjectCut.of(android, photo) { ctx.freeEngine?.let { free -> runBlocking { free() } } }
-                picture.outputStream().use { check(cut.compress(Bitmap.CompressFormat.PNG, 100, it)) { "the cut out picture could not be written" } }
+                for ((bitmap, file) in listOf(photo to picture) + sides.map { it.second }.zip(views.map { it.first })) {
+                    val cut = ObjectCut.of(android, bitmap) { ctx.freeEngine?.let { free -> runBlocking { free() } } }
+                    file.outputStream().use { check(cut.compress(Bitmap.CompressFormat.PNG, 100, it)) { "the cut out picture could not be written" } }
+                }
             }
-            val made = SolidEngine.make(android, picture, seed, stepsFor(node), trianglesFor(node), ctx.stretch, ctx.onProgress)
+            val made = SolidEngine.make(android, picture, seed, stepsFor(node), trianglesFor(node), views, ctx.stretch, ctx.onProgress)
             // ⚠ A phone whose OpenGL refuses still keeps its object: the picture it was made from stands for it.
             val still = objectStill(made.file, POSTER) ?: photo
             picture.renameTo(cutOf(made.file))
             return Value.Object(made.file.absolutePath, made.triangles, still.width, still.height, ctx.images.put(still, id = objectPosterId(made.file)))
         } finally {
             picture.delete()
+            views.forEach { it.first.delete() }
         }
     }
 

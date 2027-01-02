@@ -1157,8 +1157,23 @@ data class CanvasState(
      * [uri], wired into the first FREE reference port. ⚠ An image node, never a hidden param — the rule
      * [com.abrah.nightmare.canvas.swapWired] keeps for Swap's pictures — so Advanced shows the same picture on a wire.
      */
-    fun addReference(samplerId: String, uri: String, types: Map<String, NodeType>): CanvasState {
+    fun addReference(samplerId: String, uri: String, types: Map<String, NodeType>, side: String? = null): CanvasState {
         val sampler = workflow.graph.byId[samplerId] ?: return this
+        // ⭐ A named side of a 3D object ([com.abrah.nightmare.three.ObjectNode.Side]): its own port, whatever the others hold.
+        if (side != null) {
+            val at = com.abrah.nightmare.three.ObjectNode.side(side)?.ordinal ?: return this
+            if (sampler.inputs[side] != null || types[sampler.type]?.inputs?.any { it.name == side } != true) return this
+            val id = workflow.graph.freeId(side)
+            val place = workflow.positions[samplerId]?.let { Pt(it.x - 320f, it.y + 260f + 240f * at) } ?: Pt(0f, 0f)
+            return copy(
+                workflow = workflow.copy(
+                    graph = workflow.graph.copy(nodes = workflow.graph.nodes.map { if (it.id == samplerId) it.copy(inputs = it.inputs + (side to com.abrah.nightmare.Source(id))) else it } +
+                        com.abrah.nightmare.Node(id, "core.image", params = mapOf("uri" to uri))),
+                    positions = workflow.positions + (id to place),
+                ),
+                message = null,
+            )
+        }
         val port = referencePorts(samplerId, types).firstOrNull { sampler.inputs[it] == null } ?: return this
         val id = workflow.graph.freeId(if (port == com.abrah.nightmare.SnapRef.SECOND) "image" else "reference")
         val second = port == com.abrah.nightmare.SnapRef.SECOND
@@ -1222,7 +1237,8 @@ data class CanvasState(
     fun removeReference(samplerId: String, port: String, types: Map<String, NodeType>): CanvasState {
         val sampler = workflow.graph.byId[samplerId] ?: return this
         val src = sampler.inputs[port]?.node ?: return this
-        val ports = referencePorts(samplerId, types)
+        // ⚠ A side of a 3D object is that side: no other moves up into its place.
+        val ports = if (com.abrah.nightmare.three.ObjectNode.side(port) != null && sampler.type == com.abrah.nightmare.three.ObjectNode.name) listOf(port) else referencePorts(samplerId, types)
         val kept = ports.filter { it != port }.mapNotNull { sampler.inputs[it] }
         val restacked = sampler.inputs - ports.toSet() + ports.zip(kept).toMap()
         // ⚠⚠ Audit A08-4 + A03-10: a crop is of ONE picture. The restack put another picture on the port and the crop

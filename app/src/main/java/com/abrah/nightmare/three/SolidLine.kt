@@ -31,17 +31,23 @@ internal sealed interface SolidLine {
         private val SECONDS = linkedMapOf(
             "look" to 9, "form" to 102, "form_decode" to 22, "shape" to 51, "shape_decode" to 46, "colour" to 32, "colour_decode" to 36, "mesh" to 37,
         )
+
+        /** ⭐ ⚠ Before [ALL_MS], which reads it. Passes a stage has beside one for each step and picture: those without a picture, of 12 steps (`docs/spec/30-multiview.md` of the port). */
+        private val PLAIN = mapOf("form" to 10, "shape" to 8, "colour" to 0)
         val ALL_MS = allMs(SolidEngine.STEPS)
 
-        /** ⭐ The whole run with [steps]: three of its stages take as long as their steps. */
-        fun allMs(steps: Int): Long = SECONDS.keys.sumOf { msOf(it, steps) }
+        /** ⭐ The whole run with [steps] and [pictures]: three of its stages take as long as their steps. */
+        fun allMs(steps: Int, pictures: Int = 1): Long = SECONDS.keys.sumOf { msOf(it, steps, pictures) }
 
-        private fun msOf(name: String, steps: Int): Long =
-            SECONDS.getValue(name) * 1000L * (if (name == "form" || name == "shape" || name == "colour") steps else SolidEngine.STEPS) / SolidEngine.STEPS
+        private fun msOf(name: String, steps: Int, pictures: Int): Long {
+            val ms = SECONDS.getValue(name) * 1000L
+            val plain = PLAIN[name] ?: return if (name == "look") ms * pictures else ms
+            return ms * steps * (SolidEngine.STEPS * pictures + plain) / (SolidEngine.STEPS * (SolidEngine.STEPS + plain))
+        }
 
-        /** ⭐ How long stage [name] takes with [steps] and how much comes after it; null for one this version does not know. */
-        fun shareOf(name: String, steps: Int = SolidEngine.STEPS): Pair<Long, Long>? = if (name !in SECONDS) null else
-            msOf(name, steps) to SECONDS.keys.dropWhile { it != name }.drop(1).sumOf { msOf(it, steps) }
+        /** ⭐ How long stage [name] takes with [steps] and [pictures], and how much comes after it; null for one this version does not know. */
+        fun shareOf(name: String, steps: Int = SolidEngine.STEPS, pictures: Int = 1): Pair<Long, Long>? = if (name !in SECONDS) null else
+            msOf(name, steps, pictures) to SECONDS.keys.dropWhile { it != name }.drop(1).sumOf { msOf(it, steps, pictures) }
 
         /** ⭐ Null for a log line and for a word this version does not know. ⚠ A line that is cut off is no line: a half number would be believed. */
         fun of(line: String): SolidLine? {

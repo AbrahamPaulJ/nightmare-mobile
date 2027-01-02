@@ -88,23 +88,26 @@ object SolidEngine {
      * ⭐ [picture] (a PNG, cut out: [ObjectCut]) as a 3D object. Throws [CancellationException] on cancel, [NeedsDownload] without the model, else
      * an error in words to show. ⚠ One at a time: a second one waits.
      */
-    suspend fun make(context: Context, picture: File, seed: Long, steps: Int = STEPS, triangles: Int = TRIANGLES, onStretch: (Long, Long) -> Unit = { _, _ -> }, onProgress: (Ops.Progress) -> Unit): Solid = one.withLock {
+    suspend fun make(context: Context, picture: File, seed: Long, steps: Int = STEPS, triangles: Int = TRIANGLES, views: List<Pair<File, Int>> = emptyList(), onStretch: (Long, Long) -> Unit = { _, _ -> }, onProgress: (Ops.Progress) -> Unit): Solid = one.withLock {
         making = true
         try {
-            SongHold.during(context, R.string.notification_making_solid) { withContext(Dispatchers.IO) { makeNow(context, picture, seed, steps, triangles, onStretch, onProgress) } }
+            SongHold.during(context, R.string.notification_making_solid) { withContext(Dispatchers.IO) { makeNow(context, picture, seed, steps, triangles, views, onStretch, onProgress) } }
         } finally { making = false }
     }
 
     /** ⭐ What the engine takes when it is told nothing, at 512. */
     const val STEPS = 12
+    const val STEPS_MAX = 50
     const val TRIANGLES = 150_000
 
     /** ⚠ Pure: what the program is started with. ⚠ A setting at its start is not written, so that run is word for word the one before there was a setting. */
-    internal fun arguments(picture: String, out: String, models: String, seed: Long, steps: Int, triangles: Int): List<String> =
+    internal fun arguments(picture: String, out: String, models: String, seed: Long, steps: Int, triangles: Int, views: List<Pair<String, Int>> = emptyList()): List<String> =
         listOf(picture, out, "--models", models, "--seed", seed.toString(), "--res", "512", "--backend", "HTP", "--progress", "--ask") +
-            (if (steps == STEPS) emptyList() else listOf("--steps", "$steps")) + if (triangles == TRIANGLES) emptyList() else listOf("--faces", "$triangles")
+            (if (steps == STEPS) emptyList() else listOf("--steps", "$steps")) + (if (triangles == TRIANGLES) emptyList() else listOf("--faces", "$triangles")) +
+            // ⭐ How much the nearest picture counts. At the engine's own 2 a figure lost one of its two long pigtails, twice; at 4 it kept both (S25 Ultra, one figure, one seed).
+            (if (views.isEmpty()) emptyList() else listOf("--blend-temp", "4")) + views.flatMap { (file, degrees) -> listOf("--view", "$file:$degrees:0") }
 
-    private suspend fun makeNow(context: Context, picture: File, seed: Long, steps: Int, triangles: Int, onStretch: (Long, Long) -> Unit, onProgress: (Ops.Progress) -> Unit): Solid {
+    private suspend fun makeNow(context: Context, picture: File, seed: Long, steps: Int, triangles: Int, views: List<Pair<File, Int>>, onStretch: (Long, Long) -> Unit, onProgress: (Ops.Progress) -> Unit): Solid {
         val command = standIn(context) ?: engine(context)
         val root = File(context.cacheDir, "solid").apply { mkdirs() }
         // ⚠ Left by an app that was killed in the middle: nothing else runs here ([one]).
@@ -116,8 +119,8 @@ object SolidEngine {
         try {
             MusicNode.freeMemoryFor(context, { Log.i(TAG, it); RunFacts.engineLine(it) }, MOST + FLOOR)
             val out = File(work, "model.glb")
-            RunFacts.add(RunFacts.Part(model = Trellis.LABEL, where = "NPU", params = listOf("512", "seed $seed", "$steps steps", "$triangles triangles"), engine = PACK?.build ?: "stand-in"))
-            val args = arguments(picture.absolutePath, out.absolutePath, Trellis.dir(context).absolutePath, seed, steps, triangles)
+            RunFacts.add(RunFacts.Part(model = Trellis.LABEL, where = "NPU", params = listOf("512", "seed $seed", "$steps steps", "$triangles triangles") + if (views.isEmpty()) emptyList() else listOf("${views.size + 1} pictures"), engine = PACK?.build ?: "stand-in"))
+            val args = arguments(picture.absolutePath, out.absolutePath, Trellis.dir(context).absolutePath, seed, steps, triangles, views.map { (f, d) -> f.absolutePath to d })
             val dir = PACK?.dir(context) ?: work
             val dsp = listOf(dir.absolutePath, "/vendor/lib/rfsa/adsp", "/vendor/dsp/cdsp", "/system/lib/rfsa/adsp", "/dsp").joinToString(";")
             val say: (String) -> Unit = { Log.i(TAG, it); RunFacts.engineLine(it) }
@@ -147,7 +150,7 @@ object SolidEngine {
                 log = say,
                 onProgress = onProgress,
                 onStretch = onStretch,
-                steps = steps,
+                steps = steps, pictures = 1 + views.size,
                 unit = unit,
                 text = { id, args -> context.getString(id, *args) },
               )
@@ -278,6 +281,7 @@ object SolidEngine {
         /** ⭐ A stage begins, with its share of the bar ([SolidLine.shareOf]). */
         onStretch: (Long, Long) -> Unit = { _, _ -> },
         steps: Int = STEPS,
+        pictures: Int = 1,
         /** ⭐ What [start] gave it for its matrix unit ([BackendProcess.programHmxEnv]): a self-test [against] that ends the run with [MusicNode.UnitWrong]. */
         unit: Map<String, String> = emptyMap(),
         /** ⭐ A string resource with its arguments, in the person's language. */
@@ -329,7 +333,7 @@ object SolidEngine {
                     is SolidLine.Start -> check(said.version == SolidLine.VERSION) { text(R.string.solid_update_app, emptyArray()) }
                     is SolidLine.Stage -> {
                         stage = said
-                        SolidLine.shareOf(said.name, steps)?.let { (lasts, rest) -> onStretch(lasts, rest) }
+                        SolidLine.shareOf(said.name, steps, pictures)?.let { (lasts, rest) -> onStretch(lasts, rest) }
                         onProgress(Ops.Progress(0, said.steps, 0L, phase = said.words))
                         // ⭐ A second colouring is a stage it can do without: no room is a "no", and it goes on with the first. Any other ends the run here.
                         val no = noRoom(said, freeRam, roomWaitMs)

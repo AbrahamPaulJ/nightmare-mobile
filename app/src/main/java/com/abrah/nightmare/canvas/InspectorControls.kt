@@ -195,6 +195,9 @@ import androidx.compose.material3.Card
  */
 internal val SAMPLING_KNOBS = setOf("scheduler", "seed", "cfg", com.abrah.nightmare.SdSampler.SHIFT)
 
+/** ⭐ A count as a person writes it: "150,000". */
+internal fun grouped(n: Int): String = if (n < 10_000) n.toString() else java.text.NumberFormat.getIntegerInstance().format(n)
+
 /** ⭐ A sampler's after-render knobs, drawn under [MoreOptionsHeader]. */
 internal val MORE_OPTIONS = setOf(
     com.abrah.nightmare.detail.Detailer.FIX_FACES, com.abrah.nightmare.detail.Detailer.FIX_HANDS,
@@ -1207,7 +1210,7 @@ internal fun SliderRow(
     // which otherwise reads only a percent of the track (of a square-root track on a fine knob).
     val name = label ?: widget.name.localizedKnobLabel()
     val red = told >= redFrom
-    val readout = said?.invoke(told.roundToInt()) ?: (if (isInt) told.roundToInt().toString() else fixed(told, decimalsAt(told))) + unit
+    val readout = said?.invoke(told.roundToInt()) ?: (if (isInt) grouped(told.roundToInt()) else fixed(told, decimalsAt(told))) + unit
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (red) Text("$name   $readout", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         else com.abrah.nightmare.ui.NameWithInfo(

@@ -1491,7 +1491,7 @@ open class ReferenceInspectorScreenshotTest {
                             ReferenceSlot("reference_2", "image_2", if (second) stripeSource(320, 240) else null),
                         ).takeIf { pictures.size == 2 },
                         inlinePopupTab = tab,
-                        onAddReference = {},
+                        onAddReference = { _, _ -> },
                         onRemoveReference = {},
                     )
                 }
