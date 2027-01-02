@@ -107,8 +107,8 @@ object VisionDescriber : DescribeModel {
 
     /**
      * Where one try runs: the NPU sessions, whether the vision encoder reads the picture on the NPU, and [matrixUnitOff].
-     * ⭐ [less]: a big model on one session with fewer layers there ([PromptSources.npuLayers]), the smaller context where the question fits it,
-     * and the CPU's layers out of the NPU's reach ([VlmService.K_HOSTBUF_OFF]).
+     * ⭐ [less]: one session with fewer layers there ([PromptSources.npuLayers]), the smaller context where the question fits it, and the
+     * CPU's part out of the NPU's reach ([VlmService.K_HOSTBUF_OFF]).
      */
     internal data class Route(val devices: String, val visionNpu: Boolean, val matrixOff: Boolean = false, val less: Boolean = false)
 
@@ -125,6 +125,8 @@ object VisionDescriber : DescribeModel {
      *   Android ended it for memory: the second load would be taken as well.
      * ⭐ GitHub #248 (an S23 Ultra, v73): a big model on ONE session crashed at the first graph, the session's address window being full. Then once more
      *   with [Route.less], then on the CPU alone: slow, but an answer. The same when the load, its context or a graph was refused there ([ON_THE_NPU]).
+     * ⭐ GitHub #257 (an S24 Ultra whose second session was refused): the Chat's 4B crashed there the same way, so after a CRASH a small model walks
+     *   those two steps too. ⚠ Its picture is then read on the CPU: the projector alone takes the room the step makes.
      */
     internal fun nextRoute(
         route: Route, error: String?, picture: Boolean, fileOk: Boolean, pinned: Boolean, big: Boolean = false, crashed: Boolean = false,
@@ -132,7 +134,12 @@ object VisionDescriber : DescribeModel {
         error == null -> null
         big && route.devices == "HTP0" && fileOk && !pinned && (crashed && error == PROCESS_ENDED || ON_THE_NPU.any { error.startsWith(it) }) ->
             if (!route.less) route.copy(less = true) else Route("none", visionNpu = false)
-        error == PROCESS_ENDED -> if (crashed && route.devices == TWO_SESSIONS && fileOk && !pinned && !big) route.copy(devices = "HTP0") else null
+        !big && route.less && fileOk && !pinned && (crashed && error == PROCESS_ENDED || ON_THE_NPU.any { error.startsWith(it) }) -> Route("none", visionNpu = false)
+        error == PROCESS_ENDED -> if (!crashed || !fileOk || pinned || big) null else when (route.devices) {
+            TWO_SESSIONS -> route.copy(devices = "HTP0")
+            "HTP0" -> route.copy(less = true, visionNpu = false)
+            else -> null
+        }
         error.startsWith(LOAD_FAILED) ->
             if (fileOk && !pinned && !big) fallbackDevices(route.devices)?.let { route.copy(devices = it) } else null
         error.startsWith(PICTURE_FAILED) && picture && route.visionNpu && route.devices != "none" -> route.copy(visionNpu = false)
@@ -160,19 +167,31 @@ object VisionDescriber : DescribeModel {
     /** ⭐ [KEY_NOT_LOADED] on a phone with one NPU session. ⚠ A name of its own: the old mark there was set after one try, before [Route.less] and the CPU. */
     private const val KEY_NOT_LOADED_ONE = "one_not_loaded"
 
-    /** ⭐ What a big model answered with on one session after a crash ([nextRoute]): [STEP_LESS] or [STEP_CPU]. */
+    /** ⭐ How far down a model went after a crash ([nextRoute]), as a [Step]: [STEP_ONE], [STEP_LESS] or [STEP_CPU]. */
     private const val KEY_STEP = "one_step"
+    private const val STEP_ONE = "one"
     private const val STEP_LESS = "less"
     private const val STEP_CPU = "cpu"
     private val KEYS = listOf(KEY_DEVICES, KEY_VISION_CPU, KEY_NOT_LOADED, KEY_NOT_LOADED_ONE, KEY_STEP)
 
-    private fun stepOf(r: Route): String? = if (r.less) STEP_LESS else if (r.devices == "none") STEP_CPU else null
+    /**
+     * ⭐ One crash can be chance, so a step is never kept for good: after [FIRST_MS] the better way is tried again, and a model that [falls] again
+     * keeps its step for [LATER_MS]. Written as "less 1 <time>".
+     */
+    private class Step(val name: String, val falls: Int, val at: Long) {
+        fun holds(now: Long = System.currentTimeMillis()): Boolean = now - at in 0 until if (falls > 1) LATER_MS else FIRST_MS
+        override fun toString() = "$name $falls $at"
+    }
+    internal const val FIRST_MS = 24L * 3_600_000
+    internal const val LATER_MS = 30 * FIRST_MS
 
     private fun oneSession(): Boolean = runCatching { devicesFor(DeviceProbe.caps()) }.getOrNull() == "HTP0"
     private fun notLoadedKey(s: PromptSources.Source): String = PromptSources.prefKey(if (oneSession()) KEY_NOT_LOADED_ONE else KEY_NOT_LOADED, s)
 
-    private fun learnedStep(ctx: Context, s: PromptSources.Source): String? = if (!s.kind.big || !oneSession()) null else
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PromptSources.prefKey(KEY_STEP, s), null)
+    private fun learnedStep(ctx: Context, s: PromptSources.Source): Step? = if (s.kind.big && !oneSession()) null else
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PromptSources.prefKey(KEY_STEP, s), null)?.split(' ')
+            // ⚠ A word alone is how a build before this rule wrote it: it gets its new try at once.
+            ?.let { Step(it[0], it.getOrNull(1)?.toIntOrNull() ?: 1, it.getOrNull(2)?.toLongOrNull() ?: 0L) }
 
     /** ⭐ The NPU sessions [s] loaded on here, per model ([PromptSources.prefKey], TG-009). */
     private fun learnedDevices(ctx: Context, s: PromptSources.Source): String? =
@@ -594,11 +613,14 @@ object VisionDescriber : DescribeModel {
         // an image model's encoder loads its projector only for a picture, ~0.8 to 1.2 GB less for Enhance.
         val projector = source.mmproj != null && (picture || source.shipped)
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
-        val step = if (devicesOverride == null) learnedStep(ctx, source) else null
-        val devices = devicesOverride ?: (if (step == STEP_CPU) "none" else null) ?: learnedDevices(ctx, source) ?: caps?.let { devicesFor(it) } ?: "none"
+        val before = if (devicesOverride == null) learnedStep(ctx, source) else null
+        val held = before?.takeIf { it.holds() }
+        var step = held?.name
+        val devices = devicesOverride ?: when (step) { STEP_CPU -> "none"; STEP_ONE, STEP_LESS -> "HTP0"; else -> null }
+            ?: learnedDevices(ctx, source) ?: caps?.let { devicesFor(it) } ?: "none"
         val first = Route(
-            devices, visionNpu = !visionOnCpu && !learnedVisionCpu(ctx, source) && devices != "none",
-            matrixOff = matrixUnitOff(caps, devices) || matrixOffOverride, less = step == STEP_LESS && devices == "HTP0",
+            devices, visionNpu = !visionOnCpu && !learnedVisionCpu(ctx, source) && devices != "none" && (step != STEP_LESS || source.kind.big),
+            matrixOff = matrixUnitOff(caps, devices) || matrixOffOverride, less = step == STEP_LESS,
         )
         // ⚠ Still loaded from the answer before: its memory is taken already, and asking for it again stopped the checkpoint for nothing,
         // or refused a second Describe during a render for want of memory it did not need.
@@ -615,6 +637,12 @@ object VisionDescriber : DescribeModel {
         val fileOk = modelOverride?.let { File(it).isFile } ?: source.whole()
         val pinned = devicesOverride != null
         var askedAgain = false
+        /** The sessions a load was refused down to, and whether the encoder alone went to the CPU: these two are kept as they always were. */
+        var refusedTo: String? = null
+        var readOnCpu = false
+        val stepKey = PromptSources.prefKey(KEY_STEP, source)
+        fun keep(name: String) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(stepKey, Step(name, if (before == null || before === held) 1 else 2, System.currentTimeMillis()).toString()).apply()
         // ⚠ Android gives the ended process's 4 to 5 GB back over a moment: looked at once, a checkpoint was stopped for nothing.
         fun roomAgain() {
             val by = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
@@ -623,7 +651,7 @@ object VisionDescriber : DescribeModel {
             try { freeMemoryFor(ctx, room, chat = n < 0) } catch (b: Busy) { throw log.onto(b) }
         }
         try { while (true) {
-            if (asks.shows(n)) again.value = if (source.kind.big && !pinned && route.devices == "none" && oneSession()) R.string.prompt_on_cpu else if (route.less && !first.less) R.string.prompt_again_less else null
+            if (asks.shows(n)) again.value = if (step == STEP_CPU) R.string.prompt_on_cpu else if (route.less && !first.less) R.string.prompt_again_less else null
             val since = System.currentTimeMillis()
             vlmPid = 0
             try {
@@ -633,10 +661,13 @@ object VisionDescriber : DescribeModel {
                 loaded = processes(ctx).firstOrNull()?.let { it to key }
                 // ⭐ Remembered only once it has LOADED (and read the picture) there, for this model only.
                 val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                if (source.kind.big && oneSession() && !pinned) stepOf(route)?.let { prefs.putString(PromptSources.prefKey(KEY_STEP, source), it) }
-                else if (route.devices != first.devices) prefs.putString(PromptSources.prefKey(KEY_DEVICES, source), route.devices)
-                if (first.visionNpu && !route.visionNpu) prefs.putBoolean(PromptSources.prefKey(KEY_VISION_CPU, source), true)
+                refusedTo?.let { prefs.putString(PromptSources.prefKey(KEY_DEVICES, source), it) }
+                if (readOnCpu) prefs.putBoolean(PromptSources.prefKey(KEY_VISION_CPU, source), true)
+                // ⭐ The better way, tried again, answered: the crash before was chance.
+                if (step == null && before != null) prefs.remove(stepKey)
                 prefs.apply()
+                // ⚠ Not written again by each answer on it, or its time would never be up.
+                if (step != null && route != first) keep(step)
                 log.tried(route, picture, System.currentTimeMillis() - since, null, emptyList())
                 lastLog.set(if (n < 0) 1 else 0, log.text())
                 return answer
@@ -665,13 +696,23 @@ object VisionDescriber : DescribeModel {
                             .putBoolean(notLoadedKey(source), true).apply()
                         throw log.onto(DidNotLoad(source.kind, msg, e))
                     }
+                    // ⚠ No step answered, so none is the right one: the next question may try them all.
+                    if (step == STEP_CPU && !big && e is VlmEnded && e.exit?.crashed == true) {
+                        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(stepKey).apply()
+                        e.nowhere = true
+                    }
                     throw log.onto(e)
                 }
                 // ⭐ After a crash there, kept at once: the CPU is slow, and a Cancel in it sent the next tap through both crashes again.
                 // ⚠ Not after a refused load: that can be a moment's lack of memory.
-                if (e is VlmEnded && big && !pinned && oneSession()) stepOf(next)?.let {
-                    ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PromptSources.prefKey(KEY_STEP, source), it).apply()
+                when {
+                    next == route.copy(visionNpu = false) -> readOnCpu = true
+                    next.less -> step = STEP_LESS
+                    big || route.less -> step = STEP_CPU
+                    e is VlmEnded -> step = STEP_ONE
+                    else -> refusedTo = next.devices
                 }
+                if (e is VlmEnded) step?.let(::keep)
                 if (next.visionNpu != route.visionNpu) npuError = msg
                 // ⚠ The sessions are read once per process ([VlmService]), and a session whose graph failed is not
                 // trusted with the next try: a fresh `:vlm` process either way.

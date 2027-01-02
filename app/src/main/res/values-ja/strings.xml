@@ -1437,6 +1437,7 @@
     <string name="chat_phone_cut">このスマートフォン上のモデルが同じ手順を 2 回とも最後まで書けなかったため、その手順は実行されていません。もっと短い依頼を試してください。</string>
     <string name="chat_phone_ended">このスマートフォン上のモデルが停止しました。メモリが不足していました。他のアプリを閉じて、もう一度メッセージを送信してください。</string>
     <string name="chat_phone_stopped">このスマートフォン上のモデルは、終わる前に停止しました。もう一度メッセージを送信してください。</string>
+    <string name="chat_phone_nowhere">モデルはこのスマートフォンの NPU に収まらず、CPU でも停止しました。</string>
 <string name="agent_base_url">アドレス（OpenAI 互換、/v1 で終わるもの）</string>
 <string name="agent_openrouter_credits">OpenRouter：このキーはこのモデルのクレジットを使い切りました。openrouter.ai/settings/credits でクレジットを追加するか、無料モデル（名前に :free が付きます）を選んでください。</string>
 <string name="agent_not_ready">チャットはまだ設定されていません：⚙（チャット設定）で API キーとモデルを追加してください。</string>

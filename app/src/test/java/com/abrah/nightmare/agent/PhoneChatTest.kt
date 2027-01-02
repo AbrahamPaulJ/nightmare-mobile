@@ -514,7 +514,7 @@ class PhoneChatTest {
 
     /**
      * ⭐⭐ TG-099 (a HONOR with an 8 Gen 3): the process crashed on two NPU sessions at the first message. Once more on one, and that is kept once
-     * it has answered. ⚠ Not after a kill for memory, nor a second time on one session: those are said, each by its own cause.
+     * it has answered ([com.abrah.nightmare.vlm.SmallOnOneSessionTest]: for how long, and the steps after it). ⚠ Not after a kill for memory: that is said.
      */
     @Test
     fun aCrashOnTwoSessionsIsTriedOnOneAndAMemoryKillIsNot() {
@@ -528,15 +528,12 @@ class PhoneChatTest {
             service { d, _ -> d.getString(VlmService.K_DEVICES)!!.let { seen += it; if (it == "HTP0") "Fine." else ended(crash, 11) }.toString() }
             assertEquals("Fine.", ask().getOrThrow().getString("content"))
             assertEquals(listOf(VisionDescriber.TWO_SESSIONS, "HTP0"), seen.toList())
-            assertEquals("HTP0", routes.getString(devices, null))
+            seen.clear()
+            assertEquals("Fine.", ask().getOrThrow().getString("content"))
+            assertEquals("kept", listOf("HTP0"), seen.toList())
 
             seen.clear()
-            service { d, _ -> seen += d.getString(VlmService.K_DEVICES)!!; ended(crash, 11).toString() }
-            assertEquals(app.getString(R.string.chat_phone_stopped), said())
-            assertEquals("one session is the last try", listOf("HTP0"), seen.toList())
-
-            seen.clear()
-            routes.edit().putString(devices, VisionDescriber.TWO_SESSIONS).commit()
+            routes.edit().clear().putString(devices, VisionDescriber.TWO_SESSIONS).commit()
             service { d, _ -> seen += d.getString(VlmService.K_DEVICES)!!; ended(android.app.ApplicationExitInfo.REASON_LOW_MEMORY).toString() }
             assertEquals(app.getString(R.string.chat_phone_ended), said())
             assertEquals("no second load into the same memory", 1, seen.size)

@@ -212,6 +212,7 @@ internal object PromptSources {
     fun npuLayers(s: Source, devices: String, less: Boolean = false): Int = when {
         devices == "none" -> 0
         less && splits(s, devices) -> (LESS_WEIGHTS * s.kind.layers / s.modelBytes).toInt()
+        less && devices == "HTP0" -> s.kind.layers + 1 - LESS_LAYERS
         splits(s, devices) -> (WINDOW_WEIGHTS * s.kind.layers / s.modelBytes).toInt()
         else -> 99
     }
@@ -222,6 +223,14 @@ internal object PromptSources {
 
     /** ⭐ After a crash there ([VisionDescriber.Route.less]): 16 of an 8B's 36 layers, 12 of the 9B's 32. ⚠ Counted from a log (GitHub #248), not run on such a phone. */
     private const val LESS_WEIGHTS = 2L shl 30
+
+    /**
+     * ⭐ The layers a 4B leaves to the CPU after a crash there (GitHub #257; the engine counts its output as one more layer). Every buffer a session has
+     * touched stays mapped. Counted from that log and the file: 3,458 MB of the Chat's model went in, the next 576 MB (its layers 23 to 31) did not.
+     * With the token table out of it ([VlmService.K_HOSTBUF_OFF]) all layers need 3,485 MB, and without these four about 3,180 MB. The context
+     * stays whole, so the Chat forgets nothing. ⚠ Counted, not run on such a phone.
+     */
+    private const val LESS_LAYERS = 4
 
     /** The context every call loads with, in tokens. */
     const val CTX = 4096

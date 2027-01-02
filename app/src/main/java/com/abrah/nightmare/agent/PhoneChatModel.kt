@@ -69,7 +69,11 @@ class PhoneChatModel(private val ctx: Context, private val stopped: () -> Boolea
                 // Deleted in Models while it answered: the engine's words are a file's path.
                 !PhoneChat.isInstalled(ctx) -> ctx.getString(R.string.chat_needs_title)
                 // ⚠ Memory is named only when Android says it was memory (TG-099).
-                why == VisionDescriber.PROCESS_ENDED -> ctx.getString(if ((e as? VlmEnded)?.exit?.memory == true) R.string.chat_phone_ended else R.string.chat_phone_stopped)
+                why == VisionDescriber.PROCESS_ENDED -> ctx.getString(when {
+                    (e as? VlmEnded)?.exit?.memory == true -> R.string.chat_phone_ended
+                    (e as? VlmEnded)?.nowhere == true -> R.string.chat_phone_nowhere
+                    else -> R.string.chat_phone_stopped
+                })
                 else -> why
             }, tooLong = why.startsWith(TOO_LONG))
         } finally {
