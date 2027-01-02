@@ -32,7 +32,7 @@ int main(int argc, char** argv) {
             ggml_backend_tensor_set(t, v.data(), 0, ggml_nbytes(t));
         }
     };
-    // filters without symmetry, so that a mirrored one shows; their sums near 2 and 1 as the real ones have; the network's weights small enough that nothing clips
+    // filters without symmetry, so that a mirrored one shows; their sums 1; the network's weights small enough that nothing clips
     auto values = [&](const std::string& name, const ggml_tensor* w) {
         std::vector<float> v(ggml_nelements(w));
         const bool filter = name.find("filter") != std::string::npos, log = name.find("alpha") != std::string::npos || name.find("beta") != std::string::npos;
@@ -40,7 +40,7 @@ int main(int argc, char** argv) {
         const float s     = ggml_n_dims(w) < 2 ? 0.05f : 0.4f / sqrtf((float)w->ne[0] * (turned ? w->ne[2] : w->ne[1]));
         float sum = 0;
         for (size_t i = 0; i < v.size(); ++i) sum += v[i] = filter ? exp(-0.3f * (i - 4.5f) * (i - 4.5f)) + 0.02f * i : log ? 0.3f * normal(rng) : s * normal(rng);
-        if (filter) for (float& f : v) f *= (name.find("upsample") != std::string::npos ? 2.f : 1.f) / sum;
+        if (filter) for (float& f : v) f *= 1.f / sum;
         return v;
     };
     for (auto& [name, w] : weights) put(w, values(name, w));

@@ -1,6 +1,7 @@
 nightmare (dit/349): the sound decoder's activation (MiniMax H3's BigVGAN, 127 times a channel stream) as one step on the processor instead of about thirty: rate
 doubled, x + sin(a x)^2 / b, rate halved. ggml's sine and repeats run on one thread. NM_AUDIO_FUSED=1; unset, the separate ops and their bytes. No DSP change.
 diff --git a/src/model/vae/ltx_audio_vae.hpp b/src/model/vae/ltx_audio_vae.hpp
+diff --git a/src/model/vae/ltx_audio_vae.hpp b/src/model/vae/ltx_audio_vae.hpp
 index 97c4341..df438d6 100644
 --- a/src/model/vae/ltx_audio_vae.hpp
 +++ b/src/model/vae/ltx_audio_vae.hpp
@@ -36,7 +37,7 @@ index 97c4341..df438d6 100644
              int up_pad_right = up_pad * up_ratio + (up_kernel_size - up_ratio + 1) / 2;
 diff --git a/src/model/vae/nm_audio_snake.hpp b/src/model/vae/nm_audio_snake.hpp
 new file mode 100644
-index 0000000..538ee6a
+index 0000000..9282141
 --- /dev/null
 +++ b/src/model/vae/nm_audio_snake.hpp
 @@ -0,0 +1,102 @@
@@ -94,8 +95,8 @@ index 0000000..538ee6a
 +        // a sample between two is made from the taps of one parity, newest sample first
 +        float even_up[6], odd_up[6], from_even[6], from_odd[6];
 +        for (int j = 0; j < 6; ++j) {
-+            even_up[j]   = up[2 * (5 - j) + 1];
-+            odd_up[j]    = up[2 * (5 - j)];
++            even_up[j]   = 2.f * up[2 * (5 - j) + 1];  // times the rate, as the separate ops scale it
++            odd_up[j]    = 2.f * up[2 * (5 - j)];
 +            from_even[j] = down[2 * j + 1];
 +            from_odd[j]  = down[2 * j];
 +        }
