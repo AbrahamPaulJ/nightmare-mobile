@@ -76,7 +76,7 @@ new file mode 100644
 index 0000000..e0d5777
 --- /dev/null
 +++ b/src/model/diffusion/dreamlite2.hpp
-@@ -0,0 +1,433 @@
+@@ -0,0 +1,436 @@
 +#ifndef __SD_MODEL_DIFFUSION_DREAMLITE2_HPP__
 +#define __SD_MODEL_DIFFUSION_DREAMLITE2_HPP__
 +
@@ -401,7 +401,10 @@ index 0000000..e0d5777
 +            auto time    = linear("time_embed.emb.timestep_embedder.linear_2", ggml_silu(c, linear("time_embed.emb.timestep_embedder.linear_1", basis)));
 +            time         = ggml_reshape_2d(c, linear("time_embed.linear", ggml_silu(c, time)), config.hidden, 6);
 +            text         = ggml_norm(c, text, 1e-6f);
-+            text         = linear("caption_projection.linear_2", ggml_gelu(c, linear("caption_projection.linear_1", text)));
++            text         = linear("caption_projection.linear_1", text);
++            auto cubic   = ggml_add(c, text, ggml_scale(c, ggml_mul(c, text, ggml_mul(c, text, text)), 0.044715f));
++            text         = ggml_scale(c, ggml_add(c, text, ggml_mul(c, text, ggml_tanh(c, ggml_scale(c, cubic, 0.7978845608f)))), 0.5f);  // gelu, its tanh form; the NPU's own gelu is x * sigmoid(1.702 x)
++            text         = linear("caption_projection.linear_2", text);
 +            text         = run<RMSNorm>(blocks, "caption_norm", ctx, text);
 +            const auto w = x->ne[0] / 2, h = x->ne[1] / 2;
 +            std::vector<ggml_tensor*> skips;

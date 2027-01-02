@@ -48,15 +48,14 @@ index d6935db..50f3dc0 100644
              out    = norm(ctx, "attn_post_norm" + suffix, out);
              x      = ggml_add(c, x, ggml_mul(c, out, mods[2]));
 diff --git a/src/model/diffusion/krea2.hpp b/src/model/diffusion/krea2.hpp
-index 0433529..5da2842 100644
 --- a/src/model/diffusion/krea2.hpp
 +++ b/src/model/diffusion/krea2.hpp
-@@ -357,7 +357,7 @@ namespace Krea2 {
+@@ -362,7 +362,7 @@ namespace Krea2 {
+             if (rows) {
+                 out = ggml_reshape_2d(ctx->ggml_ctx, ggml_is_contiguous(out) ? out : ggml_cont(ctx->ggml_ctx, out), out->ne[0], L * N);
              }
- 
-             auto gated = [&](ggml_tensor* out) {
--                out = ggml_mul(ctx->ggml_ctx, out, ggml_sigmoid(ctx->ggml_ctx, gate->forward(ctx, x)));
-+                out = ggml_ext_sigmoid_gate(ctx->ggml_ctx, ctx->backend, out, gate->forward(ctx, x));
-                 return wo->forward(ctx, out);
-             };
-             if (auto fused = attention_fused(ctx, x, pe, mask)) {
+-            out      = ggml_mul(ctx->ggml_ctx, out, ggml_sigmoid(ctx->ggml_ctx, gate->forward(ctx, x)));
++            out      = ggml_ext_sigmoid_gate(ctx->ggml_ctx, ctx->backend, out, gate->forward(ctx, x));
+             out      = wo->forward(ctx, out);
+             return rows ? ggml_reshape_3d(ctx->ggml_ctx, out, out->ne[0], L, N) : out;
+         }
