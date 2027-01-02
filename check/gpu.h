@@ -215,7 +215,7 @@ class Swap {
   void Write(const void* p, size_t n) {
     for (size_t done = 0; done < n;) {
       const ssize_t k = pwrite(fd_, static_cast<const uint8_t*>(p) + done, n - done, end_ + done);
-      if (k <= 0) Stop("swap", "cannot write " + made_);
+      if (k <= 0) StopOwn("swap", "cannot write " + made_);
       done += k;
     }
     end_ += n;
@@ -230,9 +230,11 @@ class Swap {
   }
   // A stored file that went bad is taken away, and the next start makes it anew.
   [[noreturn]] void Damaged(const std::string& why) {
-    if (!ready_) Stop("swap", path_ + ": " + why);
+    if (!ready_) StopOwn("swap", path_ + ": " + why);
     unlink(path_.c_str());
+    ClearMarks();
     Say("STOPPED store: %s; it is removed, start again", why.c_str());
+    Answer("error store: " + why + "; it is removed");
     _exit(7);
   }
   // The stored file, if it is there and made for this key. One of ours that does not fit is removed; a file that is not ours is never touched.
@@ -281,12 +283,20 @@ class Swap {
   size_t size_ = 0;
 };
 
+// Lengths and hash of everything this program can do: another build of it never takes a part that an older one kept.
+extern "C" const char __executable_start, etext;
+uint64_t OwnCode() {
+  static const uint64_t h = Hash64(&__executable_start, static_cast<size_t>(&etext - &__executable_start));
+  return h;
+}
+
 // The programs the driver built for this GPU, kept between starts: kKernels, then the length and hash of the rest, the key, and ML Drift's own list of them.
 // ML Drift looks a program up by its text and options, so a changed text never finds an old program. The key is for the GPU and its driver. A file of ours that
 // does not fit, is damaged or is refused by the driver is removed and everything is built as without it; a file that is not ours is never touched.
 // While the stored programs are first used a mark lies beside the file. If it is still there at the next start, that one did not survive them, and they go.
 // How many starts in a row ended without a word while they used a kept file. A driver that dies with what it handed out itself would otherwise fail every
-// second time, for ever, as the file is made anew in between. Counted for one GPU, driver and program.
+// second time, for ever, as the file is made anew in between. Counted for one GPU, driver and program. Android ends programs without a word too, so the files
+// are not given up for good: after kRest starts without them they get one more try.
 class Falls {
  public:
   Falls(const std::string& path, const std::string& key) : path_(path), hash_(std::to_string(Hash64(key.data(), key.size()))) {}
@@ -299,30 +309,40 @@ class Falls {
     }
     return n;
   }
-  int Add() const {
+  int Add() const { return Write(Count() + 1); }
+  // A start without the files, given up at `limit`, drew its answer.
+  void Rest(int limit) const {
     const int n = Count() + 1;
-    if (FILE* f = fopen(path_.c_str(), "w")) {
-      fprintf(f, "%s %d\n", hash_.c_str(), n);
-      fclose(f);
-    }
-    return n;
+    Write(n >= limit + kRest ? limit - 1 : n);
   }
   void Clear() const { unlink(path_.c_str()); }
 
  private:
+  static constexpr int kRest = 20;
+  int Write(int n) const {
+    if (FILE* f = fopen(path_.c_str(), "w")) {
+      fprintf(f, "%s %d\n", hash_.c_str(), n);
+      fflush(f), fsync(fileno(f));
+      fclose(f);
+    }
+    return n;
+  }
   std::string path_, hash_;
 };
 
 constexpr char kKernels[] = "GPU kernels 1\n\n";  // 15 letters and the zero
 class Kernels {
  public:
-  Kernels(md::cl::Environment* env, const std::string& path, const std::string& key) : env_(env), path_(path), key_(std::to_string(key.size()) + "\n" + key + "\n"), falls_(path + ".falls", key) {
+  Kernels(md::cl::Environment* env, const std::string& path, const std::string& key) : env_(env), path_(path), key_(std::to_string(key.size()) + "\n" + key + "\n"), falls_(path + ".falls", key + " " + std::to_string(OwnCode())) {
     std::vector<uint8_t> all;
     if (FILE* f = fopen(path.c_str(), "rb")) {
       uint8_t b[65536];
       for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) all.insert(all.end(), b, b + n);
       fclose(f);
-      if (all.size() < sizeof kKernels || memcmp(all.data(), kKernels, sizeof kKernels) != 0) Stop("kernels", path + " is there and is not a file of this program");
+      if (all.size() < sizeof kKernels || memcmp(all.data(), kKernels, sizeof kKernels) != 0) {
+        foreign_ = true;
+        return;
+      }
     } else {
       ClearMark(Mark());
       off_ = falls_.Count() >= kFalls;
@@ -338,9 +358,14 @@ class Kernels {
   }
   // The first answer is there: the stored programs are good, and new ones are written down. Nothing here can stop a run.
   void Finish() {
+    if (foreign_) {
+      Say("kernels: %s is there and is not a file of this program, nothing is kept", path_.c_str());
+      return;
+    }
     ClearMark(Mark());
     if (had_) falls_.Clear();
     if (off_) {
+      falls_.Rest(kFalls);
       Say("kernels: none are kept, %d starts in a row did not get through with them", kFalls);
       return;
     }
@@ -369,6 +394,14 @@ class Kernels {
     }
   }
 
+  // The first answer is no picture: stored programs that had a part in it go.
+  void Bad() {
+    if (!had_) return;
+    falls_.Add();
+    unlink(path_.c_str());
+    ClearMark(Mark());
+  }
+
  private:
   std::string Mark() const { return path_ + ".trying"; }
   std::string Take(const std::vector<uint8_t>& all) {
@@ -392,16 +425,9 @@ class Kernels {
   static constexpr int kFalls = 3;  // one more than ReadyPart's: a part that falls leaves this mark too, and is the first to go
   std::string path_, key_;
   Falls falls_;
-  bool off_ = false;
+  bool off_ = false, foreign_ = false;
   size_t had_ = 0;
 };
-
-// Lengths and hash of everything this program can do: another build of it never takes a part that an older one kept.
-extern "C" const char __executable_start, etext;
-uint64_t OwnCode() {
-  static const uint64_t h = Hash64(&__executable_start, static_cast<size_t>(&etext - &__executable_start));
-  return h;
-}
 
 // A part as it was once it was ready: ML Drift's own form of it, with every job's program, size and arguments, and its few constants (the norms' weights), not the
 // layers' weights. Without it the text of every
@@ -411,7 +437,9 @@ constexpr char kReady[] = "GPU part 1\n\n\n\n\n";  // 15 letters and the zero
 class ReadyPart {
  public:
   // falls: one file for all parts.
-  ReadyPart(const std::string& path, const std::string& key, const Falls& falls) : path_(path), key_(std::to_string(key.size()) + "\n" + key + "\n"), falls_(falls) {}
+  ReadyPart(const std::string& path, const std::string& key, const Falls& falls) : path_(path), key_(std::to_string(key.size()) + "\n" + key + "\n"), falls_(falls) {
+    if (!count_) count_ = std::make_unique<Falls>(falls);
+  }
   // True: `ctx` is the part. False: `ctx` is as new.
   bool Take(md::cl::Environment* env, const md::CreateGpuModelInfo& create, md::cl::InferenceContext* ctx) {
     if (access(path_.c_str(), F_OK) == 0 && access(Mark().c_str(), F_OK) == 0) {
@@ -421,7 +449,7 @@ class ReadyPart {
     }
     ClearMark(Mark());
     if (falls_.Count() >= kFalls) {
-      off_ = true;
+      off_ = resting_ = true;
       unlink(path_.c_str());
       Say("ready part: none is used, %d starts in a row did not get through with one", kFalls);
       return false;
@@ -433,7 +461,10 @@ class ReadyPart {
     for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) all.insert(all.end(), b, b + n);
     fclose(f);
     const std::string why = Read(all, env, create, ctx);
-    if (why.empty()) return taken_ = true;
+    if (why.empty()) {
+      used_.insert(path_);
+      return true;
+    }
     *ctx = md::cl::InferenceContext();
     unlink(path_.c_str());
     ClearMark(Mark());
@@ -458,10 +489,19 @@ class ReadyPart {
       Say("ready part: cannot write %s, nothing is kept", path_.c_str());
     }
   }
-  // A pass went through with it. `last`: and so did all parts before it. Only a start that made none of them shows that the driver lives with kept ones.
-  void Survived(bool last) {
-    ClearMark(Mark());
-    if (last && taken_ && !made_) falls_.Clear();
+  void Survived() { ClearMark(Mark()); }  // a pass went through with it
+  // The answer of all parts is right. Only a start that made none of them shows that the driver lives with kept ones.
+  static void Good() {
+    if (!count_ || counted_) return;
+    counted_ = true;
+    if (resting_) count_->Rest(kFalls);
+    else if (!used_.empty() && !made_) count_->Clear();
+  }
+  // It is no picture: the kept parts that had a part in it go.
+  static void Bad() {
+    if (used_.empty()) return;
+    count_->Add();
+    for (const std::string& p : used_) unlink(p.c_str());
   }
 
  private:
@@ -479,10 +519,13 @@ class ReadyPart {
     return s.ok() ? "" : "it is refused: " + std::string(s.message());
   }
   static constexpr int kFalls = 2;
-  static inline bool made_ = false;  // one of the parts, in this start
+  // Of all parts in this start: one was made, they are given up, the count is done; and those that came from their files.
+  static inline bool made_ = false, resting_ = false, counted_ = false;
+  static inline std::set<std::string> used_;
+  static inline std::unique_ptr<Falls> count_;
   std::string path_, key_;
   Falls falls_;
-  bool off_ = false, taken_ = false;
+  bool off_ = false;
 };
 
 std::string Chip(const md::cl::Environment& env);
@@ -591,7 +634,7 @@ class Gpu {
     if (o_.piece < 0) {
       MUST(ctx_.AddToQueue(q));
       MUST(q->WaitForCompletion());
-      if (ready_) ready_->Survived(part_ == o_.parts - 1);
+      if (ready_) ready_->Survived();
       return Ms(t0);
     }
     md::cl::CLEvent before;
@@ -599,7 +642,7 @@ class Gpu {
     for (int at = 0; at != -1;) {
       if (stop && stop()) {
         MUST(q->WaitForCompletion());
-        if (ready_) ready_->Survived(false);  // asked to stop, not fallen
+        if (ready_) ready_->Survived();  // asked to stop, not fallen
         return -1;
       }
       md::cl::CLEvent e;
@@ -615,7 +658,7 @@ class Gpu {
       before = std::move(e);
     }
     MUST(q->WaitForCompletion());
-    if (ready_) ready_->Survived(part_ == o_.parts - 1);
+    if (ready_) ready_->Survived();
     return Ms(t0);
   }
 

@@ -3,7 +3,7 @@ name: gpu-kernels
 on:
   push:
     branches: [gpu-ready]
-    paths: ["check/gpu_check.cc", ".github/workflows/gpu-kernels.yml"]
+    paths: ["check/gpu_check.cc", "check/gpu.h", "check/common.h", ".github/workflows/gpu-kernels.yml"]
 permissions:
   contents: read
   actions: read
@@ -77,6 +77,6 @@ jobs:
           cp $T/good.bin $K; touch $K.trying; anew crashed 'the last start did not get through'
           used last
           echo "somebody's file, longer than the sixteen first letters" > $T/other.bin; cp $T/other.bin $T/other.was || exit 1
-          go other kernels=$T/other.bin; [ $? = 2 ] && cmp $T/other.bin $T/other.was || exit 1
+          go other kernels=$T/other.bin || exit 1; say other 'is not a file of this program, nothing is kept'; same other; cmp $T/other.bin $T/other.was || exit 1
           go nowhere kernels=$T/no/such/folder.bin || exit 1; say nowhere 'nothing is kept'; same nowhere
           echo "=== all as they should be"

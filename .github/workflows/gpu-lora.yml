@@ -3,7 +3,7 @@ name: gpu-lora
 on:
   push:
     branches: [gpu-kinds]
-    paths: ["check/lora.h", "check/lora_test.py", "check/blocks_test.py", "check/gpu.h", "check/weights_file.h", ".github/workflows/gpu-lora.yml"]
+    paths: ["check/lora.h", "check/lora_test.py", "check/blocks_test.py", "check/gpu.h", "check/weights_file.h", "check/gpu_steps.cc", "check/anima.h", "check/common.h", "check/neutral.cc", ".github/workflows/gpu-lora.yml"]
 permissions:
   contents: read
   actions: read
@@ -59,13 +59,13 @@ jobs:
         run: |
           set -euo pipefail; T="$RUNNER_TEMP"; cd $T; C=$GITHUB_WORKSPACE/check; X=$GITHUB_WORKSPACE/ref/512-1/text.f32; G=$T/tools/gpu_steps; mkdir w
           merged() { python3 $C/lora_test.py merge in.st m.st "$@"; tools/neutral m.st r.st; }
-          far() { python3 $C/lora_test.py far $G $X $T/w $T/rows.st $T/in.st "$@" || { tail -25 w/*.log; exit 1; }; }
+          far() { python3 $C/lora_test.py far $G $X $T/w $T/rows.st $T/in.st "$@" || { tail -n 25 w/*.log; exit 1; }; }
           case ${{ matrix.part }} in
             blocks) python3 $C/blocks_test.py make in.st long.st; tools/neutral long.st long-rows.st; rm long.st
               ! tools/neutral long-rows.st x.st || exit 1  # rounded already
               python3 $C/blocks_test.py run $G $T/rows.st $T/long-rows.st $X $T/b ;;
             ways) merged one.st=1; python3 $C/lora_test.py respell one.st other.st
-              python3 $C/lora_test.py ways $G $X $T/w $T/rows.st $T/one.st $T/other.st $T/in.st $T/m.st $T/r.st || { tail -25 w/rows.log; tail -5 w/full.log; exit 1; } ;;
+              python3 $C/lora_test.py ways $G $X $T/w $T/rows.st $T/one.st $T/other.st $T/in.st $T/m.st $T/r.st $T/two.st || { tail -n 25 w/rows.log w/full.log; exit 1; } ;;
             none) far - none ;;
             one) merged one.st=1; rm m.st; far $T/r.st one $T/one.st=1 ;;
             two) merged two.st=0.8; rm m.st; far $T/r.st two $T/two.st=0.8 ;;

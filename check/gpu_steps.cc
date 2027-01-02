@@ -118,7 +118,7 @@ void Serve(md::cl::Environment* env, Options o, const WeightsFile& file) {
     std::string l;
     if (!lines.Next(&l, false)) return false;
     if (l == "quit") ClearMarks(), _exit(0);
-    if (l != "stop") Stop("asked", "\"" + l + "\" while a step is running");
+    if (l != "stop") StopOwn("asked", "\"" + l + "\" while a step is running");
     return true;
   };
   auto Fresh = [&](Model& m) {  // a loaded part may still hold the words of the picture before
@@ -127,7 +127,7 @@ void Serve(md::cl::Environment* env, Options o, const WeightsFile& file) {
   g_idle = true;
   Answer("ready " + file.Mark());
   for (std::string line; lines.Next(&line, true);) {
-    if (line == "quit") _exit(0);
+    if (line == "quit") ClearMarks(), _exit(0);
     if (line == "stop") continue;
     if (line.rfind("dit ", 0) != 0) Stop("asked", "\"" + line + "\" is not known");
     g_since = Ms(g_start), g_idle = false;
@@ -197,9 +197,14 @@ void Serve(md::cl::Environment* env, Options o, const WeightsFile& file) {
       Answer("stopped");
       continue;
     }
-    if (kernels) kernels->Finish(), kernels.reset();
     const Vec v = f.Out(x);
-    if (!Looks(v)) Stop("the answer", "numbers that are not finite, or nearly all zero");
+    if (!Looks(v)) {  // before what was kept is called good
+      if (kernels) kernels->Bad();
+      ReadyPart::Bad();
+      Stop("the answer", "numbers that are not finite, or nearly all zero");
+    }
+    if (kernels) kernels->Finish(), kernels.reset();
+    ReadyPart::Good();
     FILE* to = fopen(out.c_str(), "wb");
     const bool whole_file = to && fwrite(v.data(), 4, v.size(), to) == v.size();
     if (!to || fclose(to) != 0 || !whole_file) Stop("the answer", "cannot write " + out);

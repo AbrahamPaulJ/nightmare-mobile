@@ -3,7 +3,7 @@ name: gpu-steps
 on:
   push:
     branches: [gpu-kinds]
-    paths: ["check/gpu_steps.cc", "check/steps_test.py", "check/gpu.h", "check/common.h", ".github/workflows/gpu-steps.yml"]
+    paths: ["check/gpu_steps.cc", "check/steps_test.py", "check/gpu.h", "check/common.h", "check/lora.h", "check/weights_file.h", "check/anima.h", "check/klein.h", "check/neutral.cc", ".github/workflows/gpu-steps.yml"]
 permissions:
   contents: read
   actions: read
@@ -82,7 +82,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      matrix: { kind: [anima, klein] }
+      matrix: { kind: [anima, klein], what: [steps, kept] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -109,4 +109,4 @@ jobs:
           b = open('ref/sign.st', 'rb').read(); n = struct.unpack('<Q', b[:8])[0]; h = json.loads(b[8:8 + n])['text']['data_offsets']; open(sys.argv[1], 'wb').write(b[8 + n + h[0]:8 + n + h[1]])" $T/text.f32
           fi
           tools/neutral $T/in.st $T/n.st; rm $T/in.st; free -m | head -2; df -h $T | tail -1
-          python3 check/steps_test.py $K tools/gpu_steps tools/$P $T/n.st $T/tae.st $T/text.f32 $T/w
+          python3 check/steps_test.py ${{ matrix.what }} $K tools/gpu_steps tools/$P $T/n.st $T/tae.st $T/text.f32 $T/w

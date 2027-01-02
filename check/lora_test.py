@@ -1,7 +1,7 @@
 """LoRAs beside the rows against the same LoRAs merged into the model's full numbers before they are rounded.
 lora_test.py merge MODEL.safetensors OUT.safetensors LORA=STRENGTH...
 lora_test.py respell LORA.safetensors OUT.safetensors          the other spelling of the names, and an alpha that halves it
-lora_test.py ways GPU_STEPS TEXT.f32 FOLDER ROWS LORA RESPELLED MODEL MERGED_ONE MERGED_ONE_ROWS      names, strengths, kept parts, and 32 bit
+lora_test.py ways GPU_STEPS TEXT.f32 FOLDER ROWS LORA RESPELLED MODEL MERGED_ONE MERGED_ONE_ROWS SECOND_LORA      names, strengths, kept parts, and 32 bit
 lora_test.py far GPU_STEPS TEXT.f32 FOLDER ROWS MODEL MERGED_ROWS|- NAME [LORA=STRENGTH...]            how far 8 bit is from the truth, for one set of LoRAs
 lora_test.py sum FILE...                                                                             all sets together, against the limit
 The truth is the merged model in 32 bit, never rounded. In 32 bit both ways must agree; in 8 bit the rows beside a LoRA must be as near to it as the rows are to their own model."""
@@ -94,7 +94,7 @@ class Program:
     def end(self): self.p.stdin.close(); self.p.wait(60)
 def db(want, got): return 10 * np.log10((want.astype('f8') ** 2).sum() / max(((want.astype('f8') - got) ** 2).sum(), 1e-30))
 if what == 'ways':
-    lora, other, full32, one32, one = sys.argv[6:11]
+    lora, other, full32, one32, one, second = sys.argv[6:12]
     a = Program(rows, 'rows')
     none = a.step(); full = a.step(f'1 {lora}\n'); again = a.step(f'2 {other}\n'); zero = a.step(f'0 {lora}\n'); back = a.step()
     check(back.tobytes() == none.tobytes(), 'without one again: the bytes of before'); check(zero.tobytes() == none.tobytes(), 'at strength 0: the same bytes')
@@ -108,6 +108,9 @@ if what == 'ways':
     check(kept('kept-one', rows, f'1 {lora}\n', 0).tobytes() == full.tobytes(), 'the parts are made: the same bytes')
     check(kept('kept-half', rows, f'0.5 {lora}\n', 2).tobytes() == half.tobytes() != full.tobytes(), 'the same LoRA at half strength from those parts: its own bytes')
     check(kept('kept-none', rows, '', 0).tobytes() == none.tobytes(), 'none: other parts, and the bytes without one')
+    p = Program(rows, 'second'); want = p.step(f'0.8 {second}\n'); p.end()
+    check(kept('kept-second', rows, f'0.8 {second}\n', 0).tobytes() == want.tobytes() != full.tobytes(), 'a LoRA of another shape takes none of them')
+    kept('kept-none-again', rows, '', 0)
     p = Program(one, 'other-model'); want = p.step(); p.end()
     check(kept('kept-model', one, '', 0).tobytes() == want.tobytes() != none.tobytes(), 'another model under the same names takes none of them')
     b = Program(full32, 'full', 'fp32'); m = Program(one32, 'one-32', 'fp32'); exact, wrong = db(m.step(), b.step(f'1 {lora}\n')), db(m.step(), b.step()); m.end()

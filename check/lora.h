@@ -33,11 +33,16 @@ class Loras {
       const WeightsFile& f = *files_.back();
       if (const std::string bad = files_.back()->Open(path); !bad.empty()) return of + bad;
       std::map<std::string, Part> parts;
+      bool dora = false;
       for (const auto& e : f.All()) {
         const size_t dot = Ending(e.first);
         if (dot == std::string::npos) return of + e.first + " is of a kind this program does not know";
         const std::string what = e.first.substr(dot + 1);
-        if (what == "dora_scale") continue;  // as in the engine: the rest works without it
+        if (what == "dora_scale") {  // as in the engine: the rest works without it
+          if (!dora) Say("LoRA: %sits dora_scale is left out", of.c_str());
+          dora = true;
+          continue;
+        }
         Part& p = parts[Key(e.first.substr(0, dot))];
         (what == "alpha" ? p.alpha : what.rfind("lora_A", 0) == 0 || what.rfind("lora_down", 0) == 0 ? p.down : p.up) = e.first;
       }
@@ -48,7 +53,7 @@ class Loras {
         if (p.down.empty() || p.up.empty()) return of + e.first + " has only one half";
         const std::vector<long>&d = f.All().at(p.down).shape, &u = f.All().at(p.up).shape;
         if (d.size() != 2 || u.size() != 2 || d[0] != u[1] || d[0] < 1 || d[1] != l->second[1] || u[0] != l->second[0]) return of + e.first + " has another shape";
-        p.file = &f, p.rank = static_cast<int>(d[0]), p.strength = strength;
+        p.file = &f, p.of = of, p.rank = static_cast<int>(d[0]), p.strength = strength;
         if (!p.alpha.empty()) {
           std::vector<float> a;
           const WeightsFile::Entry& e = f.All().at(p.alpha);
@@ -81,10 +86,10 @@ class Loras {
     for (const Part& p : it->second) {
       std::vector<float> d, u;
       for (const auto& bad : {p.file->Read(p.down, {p.rank, in}, &d), p.file->Read(p.up, {out, p.rank}, &u)})
-        if (!bad.empty()) Stop("lora", bad);
+        if (!bad.empty()) StopOwn("lora", p.of + bad);
       for (float& v : u) v *= p.strength;
       const double a = Size(d), b = Size(u);
-      if (!std::isfinite(a) || !std::isfinite(b)) Stop("lora", it->first + " holds numbers that are not finite");
+      if (!std::isfinite(a) || !std::isfinite(b)) StopOwn("lora", p.of + it->first + " holds numbers that are not finite");
       // Files keep one half large and the other tiny; a phone GPU's half numbers end at 6.1e-5, so both get the same size.
       const float f = a > 0 && b > 0 ? static_cast<float>(std::sqrt(b / a)) : 1.0f;
       for (float v : d) all.down.push_back(v * f);
@@ -98,6 +103,7 @@ class Loras {
  private:
   struct Part {
     const WeightsFile* file = nullptr;
+    std::string of;  // the file's name, for a message
     std::string down, up, alpha;
     int rank = 0;
     float strength = 0;

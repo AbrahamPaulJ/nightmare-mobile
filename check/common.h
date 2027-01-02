@@ -86,10 +86,17 @@ void Answer(const std::string& line) {
 }
 // Exit codes: 2 something could not be built, 3 memory, 4 time, 5 not run for lack of memory, 6 the GPU failed while working.
 bool g_working = false;
+void ClearMarks();
 [[noreturn]] void Stop(const char* what, const std::string& why) {
+  if (!g_working) ClearMarks();
   Say("STOPPED %s: %s", what, why.c_str());
   Answer(std::string("error ") + what + ": " + why);
   _exit(g_working ? 6 : 2);
+}
+// A stop in the middle of the work that is not the GPU's doing.
+[[noreturn]] void StopOwn(const char* what, const std::string& why) {
+  ClearMarks();
+  Stop(what, why);
 }
 #define MUST(x)                                             \
   do {                                                      \
@@ -122,13 +129,16 @@ long ProcMb(const char* file, const char* key) {
   return kb < 0 ? -1 : kb / 1024;
 }
 
-// The marks beside kept files, each there until the GPU has got through with its file. An end that this program chose itself is no crash and takes them along.
+// The marks beside kept files, each there until the GPU has got through with its file. An end that this program chose itself is no crash and takes them along:
+// all but two, the GPU's own error while it works and the end of the time, which may be a driver that hangs.
 std::mutex g_marks_lock;
+bool g_ending = false;  // no more marks: another thread is on its way out
 std::set<std::string> g_marks;
 bool SetMark(const std::string& path) {
   std::lock_guard<std::mutex> l(g_marks_lock);
-  const int f = open(path.c_str(), O_CREAT | O_WRONLY, 0600);
+  const int f = g_ending ? -1 : open(path.c_str(), O_CREAT | O_WRONLY, 0600);
   if (f < 0) return false;
+  fsync(f);  // a driver may take the whole phone down
   close(f);
   g_marks.insert(path);
   return true;
@@ -138,9 +148,11 @@ void ClearMark(const std::string& path) {
   unlink(path.c_str());
   g_marks.erase(path);
 }
-void ClearMarks() {  // just before _exit: the lock stays taken, so that no other thread sets one more
-  g_marks_lock.lock();
+void ClearMarks() {  // just before _exit
+  std::lock_guard<std::mutex> l(g_marks_lock);
+  g_ending = true;
   for (const std::string& p : g_marks) unlink(p.c_str());
+  g_marks.clear();
 }
 
 // Watches free memory and the clock on its own thread, and ends the program itself when either runs out.
