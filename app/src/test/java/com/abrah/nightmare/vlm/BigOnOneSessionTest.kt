@@ -157,6 +157,35 @@ class BigOnOneSessionTest {
         for (k in listOf("one_no_step:$key", "one_step:$key")) assertFalse("an answer ends it: $k", marks.contains(k))
     }
 
+    /** ⭐ GitHub #264 (v81): the driver refuses the 64-bit mapping and the older one crashes too. Remembered as after one crash, not loaded twice at every tap. */
+    @Test
+    fun aBigModelThatFailsWithBothMappingsIsPassedOver() {
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 81, vtcmMb = 8, measured = true, soc = "SM8850", qualcomm = true, ramBytes = 15L shl 30))
+        val logcat = PromptModelLog.logcat
+        PromptModelLog.logcat = { a -> if ("nmvlm:I" in a) listOf("E/nmvlm: ggml-hex: HTP0:0 buffer mapping failed : domain_id 3 size 1 fd 1 error 0x00000182") else emptyList() }
+        try {
+            phone { ended(crash) }
+            marks.edit().putBoolean("not_loaded:$key", true).commit()
+            assertEquals("a mark of 1.6.501 knew only one way", PromptSources.Kind.QWEN3_8B, vd.source(app, picture = false)?.kind)
+            val both = List(2) { VisionDescriber.TWO_SESSIONS }
+            val e = enhance().exceptionOrNull()
+            assertTrue("$e", e is VisionDescriber.DidNotLoad)
+            assertEquals(both, tries.map { it.devices })
+            val log = PromptModelLog.of(e)!!
+            for (s in listOf("try 1: NPU sessions HTP0:0,HTP0:1, model mapped above 4 GB", "try 2: NPU sessions HTP0:0,HTP0:1, model mapped below 4 GB")) assertTrue("$s in\n$log", s in log)
+            assertEquals("the reason of each try", 2, log.split("buffer mapping failed").size - 1)
+            assertNull(vd.source(app, picture = false))
+            // ⭐ Not for good: a day later it is asked again, and by a fresh install of the prompt model at once.
+            val (n, falls, at, where) = marks.getString("one_no_step:$key", null)!!.split(' ')
+            marks.edit().putString("one_no_step:$key", "$n $falls ${at.toLong() - VisionDescriber.FIRST_MS} $where").commit()
+            assertEquals(PromptSources.Kind.QWEN3_8B, vd.source(app, picture = false)?.kind)
+            enhance()
+            assertEquals(both, tries.map { it.devices })
+            vd.forgetDevices(app)
+            assertEquals(PromptSources.Kind.QWEN3_8B, vd.source(app, picture = false)?.kind)
+        } finally { PromptModelLog.logcat = logcat }
+    }
+
     /** ⭐ An update of the app brings a newer engine, which a question fetches: the model passed over on the older one is asked again. */
     @Test
     fun aNewerEngineInTheAppEndsIt() {
