@@ -43,6 +43,12 @@ object DitRoute {
         choices = if (on == RunOn.AUTO) choices - id else choices + (id to on)
     }
 
+    /**
+     * ⭐ TG-109: an import that failed while drawing on the 8 Gen 1's NPU leaves it by its own Run on, and the built-in models keep the route.
+     * ⚠ The CPU: no MOSS runs on the GPU ([whyNot]). The pick is the one the menu shows, so the person can take it back.
+     */
+    fun offHexAnima(context: Context, spec: ModelSpec) = set(context, spec.id, RunOn.CPU)
+
     /** ⚠ A test's choices in place of the stored ones. */
     @androidx.annotation.VisibleForTesting
     internal fun setForTest(map: Map<String, RunOn>) { choices = map }

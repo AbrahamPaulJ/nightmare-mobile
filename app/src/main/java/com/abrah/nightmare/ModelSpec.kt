@@ -704,6 +704,8 @@ data class ModelSpec(
      * Anima 2B's ([LoraLibrary.Base.ANIMA29], Telegram #8323); one of the 2B's has its blocks moved for it ([LoraAnima29]).
      */
     val anima29: Boolean = false,
+    /** ⭐ TG-109: an imported MOSS the 8 Gen 1's route takes ([CustomModels.mossOnGen1]). */
+    val mossOnGen1: Boolean = false,
     /** ⭐ INT8 can make this model faster ([DitWeights]): false for an import whose DiT is 16-bit or a K-quant. */
     val int8Helps: Boolean = true,
     /**

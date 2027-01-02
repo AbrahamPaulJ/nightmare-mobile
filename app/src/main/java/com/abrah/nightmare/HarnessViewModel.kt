@@ -8627,6 +8627,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // "nothing changed" ([SameRun]) may answer the next Run.
             ops.dropNodeCache()
             refreshModels(offMain = false)
+            // ⭐ On an 8 Gen 1 this switches the route as well: a running engine is let go, as in [setRunOn].
+            if (BackendProcess.launchedKey?.model == spec.id && !working && RunLock.heldBy == null && BackendProcess.hexRouteStale(spec.id)) stopBackend()
             val g = canvas.workflow.graph
             val types = typesFor(g)
             var next = canvas
@@ -16133,6 +16135,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         ) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
             backend = BackendState.DOWN
+            BackendProcess.launchedHexImport?.let { import ->
+                DitRoute.offHexAnima(getApplication(), import)
+                runOnEpoch++
+                DitEngine.refresh(getApplication())
+                refreshModels()
+                return "$error. " + text(R.string.run_import_off_npu, import.label, text(R.string.mode_tab_run_on)).also { say(it, bad = true) }
+            }
             Prefs.setLowRam(getApplication(), Prefs.KEY_V69_NPU, false)
             lowRam = Prefs.lowRam(getApplication())
             say(text(R.string.run_v69_npu_off), bad = true)

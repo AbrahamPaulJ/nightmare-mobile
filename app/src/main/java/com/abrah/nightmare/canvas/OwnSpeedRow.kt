@@ -28,7 +28,7 @@ internal data class SpeedSwitch(val rows: List<com.abrah.nightmare.ui.ModelRow>,
 internal val LocalSpeedSwitch = androidx.compose.runtime.compositionLocalOf<SpeedSwitch?> { null }
 
 /** The node [LoraRow] stands on, where it is a MOSS sampler: its settings as a run reads them, and the [prompts] of the node wired into it: one, or a batch's list. */
-internal data class SpeedNode(val params: Map<String, String>, val cfgs: List<Double>, val prompts: List<String>)
+internal data class SpeedNode(val params: Map<String, String>, val cfgs: List<Double>, val prompts: List<String>, /** The 8 Gen 1's runner draws it, with the speed-up inside its pack ([MossSpeed.ownGoes]). */ val folded: Boolean = false)
 
 internal val LocalSpeedNode = androidx.compose.runtime.compositionLocalOf<SpeedNode?> { null }
 
@@ -43,6 +43,7 @@ internal fun speedNodeOf(graph: Graph, node: Node, type: NodeType?): SpeedNode? 
     return SpeedNode(
         p, sweep.ifEmpty { listOf(p["cfg"].orEmpty()) }.map { it.toDoubleOrNull() ?: 1.0 },
         listed.ifEmpty { listOf(from?.params?.get("prompt").orEmpty()) },
+        folded = com.abrah.nightmare.HexMossKnobs.on(node),
     )
 }
 
@@ -65,7 +66,7 @@ internal fun OwnSpeedRow(loras: String) {
         all.map { tags -> LoraSpec.parse(PromptLoras.merge(loras, tags.mapNotNull { PromptLoras.entry(it, files, negative = true) })).map { it.name to it.strength } }
     }
     val on = spec.ownLora != null
-    val why = node.cfgs.flatMap { cfg -> picked.map { MossSpeed.leftOut(spec, cfg, it) } }.distinct()
+    val why = node.cfgs.flatMap { cfg -> picked.map { MossSpeed.leftOut(spec, cfg, it, node.folded) } }.distinct()
     BoolKnobRow(
         stringResource(R.string.mb_moss_speed), hint = null, checked = on, onChange = { switch.onToggle(spec) }, enabled = !switch.busy,
         note = if (!on || why.size > 1) null else when (why.single()) {

@@ -25,7 +25,7 @@ internal object MossSpeed {
 
     /**
      * ⚠ Pure: whether [spec]'s own LoRA goes along. ⚠ [folded]: the 8 Gen 1's runner has it inside its pack ([HexAnima.mossEnv]) and cannot
-     * leave it out; that route has no imports and no CFG.
+     * leave it out, an import's neither; that route has no CFG.
      */
     fun ownGoes(spec: ModelSpec, cfg: Double, picked: List<Pair<String, Double>>, folded: Boolean): Boolean =
         folded || spec.family != Family.MOSS || !(picksOne(picked) || (spec.isCustom && cfg > 1.0))
@@ -33,8 +33,8 @@ internal object MossSpeed {
     enum class LeftOut { PICKED, CFG }
 
     /** ⭐ Why an import's own one stays out, or null where it goes along: the words of its switch under the LoRAs ([com.abrah.nightmare.canvas.OwnSpeedRow]). */
-    fun leftOut(spec: ModelSpec, cfg: Double, picked: List<Pair<String, Double>>): LeftOut? = when {
-        ownGoes(spec, cfg, picked, folded = false) -> null
+    fun leftOut(spec: ModelSpec, cfg: Double, picked: List<Pair<String, Double>>, folded: Boolean = false): LeftOut? = when {
+        ownGoes(spec, cfg, picked, folded) -> null
         picksOne(picked) -> LeftOut.PICKED
         else -> LeftOut.CFG
     }

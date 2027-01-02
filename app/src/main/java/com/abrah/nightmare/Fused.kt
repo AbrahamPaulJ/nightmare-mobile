@@ -1613,7 +1613,7 @@ class SdSampler(
         val spec = p["model"]?.let { ModelCatalog.byId(it) } ?: return null
         val picked = LoraSpec.parse(p[LORAS]).map { it.name to it.strength }
         // ⚠ A checkpoint with the speed-up merged in has no LoRA to leave out: CFG changes nothing about its steps.
-        if (MossSpeed.picksOne(picked) || (spec.ownLora != null && !MossSpeed.ownGoes(spec, p["cfg"]?.toDoubleOrNull() ?: 1.0, picked, false))) return null
+        if (MossSpeed.picksOne(picked) || (spec.ownLora != null && !MossSpeed.ownGoes(spec, p["cfg"]?.toDoubleOrNull() ?: 1.0, picked, HexMossKnobs.ran(spec.id)))) return null
         val own = spec.steps
         val asked = p["steps"]?.toIntOrNull() ?: return null
         return own.takeIf { it in 6..10 && asked < it }
@@ -2845,6 +2845,12 @@ class SdSampler(
         ctx.note(ctx.text(R.string.run_finished_early, "finished early, after step %1\$d of %2\$d", at, of))
     }
 
+    /** ⭐ GitHub #267: a LoRA the 8 Gen 1's runner does not add is named on the screen. */
+    private fun tellHexMossLoras(ctx: NodeCtx, l: HexMossKnobs.Loras) {
+        if (l.inside.isNotEmpty()) ctx.note(ctx.text(R.string.run_moss_lora_inside, "%1\$s was not added: this model's speed-up is already on", l.inside.joinToString()))
+        if (l.left.isNotEmpty()) ctx.note(ctx.text(R.string.run_moss_one_lora, "MOSS-Image takes one LoRA on this phone's NPU: only %1\$s is used", java.io.File(l.used.single().first).name))
+    }
+
     /** ⭐ [MossSpeed.told] for the picture [p] asks for: the same LoRAs and CFG its request goes with. */
     private fun ownSpeedUp(ctx: NodeCtx, spec: ModelSpec?, p: Map<String, String>, hexMoss: Boolean): String? {
         val app = ctx.android ?: return null
@@ -3089,6 +3095,7 @@ class SdSampler(
             throw IllegalArgumentException(ctx.text(R.string.run_matte_needs_photo, "node \"%1\$s\": wire in a photo to remove its background", node.id))
         }
         val loras = lorasFor(ctx, p[LORAS], ModelCatalog.byId(p["model"].orEmpty()) ?: defaultSpec())
+        if (onHexMoss(node)) tellHexMossLoras(ctx, HexMossKnobs.loras(loras, ModelCatalog.byId(p["model"].orEmpty())?.ownLora))
         val scheduler = p["scheduler"]?.takeIf { it in ModelCatalog.schedulersFor(family) }
         // ⭐ The person drawn once and measured first ([OwnBody]), in the engine as it is.
         val own = if (!OwnBody.on(family, inpaint, node)) null else {

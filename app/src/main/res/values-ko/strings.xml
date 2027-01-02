@@ -356,6 +356,9 @@
     <string name="run_reading_reference">참조 그림을 읽는 중</string>
     <string name="run_cutting_character">캐릭터를 오려내는 중</string>
     <string name="run_music_one_lora">ACE-Step은 LoRA를 하나만 받습니다: %1$s만 사용합니다</string>
+    <string name="run_moss_one_lora">이 폰의 NPU에서 MOSS-Image는 LoRA를 하나만 받습니다: %1$s만 사용합니다</string>
+    <string name="run_moss_lora_inside">%1$s은(는) 추가하지 않았습니다. 이 모델의 가속이 이미 켜져 있습니다</string>
+    <string name="run_import_off_npu">%1$s이(가) 이 폰의 NPU에서 멈췄기 때문에 이 모델의 “%2$s”를 CPU로 바꿨습니다. CPU에서는 스텝마다 몇 분씩 걸릴 수 있습니다. 다른 모델은 계속 NPU를 사용합니다</string>
     <string name="run_moss_few_steps">이 MOSS 모델은 %1$d 스텝 이상이 필요합니다: 더 적으면 어둡고 평평한 영역이 블록으로 나올 수 있습니다. 4 스텝에는 MOSS-Image SFT의 4스텝 모델을 쓰세요.</string>
     <string name="run_moss_few_steps_trained">이 MOSS 모델은 최대 %1$d 스텝용입니다. 이 칩에서는 더 적은 스텝으로도 작동합니다: 이미지가 더 빨리 나오고 모습이 조금 달라집니다.</string>
     <string name="run_flux1_few_steps">FLUX.1은 20 스텝 이상용입니다: 더 적으면 털, 피부, 미세 디테일이 미완성으로 나옵니다.</string>
