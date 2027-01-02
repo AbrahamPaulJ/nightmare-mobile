@@ -320,6 +320,6 @@ backend-patches/dit/352-gpu-steps-lora.sdcpp.patch
 backend-patches/dit/353-norm-modulate.ggml.patch
 backend-patches/dit/354-sigmoid-gate.ggml.patch
 backend-patches/dit/354-sigmoid-gate.sdcpp.patch
-backend-patches/dit/356-hexagon-mm-check.ggml.patch
 backend-patches/dit/355-hexagon-dw-gelu-erf.ggml.patch
+backend-patches/dit/356-hexagon-mm-check.ggml.patch
 backend-patches/dit/360-dreamlite2.sdcpp.patch
