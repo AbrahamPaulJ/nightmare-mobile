@@ -1,0 +1,210 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index d966b48..60d8016 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -5315,6 +5315,21 @@ static uint32_t nm_w8a8_once_flag(int wtype, uint32_t m, size_t mc, uint32_t k,
+     return HTP_MM_W8A8_FLAG_ONCE;
+ }
+ 
++// nightmare (dit/344): GGML_HEXAGON_W8A8_SLICES = 2 or 4 cuts a plain INT8 product's input width of 8,192 and more into that many slices of whole K groups,
++// where that halves its passes over the weight at least. Not for a weight kept in INT8, whose tiles are fetched whole. Unset: no product is cut.
++static uint32_t nm_w8a8_slices(const struct ggml_tensor * w, uint32_t k) {
++    static const uint32_t want = [] {
++        const char *   c = getenv("GGML_HEXAGON_W8A8_SLICES");
++        const int      n = c ? atoi(c) : 0;
++        const uint32_t r = n == 2 || n == 4 ? (uint32_t) n : 0;
++        if (c) {
++            GGML_LOG_INFO("ggml-hex: INT8 products of 8192 inputs and more: %u slices\n", r ? r : 1);
++        }
++        return r;
++    }();
++    return want && k >= 8192 && k % (want * HTP_MM_W8A8_KGROUP) == 0 && !ggml_hexagon_keeps(w) && nm_w8a8_force.load() == 0 ? want : 1;
++}
++
+ static void nm_w8a8_log_choice(const char * op, const struct ggml_tensor * w, uint32_t m, uint32_t k, uint32_t n, size_t mc, size_t nc, size_t vtcm) {
+     if (!nm_w8a8_choice().min_cols) {
+         return;
+@@ -5335,7 +5350,8 @@ static bool ggml_hexagon_precompute_w8a8_mm_params(
+     const struct ggml_tensor * src0,
+     const struct ggml_tensor * src1,
+     size_t vtcm_budget,
+-    struct htp_mm_kernel_params * kparams
++    struct htp_mm_kernel_params * kparams,
++    bool may_slice = true
+ ) {
+     if (!ggml_hexagon_mul_mat_w8a8_shape_ok(src0, src1)) {
+         return false;
+@@ -5351,6 +5367,18 @@ static bool ggml_hexagon_precompute_w8a8_mm_params(
+     if (!htp_mm_w8a8_solve_by(k, m, n, ats, sess->n_threads, vtcm_budget, nm_w8a8_choice_for(src0), &mc, &nc, &pipeline, &total)) {
+         return false;
+     }
++    uint32_t slices = may_slice ? nm_w8a8_slices(src0, k) : 1;
++    if (slices > 1) {
++        uint32_t smc = 0, snc = 0;
++        bool     spipe = false;
++        size_t   stotal = 0;
++        if (htp_mm_w8a8_solve_by(k / slices, m, n, ats, sess->n_threads, vtcm_budget, nm_w8a8_choice_for(src0), &smc, &snc, &spipe, &stotal) &&
++            2 * ((m + smc - 1) / smc) <= (m + mc - 1) / mc) {
++            mc = smc; nc = snc; pipeline = spipe; total = stotal;
++        } else {
++            slices = 1;
++        }
++    }
+     // The self-test checks the matrix unit, not the rotation (HVX only): FWHT off there. Its uniform random weights
+     // are the rotation's worst case (full-scale blocks saturate int8 after FWHT-32): rel-err 0.05 against 0.015 off.
+     const bool fwht = nm_w8a8_force.load() == 0 &&
+@@ -5364,14 +5392,14 @@ static bool ggml_hexagon_precompute_w8a8_mm_params(
+     kparams->n_chunk           = (int32_t) nc;
+     kparams->n_threads         = (int32_t) sess->n_threads;
+     kparams->n_act_threads     = (int32_t) sess->n_threads;
+-    kparams->n_prefetch        = (int32_t) ((fwht ? HTP_MM_W8A8_FLAG_FWHT : 0) | nm_w8a8_once_flag(wtype, m, mc, k, n));
++    kparams->n_prefetch        = (int32_t) ((fwht ? HTP_MM_W8A8_FLAG_FWHT : 0) | (slices > 1 ? slices << HTP_MM_W8A8_SLICE_SHIFT : nm_w8a8_once_flag(wtype, m, mc, k, n)));
+     kparams->tile_size         = htp_mm_get_weight_tile_size(wtype);
+     kparams->aligned_tile_size = ats;
+     kparams->vtcm_size         = (int32_t) total;
+     kparams->div_n_act_threads = init_fastdiv_values(sess->n_threads);
+     kparams->div_ne00_padded   = init_fastdiv_values(k);
+     nm_w8a8_routed.fetch_add(1);
+-    nm_w8a8_log_choice("product", src0, m, k, n, mc, nc, total);
++    nm_w8a8_log_choice(slices == 4 ? "product in 4 slices" : slices == 2 ? "product in 2 slices" : "product", src0, m, k, n, mc, nc, total);
+     HEX_VERBOSE("ggml-hex: %s W8A8 MUL_MAT %s m %u k %u n %u mc %u nc %u pipe %d fwht %d vtcm %zu\n", sess->c_name(),
+                 ggml_type_name(src0->type), m, k, n, mc, nc, (int) pipeline, (int) fwht, total);
+     return true;
+@@ -5465,7 +5493,7 @@ static void ggml_hexagon_precompute_segmented_matmul_params(
+     // (dit/172) any weight type INT8 takes: Klein 9B is Q4_0.
+     if (opt_w8a8 && src1->nb[1] % 128 == 0 && src2->nb[1] % 128 == 0) {
+         memset(kparams, 0, sizeof(*kparams));
+-        if (ggml_hexagon_precompute_w8a8_mm_params(sess, src0, &joined, sess->vtcm_size, kparams)) {
++        if (ggml_hexagon_precompute_w8a8_mm_params(sess, src0, &joined, sess->vtcm_size, kparams, false)) {
+             return;
+         }
+     }
+diff --git a/src/ggml-hexagon/htp/matmul-ops.h b/src/ggml-hexagon/htp/matmul-ops.h
+index 5918d7b..5c598d2 100644
+--- a/src/ggml-hexagon/htp/matmul-ops.h
++++ b/src/ggml-hexagon/htp/matmul-ops.h
+@@ -804,6 +804,7 @@ static inline bool htp_mm_hmx_solve_2d_params(
+ #define HTP_MM_W8A8_FLAG_FWHT  1u   // online block-32 FWHT rotation along K (upstream's default for Q8_0 and F8_E4M3)
+ #define HTP_MM_W8A8_ONCE_ROOM  4194432u  // what the heap must still give after them, for the ops that follow: 4 MB and 128, a number dit-engine.yml finds in the library
+ #define HTP_MM_W8A8_FLAG_ONCE  2u   // dit/334: the first batch of rows keeps its INT8 tiles in the DSP's own memory, the next ones of this op fetch them
++#define HTP_MM_W8A8_SLICE_SHIFT 8u  // dit/344: n_prefetch >> 8: into how many slices of whole K groups the input width is cut, 0 or 1: none
+ #define HTP_MM_W8A8_KGROUP     2048u
+ #define HTP_MM_W8A8_ACT_ROWS   4u   // rows one HVX thread quantizes per step
+ 
+diff --git a/src/ggml-hexagon/htp/matmul-w8a8.c b/src/ggml-hexagon/htp/matmul-w8a8.c
+index 3f7c930..a7a915b 100644
+--- a/src/ggml-hexagon/htp/matmul-w8a8.c
++++ b/src/ggml-hexagon/htp/matmul-w8a8.c
+@@ -433,11 +433,25 @@ static void nm_w8a8_pop(dma_queue * q, uint32_t n) {
+     }
+ }
+ 
+-int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias, uint32_t bias_stride,
+-                       const float * act, const uint8_t * weight, int m, int k, int n, int act_stride,
+-                       int weight_stride, int weight_type, int dst_stride, int dst_cols,
+-                       const struct htp_mm_kernel_params * kparams, float output_scale, const float * channel_scales,
+-                       int keep, uint32_t keep_tail, const float * act1, int act1_stride, int k0) {
++// A chunk's raw tiles. dit/344: of a slice of the input width, `ct_gap` bytes lie from one column tile to the next, more than its own tiles take, and every
++// column tile is a transfer of its own. Returns how many were queued.
++static uint32_t nm_w8a8_raw_push(dma_queue * q, void * raw, const uint8_t * src, uint32_t ats, uint32_t ts, uint32_t n_ct, uint32_t n_k_tiles, size_t ct_gap) {
++    if (ct_gap == (size_t) n_k_tiles * ts) {
++        dma_queue_push(q, dma_make_ptr(raw, src), ats, ts, ts, n_ct * n_k_tiles);
++        return 1;
++    }
++    for (uint32_t ct = 0; ct < n_ct; ++ct) {
++        dma_queue_push(q, dma_make_ptr((uint8_t *) raw + (size_t) ct * n_k_tiles * ats, src + ct * ct_gap), ats, ts, ts, n_k_tiles);
++    }
++    return n_ct;
++}
++
++// k: this slice's input width, k_row: the weight's
++static int nm_w8a8_mm_2d(struct htp_context * ctx, float * dst, const float * bias, uint32_t bias_stride,
++                         const float * act, const uint8_t * weight, int m, int k, int k_row, int n, int act_stride,
++                         int weight_stride, int weight_type, int dst_stride, int dst_cols,
++                         const struct htp_mm_kernel_params * kparams, float output_scale, const float * channel_scales,
++                         int keep, uint32_t keep_tail, const float * act1, int act1_stride, int k0) {
+     struct htp_thread_trace * tr = &ctx->trace[0];
+     htp_trace_event_start(tr, HTP_TRACE_EVT_INIT, 0);
+ 
+@@ -452,6 +466,7 @@ int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias
+     const uint32_t ats      = (uint32_t) htp_mm_get_weight_aligned_tile_size(weight_type);
+     const uint32_t ts       = (uint32_t) htp_mm_get_weight_tile_size(weight_type);
+     const uint32_t n_k_tiles = (uint32_t) k / 32;
++    const size_t   ct_gap    = (size_t) (k_row / 32) * ts;
+     const uint32_t n_groups  = ((uint32_t) k + HTP_MM_W8A8_KGROUP - 1) / HTP_MM_W8A8_KGROUP;
+     if (mc_max == 0 || nc_max == 0 || (nc_max % 32) != 0 || ats == 0 || (keep && weight_type != HTP_TYPE_F8_E4M3 && weight_type != HTP_TYPE_Q8_0)) {
+         return -1;
+@@ -561,8 +576,7 @@ int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias
+         for (uint32_t s = 0; !keep && s < slots && s < n_chunks; ++s) {
+             const uint32_t nc     = s * nc_max;
+             const uint32_t n_cols = hex_smin((uint32_t) n - nc, nc_max);
+-            dma_queue_push(wq, dma_make_ptr(raw[s], weight + (size_t) nc * weight_stride), ats, ts, ts,
+-                           (n_cols / 32) * n_k_tiles);
++            nm_w8a8_raw_push(wq, raw[s], weight + (size_t) nc * weight_stride, ats, ts, n_cols / 32, n_k_tiles, ct_gap);
+         }
+ 
+         for (uint32_t i = 0; i < n_chunks; ++i) {
+@@ -572,14 +586,14 @@ int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias
+ 
+             // 3. this chunk's raw tiles -> s8 weight.b tiles, bias banks and column scales
+             const float * ws = w_scale ? (w_scale_stride ? w_scale + nc : w_scale) : NULL;
+-            void *        curr_raw = raw[s];
++            void * const  curr_raw = raw[s];
+             if (fetch) {
+                 nm_w8a8_pop(wq, n_cols / 32 + 2);
+             } else {
+                 if (store) {
+-                    dma_queue_push(wq, dma_make_ptr(raw[s], weight + (size_t) nc * weight_stride), ats, ts, ts, (n_cols / 32) * n_k_tiles);
++                    nm_w8a8_raw_push(wq, raw[s], weight + (size_t) nc * weight_stride, ats, ts, n_cols / 32, n_k_tiles, ct_gap);
+                 }
+-                curr_raw = dma_queue_pop(wq).dst;
++                nm_w8a8_pop(wq, k == k_row ? 1 : n_cols / 32);
+                 nm_w8a8_rescale(ctx, nth, weight_type, use_fwht, curr_raw, wt[s], L.wt_bias_offset, L.wt_scales_offset, n_cols,
+                                 (uint32_t) k, ats, store ? NULL : ws, w_scale_stride);
+             }
+@@ -594,8 +608,7 @@ int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias
+             if (!keep && i + slots < n_chunks) {
+                 const uint32_t nn     = (i + slots) * nc_max;
+                 const uint32_t nn_cols = hex_smin((uint32_t) n - nn, nc_max);
+-                dma_queue_push(wq, dma_make_ptr(curr_raw, weight + (size_t) nn * weight_stride), ats, ts, ts,
+-                               (nn_cols / 32) * n_k_tiles);
++                nm_w8a8_raw_push(wq, curr_raw, weight + (size_t) nn * weight_stride, ats, ts, nn_cols / 32, n_k_tiles, ct_gap);
+             }
+ 
+             // 5. HMX on this chunk
+@@ -647,6 +660,35 @@ int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias
+     return 0;
+ }
+ 
++// nightmare (dit/344): a wide input leaves room for few rows, and every batch of rows makes the whole weight again. Cut along the input width, each slice is a
++// product of its own with taller batches, and adds itself to what the slices before it left in dst: every slice but the first has dst as its bias. That
++// is safe in place: the output kernels read a value's bias once, before the only store there, which depends on it. Slices are whole K groups, so the
++// integers are the same as uncut; the sums are rounded in another order.
++int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias, uint32_t bias_stride,
++                       const float * act, const uint8_t * weight, int m, int k, int n, int act_stride,
++                       int weight_stride, int weight_type, int dst_stride, int dst_cols,
++                       const struct htp_mm_kernel_params * kparams, float output_scale, const float * channel_scales,
++                       int keep, uint32_t keep_tail, const float * act1, int act1_stride, int k0) {
++    const int slices = (int) ((uint32_t) kparams->n_prefetch >> HTP_MM_W8A8_SLICE_SHIFT);
++    if (slices <= 1) {
++        return nm_w8a8_mm_2d(ctx, dst, bias, bias_stride, act, weight, m, k, k, n, act_stride, weight_stride, weight_type, dst_stride, dst_cols,
++                             kparams, output_scale, channel_scales, keep, keep_tail, act1, act1_stride, k0);
++    }
++    const int ks = k / slices;
++    if (ks * slices != k || ks % (int) HTP_MM_W8A8_KGROUP != 0 || keep || act1 || (kparams->n_prefetch & HTP_MM_W8A8_FLAG_ONCE)) {
++        return -1;
++    }
++    const size_t step = (size_t) (ks / 32) * htp_mm_get_weight_tile_size(weight_type);
++    for (int s = 0; s < slices; ++s) {
++        const int r = nm_w8a8_mm_2d(ctx, dst, s ? dst : bias, s ? (uint32_t) dst_stride : bias_stride, act + (size_t) s * ks, weight + s * step, m, ks, k, n,
++                                    act_stride, weight_stride, weight_type, dst_stride, dst_cols, kparams, output_scale, channel_scales, 0, 0, NULL, 0, 0);
++        if (r != 0) {
++            return r;
++        }
++    }
++    return 0;
++}
++
+ // --- nightmare (dit/136): the pieces of this driver that MUL_MAT_EX runs itself (hmx-mm-ex.h) ---
+ 
+ _Static_assert(sizeof(nm_w8a8_rescale_job_t) <= NM_W8A8_RESCALE_JOB_BYTES, "NM_W8A8_RESCALE_JOB_BYTES");

@@ -1,0 +1,15 @@
+diff --git a/src/model/diffusion/krea2.hpp b/src/model/diffusion/krea2.hpp
+index ccce1f9..35da246 100644
+--- a/src/model/diffusion/krea2.hpp
++++ b/src/model/diffusion/krea2.hpp
+@@ -775,6 +775,10 @@ namespace Krea2 {
+             if (txt == nullptr) {
+                 txt = txtfusion->forward(ctx, context);
+                 txt = txtmlp->forward(ctx, txt);
++                if (time_once) {
++                    // nightmare (dit/343): kept but no cut, it fell to the last part, which made it once more in a prompt's first step
++                    sd::ggml_graph_cut::mark_graph_cut(txt, "krea2.prelude", "txt");
++                }
+                 if (!txt_cache_key.empty()) {
+                     ctx->cache_tensor(txt_cache_key, txt);
+                 }

@@ -303,5 +303,7 @@ backend-patches/dit/339-krea-time-once.sdcpp.patch
 backend-patches/dit/340-time-once-qwen21-wan.sdcpp.patch
 backend-patches/dit/341-decode-twice.sdcpp.patch
 backend-patches/dit/342-h3-tile-check.sdcpp.patch
+backend-patches/dit/343-krea-text-once.sdcpp.patch
+backend-patches/dit/344-hexagon-int8-slices.ggml.patch
 backend-patches/dit/350-gpu-steps-klein.sdcpp.patch
 backend-patches/dit/351-gpu-steps-anima.sdcpp.patch
