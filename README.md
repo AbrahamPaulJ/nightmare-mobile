@@ -8,7 +8,11 @@ no server, no account, no cloud.
 No Snapdragon? Anima on the GPU of Dimensity, Exynos and Tensor phones is new and experimental. Stable Diffusion 1.5 runs there on the CPU or GPU, and NitroFusion 2
 on the CPU. More models for these phones are planned.
 
+**New: [Nightmare Mobile is on Google Play](https://play.google.com/store/apps/details?id=com.abrah.nightmare.play).** Easy install, automatic updates, free to start with an optional Pro.
+The GitHub version stays free, with the most models and new features first.
+
 **[Download the APK](https://github.com/AbrahamPaulJ/nightmare-mobile/releases/latest)** ·
+**[Google Play](https://play.google.com/store/apps/details?id=com.abrah.nightmare.play)** ·
 **[Demo video](https://abrahampaulj.github.io/nightmare-mobile/demo/)** ·
 **[Telegram group](https://t.me/nightmare_mobile)** ·
 **[All releases](https://github.com/AbrahamPaulJ/nightmare-mobile/releases?q=prerelease%3Afalse)** ·
