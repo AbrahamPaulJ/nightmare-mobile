@@ -3,7 +3,7 @@ name: gpu-lora
 on:
   push:
     branches: [gpu-kinds]
-    paths: ["check/lora.h", "check/lora_test.py", ".github/workflows/gpu-lora.yml"]
+    paths: ["check/lora.h", "check/lora_test.py", "check/blocks_test.py", ".github/workflows/gpu-lora.yml"]
 permissions:
   contents: read
   actions: read
