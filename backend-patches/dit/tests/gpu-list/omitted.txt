@@ -51,3 +51,4 @@
 349-audio-activation in no engine yet; processor only, so it can go into this list too
 350-gpu-steps-klein for phones that load the NPU list's engine on the processor
 351-gpu-steps-anima the same
+352-norm-modulate the NPU only: no GPU has the modulation in one op
