@@ -1528,7 +1528,8 @@ internal fun DrawPanelBody(
  */
 @Composable
 internal fun missingText(spec: com.abrah.nightmare.ModelSpec?, feature: String): String? =
-    com.abrah.nightmare.ModelFeatures.missing(spec, feature)?.let { (res, name) ->
+    if (feature == com.abrah.nightmare.ModelFeatures.LORA && com.abrah.nightmare.GpuSteps.wants(spec)) androidx.compose.ui.res.stringResource(R.string.gpu_steps_no_lora)
+    else com.abrah.nightmare.ModelFeatures.missing(spec, feature)?.let { (res, name) ->
         androidx.compose.ui.res.stringResource(res, name)
     }
 

@@ -916,6 +916,7 @@ data class ModelSpec(
      */
     fun buildFor(caps: DeviceProbe.Caps): Build? {
         if (coresTooOld) return null  // ⚠ first: the GPU and CPU routes below answer before [chipBlocked] is asked
+        if (GpuSteps.wants(this, caps)) return GpuSteps.build(this).takeIf { it.ramOk(caps) }
         if (hexOnly && !DitRoute.hexAnima(this, caps)) return null
         if (fasterOf != null && !mergedFileOn(caps)) return null
         if (id == MossModes.FULL && HexAnima.chip(caps)) return null
@@ -1210,6 +1211,7 @@ data class ModelSpec(
     fun ramNeeded(caps: DeviceProbe.Caps): Long =
         // ⚠ [chipBlocked] is a reason of its own: a 12 GB phone whose 16-bit mode is wrong was told to have 12 GB (2026-12-26).
         if (buildFor(caps) != null || chipBlocked(caps)) 0L
+        else if (GpuSteps.wants(this, caps)) GpuSteps.build(this).minRamBytes
         else if (anyPhone && DitGpu.offSnapdragon(caps)) gpuBuildOn(caps)?.minRamBytes ?: 0L
         else builds.filter { it.copy(minRamBytes = 0L).runsOn(caps) }
             .minOfOrNull { it.minRamBytes } ?: 0L
@@ -1585,6 +1587,7 @@ data class ModelSpec(
      * `main.cpp`, `backend-patches/010`) and how [missing] decides it is there.
      */
     fun loadedBytes(context: Context): Long {
+        if (GpuSteps.wants(this)) return GpuSteps.loadedBytes(this)
         val own = bytesOnDisk(context)
         val d = dir(context)
         // ⚠⚠ …and a part the DONOR lends ([partsFrom], the same [borrows] rule [missingIn] and

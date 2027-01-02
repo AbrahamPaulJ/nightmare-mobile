@@ -3007,7 +3007,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val build = spec.buildFor(DeviceProbe.caps())
         if (build == null && !spec.isCustom) {
             // ⚠ Off a Snapdragon too, a model that runs there without one names its own reason: the cores or the RAM.
-            failed(if (!DeviceProbe.caps().qualcomm && !(spec.anyPhone && (spec.coresTooOld || spec.ramNeeded(DeviceProbe.caps()) > 0)))
+            failed(if (GpuSteps.refused(spec)) text(GpuSteps.whyNot())
+            else if (!DeviceProbe.caps().qualcomm && !(spec.anyPhone && (spec.coresTooOld || spec.ramNeeded(DeviceProbe.caps()) > 0)))
                 text(R.string.models_no_snapdragon, spec.label, DeviceProbe.caps().soc.ifEmpty { text(R.string.flow_this_chip) })
             else if (spec.noEngineFor(DeviceProbe.caps()))
                 text(R.string.models_no_engine_arch, spec.label, DeviceProbe.caps().arch)

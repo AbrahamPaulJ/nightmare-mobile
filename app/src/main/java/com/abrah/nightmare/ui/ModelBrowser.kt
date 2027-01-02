@@ -399,6 +399,7 @@ internal fun routeOf(
 ): String = when {
     // ⭐ An MNN model, SD 1.5's or SDXL's: the GPU or the CPU ([com.abrah.nightmare.MnnRoute]).
     com.abrah.nightmare.MnnRoute.takes(spec) -> if (com.abrah.nightmare.DitRoute.gpu(spec, caps, pick)) "GPU" else "CPU"
+    com.abrah.nightmare.GpuSteps.wants(spec, caps) -> "GPU"
     spec.runtime == com.abrah.nightmare.Runtime.CPU -> "CPU"
     !spec.isDit -> if (caps.qualcomm) "NPU" else "CPU"
     // ⭐ A CPU pick ([com.abrah.nightmare.DitRoute.cpu]), then the GPU (Auto's rule or a GPU pick).
@@ -1000,6 +1001,7 @@ internal fun cardLine(row: ModelRow, caps: com.abrah.nightmare.DeviceProbe.Caps)
         (spec.qwenOnSChip(caps) || spec.ideogram46OnSChip(caps)) && spec.int8Blocked(caps) -> Refusal(R.string.int8_blocked, listOf(spec.label))
         here && (spec.qwenOnSChip(caps) || spec.ideogram46OnSChip(caps)) -> null
         // ⭐ SD 1.5 with no NPU.
+        here && com.abrah.nightmare.GpuSteps.wants(spec, caps) && chip.isNotEmpty() -> Refusal(R.string.experimental_on, listOf(chip))
         here && caps.noNpu && (spec.backendType == com.abrah.nightmare.ModelCatalog.SD15_CPU || spec.anyPhone && com.abrah.nightmare.DitGpu.offSnapdragon(caps)) && chip.isNotEmpty() -> Refusal(R.string.experimental_on, listOf(chip))
         // ⭐ Krea 2 and Fibo 2.0 alone say it on the 8 Gen 2; MOSS, Qwen Image 2.1 Turbo, Ideogram 4.6 and Wan say nothing of the kind (the owner, 2027-01-01).
         here && spec.v73ExperimentalOn(caps) ->
@@ -1023,6 +1025,7 @@ internal fun cardLine(row: ModelRow, caps: com.abrah.nightmare.DeviceProbe.Caps)
         spec.isCustom && row.missing.isNotEmpty() -> Refusal(R.string.incomplete_missing, listOf(row.missing.joinToString()))
         here -> null
         row.needsRam > 0 -> Refusal(R.string.needs_ram_gb, listOf(com.abrah.nightmare.Prefs.ramClassGb(row.needsRam)))
+        com.abrah.nightmare.GpuSteps.refused(spec, caps) -> Refusal(com.abrah.nightmare.GpuSteps.whyNot())
         // ⭐ The chip itself is the reason, whatever the badge above says. ⚠ Unnamed, it keeps the short line.
         !caps.qualcomm && chip.isNotEmpty() -> Refusal(R.string.models_no_snapdragon, listOf(spec.label, chip))
         // ⭐ By name where the app has one: "8 Gen 3+" above it leaves the owner of an 8s Gen 3 guessing.

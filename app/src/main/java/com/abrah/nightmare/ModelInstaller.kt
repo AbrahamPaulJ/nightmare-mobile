@@ -152,6 +152,9 @@ object ModelInstaller {
             }, isCancelled)
         }
 
+        // ⭐ The GPU's own test before gigabytes ([GpuSteps]): wrong answers end it here.
+        if (GpuSteps.wants(spec)) GpuSteps.prepare(context, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled)
+
         // ⭐⭐ A plain-file package (the DiT families): each file fetched into
         // the model dir under the name the backend expects, no zip, no extract.
         // ⚠ Straight into place, resumably: a 4 GB file that had to be copied

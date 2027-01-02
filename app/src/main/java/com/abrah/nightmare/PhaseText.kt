@@ -34,6 +34,7 @@ private val WHOLE = mapOf(
     "preparing the shared parts" to R.string.phase_preparing_shared,
     "verifying" to R.string.phase_verifying,
     "extracting" to R.string.phase_extracting,
+    GpuSteps.TESTING to R.string.phase_testing_gpu,
     "converting" to R.string.phase_converting,
     "reconnecting" to R.string.phase_reconnecting,
     "waiting for the render to end" to R.string.phase_waiting_render,

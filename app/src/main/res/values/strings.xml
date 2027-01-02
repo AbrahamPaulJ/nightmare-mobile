@@ -2355,4 +2355,11 @@
     <string name="run_object_repainted_part">The repainting of the 3D object stopped: %1$s. What was painted is kept</string>
     <string name="info_repainted">Repainted with FLUX.2 Klein 4B</string>
     <string name="info_repainted_views">%1$s of %2$s views</string>
+    <string name="gpu_steps_wrong">This phone\'s GPU gives wrong results for this model, so it cannot run here.</string>
+    <string name="gpu_steps_failed">This phone\'s GPU could not finish its test. Close other apps and try again.</string>
+    <string name="gpu_steps_memory">%1$s needs %2$s GB of free memory on this phone and %3$s GB is free. Close other apps and press Run again</string>
+    <string name="gpu_steps_incomplete">%1$s is not complete on this phone. Please download it again</string>
+    <string name="phase_testing_gpu">testing the GPU</string>
+    <string name="gpu_steps_no_lora">LoRAs do not work with this model on this phone yet</string>
+    <string name="gpu_steps_driver">This phone\'s GPU driver cannot run this model.</string>
 </resources>

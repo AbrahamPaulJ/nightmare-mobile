@@ -206,7 +206,7 @@ object DitRoute {
 
     /** ⭐ The Run on menu offers it: DiT picture models, the video models with an INT8 mode to pick ([videoInt8]), and MNN models ([MnnRoute]). */
     fun offered(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
-        MnnRoute.takes(spec) || spec.isDit && !spec.matte && (spec.family != Family.WAN || videoInt8(spec, caps))
+        MnnRoute.takes(spec) || spec.isDit && !spec.matte && !GpuSteps.wants(spec, caps) && (spec.family != Family.WAN || videoInt8(spec, caps))
 
     /**
      * ⭐ Wan 2.2 Turbo and Fun Control on the 8 Elite: 21 % faster measured on Turbo at

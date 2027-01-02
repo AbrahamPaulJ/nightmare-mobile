@@ -1588,7 +1588,7 @@ class SdSampler(
     internal fun ditAllOnCpu(spec: ModelSpec, caps: DeviceProbe.Caps, ownEngine: Boolean = false): Boolean {
         // ⭐ GitHub #104 Round 2: on the HexAnima route the engine's backend reads "CPU" while `animad` runs the DiT on the
         // NPU; a tester's 8 Gen 1 was told "its NPU cannot run this model" over a 3 s step. [HexAnima.wants] decides.
-        if (!spec.isDit || (HexAnima.wants(spec, caps) && !ownEngine)) return false
+        if (!spec.isDit || (HexAnima.wants(spec, caps) && !ownEngine) || GpuSteps.wants(spec, caps)) return false
         val gpu = DitGpu.runs(spec, caps)
         return (BackendProcess.ditOnCpu(caps) && !(gpu && !DitGpu.onCpu(caps))) || (gpu && DitGpu.onCpu(caps))
     }
@@ -2575,6 +2575,11 @@ class SdSampler(
     private fun lorasFor(ctx: NodeCtx, spec: String?, model: ModelSpec? = null): List<Pair<String, Double>> {
         val text = spec?.trim().orEmpty()
         if (text.isEmpty()) return emptyList()
+        // ⭐ A saved flow's: the picker is locked there ([GpuSteps]).
+        if (GpuSteps.wants(model)) {
+            ctx.note(ctx.text(R.string.gpu_steps_no_lora, "LoRAs do not work with this model on this phone yet"))
+            return emptyList()
+        }
         // ⚠ A host with no Android context cannot resolve a LoRA at all; say so
         // rather than rendering silently without one.
         val android = ctx.android
@@ -2607,7 +2612,7 @@ class SdSampler(
         if (tags.isEmpty()) return p
         val picker = widgets.firstOrNull { it.name == LORAS }
         val spec = ModelCatalog.byId(p["model"].orEmpty())
-        val takes = picker != null && picker.locked == null &&
+        val takes = picker != null && picker.locked == null && !GpuSteps.wants(spec) &&
             (spec == null || spec.family.dit || ModelFeatures.LORA in spec.featureSet)
         if (!takes) {
             ctx.note(ctx.text(R.string.run_lora_tags_unused, "LoRA tags in the prompt were left out. This model takes no LoRAs"))

@@ -2310,4 +2310,11 @@
     <string name="run_object_repainted_part">3D 物体的重新上色中断：%1$s。已上色的部分已保留</string>
     <string name="info_repainted">已用 FLUX.2 Klein 4B 重新上色</string>
     <string name="info_repainted_views">%2$s 个视角中的 %1$s 个</string>
+    <string name="gpu_steps_wrong">此手机的 GPU 在该模型上得出错误结果，因此无法在此运行。</string>
+    <string name="gpu_steps_failed">此手机的 GPU 未能完成测试。请关闭其他应用后重试。</string>
+    <string name="gpu_steps_memory">%1$s 在此手机上需要 %2$s GB 可用内存，目前可用 %3$s GB。请关闭其他应用后再次运行</string>
+    <string name="gpu_steps_incomplete">此手机上的 %1$s 不完整。请重新下载</string>
+    <string name="phase_testing_gpu">正在测试 GPU</string>
+    <string name="gpu_steps_no_lora">此手机上该模型暂不支持 LoRA</string>
+    <string name="gpu_steps_driver">此手机的 GPU 驱动无法运行该模型。</string>
 </resources>

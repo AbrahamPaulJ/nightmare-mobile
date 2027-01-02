@@ -391,6 +391,7 @@ object DeviceProbe {
         ditMapCaps = decodeDitMapCaps(prefs.getString(DIT_MAP_CAPS_KEY, null))
         ditGood = decodeDitMapCaps(prefs.getString(DIT_GOOD_KEY, null)).filterValues { it.isNotEmpty() }
         DitGpu.load(context)
+        GpuSteps.load(context)
         QwenDecode.load(context)
         packFallback = prefs.getInt(PACK_FALLBACK_KEY, 0).takeIf { it > 0 }
         packConfirmed = prefs.getInt(PACK_CONFIRMED_KEY, 0).takeIf { it > 0 }

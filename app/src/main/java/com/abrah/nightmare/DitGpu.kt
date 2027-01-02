@@ -225,6 +225,7 @@ object DitGpu {
      */
     fun smallTae(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn? = null): Tae? = when {
         spec == null || !spec.isDit || DitRoute.hexAnima(spec, caps, pick) -> null
+        GpuSteps.wants(spec, caps) -> int8Tae(spec)
         DitRoute.gpu(spec, caps, pick ?: DitRoute.choice(spec.id)) && taeFor(spec) != null -> taeFor(spec)
         else -> int8Tae(spec).takeIf { spec.i8HmxOn(caps) }
     }

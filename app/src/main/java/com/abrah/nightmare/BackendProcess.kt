@@ -1159,6 +1159,7 @@ object BackendProcess {
     /** ⭐ Pure: [routeLine]'s route alone, which both logs name ([RunFacts.modeName]). */
     internal fun routeWhere(spec: ModelSpec, gpuRoute: Boolean, caps: DeviceProbe.Caps, ownEngine: Boolean = false): String =
         when {
+            !ownEngine && GpuSteps.wants(spec, caps) -> "GPU (ML Drift)"
             gpuRoute -> if (DitGpu.offSnapdragon(caps)) "CPU" else if (DitGpu.failed) "CPU (this GPU would not start)" else "GPU"
             // ⭐ HexAnima's route first, as the run log and the card's badge ask it (`docs/HEXANIMA-V69.md` §11): the engine's
             // backend is the CPU there while HexAnima's runners put the DiT on the NPU. TG-001: an 8 Gen 1 MOSS report said "CPU (Auto)".
@@ -1197,7 +1198,7 @@ object BackendProcess {
      * ⚠ Without that access `Download/` never worked: the app can `stat` a file another app owns there and not read
      * it (measured 2026-09-21 with `nightmare-dit-lora-mode.txt`).
      */
-    private fun readDiagnosticFile(context: Context, name: String): String? =
+    internal fun readDiagnosticFile(context: Context, name: String): String? =
         diagnosticText(context.getExternalFilesDir(null), name)
 
     /** ⭐ [name]'s text in [folder], trimmed; null when there is no folder, no such file, or nothing in it. */
@@ -1527,6 +1528,25 @@ object BackendProcess {
                     }
                 } else null
                 launchedHexAnima = hexTiles != null
+                // ⭐ Anima on the GPU of a phone without a Snapdragon ([GpuSteps]).
+                val gpuSteps = dit && !diagnosing && !ownEngine && GpuSteps.wants(spec)
+                if (gpuSteps) {
+                    if (ditDevice.availBytes in 1 until GpuSteps.MIN_FREE_RAM) return@withContext Start.Failed(
+                        context.getString(R.string.gpu_steps_memory, spec?.label, freeGb(GpuSteps.MIN_FREE_RAM), freeGb(ditDevice.availBytes))
+                    )
+                    // ⚠ The weights lie beside the file the model is known by: without them it is not whole, and is offered for download again.
+                    if (GpuSteps.lacks(model) != null) {
+                        File(model, ModelSpec.DIT_WEIGHTS).delete()
+                        return@withContext Start.Failed(context.getString(R.string.gpu_steps_incomplete, spec?.label))
+                    }
+                    try {
+                        GpuSteps.prepare(context, { p -> onPrepare(phaseText(context, p.phase)) }, { job?.isActive == false })
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        return@withContext routeFailure(context, e, null)
+                    }
+                }
                 // ⭐ Audit A04-12: only the next launch ON the route removed what a killed converter left (up to 12 GB).
                 if (dit && hexTiles == null) HexAnima.halfMade(model).forEach { it.deleteRecursively() }
                 // ⚠ The switch is off: our own engine hangs on this chip's NPU, and its CPU would take hours a clip.
@@ -1738,7 +1758,8 @@ object BackendProcess {
                         // ⭐ A model's own flow shift ([ModelSpec.flowShift]), or the node's (GitHub #129).
                         (flowShift ?: spec?.flowShift)?.let { put("NM_DIT_FLOW_SHIFT", it) }
                         // ⭐ Weights kept between renders, and Spectrum where it is turned on ([ditSpeedEnv]).
-                        if (!diagnosing && hexTiles == null) putAll(ditSpeedEnv(spec, DeviceProbe.caps().ramBytes, Prefs.ditSpectrum))
+                        // ⚠ Nor [GpuSteps]: its program has the weights, and was compared without a predicted step.
+                        if (!diagnosing && hexTiles == null && !gpuSteps) putAll(ditSpeedEnv(spec, DeviceProbe.caps().ramBytes, Prefs.ditSpectrum))
 
                         // ⚠ Diagnostic only, and absent on every ordinary launch.
                         readDitBackendOverride(context)?.let { put("NM_DIT_BACKEND", it) }
@@ -1821,6 +1842,7 @@ object BackendProcess {
                         hexTiles?.let {
                             putAll(if (hexWan) HexAnima.wanEnv(context, it) else if (HexAnima.wantsMossSpec(spec)) HexAnima.mossEnv(context, model, it) else HexAnima.animaEnv(context, model, it))
                         }
+                        if (gpuSteps && spec != null) putAll(GpuSteps.env(context, spec, model))
                         putAll(readDitEnvOverride(context))
                         // ⭐ Last, so a Diagnose leg wins over everything above ([BlankDiagnosis]).
                         putAll(diagnosticEnv - BlankDiagnosis.OPFILTER_ADD)
