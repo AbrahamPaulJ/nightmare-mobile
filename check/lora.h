@@ -28,13 +28,14 @@ class Loras {
       char* rest;
       const float strength = std::strtof(line.c_str(), &rest);
       if (rest == line.c_str() || *rest != ' ' || !std::isfinite(strength)) return "\"" + line + "\" is not a strength and a file";
+      const std::string path = rest + 1, of = path.substr(path.rfind('/') + 1) + ": ";  // which of several it is
       files_.push_back(std::make_unique<WeightsFile>());
       const WeightsFile& f = *files_.back();
-      if (const std::string bad = files_.back()->Open(rest + 1); !bad.empty()) return bad;
+      if (const std::string bad = files_.back()->Open(path); !bad.empty()) return of + bad;
       std::map<std::string, Part> parts;
       for (const auto& e : f.All()) {
         const size_t dot = Ending(e.first);
-        if (dot == std::string::npos) return e.first + " is of a kind this program does not know";
+        if (dot == std::string::npos) return of + e.first + " is of a kind this program does not know";
         const std::string what = e.first.substr(dot + 1);
         if (what == "dora_scale") continue;  // as in the engine: the rest works without it
         Part& p = parts[Key(e.first.substr(0, dot))];
@@ -43,15 +44,17 @@ class Loras {
       for (auto& e : parts) {
         Part& p = e.second;
         auto l = layers.find(e.first);
-        if (l == layers.end()) return e.first + " is no layer of this model";
-        if (p.down.empty() || p.up.empty()) return e.first + " has only one half";
+        if (l == layers.end()) return of + e.first + " is no layer of this model";
+        if (p.down.empty() || p.up.empty()) return of + e.first + " has only one half";
         const std::vector<long>&d = f.All().at(p.down).shape, &u = f.All().at(p.up).shape;
-        if (d.size() != 2 || u.size() != 2 || d[0] != u[1] || d[0] < 1 || d[1] != l->second[1] || u[0] != l->second[0]) return e.first + " has another shape";
+        if (d.size() != 2 || u.size() != 2 || d[0] != u[1] || d[0] < 1 || d[1] != l->second[1] || u[0] != l->second[0]) return of + e.first + " has another shape";
         p.file = &f, p.rank = static_cast<int>(d[0]), p.strength = strength;
         if (!p.alpha.empty()) {
           std::vector<float> a;
-          if (const std::string bad = f.Read(p.alpha, f.All().at(p.alpha).shape, &a); !bad.empty()) return bad;
-          if (a.size() != 1 || !std::isfinite(a[0])) return p.alpha + " makes no sense";
+          const WeightsFile::Entry& e = f.All().at(p.alpha);
+          if (e.to - e.from > 8) return of + p.alpha + " makes no sense";  // one number, before it is read
+          if (const std::string bad = f.Read(p.alpha, e.shape, &a); !bad.empty()) return of + bad;
+          if (a.size() != 1 || !std::isfinite(a[0])) return of + p.alpha + " makes no sense";
           p.strength *= a[0] / p.rank;
         }
         if (p.strength != 0) at_[e.first].push_back(p);

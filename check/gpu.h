@@ -285,10 +285,38 @@ class Swap {
 // ML Drift looks a program up by its text and options, so a changed text never finds an old program. The key is for the GPU and its driver. A file of ours that
 // does not fit, is damaged or is refused by the driver is removed and everything is built as without it; a file that is not ours is never touched.
 // While the stored programs are first used a mark lies beside the file. If it is still there at the next start, that one did not survive them, and they go.
+// How many starts in a row ended without a word while they used a kept file. A driver that dies with what it handed out itself would otherwise fail every
+// second time, for ever, as the file is made anew in between. Counted for one GPU, driver and program.
+class Falls {
+ public:
+  Falls(const std::string& path, const std::string& key) : path_(path), hash_(std::to_string(Hash64(key.data(), key.size()))) {}
+  int Count() const {
+    char h[32] = "";
+    int n = 0;
+    if (FILE* f = fopen(path_.c_str(), "r")) {
+      if (fscanf(f, "%31s %d", h, &n) != 2 || hash_ != h) n = 0;
+      fclose(f);
+    }
+    return n;
+  }
+  int Add() const {
+    const int n = Count() + 1;
+    if (FILE* f = fopen(path_.c_str(), "w")) {
+      fprintf(f, "%s %d\n", hash_.c_str(), n);
+      fclose(f);
+    }
+    return n;
+  }
+  void Clear() const { unlink(path_.c_str()); }
+
+ private:
+  std::string path_, hash_;
+};
+
 constexpr char kKernels[] = "GPU kernels 1\n\n";  // 15 letters and the zero
 class Kernels {
  public:
-  Kernels(md::cl::Environment* env, const std::string& path, const std::string& key) : env_(env), path_(path), key_(std::to_string(key.size()) + "\n" + key + "\n") {
+  Kernels(md::cl::Environment* env, const std::string& path, const std::string& key) : env_(env), path_(path), key_(std::to_string(key.size()) + "\n" + key + "\n"), falls_(path + ".falls", key) {
     std::vector<uint8_t> all;
     if (FILE* f = fopen(path.c_str(), "rb")) {
       uint8_t b[65536];
@@ -296,7 +324,8 @@ class Kernels {
       fclose(f);
       if (all.size() < sizeof kKernels || memcmp(all.data(), kKernels, sizeof kKernels) != 0) Stop("kernels", path + " is there and is not a file of this program");
     } else {
-      unlink(Mark().c_str());
+      ClearMark(Mark());
+      off_ = falls_.Count() >= kFalls;
       return;
     }
     const std::string why = Take(all);
@@ -304,12 +333,17 @@ class Kernels {
     *env_->program_cache() = md::cl::ProgramCache();
     had_ = 0;
     unlink(path_.c_str());
-    unlink(Mark().c_str());
+    ClearMark(Mark());
     Say("kernels: built anew, %s", why.c_str());
   }
   // The first answer is there: the stored programs are good, and new ones are written down. Nothing here can stop a run.
   void Finish() {
-    unlink(Mark().c_str());
+    ClearMark(Mark());
+    if (had_) falls_.Clear();
+    if (off_) {
+      Say("kernels: none are kept, %d starts in a row did not get through with them", kFalls);
+      return;
+    }
     const size_t now = env_->program_cache()->GetProgramCount();
     Say("kernels: %zu from the file, %zu built", had_, now - had_);
     if (now == had_) return;
@@ -338,23 +372,27 @@ class Kernels {
  private:
   std::string Mark() const { return path_ + ".trying"; }
   std::string Take(const std::vector<uint8_t>& all) {
-    if (access(Mark().c_str(), F_OK) == 0) return "the last start did not get through with them";
+    if (access(Mark().c_str(), F_OK) == 0) {
+      off_ = falls_.Add() >= kFalls;
+      return "the last start did not get through with them";
+    }
     const size_t from = sizeof kKernels + 16;
     uint64_t head[2];
     if (all.size() < from) return "the file is not whole";
     memcpy(head, &all[sizeof kKernels], sizeof head);
     if (head[0] != all.size() - from || Hash64(&all[from], head[0]) != head[1]) return "the file is not whole";
     if (head[0] <= key_.size() || memcmp(&all[from], key_.data(), key_.size()) != 0) return "they were made for another GPU or driver";
-    const int mark = open(Mark().c_str(), O_CREAT | O_WRONLY, 0600);
-    if (mark < 0) return "no mark can be written beside them";
-    close(mark);
+    if (!SetMark(Mark())) return "no mark can be written beside them";
     const std::vector<uint8_t> list(all.begin() + from + key_.size(), all.end());
     if (!env_->program_cache()->AddSerializedCache(env_->context(), *env_->GetDevicePtr(), list).ok()) return "the driver does not take them";
     had_ = env_->program_cache()->GetProgramCount();
     return "";
   }
   md::cl::Environment* env_;
+  static constexpr int kFalls = 3;  // one more than ReadyPart's: a part that falls leaves this mark too, and is the first to go
   std::string path_, key_;
+  Falls falls_;
+  bool off_ = false;
   size_t had_ = 0;
 };
 
@@ -365,33 +403,46 @@ uint64_t OwnCode() {
   return h;
 }
 
-// A part as it was once it was ready: ML Drift's own form of it, with every job's program, size and arguments, and no weights. Without it the text of every
+// A part as it was once it was ready: ML Drift's own form of it, with every job's program, size and arguments, and its few constants (the norms' weights), not the
+// layers' weights. Without it the text of every
 // job is put together at each start only to find the program that the driver built long ago. kReady, the length and hash of the rest, the key, the form.
 // As with Kernels: what does not fit, is damaged or is refused goes, and the part is made as without it; a mark beside it tells of a start that did not survive it.
 constexpr char kReady[] = "GPU part 1\n\n\n\n\n";  // 15 letters and the zero
 class ReadyPart {
  public:
-  ReadyPart(const std::string& path, const std::string& key) : path_(path), key_(std::to_string(key.size()) + "\n" + key + "\n") {}
+  // falls: one file for all parts.
+  ReadyPart(const std::string& path, const std::string& key, const Falls& falls) : path_(path), key_(std::to_string(key.size()) + "\n" + key + "\n"), falls_(falls) {}
   // True: `ctx` is the part. False: `ctx` is as new.
   bool Take(md::cl::Environment* env, const md::CreateGpuModelInfo& create, md::cl::InferenceContext* ctx) {
-    std::vector<uint8_t> all;
-    FILE* f = fopen(path_.c_str(), "rb");
-    if (!f) {
-      unlink(Mark().c_str());
+    if (access(path_.c_str(), F_OK) == 0 && access(Mark().c_str(), F_OK) == 0) {
+      falls_.Add();
+      unlink(path_.c_str());
+      Say("ready part: made anew, the last start did not get through with it");
+    }
+    ClearMark(Mark());
+    if (falls_.Count() >= kFalls) {
+      off_ = true;
+      unlink(path_.c_str());
+      Say("ready part: none is used, %d starts in a row did not get through with one", kFalls);
       return false;
     }
+    std::vector<uint8_t> all;
+    FILE* f = fopen(path_.c_str(), "rb");
+    if (!f) return false;
     uint8_t b[65536];
     for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) all.insert(all.end(), b, b + n);
     fclose(f);
     const std::string why = Read(all, env, create, ctx);
-    if (why.empty()) return true;
+    if (why.empty()) return taken_ = true;
     *ctx = md::cl::InferenceContext();
     unlink(path_.c_str());
-    unlink(Mark().c_str());
+    ClearMark(Mark());
     Say("ready part: made anew, %s", why.c_str());
     return false;
   }
+  bool Off() const { return off_; }
   void Keep(const std::vector<uint8_t>& form) {
+    made_ = true;
     std::vector<uint8_t> rest(key_.begin(), key_.end());
     rest.insert(rest.end(), form.begin(), form.end());
     const uint64_t head[2] = {rest.size(), Hash64(rest.data(), rest.size())};
@@ -407,28 +458,34 @@ class ReadyPart {
       Say("ready part: cannot write %s, nothing is kept", path_.c_str());
     }
   }
-  void Survived() { unlink(Mark().c_str()); }  // a pass went through with it
+  // A pass went through with it. `last`: and so did all parts before it. Only a start that made none of them shows that the driver lives with kept ones.
+  void Survived(bool last) {
+    ClearMark(Mark());
+    if (last && taken_ && !made_) falls_.Clear();
+  }
 
  private:
   std::string Mark() const { return path_ + ".trying"; }
   std::string Read(const std::vector<uint8_t>& all, md::cl::Environment* env, const md::CreateGpuModelInfo& create, md::cl::InferenceContext* ctx) {
-    if (access(Mark().c_str(), F_OK) == 0) return "the last start did not get through with it";
     const size_t from = sizeof kReady + 16;
     uint64_t head[2];
     if (all.size() < from || memcmp(all.data(), kReady, sizeof kReady) != 0) return "the file is not whole";
     memcpy(head, &all[sizeof kReady], sizeof head);
     if (head[0] != all.size() - from || Hash64(&all[from], head[0]) != head[1]) return "the file is not whole";
     if (head[0] <= key_.size() || memcmp(&all[from], key_.data(), key_.size()) != 0) return "it was made for something else";
-    const int mark = open(Mark().c_str(), O_CREAT | O_WRONLY, 0600);
-    if (mark < 0) return "no mark can be written beside it";
-    close(mark);
+    if (!SetMark(Mark())) return "no mark can be written beside it";
     const std::vector<uint8_t> form(all.begin() + from + key_.size(), all.end());  // by itself, so that it begins at a round address
     const absl::Status s = ctx->RestoreDeserialized(form, env, &create);
     return s.ok() ? "" : "it is refused: " + std::string(s.message());
   }
+  static constexpr int kFalls = 2;
+  static inline bool made_ = false;  // one of the parts, in this start
   std::string path_, key_;
+  Falls falls_;
+  bool off_ = false, taken_ = false;
 };
 
+std::string Chip(const md::cl::Environment& env);
 std::string PartKey(const md::cl::Environment& env, const Options& o);
 
 // One part of a model on the GPU: how layers, weights, norms, attention and a pass work is here; which layers there are is the family's (anima.h).
@@ -459,7 +516,7 @@ class Gpu {
       for (const auto& e : create_.external_immutable_tensors) held[e.first] = 1;
       for (const auto& e : held) key += " " + std::to_string(e.first);
       for (const md::ValueId id : ids) key += " " + std::to_string(id);
-      ready_ = std::make_unique<ReadyPart>(o_.ready + "." + std::to_string(part_), key + " " + std::to_string(out_.id));
+      ready_ = std::make_unique<ReadyPart>(o_.ready + "." + std::to_string(part_), key + " " + std::to_string(out_.id), Falls(o_.ready + ".falls", Chip(*env_) + " " + std::to_string(OwnCode())));
       if (ready_->Take(env_, create_, &ctx_)) {
         MUST(env_->queue()->WaitForCompletion());
         Say("load: %.1f s (weights %.1f, kept part %.2f)", (weights_ms + Ms(t0)) / 1000, weights_ms / 1000, Ms(t0) / 1000);
@@ -476,9 +533,10 @@ class Gpu {
     if (!o_.round.empty()) Say("rounded as 16 bit: %s, at %d places", o_.round.c_str(), rounded_);
     Say("attention by %s", route.empty() ? "one fused kernel" : ("separate kernels, " + route).c_str());
     std::vector<uint8_t> form;
-    MUST(ctx_.InitFromGpuModel(create_, &model, env_, ready_ ? &form : nullptr));
+    const bool keep = ready_ && !ready_->Off();
+    MUST(ctx_.InitFromGpuModel(create_, &model, env_, keep ? &form : nullptr));
     MUST(env_->queue()->WaitForCompletion());
-    if (ready_) ready_->Keep(form);
+    if (keep) ready_->Keep(form);
     Say("load: %.1f s (weights %.1f, kernels %.1f), %zu GPU jobs", (weights_ms + Ms(t0)) / 1000, weights_ms / 1000, Ms(t0) / 1000,
         names_.size());
     Say("memory on the GPU: weights and inputs %.0f MB, between layers %.0f MB, constants %.0f MB", external_ / 1048576.0,
@@ -533,7 +591,7 @@ class Gpu {
     if (o_.piece < 0) {
       MUST(ctx_.AddToQueue(q));
       MUST(q->WaitForCompletion());
-      if (ready_) ready_->Survived();
+      if (ready_) ready_->Survived(part_ == o_.parts - 1);
       return Ms(t0);
     }
     md::cl::CLEvent before;
@@ -541,7 +599,7 @@ class Gpu {
     for (int at = 0; at != -1;) {
       if (stop && stop()) {
         MUST(q->WaitForCompletion());
-        if (ready_) ready_->Survived();  // asked to stop, not fallen
+        if (ready_) ready_->Survived(false);  // asked to stop, not fallen
         return -1;
       }
       md::cl::CLEvent e;
@@ -557,7 +615,7 @@ class Gpu {
       before = std::move(e);
     }
     MUST(q->WaitForCompletion());
-    if (ready_) ready_->Survived();
+    if (ready_) ready_->Survived(part_ == o_.parts - 1);
     return Ms(t0);
   }
 
@@ -914,7 +972,9 @@ std::string KernelsKey(const md::cl::Environment& env) { return Plain("1; ML Dri
 std::string PartKey(const md::cl::Environment& env, const Options& o) {
   char sum[32];
   snprintf(sum, sizeof sum, "%.9g", static_cast<double>(o.sum));
-  return Plain("1; ML Drift 0a90993b; program " + std::to_string(OwnCode()) + "; " + Chip(env) + "; " + std::to_string(o.tokens) + " tokens, parts " + std::to_string(o.parts) + ", " + o.type +
+  static const std::string model = g_file ? g_file->Mark() : "none";  // its norms are in a part
+  if (model.empty()) Stop("weights", "the model cannot be read");
+  return Plain("2; ML Drift 0a90993b; model " + model + "; program " + std::to_string(OwnCode()) + "; " + Chip(env) + "; " + std::to_string(o.tokens) + " tokens, parts " + std::to_string(o.parts) + ", " + o.type +
                ", 8-bit kernels " + std::to_string(o.i8conv) + ", sum32 " + std::to_string(o.sum32) + ", sum " + sum + ", lift " + std::to_string(o.lift) + ", tanh " +
                std::to_string(o.tanh) + ", chunk " + std::to_string(o.chunk) + ", job " + std::to_string(o.job_ms) + ", att " + std::to_string(o.att_ms) + ", round " + o.round + (g_lora ? "; LoRA " + g_lora->Shape() : ""));
 }

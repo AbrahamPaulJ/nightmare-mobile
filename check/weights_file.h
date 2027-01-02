@@ -53,12 +53,15 @@ class WeightsFile {
       const std::vector<long long> shape = Numbers(body, s), place = Numbers(body, d);
       e.shape.assign(shape.begin(), shape.end());
       long long count = 1;
-      for (long long v : shape) count *= v;
+      for (long long v : shape) {
+        if (v < 0 || (v > 0 && count > size / v)) return "the wrong size for " + name;
+        count *= v;
+      }
       if (place.size() != 2) return "no place for " + name;
       e.from = place[0], e.to = place[1];
-      const int bytes = e.type == "F32" ? 4 : e.type == "BF16" || e.type == "F16" ? 2 : e.type == "I8" || e.type == "F8_E4M3" ? 1 : 0;
+      const int bytes = e.type == "F64" ? 8 : e.type == "F32" ? 4 : e.type == "BF16" || e.type == "F16" ? 2 : e.type == "I8" || e.type == "F8_E4M3" ? 1 : 0;
       if (!bytes) return name + " is " + e.type;
-      if (e.from < 0 || e.to - e.from != count * bytes || base_ + e.to > size) return "the wrong size for " + name;
+      if (e.from < 0 || e.to < e.from || e.to > size - base_ || e.to - e.from != count * bytes) return "the wrong size for " + name;
       all_[name] = e;
     }
     return all_.empty() ? "no tensors in it" : "";
@@ -142,6 +145,15 @@ class WeightsFile {
     if (e.type == "F32") {
       out->resize(raw.size() / 4);
       memcpy(out->data(), raw.data(), raw.size());
+      return "";
+    }
+    if (e.type == "F64") {
+      out->resize(raw.size() / 8);
+      for (size_t i = 0; i < out->size(); ++i) {
+        double v;
+        memcpy(&v, &raw[i * 8], 8);
+        (*out)[i] = static_cast<float>(v);
+      }
       return "";
     }
     if (e.type == "F8_E4M3") {  // one scale for the whole layer, beside it

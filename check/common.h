@@ -20,6 +20,8 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -120,6 +122,27 @@ long ProcMb(const char* file, const char* key) {
   return kb < 0 ? -1 : kb / 1024;
 }
 
+// The marks beside kept files, each there until the GPU has got through with its file. An end that this program chose itself is no crash and takes them along.
+std::mutex g_marks_lock;
+std::set<std::string> g_marks;
+bool SetMark(const std::string& path) {
+  std::lock_guard<std::mutex> l(g_marks_lock);
+  const int f = open(path.c_str(), O_CREAT | O_WRONLY, 0600);
+  if (f < 0) return false;
+  close(f);
+  g_marks.insert(path);
+  return true;
+}
+void ClearMark(const std::string& path) {
+  std::lock_guard<std::mutex> l(g_marks_lock);
+  unlink(path.c_str());
+  g_marks.erase(path);
+}
+void ClearMarks() {  // just before _exit: the lock stays taken, so that no other thread sets one more
+  g_marks_lock.lock();
+  for (const std::string& p : g_marks) unlink(p.c_str());
+}
+
 // Watches free memory and the clock on its own thread, and ends the program itself when either runs out.
 std::atomic<long> g_min_free{1 << 30};
 // `asker`: the program that asks is at the other end of the input, and when it is gone nobody waits for an answer.
@@ -129,6 +152,7 @@ void Guard(bool asker = false) {
       pollfd in = {0, 0, 0};
       if (asker && poll(&in, 1, 0) > 0 && (in.revents & (POLLHUP | POLLERR))) {
         Say("nobody is asking any more");
+        ClearMarks();
         _exit(0);
       }
       const long mb = ProcMb("/proc/meminfo", "MemAvailable:");
@@ -136,11 +160,13 @@ void Guard(bool asker = false) {
       blind = mb < 0 ? blind + 1 : 0;
       if (blind > 20) {
         Say("STOPPED: the free memory cannot be read any more");
+        ClearMarks();
         Answer("error memory: it cannot be read");
         _exit(3);
       }
       if (mb >= 0 && mb < g_floor_mb) {
         Say("STOPPED: only %ld MB of memory left", mb);
+        ClearMarks();
         Answer("error memory: only " + std::to_string(mb) + " MB left");
         _exit(3);
       }

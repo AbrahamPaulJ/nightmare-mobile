@@ -128,6 +128,25 @@ with_parts('part-not-survived', 1, 'did not get through')
 p = Program('parts-size', *kept); p.line(60); check(p.step(noise(20), at[0], words).tobytes() == big.tobytes() and open(p.log).read().count('made for something else') == parts, 'another size takes none of them')
 p.say('quit'); p.gone(20)
 with_parts('parts-size-back', parts, 'made for something else')
+# A start that did not survive a kept part, twice in a row: none is used or kept from then on. A start that went through with all of them in between begins the count anew.
+def falls(): return int(open(f'{tmp}/part.falls').read().split()[1]) if os.path.exists(f'{tmp}/part.falls') else 0
+check(falls() == 1, 'one fall is counted, and starts that made parts anew do not take it back'); with_parts('parts-all-used', 0); check(falls() == 0, 'a start with every part from its file does')
+open(f'{tmp}/part.0.trying', 'w').close(); with_parts('fell-once', 1, 'did not get through'); open(f'{tmp}/part.0.trying', 'w').close()
+def without(name):
+    p = Program(name, *kept); p.line(60); same = p.step(z0, at[0], words).tobytes() == first.tobytes(); p.say('quit'); p.gone(20); log = open(p.log).read()
+    check(same and 'kept part' not in log and 'ready part: written' not in log and log.count('none is used') == parts and not any(os.path.exists(f'{tmp}/part.{k}') for k in range(parts)), f'{name}: the same bytes, no part used or kept')
+without('fell-twice'); without('fell-twice-after')
+os.remove(f'{tmp}/part.falls'); with_parts('parts-made-again', parts)
+p = Program('killed', *kept); p.line(60); d = p.hand(z0, at[0], words); before = p.answers(); p.say('dit ' + d)
+for _ in range(6000):
+    if os.path.exists(f'{tmp}/part.0.trying') or p.p.poll() is not None: break
+    time.sleep(.005)
+p.p.kill(); p.p.wait(); check(os.path.exists(f'{tmp}/part.0.trying'), 'killed with a part in use: its mark stays'); with_parts('after-the-kill', 1, 'did not get through')
+p = Program('left', *kept); p.line(60); p.say('dit ' + p.hand(z0, at[0], words))
+for _ in range(6000):
+    if os.path.exists(f'{tmp}/part.0.trying') or p.p.poll() is not None: break
+    time.sleep(.005)
+p.p.stdin.close(); p.gone(60); check(not any(os.path.exists(f'{tmp}/part.{k}.trying') for k in range(parts)), 'an end of its own choice leaves no mark')
 
 def spoil(name, change, want):
     p = Program(name, f'store={tmp}/ready.bin'); p.line(60)

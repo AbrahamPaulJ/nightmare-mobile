@@ -3,7 +3,7 @@ name: gpu-steps
 on:
   push:
     branches: [gpu-kinds]
-    paths: ["check/gpu_steps.cc", "check/steps_test.py", ".github/workflows/gpu-steps.yml"]
+    paths: ["check/gpu_steps.cc", "check/steps_test.py", "check/gpu.h", "check/common.h", ".github/workflows/gpu-steps.yml"]
 permissions:
   contents: read
   actions: read

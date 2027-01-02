@@ -41,7 +41,7 @@ class Lines {
       if (r <= 0) return false;
       char b[4096];
       const ssize_t n = read(0, b, sizeof b);
-      if (n <= 0) _exit(0);  // nobody asks any more
+      if (n <= 0) ClearMarks(), _exit(0);  // nobody asks any more
       have_.append(b, n);
     }
   }
@@ -117,7 +117,7 @@ void Serve(md::cl::Environment* env, Options o, const WeightsFile& file) {
   auto Stopped = [&] {
     std::string l;
     if (!lines.Next(&l, false)) return false;
-    if (l == "quit") _exit(0);
+    if (l == "quit") ClearMarks(), _exit(0);
     if (l != "stop") Stop("asked", "\"" + l + "\" while a step is running");
     return true;
   };

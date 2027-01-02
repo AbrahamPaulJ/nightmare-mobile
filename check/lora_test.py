@@ -17,7 +17,7 @@ def read(path, e, base):
 def write(path, items):
     """items: name, dtype, shape, bytes as a function"""
     h, at = {}, 0
-    size = {'F32': 4, 'BF16': 2, 'F16': 2, 'I64': 8}
+    size = {'F32': 4, 'BF16': 2, 'F16': 2, 'I64': 8, 'F64': 8}
     for n, t, s, _ in items: k = int(np.prod(s, dtype=np.int64)) * size[t]; h[n] = {'dtype': t, 'shape': s, 'data_offsets': [at, at + k]}; at += k
     b = json.dumps(h).encode(); b += b' ' * (-len(b) % 8)
     with open(path, 'wb') as f:
@@ -62,7 +62,7 @@ if sys.argv[1] == 'respell':
     items = []
     for n, l in layers(sys.argv[2]).items():
         d, u = l['down'](), l['up'](); new = 'lora_unet_' + plain(n); a = float(l['alpha']()) if 'alpha' in l else d.shape[0]
-        for end, v in (('.lora_down.weight', d), ('.lora_up.weight', u), ('.alpha', np.array(a / 2))): v = v.astype('<f4'); items.append((new + end, 'F32', list(v.shape), v.tobytes))
+        for end, v in (('.lora_down.weight', d), ('.lora_up.weight', u), ('.alpha', np.array(a / 2))): k = 'F64' if end == '.alpha' else 'F32'; v = v.astype('<f8' if k == 'F64' else '<f4'); items.append((new + end, k, list(v.shape), v.tobytes))
     write(sys.argv[3], items); sys.exit(0)
 
 new, rows, one, two, text, tmp, lora, other, second, three, full32, one32 = sys.argv[2:14]
@@ -71,9 +71,9 @@ def check(ok, what):
     print('ok    ' if ok else 'FAILED', what, flush=True)
     if not ok: failed.append(what)
 class Program:
-    def __init__(self, model, name, kind=None):
+    def __init__(self, model, name, kind=None, more=()):
         self.log = f'{tmp}/{name}.log'
-        self.p = subprocess.Popen([new, 'type=' + (kind or 'int8f32'), 'prio=normal', f'model={model}', 'sum=0.0625', *(['parts=4'] if kind else ['parts=2', f'store={tmp}/{name}.bin']), 'seconds=3000'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(self.log, 'w'), text=True)
+        self.p = subprocess.Popen([new, 'type=' + (kind or 'int8f32'), 'prio=normal', f'model={model}', 'sum=0.0625', *(['parts=4'] if kind else ['parts=2', f'store={tmp}/{os.path.basename(model)}.bin']), 'seconds=3000', *more], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(self.log, 'w'), text=True)
         assert self.p.stdout.readline().startswith('ready')
     def step(self, loras='', seed=1, time_=.9, wanted=True):
         np.random.default_rng(seed).standard_normal((16, 32, 32)).astype('<f4').tofile(f'{d}/x.f32'); words.tofile(f'{d}/text.f32'); np.array([time_], '<f4').tofile(f'{d}/t.f32'); open(f'{d}/x.shape', 'w').write('32 32 16\n')
@@ -90,6 +90,16 @@ none = a.step(); full = a.step(f'1 {lora}\n'); again = a.step(f'2 {other}\n'); z
 check(back.tobytes() == none.tobytes(), 'without one again: the bytes of before'); check(zero.tobytes() == none.tobytes(), 'at strength 0: the same bytes')
 check(db(full, again) > 60, f'the other spelling, its alpha halved and twice the strength: {db(full, again):.1f} dB')
 said = a.step(f'1 {rows}\n', wanted=False); a.p.wait(60); check(said.startswith('error lora'), f'a file that is no LoRA: "{said}"')
+# Kept parts: a LoRA with the same layers and ranks takes the part of the one before, and its own numbers must be in it.
+def kept(name, model, l, used):
+    p = Program(model, name, more=[f'ready={tmp}/part']); got = p.step(l); p.end(); log = open(p.log).read()
+    check(log.count('kept part') == used and log.count('ready part: written') == 2 - used, f'{name}: {used} of 2 parts from their files'); return got
+p = Program(rows, 'half'); half = p.step(f'0.5 {lora}\n'); p.end()
+check(kept('kept-one', rows, f'1 {lora}\n', 0).tobytes() == full.tobytes(), 'the parts are made: the same bytes')
+check(kept('kept-half', rows, f'0.5 {lora}\n', 2).tobytes() == half.tobytes() != full.tobytes(), 'the same LoRA at half strength from those parts: its own bytes')
+check(kept('kept-none', rows, '', 0).tobytes() == none.tobytes(), 'none: other parts, and the bytes without one')
+p = Program(one, 'other-model'); want = p.step(); p.end()
+check(kept('kept-model', one, '', 0).tobytes() == want.tobytes() != none.tobytes(), 'another model under the same names takes none of them')
 b = Program(full32, 'full', 'fp32'); m = Program(one32, 'one-32', 'fp32'); exact, wrong = db(m.step(), b.step(f'1 {lora}\n')), db(m.step(), b.step()); m.end()
 check(exact > 60 and wrong < 30, f'in 32 bit: beside the layers and merged into them agree to {exact:.1f} dB; control, without it: {wrong:.1f}')
 # In 8 bit: how far each way is from that truth, over several starts and times, as one input and one LoRA say little.
