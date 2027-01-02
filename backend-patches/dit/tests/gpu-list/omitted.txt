@@ -37,3 +37,4 @@
 335-z-image-normed-residual NPU only
 336-hexagon-keep-q8-tiles NPU only
 337-hexagon-chunks-not-for-kept NPU only
+338-cut-spares-oldest-goes not timed on a GPU yet
