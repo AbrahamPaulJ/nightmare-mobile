@@ -13,7 +13,8 @@ ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; R=1; fi; }
 seen() { ok "$1: the text is on the screen" "[ \"\$(at '[^\"]*GPU check 2[^\"]*' | grep -oE '[0-9]+' | tail -3 | head -1)\" -lt 1200 ]"; }
 files() { adb shell ls $D | tr '\r\n' '  '; }
 play() { adb shell "setprop debug.gpucheck '$1'"; }
-run() { play "$2"; go; tap Start; ended "$1"; shot "$1"; head -1 "$O/$1.txt"; }
+run() { play "$2"; go; adb shell rm -f $D/result.txt; tap Start;  # without the last run's text, whose end would be taken for this one's
+  ended "$1"; shot "$1"; head -1 "$O/$1.txt"; }
 go; shot 0-first
 run 1-wrong wrong;   ok "wrong answers: said, both ways tried" "head -1 '$O/1-wrong.txt' | grep -q 'wrong answers' && grep -q 'another way' '$O/1-wrong.txt'"; seen "1-wrong"
 run 2-small small;   ok "lost small numbers: said" "head -1 '$O/2-small.txt' | grep -q 'loses small numbers'"; seen "2-small"
