@@ -71,7 +71,8 @@ minute on an 8 Elite. More in [Image edit](../flows/image-edit.md).
 ## Honest limits
 
 - This page is for phones with a Snapdragon. With MediaTek Dimensity, Exynos or Google Tensor, use [Stable Diffusion 1.5, NitroFusion 2 or, experimental, Anima](which-phones.md#my-phone-has-no-snapdragon).
-- On chips older than the 8 Gen 2, Klein 4B runs on the graphics chip. We have not timed it there. On the S25 Ultra's
+- On chips older than the 8 Gen 2, Klein 4B runs on the graphics chip. On a Galaxy S21 FE with a Snapdragon 888
+  a 512x512 picture takes about 7 and a half minutes. On the S25 Ultra's
   graphics chip it is about ten times slower than on its NPU.
 - Klein 9B starts at 768x768, because at 1024x1024 Android may close it on a 12 GB phone when other apps hold memory.
 - A LoRA made for Klein 9B does not work on Klein 4B, and the other way round.

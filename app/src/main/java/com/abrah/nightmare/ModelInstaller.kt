@@ -263,10 +263,10 @@ object ModelInstaller {
             }
             Log.i(TAG, "installed ${spec.id} (${spec.bytesOnDisk(context)} bytes)")
             // ⭐ One real step before the first picture ([GpuSteps.check]). ⚠ Only now: what it makes needs the room the download had.
-            if (GpuSteps.wants(spec)) alone(GpuSteps.MIN_FREE_RAM) { GpuSteps.check(context, spec, modelDir, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled) }
+            if (GpuSteps.wants(spec)) alone(GpuSteps.MIN_FREE_RAM) { GpuSteps.whileTesting { GpuSteps.check(context, spec, modelDir, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled) } }
             if (gpuPart != null) try {
                 if (alone(GpuSteps.MIN_FREE_RAM) { GpuSteps.whileTesting { GpuSteps.check(context, spec, modelDir, { onProgress(Progress(it.phase, 0, 0)) }, isCancelled) } }) GpuSteps.passed()
-                else Log.i(TAG, "${spec.id}: the GPU's step is not checked now, for the memory or a render. The model's next start does it")
+                else Log.i(TAG, "${spec.id}: the GPU's step is not checked now, for the memory or a render")
             } catch (e: IOException) {
                 if (e is Cancelled || update) throw e
                 Log.w(TAG, "${spec.id}: the processor draws it: ${e.message}")

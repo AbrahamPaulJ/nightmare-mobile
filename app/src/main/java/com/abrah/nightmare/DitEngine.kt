@@ -245,7 +245,8 @@ object DitEngine {
     // pictures byte for byte (`docs/ENGINE-PERF.md` §5a). ABI 111; skels v69-v81 rebuilt (`../LocalDream/dit-engine-i8hmx115`).
     // ⭐ Current: the NPU engine is next22 (13c3b518) = next21 + `331`, `333` to `342` (INT8 products in chunks by their cost, asked for per model; work done once a picture or a step; checks of a decode) and `350`, `351`: a phone's GPU may work out the steps of Klein and Anima in a program beside the engine
     // ([GpuSteps]), inert without `NM_GPU_STEPS`. The libraries are next21's. S25, 2027-01-02, that name unset: all seven check pictures are next21's, byte for byte. It is built twice, the second time for
-    // cores without i8mm ([NPU_V82_URL]). ⚠ The two GPU engines stay next21: they know nothing of [GpuSteps].
+    // cores without i8mm ([NPU_V82_URL]). The two GPU engines are next22 as well (e935e463) = next21's list + `341`, `345`, `350`, `351`: an older Adreno
+    // has Anima that way ([GPU_KNOWS_STEPS]). CI: GPU 53276977758, v82 53276984471, branch `engine-next-22-gpu`. S21 FE, 2027-01-02, v82: Anima 1.2b, NitroFusion 2 and Klein 4B drew in the app.
     // Before it: next21, all three from one commit (cd3e4003) = next19 + `dit/324` and `330` (the Krea 2 edit LoRAs: the photo as they were trained on it; preset and boost come from the app,
     // [BackendProcess.refArgs]), `326` (Anima works the prompt out once a picture, the same bytes), `328` (a GGUF's noted shapes, #242), `329` (the switch of [LoraRowRule]), and `254` and `327`, both off and asked
     // for by nobody. The libraries are next18's, byte for byte, under a new archive name. S25, 2027-01-01, NPU engine: Anima Turbo 1.1 at 1024² and MOSS at 512² draw the picture of next17 and next18 byte for byte, Klein 4B
