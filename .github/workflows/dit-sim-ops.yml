@@ -4,7 +4,7 @@ on:
   workflow_call:  # dit-engine.yml, for every engine it builds
   workflow_dispatch:
   push:
-    branches: ["engine-audit-fixes", "engine-audit-fixes-pin", "engine-gelu-*"]
+    branches: ["engine-audit-fixes", "engine-audit-fixes-pin", "engine-gelu-*", "engine-dreamlite2"]
     paths: ["backend-patches/dit/**", ".github/workflows/dit-sim-ops.yml"]
 permissions:
   contents: read
@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [v73, v75, v79]
-        test: [guardtest 222, normtest 335]  # gelutest 223: this list leaves 223 out
+        test: [guardtest 222, normtest 335, dwtest 355, erftest 355]  # gelutest 223: this list leaves 223 out
     timeout-minutes: 30
     env:
       TEST: ${{ matrix.test }}

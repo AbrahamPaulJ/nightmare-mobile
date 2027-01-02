@@ -44,3 +44,5 @@
 342-h3-tile-check the same
 350-gpu-steps-klein for phones that load the NPU list's engine on the processor
 351-gpu-steps-anima the same
+355-hexagon-dw-gelu-erf NPU kernels for DreamLite2, no model of the GPU list needs them yet
+360-dreamlite2 joins the GPU list once the graphics chip has drawn a right picture with it
