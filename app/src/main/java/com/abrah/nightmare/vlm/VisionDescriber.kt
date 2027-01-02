@@ -174,9 +174,10 @@ object VisionDescriber : DescribeModel {
     private const val PREFS = "vlm"
     private const val KEY_DEVICES = "devices"
     private const val KEY_VISION_CPU = "vision_cpu"
+    /** ⚠ Up to 1.6.501 "did not load here", for good, on a phone with two NPU sessions. It counts no longer and is only cleared away ([KEYS]). */
     private const val KEY_NOT_LOADED = "not_loaded"
 
-    /** ⭐ [KEY_NOT_LOADED] on a phone with one NPU session or a v81 ([timedMark]), as a [Step]: for a day, then for a month. ⚠ A name of its own: the marks before it were for good. */
+    /** ⭐ A big model that did not load here, as a [Step]: for a day, then for a month. */
     private const val KEY_NOT_LOADED_ONE = "one_no_step"
 
     /** ⭐ How far down a model went after a crash ([nextRoute]), as a [Step]: [STEP_ONE], [STEP_LESS] or [STEP_CPU]. */
@@ -211,12 +212,6 @@ object VisionDescriber : DescribeModel {
 
     /** ⭐ v81 and newer: the engine has two ways to map a model there ([Route.lowMap]). */
     private fun hasTwoMaps(caps: DeviceProbe.Caps?): Boolean = (caps?.arch ?: 0) > 79
-
-    /**
-     * ⭐ Where "did not load" counts for a day, then a month ([KEY_NOT_LOADED_ONE]), not for good. ⚠ A v81 phone too: up to 1.6.501 a refused mapping was
-     * marked for good there, and the model would never have met [Route.lowMap].
-     */
-    private fun timedMark(): Boolean = oneSession() || hasTwoMaps(runCatching { DeviceProbe.caps() }.getOrNull())
 
     private fun oneSession(): Boolean = runCatching { devicesFor(DeviceProbe.caps()) }.getOrNull() == "HTP0"
 
@@ -253,8 +248,7 @@ object VisionDescriber : DescribeModel {
 
     /** ⭐ A big model that did not load here ([remembersBigFailure]). */
     private fun notLoaded(ctx: Context, s: PromptSources.Source): Boolean =
-        if (timedMark()) stepAt(ctx, PromptSources.prefKey(KEY_NOT_LOADED_ONE, s))?.holds() == true
-        else ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(PromptSources.prefKey(KEY_NOT_LOADED, s), false)
+        stepAt(ctx, PromptSources.prefKey(KEY_NOT_LOADED_ONE, s))?.holds() == true
 
     /** ⭐ This phone's NPU could not read a picture once and the CPU could ([nextRoute]): the encoder stays on the CPU. */
     private fun learnedVisionCpu(ctx: Context, s: PromptSources.Source): Boolean =
@@ -764,10 +758,7 @@ object VisionDescriber : DescribeModel {
                     // call passes over it ([PromptSources.usable]) instead of trying it again or walking it down to the CPU.
                     // ⚠ One that ended before the question's turn says nothing about the model.
                     if ((e as? VlmEnded)?.taken != false && remembersBigFailure(msg, big, route.copy(lowMap = first.lowMap) == first || route.devices == "none", fileOk, pinned)) {
-                        val edit = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                        if (timedMark()) edit.putString(noKey, stepAfter(ctx, STEP_NO, stepAt(ctx, noKey), e is VlmEnded).toString())
-                        else edit.putBoolean(PromptSources.prefKey(KEY_NOT_LOADED, source), true)
-                        edit.apply()
+                        settings.edit().putString(noKey, stepAfter(ctx, STEP_NO, stepAt(ctx, noKey), e is VlmEnded).toString()).apply()
                         throw log.onto(DidNotLoad(source.kind, msg, e))
                     }
                     val crashed = (e as? VlmEnded)?.exit?.crashed == true
@@ -826,7 +817,7 @@ object VisionDescriber : DescribeModel {
     private fun stillLoaded(ctx: Context, key: String): Boolean = loaded?.let { (pid, k) -> k == key && pid in processes(ctx) } == true
 
     /**
-     * ⭐ Whether a big model's [error] is remembered as "did not load here" ([KEY_NOT_LOADED]), so the next call
+     * ⭐ Whether a big model's [error] is remembered as "did not load here" ([KEY_NOT_LOADED_ONE]), so the next call
      * passes over it. Not only the engine's own refusal: on a 12 GB phone the likelier end of a 5 GB model is the
      * low-memory killer taking the `:vlm` process ([PROCESS_ENDED]), or no memory left for the context ([CONTEXT_FAILED]).
      * Without them every Enhance tap loaded the 9B again and was killed again. Those two only on the [firstRoute]; never
