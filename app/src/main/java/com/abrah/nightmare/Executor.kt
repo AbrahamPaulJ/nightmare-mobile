@@ -928,8 +928,11 @@ class Executor(
      * launch and the schedule disagree and pay a relaunch between them.
      */
     private val loadedKey: () -> ContextKey? = { null },
-    /** ⭐ With [loadedKey] gone: the engine ended by itself. ⚠ That one is not started again within the Run: what the app learns is read off its last launch. */
-    private val endedAlone: () -> Boolean = { false },
+    /**
+     * ⭐ With [loadedKey] gone: the code the engine ended with by itself, null when the app stopped it. ⚠ One that crashed is not started again within the
+     * Run: what the app learns and shows is read off its last launch. One Android took for memory while another node worked is, unless it held what a later node needs.
+     */
+    private val endedAs: () -> Int? = { null },
     /**
      * ⭐ Why the last [switchKey] that failed did, in words for a person, or null. Review graph-runner-3: with the
      * loaded key kept before a Run, the first model's launch can be the executor's switch, and its refusal (not
@@ -1226,7 +1229,7 @@ class Executor(
                 } catch (e: IllegalArgumentException) {
                     null
                 }
-                if (want != null && seen && loadedKey() == null && !endedAlone()) { loaded = null; seen = false }
+                if (want != null && seen && loadedKey() == null && endedAs().let { it == null || it == BackendProcess.KILLED && values.values.none { v -> v.values.any { h -> h is Value.Handle } } }) { loaded = null; seen = false }
                 if (want != null && want != loaded) {
                     // ⚠⚠ A failed switch stops the graph. Carrying on would run the
                     // rest against whatever is still loaded and produce plausible
@@ -1358,6 +1361,8 @@ class Executor(
                     stopped = stopped ?: "${node.id}: $said"
                     NodeRun(node.id, node.type, Outcome.FAILED, (wallNanos() - n0) / 1_000_000, said)
                 }
+                // ⚠ Gone by itself under the node that used it. Not always seen yet: a death Android has not reported is one load more, for 137 alone.
+                if (want != null && loadedKey() == null && endedAs() != null) seen = false
                 runs += r; onNode(r)
                 if (r.outcome == Outcome.RAN) values[node.id]?.get(outName(node.id))?.let { onValue(node.id, it) }
             }

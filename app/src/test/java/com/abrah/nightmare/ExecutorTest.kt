@@ -409,8 +409,9 @@ class ExecutorTest {
     fun aModelStoppedBehindTheRunIsLoadedAgain() = runBlocking {
         val a = ContextKey("t", "picture", 512, 512)
         var engine: ContextKey? = null
-        var alone = false
+        var code: Int? = null
         val loads = mutableListOf<ContextKey>()
+        var held = false
         fun node(typeName: String, key: ContextKey?, ins: List<Port>, act: () -> Unit = {}) = object : NodeType {
             override val name = typeName
             override val version = "1"
@@ -421,15 +422,15 @@ class ExecutorTest {
             override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value {
                 if (key != null) check(engine == key) { "no engine" }
                 act()
-                return Value.Image(typeName, 8, 8)
+                return if (held && typeName == "pic") Value.Handle("l1", "latent") else Value.Image(typeName, 8, 8)
             }
         }
         val port = listOf(Port("image", "IMAGE"))
         suspend fun ran(solid: () -> Unit, edit: () -> Unit = {}): GraphRun {
-            engine = null; alone = false; loads.clear()
+            engine = null; code = null; loads.clear()
             val types = EXECUTOR_TEST_TYPES + ("pic" to node("pic", a, emptyList())) + ("solid" to node("solid", null, port, solid)) +
                 ("edit" to node("edit", a, port, edit)) + ("edit2" to node("edit2", a, port))
-            return Executor(FakeHost(), types = types, switchKey = { k -> loads += k; engine = k; true }, loadedKey = { engine }, endedAlone = { alone }).run(Graph(listOf(
+            return Executor(FakeHost(), types = types, switchKey = { k -> loads += k; engine = k; true }, loadedKey = { engine }, endedAs = { code }).run(Graph(listOf(
                 Node("p", "pic"), Node("s", "solid", inputs = sources("image" to "p")), Node("e", "edit", inputs = sources("image" to "p")),
                 Node("e2", "edit2", inputs = sources("image" to "p")),
             )))
@@ -443,9 +444,22 @@ class ExecutorTest {
         assertEquals("s: no memory", failed.error)
         assertEquals(1, failed.failed)
         // ⚠ An engine that ended by itself is not started again, whether its node failed or went on without it, as the fix of faces does.
-        assertEquals("e: the engine ended", ran({}, edit = { engine = null; alone = true; error("the engine ended") }).error)
+        assertEquals("e: the engine ended", ran({}, edit = { engine = null; code = 139; error("the engine ended") }).error)
         assertEquals(listOf(a), loads)
-        assertEquals("e2: no engine", ran({}, edit = { engine = null; alone = true }).error)
+        assertEquals("e2: no engine", ran({}, edit = { engine = null; code = 139 }).error)
+        assertEquals(listOf(a), loads)
+        // ⭐ Android took it for memory while the 3D worked: nothing is wrong with it, and it is loaded again.
+        assertNull(ran({ engine = null; code = BackendProcess.KILLED }).error)
+        assertEquals(listOf(a, a), loads)
+        // ⚠ …but not one that crashed there, nor one taken from under its own node: their logs are what is shown.
+        assertEquals("e: no engine", ran({ engine = null; code = 139 }).error)
+        assertEquals(listOf(a), loads)
+        // ⚠ …nor one that held what the next node needs: a new engine does not know it.
+        held = true
+        assertEquals("e: no engine", ran({ engine = null; code = BackendProcess.KILLED }).error)
+        assertEquals(listOf(a), loads)
+        held = false
+        assertEquals("e: taken", ran({}, edit = { engine = null; code = BackendProcess.KILLED; error("taken") }).error)
         assertEquals(listOf(a), loads)
     }
 

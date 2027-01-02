@@ -138,7 +138,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // start one and wait for /health.
             switchKey = { key -> relaunch(key) },
             loadedKey = { BackendProcess.launchedKey },
-            endedAlone = { BackendProcess.endedAlone },
+            endedAs = { BackendProcess.endedAs },
             // ⭐ A failed switch says the launch's own refusal, as a failed pre-run launch does.
             switchRefusal = { BackendProcess.lastRefusal },
             stopEngine = { stopBackend() },

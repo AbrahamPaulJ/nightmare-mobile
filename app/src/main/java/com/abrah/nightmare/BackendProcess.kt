@@ -498,10 +498,13 @@ object BackendProcess {
     /** ⭐ The engine ended by itself: killed or crashed, not stopped by this app and not one that only stopped answering. */
     fun endedByItself(): Boolean = awaitExit(1_500) && lastExit?.byApp != true
 
+    /** ⭐ Android ended it for memory, almost always ([describeExit]): nothing is wrong with the engine or its model. */
+    const val KILLED = 137
+
     /** ⚠ Pure, so the JVM tests reach it: Android's 128 + signal convention. */
     fun describeExit(code: Int): String? = when (code) {
         0 -> null
-        137 -> "killed by the system (SIGKILL). On a phone that is almost always Android freeing memory"
+        KILLED -> "killed by the system (SIGKILL). On a phone that is almost always Android freeing memory"
         134 -> "the engine aborted (SIGABRT). Usually an assert on something in the model it could not handle"
         139 -> "the engine crashed (SIGSEGV)"
         // ⚠ Not memory: a CPU instruction the cores lack (the i8mm engine on a Snapdragon 888 or a Tensor G1, #147).
@@ -549,9 +552,9 @@ object BackendProcess {
     var launchedKey: ContextKey? = null
         private set
 
-    /** ⭐ The engine that held [launchedKey] last ended by itself, not by [stop]. ⚠ Written before the key is cleared; [lastExit] is not there yet when [stop] clears it. */
+    /** ⭐ The code the engine that held [launchedKey] last ended with by itself, null when [stop] did it. ⚠ Written before the key is cleared; [lastExit] is not there yet when [stop] clears it. */
     @Volatile
-    var endedAlone = false
+    var endedAs: Int? = null
         private set
 
     /**
@@ -2022,7 +2025,7 @@ object BackendProcess {
                 lastExit = Exit(code, System.currentTimeMillis(), byApp, System.identityHashCode(p))
                 if (process === p) {
                     process = null
-                    endedAlone = !byApp
+                    endedAs = if (byApp) null else code
                     launchedKey = null
                     upscalerServer = false
                     restorerServer = false
@@ -2084,7 +2087,7 @@ object BackendProcess {
             val was = process
             process = null
             // ⚠ Nothing running: how the last one ended stands.
-            if (was != null) endedAlone = false
+            if (was != null) endedAs = null
             launchedKey = null
             upscalerServer = false
             restorerServer = false
