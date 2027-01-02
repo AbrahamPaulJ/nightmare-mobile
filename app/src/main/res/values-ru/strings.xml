@@ -1220,6 +1220,7 @@
     <string name="run_no_memory">Не хватило памяти телефона. Уменьшите размер или закройте другие приложения и запустите снова.</string>
     <string name="run_threw">Запуск остановился из-за ошибки (%1$s). Запустите снова или поделитесь отчётом.</string>
     <string name="run_cancelled">отменено</string>
+    <string name="run_cancelled_decoding">отменено. Новый запуск ждёт декодер</string>
     <string name="cd_look_back">Предыдущий вариант</string>
     <string name="cd_look_forward">Следующий вариант</string>
     <string name="post_processing">Постобработка</string>
@@ -2017,6 +2018,11 @@
     <string name="run_end_failed">Запуск не удался через %1$s</string>
     <string name="run_moss_layout">рендер по разметке</string>
     <string name="run_decoded_twice">картинка вышла в виде шума, поэтому декодирована ещё раз</string>
+    <string name="run_decodes_differed">два декодирования этой картинки различались, поэтому решило третье. Пожалуйста, пришлите нам журнал этого запуска</string>
+    <string name="run_decodes_differed_part">два декодирования перерисованного лица или руки различались, поэтому решило третье. Пожалуйста, пришлите нам журнал этого запуска</string>
+    <string name="decode_twice_title">Проверка декодирования</string>
+    <string name="decode_twice">Декодировать дважды и сравнивать (Qwen Image 2.1)</string>
+    <string name="decode_twice_hint">Для картинок с маленькими неправильными квадратами. Каждая картинка декодируется дважды, а там, где результаты различаются, решает третье декодирование. Примерно на 7–30 секунд дольше при 1024x1024, для больших картинок ещё дольше, при различиях вдвое больше.</string>
     <string name="run_clip_flat">Ролик вышел одного цвета (RGB %1$s)</string>
     <string name="run_auto_retry">приложение подстроилось под этот телефон. Запускаю ещё раз</string>
     <string name="run_layout_outside">рамки разметки за пределами картинки. Перенесите их на картинку</string>

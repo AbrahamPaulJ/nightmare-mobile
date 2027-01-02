@@ -198,6 +198,12 @@ model stays loaded. A render with a LoRA loads it again each time.
 |---|---|---|
 | **Predict some steps (Anima, MOSS-Image, 8 steps or more)** | off | After the first 4 steps, some steps are predicted from the earlier ones instead of being run. About 15 to 30 percent faster (Anima at 10 steps the most, MOSS-Image at 8 about 15), the same picture a little softer. Renders under 8 steps are not changed |
 
+### Decode check
+
+| switch | default | what it does |
+|---|---|---|
+| **Decode twice and compare (Qwen Image 2.1)** | off | For pictures with small wrong squares. Each picture is decoded twice on the NPU, and a third decode decides where the two differ. About 7 to 30 seconds more at 1024x1024, longer for larger pictures, twice that when they differ. The full log says where they differed, or why the check was not done: it is not in the GPU engine yet. A phone has that engine when **Use the GPU for DiT models** is on, as it is at first on the 8s Gen 3 and 8s Gen 4, or when one model is set to the GPU under **Run on** |
+
 ### Heat
 
 A video render keeps the phone's processors busy for minutes, and the phone gets hot. The chip

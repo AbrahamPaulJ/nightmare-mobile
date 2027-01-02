@@ -194,6 +194,20 @@ class RunBarStatusScreenshotTest {
         }
     }
 
+    /** ⭐ A Cancel in a decode: its sentence stays on one line in each of the five languages. */
+    @Test @Config(qualifiers = "w360dp-h860dp-xxhdpi") fun cancelledInTheDecode() = drawGolden(filePath = goldenPath(this, "run-bar-cancelled-decoding-w360")) {
+        InApp {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            listOf("en", "ru", "zh", "ja", "ko").forEach { tag ->
+                val of = android.content.res.Configuration(ctx.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag(tag)) }
+                TestBar(
+                    listOf(SeedState(null, nodeId = "a")), status = runStatus(listOf(Doing.Finished(9_000, cancelled = true)), null, ctx),
+                    error = ctx.createConfigurationContext(of).getString(com.abrah.nightmare.R.string.run_cancelled_decoding), shows = nothing,
+                )
+            }
+        }
+    }
+
     @Test fun failedAt384() = failed("run-bar-failed-w384")
     @Test @Config(qualifiers = "ru-w320dp-h860dp-xxhdpi") fun failedInRussian() = failed("run-bar-failed-ru-w320", 1.3f)
 

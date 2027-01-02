@@ -70,6 +70,16 @@ class EngineSwitchesTest {
         assertEquals("fusions are off on this phone", none, BackendProcess.h3FusedEnv(true, s25, noFusion = true))
     }
 
+    /** ⭐ Engine `dit/342`: MiniMax H3's clips on every chip, and no other model: H3 Image has another decoder. */
+    @Test
+    fun h3sTilesAreCheckedForItsClipsAlone() {
+        val models = ModelCatalog.all + ModelCatalog.video
+        val h3 = setOf(ModelCatalog.MINIMAX_H3.id, ModelCatalog.MINIMAX_H3_REF.id)
+        assertTrue("both are in the catalogue", models.map { it.id }.containsAll(h3))
+        for (m in models) assertEquals(m.id, if (m.id in h3) mapOf("NM_H3_TILE_CHECK" to "60") else none, BackendProcess.h3TileCheckEnv(m))
+        assertEquals("no model", none, BackendProcess.h3TileCheckEnv(null))
+    }
+
     /** ⭐ Engine `dit/289`: FLUX.2 and MOSS on v79's NPU, which a phone has run; not FLUX.3 and Fibo 2.0, whose decoder it is too. An 8 GB phone asks too: the engine looks at the free RAM. */
     @Test
     fun flux2sDecodeComesInLargePiecesOnV79() {

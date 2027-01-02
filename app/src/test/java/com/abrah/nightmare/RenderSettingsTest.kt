@@ -49,6 +49,8 @@ class RenderSettingsTest {
             assertEquals("Spectrum flipped", Outcome.RAN, outcome())
             Prefs.setLowRam(ctx, Prefs.KEY_DIT_SPECTRUM, !spectrum)
             assertEquals("Spectrum written unchanged", Outcome.CACHED, outcome())
+            Prefs.setLowRam(ctx, Prefs.KEY_DECODE_TWICE, true)
+            assertEquals("Decode twice on", Outcome.RAN, outcome())
             DeviceProbe.hmxI8BadForTest(false)
             DeviceProbe.recordHmxI8SelfTest(ctx, "HMX int8 self-test FAILED")
             assertEquals("INT8 HMX learned bad", Outcome.RAN, outcome())
@@ -61,6 +63,7 @@ class RenderSettingsTest {
         } finally {
             DitRoute.set(ctx, "some_dit", RunOn.AUTO)
             Prefs.setLowRam(ctx, Prefs.KEY_DIT_SPECTRUM, spectrum)
+            Prefs.setLowRam(ctx, Prefs.KEY_DECODE_TWICE, false)
             DeviceProbe.hmxI8BadForTest(false)
             DeviceProbe.hmxBadForTest(false)
             DitGpu.failedForTest(false)

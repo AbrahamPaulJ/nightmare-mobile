@@ -243,6 +243,16 @@ class ErrorReportTest {
             facts(emptyList()).copy(run = RunFacts.Snapshot(listOf(part), decodeCheck = "krea2 1024x1024: static in 60 cells")), emptyList(),
         )
         assertTrue(again, again.contains("decode check: krea2 1024x1024: static in 60 cells"))
+        // ⭐ GitHub #260: each line of the double decode, with the chip in it.
+        assertTrue(text, !text.contains("decode twice"))
+        val twice = ErrorReport.render(
+            facts(emptyList()).copy(
+                chip = "SM8650 · HTP v75 (measured) · VTCM 8 MB",
+                run = RunFacts.Snapshot(listOf(part), decodeTwice = listOf("place 1: x 473 to 482, y 169 to 178, up to 91 of 255", "qwen_image_2_1 768x1152: both decodes are equal")),
+            ), emptyList(),
+        )
+        assertTrue(twice, twice.contains("  decode twice (SM8650, HTP v75 (measured)): place 1: x 473 to 482, y 169 to 178, up to 91 of 255\n"))
+        assertTrue(twice, twice.contains("  decode twice (SM8650, HTP v75 (measured)): qwen_image_2_1 768x1152: both decodes are equal\n"))
     }
 
     /** ⭐ GitHub #219: a video of one flat colour says what was seen in place of "nothing to redo", beside the engine's own words. */
@@ -257,6 +267,10 @@ class ErrorReportTest {
             facts(emptyList()).copy(run = RunFacts.Snapshot(listOf(wan), decodeCheck = "wan 320x320: static in 3 cells", flatClip = flat)), emptyList(),
         )
         assertTrue(both, both.contains("decode check: wan 320x320: static in 3 cells; $flat"))
+        // ⭐ GitHub #246
+        val tiles = "tile check: worst 74 of 255 (limit 60), 1 piece decoded again, taken"
+        val h3 = ErrorReport.render(facts(emptyList()).copy(run = RunFacts.Snapshot(listOf(wan), tileChecks = listOf(tiles))), emptyList())
+        assertTrue(h3, h3.contains("  decode check: nothing to redo\n  $tiles\n"))
     }
 
     /** ⚠ A song's report named the last PICTURE model and carried that model's backend log, with nothing of the music engine's. */

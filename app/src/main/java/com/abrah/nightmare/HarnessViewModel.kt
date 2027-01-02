@@ -262,6 +262,18 @@ internal fun draftFits(fresh: Graph, draft: Graph): Boolean {
  */
 internal fun engineStuck(streaming: Boolean, quietMs: Long, limitMs: Long = 30_000L): Boolean = streaming && quietMs > limitMs
 
+/** ⭐ Pure: a Cancel that lets a DiT engine finish its decode, which hears of no hang-up: the bar says so, for the next Run waits behind it, with [Prefs.decodeTwice] for up to three. */
+internal fun decodesOn(decoding: Boolean, stopped: Boolean, dit: Boolean): Boolean = decoding && !stopped && dit
+
+/**
+ * ⚠ Pure: what is said when a Cancel stops a silent engine. ⭐ [decoding]: every step was done, and a decode says nothing while it works (21 s on an 8 Gen 3,
+ * twice or three times that with [Prefs.decodeTwice]). It is stopped all the same: it would go on for as long, with the next Run behind it.
+ * [quietMs]: a decode that really hangs shows by it.
+ */
+internal fun stoppedWords(decoding: Boolean, quietMs: Long): String =
+    if (decoding) "cancelled while the picture was decoded, after ${quietMs / 1000} s without a word from the engine, so it was stopped. The next Run starts it again"
+    else "the engine was not responding, so it was stopped. The next Run starts it again"
+
 /**
  * ⭐ CK-D4: the 8 Gen 1 NPU route stopped answering twice in a row, each ended by a Cancel. The person is told which switch
  * turns it off; the app does not turn it (a first stage that is only slow looks the same).
@@ -14678,6 +14690,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 log.progressKey, log.prepMs, clock - log.clockOrigin(), log.decodeMsAt(clock))
             runLog = log.copy(besideSeen = true)
         }
+        if (what.what != com.abrah.nightmare.canvas.Doing.Counted.What.PART) runLog = runLog.fixBegins()
         statusLine.part(what.what, what.n, what.of, canvas.workflow.graph.byId[id]?.let(::progressKeyOf))
     }
 
@@ -16538,6 +16551,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Not on the GPU's own program ([GpuSteps]): a step there may be quiet for minutes, and the engine ends a silent one itself within 15 s.
         // ⚠ FIXREVIEW-1: a second Cancel finds the stream already closed; it must not write false over a true.
         stuckAtCancel = stuckAtCancel || (!BackendProcess.launchedGpuSteps && engineStuck(Backend.streaming(), Backend.quietForMs()))
+        // ⚠ The first Cancel's: a second one finds the stream closed.
+        if (Backend.streaming()) {
+            decodingAtCancel = (runDesk ?: desk).runLog.decoding
+            quietAtCancel = Backend.quietForMs()
+        }
         upscaleAtCancel = upscaleAtCancel || Backend.sendingBytes()
         slowUpscaleAtCancel = slowUpscaleAtCancel || Backend.sendingSlowUpscale()
         Backend.abortInFlight()
@@ -16596,6 +16614,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ Whether the engine was stuck when Cancel was pressed ([cancelRun]); read by [run]'s cancel, cleared at its end. */
     private var stuckAtCancel = false
+
+    /** ⭐ …and whether its picture was being decoded ([stoppedWords]). */
+    private var decodingAtCancel = false
+    private var quietAtCancel = 0L
 
     /** ⭐ What the run bar says when a run ends on a [Throwable] that is not a failure the run reported itself. */
     private fun thrownMessage(e: Throwable): String =
@@ -16701,7 +16723,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⚠ Every other label leaves the bar as it showed.
                 // ⭐ A stopped enlargement is back at the look before it: nothing went wrong, so nothing is said in red.
                 when (label) {
-                    "canvas", "batch" -> runError = text(R.string.run_cancelled)
+                    "canvas", "batch" -> runError = text(
+                        if (decodesOn(decodingAtCancel, stuckAtCancel, BackendProcess.launchedKey?.model?.let { ModelCatalog.byId(it) }?.family?.dit == true)) R.string.run_cancelled_decoding
+                        else R.string.run_cancelled
+                    )
                     POST_RUN -> runError = null
                 }
                 say("$label cancelled")
@@ -16716,7 +16741,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     BackendProcess.launchedKey?.model?.let { ModelCatalog.byId(it) }?.family?.dit == true
                 ) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
-                        say("the engine was not responding, so it was stopped. The next Run starts it again")
+                        say(stoppedWords(decodingAtCancel, quietAtCancel))
                         // ⚠ Read before the stop, which forgets the route.
                         // ⚠ Not Wan's: its steps are quiet for seconds, so a Cancel says nothing about the chip.
                         if (hangs.hung(Prefs.v69Npu && BackendProcess.launchedHexAnima && !BackendProcess.launchedHexWan, BackendProcess.launches)) text(R.string.run_npu_hangs, text(R.string.dit_v69_npu)).let {
@@ -16777,6 +16802,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 settleRunLog()
                 stuckAtCancel = false
+                decodingAtCancel = false
+                quietAtCancel = 0L
                 upscaleAtCancel = false
                 slowUpscaleAtCancel = false
                 renderStarting = false

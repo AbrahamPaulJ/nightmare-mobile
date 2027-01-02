@@ -1582,16 +1582,23 @@ class SdSampler(
         val baseKey = if (offersDetail) cacheKey(name, version, node.params - com.abrah.nightmare.detail.Detailer.PARAMS, inputs) else null
         baseKey?.let { k -> baseMemo(ctx, k) }?.let { kept ->
             ctx.log(ctx.text(R.string.run_detail_reused, "the picture is the one from the last run: only the fix runs"))
-            return detail(ctx, node, inputs, kept)
+            return detailSaid(ctx, node, inputs, kept)
         }
-        val v = render(ctx, node, inputs)
+        val v = RunFacts.sayingDecodes({
+            if (family.dit) ctx.log(ctx.text(R.string.run_decodes_differed, "two decodes of this picture differed, so a third one decided. Please share this run's log with us"))
+        }) { render(ctx, node, inputs) }
         // ⭐ GitHub #202: the engine's second decode was in the backend's log only, so a render a few seconds longer said nothing.
         if (family.dit && RunFacts.decodedTwice()) ctx.log(ctx.text(R.string.run_decoded_twice, "the picture came out as static, so it was decoded once more"))
         if (v !is Value.Image) return v
         val big = enlarge(ctx, node, v)
         if (baseKey != null) remember(baseKey, big, ctx.uncacheable)
-        return detail(ctx, node, inputs, big)
+        return detailSaid(ctx, node, inputs, big)
     }
+
+    /** ⭐ [detail], and what its own renders' decodes said ([RunFacts.sayingDecodes]): of a redrawn part, not of the picture. */
+    private suspend fun detailSaid(ctx: NodeCtx, node: Node, inputs: Map<String, Value>, img: Value.Image): Value.Image = RunFacts.sayingDecodes({
+        if (family.dit) ctx.log(ctx.text(R.string.run_decodes_differed_part, "two decodes of a redrawn face or hand differed, so a third one decided. Please share this run's log with us"))
+    }) { detail(ctx, node, inputs, img) }
 
     /** ⚠ Pure: which words a render on the CPU is told ([ditAllOnCpu]), or null when it is not on it. */
     internal fun cpuWords(node: Node, spec: ModelSpec, caps: DeviceProbe.Caps): Int? = when {

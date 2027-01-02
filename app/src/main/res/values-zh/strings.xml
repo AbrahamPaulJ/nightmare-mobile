@@ -1199,6 +1199,7 @@
     <string name="run_no_memory">手机内存不足。请调小尺寸或关闭其他应用，然后重新运行。</string>
     <string name="run_threw">运行因错误而停止（%1$s）。请重新运行，或分享报告。</string>
     <string name="run_cancelled">已取消</string>
+    <string name="run_cancelled_decoding">已取消。下次运行会等解码结束</string>
     <string name="cd_look_back">上一个效果</string>
     <string name="cd_look_forward">下一个效果</string>
     <string name="post_processing">后期处理</string>
@@ -1984,6 +1985,11 @@
     <string name="run_end_failed">运行失败，用时 %1$s</string>
     <string name="run_moss_layout">按布局生成</string>
     <string name="run_decoded_twice">图片解码后是噪点，已重新解码一次</string>
+    <string name="run_decodes_differed">这张图片的两次解码结果不同，已由第三次解码决定。请把这次运行的日志分享给我们</string>
+    <string name="run_decodes_differed_part">重绘的脸或手的两次解码结果不同，已由第三次解码决定。请把这次运行的日志分享给我们</string>
+    <string name="decode_twice_title">解码检查</string>
+    <string name="decode_twice">解码两次并比较（Qwen Image 2.1）</string>
+    <string name="decode_twice_hint">适用于图片中出现小块错误方格的情况。每张图片解码两次，结果不同的地方由第三次解码决定。1024x1024 约多花 7 到 30 秒，图片越大越久，结果不同时加倍。</string>
     <string name="run_clip_flat">此视频只有一种颜色（RGB %1$s）</string>
     <string name="run_auto_retry">应用已根据这部手机调整设置，正在再运行一次</string>
     <string name="run_layout_outside">布局框在画面之外。请把它们移到画面上</string>

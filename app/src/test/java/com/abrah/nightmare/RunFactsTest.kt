@@ -74,6 +74,25 @@ class RunFactsTest {
         assertTrue(RunFacts.privateTexts().isEmpty())
     }
 
+    /** ⭐ GitHub #246: the engine's own line (`dit/342`, the first as the S25 printed it) in the report's words, one for each part, and gone with the next run. */
+    @Test
+    fun h3sTileCheckIsSaidForEachPart() {
+        fun line(worst: String, again: Int, taken: Int) =
+            "1ms [  INFO ] [dit] minimax_h3_vae.hpp:896  - tile check: 2 pieces, tiles differ by $worst of 255 at most, limit 60.0; $again decoded again, $taken replaced, 33.8 at most after that"
+        RunFacts.begin(flow())
+        listOf(line("33.8", 0, 0), line("74.2", 1, 1), line("74.2", 1, 0), line("88.0", 2, 1), line("inf", 2, 2), "decode check: something else").forEach(RunFacts::backendLine)
+        val said = listOf(
+            "tile check: worst 34 of 255 (limit 60)",
+            "tile check: worst 74 of 255 (limit 60), 1 piece decoded again, taken",
+            "tile check: worst 74 of 255 (limit 60), 1 piece decoded again, no better",
+            "tile check: worst 88 of 255 (limit 60), 2 pieces decoded again, 1 taken, the others no better",
+            "tile check: worst inf of 255 (limit 60), 2 pieces decoded again, taken",
+        )
+        assertEquals(said, RunFacts.snapshot().tileChecks)
+        RunFacts.begin(flow())
+        assertEquals(emptyList<String>(), RunFacts.snapshot().tileChecks)
+    }
+
     /**
      * ⭐ GitHub #219, the engine's flat check (`dit/250`, `notes/gh219-7gen4-black-video-2026-12-24.md` §7): its FLAT line is not a
      * static decode, and with it in the report the app's own words are left out, so one colour is said once. Kept when a later
@@ -94,6 +113,73 @@ class RunFactsTest {
         RunFacts.begin(flow())
         RunFacts.flatClip("every frame checked came out as one colour (RGB 0, 0, 0; 5 of 25 frames read)")
         assertTrue(RunFacts.snapshot().flatClip!!.startsWith("every frame checked"))
+        RunFacts.begin(flow())
+    }
+
+    /** ⭐ GitHub #260, #202: the engine's own words (`dit/341`) for three pictures of one run, the second with a fault in its first decode. */
+    @Test
+    fun whatTwoDecodesSaidIsKeptForEachPicture() {
+        RunFacts.begin(flow())
+        val equal = "qwen_image_2_1 768x1152: both decodes are equal, 20.9 s for the second"
+        val place = "place 1: x 473 to 482, y 169 to 178, up to 91 of 255"
+        val differ = "qwen_image_2_1 768x1152: the decodes DIFFER in 4 blocks, 1 places; by the third the first was wrong in 4, the second in 0, " +
+            "all three differ in 0 (the first is kept there); 41.8 s more"
+        RunFacts.backendLine("92389.5ms [  INFO ] [dit] diffusion_engine.cpp:3124 - decode twice: $equal")
+        assertFalse(RunFacts.takeDecodesDiffered())
+        RunFacts.backendLine("1ms [ WARN ] [dit] diffusion_engine.cpp:3129 - decode twice: $place")
+        RunFacts.backendLine("1ms [ WARN ] [dit] diffusion_engine.cpp:3143 - decode twice: $differ")
+        assertTrue(RunFacts.takeDecodesDiffered())
+        assertFalse("said once", RunFacts.takeDecodesDiffered())
+        RunFacts.backendLine("decode twice: $equal")
+        assertEquals(listOf(equal, place, differ, equal), RunFacts.snapshot().decodeTwice)
+        assertFalse("not the static check's line", RunFacts.decodedTwice())
+        assertNull(RunFacts.snapshot().decodeCheck)
+        RunFacts.begin(flow())
+        assertTrue(RunFacts.snapshot().decodeTwice.isEmpty())
+    }
+
+    /** ⭐ A difference is said of what was drawn when it came: a picture, its redrawn face, a second node, or nothing when that render failed. */
+    @Test
+    fun aDifferenceIsSaidOfItsOwnPicture() {
+        RunFacts.begin(flow())
+        val said = mutableListOf<String>()
+        fun differ() = RunFacts.backendLine("decode twice: qwen_image_2_1 1024x1024: the decodes DIFFER in 4 blocks, 1 places; the first is kept")
+        fun equal() = RunFacts.backendLine("decode twice: qwen_image_2_1 1024x1024: both decodes are equal, 8.0 s for the second")
+        fun draw(name: String, line: () -> Unit) = RunFacts.sayingDecodes({ said += name }) { line(); name }
+        assertEquals("the picture comes back", "first node", draw("first node") { equal() })
+        draw("its face") { equal(); differ(); equal() }
+        draw("second node") { equal() }
+        assertEquals(listOf("its face"), said)
+        draw("second node again") { differ() }
+        draw("its face, clean") { equal() }
+        assertEquals(listOf("its face", "second node again"), said)
+        runCatching { draw("failed") { differ(); error("the render failed") } }
+        draw("the next one") { equal() }
+        differ()  // an enlargement between the two, which asks nobody
+        draw("its face, last") { equal() }
+        assertEquals(listOf("its face", "second node again"), said)
+        RunFacts.begin(flow())
+    }
+
+    /** ⚠ A picture cancelled in its decode goes on in the engine while the next Run waits: what it says then is not the new picture's. */
+    @Test
+    fun aCancelledPicturesDecodesAreNotTheNextOnes() {
+        RunFacts.begin(flow())
+        val said = mutableListOf<String>()
+        val size = "qwen_image_2_1 1024x1024"
+        fun differ() = RunFacts.backendLine("decode twice: $size: the decodes DIFFER in 4 blocks, 1 places; the first is kept")
+        fun equal() = RunFacts.backendLine("decode twice: $size: both decodes are equal, 8.0 s for the second")
+        fun starts() = RunFacts.backendLine("12.1ms [  INFO ] [dit] image.cpp:1110 - generate_image 1024x1024")
+        fun ends() = RunFacts.backendLine("12.1ms [  INFO ] [dit] image.cpp:1349 - generate_image completed in 91.45s")
+        fun draw(name: String, lines: () -> Unit) = RunFacts.sayingDecodes({ said += name }) { lines() }
+        draw("the new picture") { differ(); ends(); starts(); equal(); ends() }
+        assertTrue("$said", said.isEmpty())
+        assertEquals("the old picture's line is not this run's", 1, RunFacts.snapshot().decodeTwice.size)
+        draw("two faces") { starts(); differ(); ends(); starts(); equal(); ends() }
+        assertEquals("the second face does not wipe the first", listOf("two faces"), said)
+        assertEquals(3, RunFacts.snapshot().decodeTwice.size)
+        draw("one that differs") { starts(); differ(); ends() }
+        assertEquals(listOf("two faces", "one that differs"), said)
         RunFacts.begin(flow())
     }
 

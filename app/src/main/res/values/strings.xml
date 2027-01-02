@@ -1233,6 +1233,7 @@
     <string name="run_no_memory">The phone ran out of memory. Lower the size or close other apps, then run again.</string>
     <string name="run_threw">The run stopped on an error (%1$s). Run again, or share the report.</string>
     <string name="run_cancelled">cancelled</string>
+    <string name="run_cancelled_decoding">cancelled. Next Run waits for the decode</string>
     <string name="cd_look_back">Previous look</string>
     <string name="cd_look_forward">Next look</string>
     <string name="post_processing">Post-processing</string>
@@ -2022,6 +2023,11 @@
     <string name="run_end_failed">Run failed after %1$s</string>
     <string name="run_moss_layout">rendering with its layout</string>
     <string name="run_decoded_twice">the picture came out as static, so it was decoded once more</string>
+    <string name="run_decodes_differed">two decodes of this picture differed, so a third one decided. Please share this run\'s log with us</string>
+    <string name="run_decodes_differed_part">two decodes of a redrawn face or hand differed, so a third one decided. Please share this run\'s log with us</string>
+    <string name="decode_twice_title">Decode check</string>
+    <string name="decode_twice">Decode twice and compare (Qwen Image 2.1)</string>
+    <string name="decode_twice_hint">For pictures with small wrong squares. Each picture is decoded twice, and a third decode decides where the two differ. About 7 to 30 seconds more at 1024x1024, longer for larger pictures, twice that when they differ.</string>
     <string name="run_clip_flat">This clip came out as one colour (RGB %1$s)</string>
     <string name="run_auto_retry">the app adjusted itself to this phone. Running once more</string>
     <string name="run_layout_outside">the layout boxes are outside the picture. Move them onto it</string>

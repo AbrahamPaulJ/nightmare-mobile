@@ -190,6 +190,9 @@ data class RunLogState(
      */
     val beside: Boolean get() = phase == com.abrah.nightmare.OwnBody.DRAWING || phase == com.abrah.nightmare.OwnBody.MEASURING
 
+    /** ⭐ A fix begins after the picture ([Doing.Counted.What.FACE]): the picture's count is over, and nothing is decoded until the fix has a count of its own. */
+    fun fixBegins(): RunLogState = copy(step = null, decodeFromMs = 0L)
+
     /** ⭐ What the node's own small bar draws of a count: nothing done yet while it is [beside] the picture. */
     fun nodeStep(step: Int, total: Int): Pair<Int, Int> = (if (beside) 0 else step) to total
 

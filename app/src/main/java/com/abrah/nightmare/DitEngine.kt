@@ -441,6 +441,15 @@ object DitEngine {
     /** ⚠⚠ ...and `dit/324`, the Krea edits: an engine without it takes the photo for something else and draws a broken picture. The same rule as [HAS_IDEOGRAM46]. */
     internal const val HAS_KREA2_EDIT = true
 
+    /**
+     * ⚠⚠ The two GPU engines have `dit/341`, the second decode ([Prefs.decodeTwice]). Set to true ONLY in the commit that pins both under new names: an
+     * engine without it takes no notice of the ask, and the check would count as done. The NPU engine has it from next22 on.
+     */
+    internal const val GPU_HAS_DECODE_TWICE = true
+
+    /** ⭐ …and the engine this phone runs. ⚠ One model set to the GPU gives every model the GPU engine, Qwen on the NPU too. */
+    val hasDecodeTwice: Boolean get() = !gpu || GPU_HAS_DECODE_TWICE
+
     /** ⭐ The interface (`DIT_ENGINE_ABI_VERSION`) the pinned engine speaks, read off its release's name, so it moves with the pin. */
     val INTERFACE: Int get() = interfaceOf(URL)
 
