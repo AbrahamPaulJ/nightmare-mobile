@@ -113,7 +113,12 @@ class ObjectScreensTest {
         page(made = false)
         val box = text(R.string.inspector_cd_choose_tile).format(text(R.string.object_side_right))
         rule.onNode(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasContentDescription(box)), useUnmergedTree = true).performScrollTo().performClick()
-        rule.waitUntil(10_000) { state.workflow.graph.byId.getValue("object").inputs.keys.size > 1 }
+        // ⚠ The picture lands through the main looper, which waitUntil does not run.
+        for (i in 0 until 300) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (state.workflow.graph.byId.getValue("object").inputs.keys.size > 1) break
+            Thread.sleep(10)
+        }
         assertEquals(setOf("image", "right"), state.workflow.graph.byId.getValue("object").inputs.keys)
         assertTrue(state.workflow.graph.byId.getValue("right").params["uri"].orEmpty().isNotBlank())
     }
