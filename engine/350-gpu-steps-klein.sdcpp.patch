@@ -49,7 +49,7 @@ index 862f35f..3413f48 100644
                             *diffusion_params.x,
                             *diffusion_params.timesteps,
 diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
-index 8870f50..9a6695b 100644
+index 8870f50..f867db2 100644
 --- a/src/pipeline/diffusion_engine.cpp
 +++ b/src/pipeline/diffusion_engine.cpp
 @@ -45,6 +45,7 @@
@@ -68,7 +68,18 @@ index 8870f50..9a6695b 100644
      ignore_tensors.insert("model.diffusion_model.__32x32__");
      ignore_tensors.insert("model.diffusion_model.__index_timestep_zero__");
  
-@@ -2468,6 +2470,8 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+@@ -1897,6 +1899,10 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
+     for (auto& extension : generation_extensions) {
+         extension->collect_loras(all_loras);
+     }
++    if (GpuExtern::enabled() && !all_loras.empty()) {  // nightmare (dit/350): it would be left out without a word
++        LOG_ERROR("gpu steps: the GPU program draws without LoRAs, this request has %zu", all_loras.size());
++        return false;
++    }
+     // nightmare (dit/190): SnapRef's two streams, from one file
+     const bool moss_snapref = version == VERSION_MOSS_IMAGE && AnimaSnapRef::enabled();  // dit/280: one bank or the other
+     const bool with_snapref = (sd_version_is_anima(version) && AnimaSnapRef::enabled()) || moss_snapref;
+@@ -2468,6 +2474,8 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
      bool nm_finished                         = false;
      const std::vector<int64_t> nm_full_shape = x_t.shape();
  
@@ -79,7 +90,7 @@ index 8870f50..9a6695b 100644
              LOG_VERBOSE("cancelling generation");
 diff --git a/src/pipeline/gpu_extern.hpp b/src/pipeline/gpu_extern.hpp
 new file mode 100644
-index 0000000..0519676
+index 0000000..13abe02
 --- /dev/null
 +++ b/src/pipeline/gpu_extern.hpp
 @@ -0,0 +1,131 @@
@@ -96,7 +107,7 @@ index 0000000..0519676
 +//   NM_GPU_LINKER   /system/bin/linker64, where a program in app data cannot be started itself
 +//   NM_GPU_LD       its LD_LIBRARY_PATH        NM_GPU_TIMEOUT  seconds one step may take (default 300; the first one also loads)
 +//   NM_GPU_KEEP=1   it stays loaded after a picture; without it its memory is free for the decoder and the next prompt
-+// A LoRA on the model does not reach the program: the app does not offer one on this route.
++// A LoRA does not reach the program: a request with one ends with an error (apply_loras).
 +
 +#include <algorithm>
 +#include <functional>

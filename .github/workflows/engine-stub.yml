@@ -117,5 +117,7 @@ jobs:
             export NM_GPU_ARGS="$T/ref|${how%%|*}"; [ ${how%%|*} = silent ] && export NM_GPU_TIMEOUT=5; draw ${how%%|*} stub; ok "the program fails at the second step, ${how%%|*}: no picture, and the reason in the log" none ${how%%|*} "${how#*|}"
           done; unset NM_GPU_TIMEOUT
           export NM_GPU_ARGS="$T/ref"; draw edit stub -r with.png; ok "an edit, which the program does not do: an error, no picture" none edit "not for the GPU program"
+          mkdir -p loras; python3 -c "import json, struct; h = json.dumps({'lora_unet_x.lora_down.weight': {'dtype': 'F32', 'shape': [1, 1], 'data_offsets': [0, 4]}}).encode(); open('loras/some.safetensors', 'wb').write(struct.pack('<Q', len(h)) + h + bytes(4))"
+          draw lora stub --lora-model-dir loras -p 'A shop sign <lora:some:1>'; ok "a LoRA, which the program does not do: an error, no picture" none lora "draws without LoRAs"
           unset NM_GPU_STEPS; draw alone stub; ok "control: the stub without the program is an error, no picture" none alone "has no weights"
           exit $R
