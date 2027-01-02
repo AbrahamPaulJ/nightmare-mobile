@@ -165,7 +165,7 @@ class AgentSession(
                             ctx, core, host, ::ask, attachments = { attachments.toMap() }, stopped = { stopping }, said = { said.takeIf { onPhone } }, offered = { offered },
                             search = ChatSearch({ config.searchNow }, { AgentConfig.searchKey(ctx, it) }),
                         )),
-                        AgentTools.systemPrompt(language(), config.instructions, webSearch = search),
+                        AgentTools.systemPrompt(ctx, language(), config.instructions, webSearch = search),
                         words = { english, said -> said(english, said).orEmpty() },
                         before = agent?.sofar() ?: before,
                     ).also { agent = it; searches = search; before = null }

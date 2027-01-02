@@ -214,12 +214,12 @@ class WebSearchTest {
 
     @Test
     fun theSystemPromptMentionsWebSearchOnlyWhenItIsOn() {
-        assertTrue(AgentTools.systemPrompt("English", webSearch = true).contains("web_search"))
-        val off = AgentTools.systemPrompt("English", webSearch = false)
+        assertTrue(AgentTools.systemPrompt(androidx.test.core.app.ApplicationProvider.getApplicationContext(), "English", webSearch = true).contains("web_search"))
+        val off = AgentTools.systemPrompt(androidx.test.core.app.ApplicationProvider.getApplicationContext(), "English", webSearch = false)
         assertFalse(off.contains("web_search"))
         assertFalse(off.contains("search the internet"))
-        assertEquals("the same but for the two sentences", off.lines().size + 1, AgentTools.systemPrompt("English", webSearch = true).lines().size)
-        assertEquals("off unless asked for", off, AgentTools.systemPrompt("English"))
+        assertEquals("the same but for the two sentences", off.lines().size + 1, AgentTools.systemPrompt(androidx.test.core.app.ApplicationProvider.getApplicationContext(), "English", webSearch = true).lines().size)
+        assertEquals("off unless asked for", off, AgentTools.systemPrompt(androidx.test.core.app.ApplicationProvider.getApplicationContext(), "English"))
         fun names(t: org.json.JSONArray) = (0 until t.length()).map { t.getJSONObject(it).getJSONObject("function").getString("name") }
         assertEquals(names(AgentTools.toolList()) + "web_search", names(AgentTools.toolList(webSearch = true)))
     }

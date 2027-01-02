@@ -67,7 +67,7 @@ internal object ChatProbe {
             val free = freeMb(ctx)
             if (free < job.needMb) return say("chat_probe: $free MB free, under ${job.needMb}: not loaded", true)
             say("  chat free before the load $free MB" + if (BuildConfig.ENGINE_TRY && EngineTry.folder != null) ", trial engine" else "", false)
-            val system = AgentTools.systemPrompt(ctx.resources.configuration.locales[0].displayLanguage)
+            val system = AgentTools.systemPrompt(ctx, ctx.resources.configuration.locales[0].displayLanguage)
             val tools = AgentTools.toolList()
             for ((i, chat) in requests.withIndex()) {
                 RunLock.heldBy?.let { return say("chat_probe: stopped after $i of ${requests.size}, $BUSY (held by $it)", true) }

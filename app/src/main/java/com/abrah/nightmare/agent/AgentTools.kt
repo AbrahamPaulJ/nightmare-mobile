@@ -110,7 +110,10 @@ class AgentTools(
     private fun answer(name: String, args: JSONObject): ToolResult = try {
         when (name) {
             "list_models" -> ToolResult(core.models())
-            "list_flows" -> ToolResult(core.flows())
+            "list_flows" -> ToolResult(core.flows().apply {
+                // ⚠ As the first message has it ([othersFlows]).
+                getJSONArray("recipes").let { l -> for (i in 0 until l.length()) l.getJSONObject(i).let { if (it.getString("id") !in OWN_FLOWS) it.put("run_by", "the person") } }
+            })
             "get_canvas" -> ToolResult(canvas())
             "new_flow" -> newFlow(args)
             "set_params" -> setParams(args)
@@ -660,7 +663,7 @@ class AgentTools(
         /** ⭐ What the model is told it can call. ⚠ Here, not on an instance: the harness times the Chat with the same list and no canvas ([ChatProbe]). */
         internal fun toolList(webSearch: Boolean = false): JSONArray = JSONArray()
             .put(fn("list_models", "The checkpoints installed on this phone: id, family, native size, recommended steps / cfg / scheduler, features (lora, cn = ControlNet, ip = IP-Adapter).", JSONObject()))
-            .put(fn("list_flows", "The flows that can be opened: recipes (txt2img, img2img, inpaint, upscale, swap_t2i, swap_i2i, flux_edit, t2v, i2v) and saved flows (saved:<name>).", JSONObject()))
+            .put(fn("list_flows", "The flows that can be opened: recipes (${RECIPES.filter { it.id in OWN_FLOWS }.joinToString(", ") { it.id }}) and saved flows (saved:<name>).", JSONObject()))
             .put(fn("get_canvas", "Your flow now: its name and every node (id, type, wires, params, and the widgets it accepts with types, ranges and options). A value like ${PickedForAgent.PICTURE} means a file the person picked is set there; leave that param out when you change others. Call before editing.", JSONObject()))
             .put(
                 fn(
@@ -762,12 +765,34 @@ class AgentTools(
             null -> ""
         }
 
+        /** ⭐ The starter flows the Chat opens and runs itself: a prompt, or a picture the person attached, into a picture or a video. Every other one is the person's ([othersFlows]). */
+        internal val OWN_FLOWS = setOf(
+            "txt2img", "img2img", "inpaint", "upscale", "swap_t2i", "swap_i2i", "flux_edit",
+            com.abrah.nightmare.canvas.REMOVE_BG, com.abrah.nightmare.canvas.SNAPREF,
+            com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V, com.abrah.nightmare.canvas.H3REF, com.abrah.nightmare.canvas.T2V14,
+        )
+
+        /**
+         * ⭐ The app's other flows, by the names the person sees, so nobody is told that the app cannot do it and sent to another one (Abraham,
+         * 2027-01-02: asked for a 3D model, the Chat named three websites). ⚠ From [RECIPES] itself: a new flow is named here until [OWN_FLOWS] has it.
+         */
+        internal fun othersFlows(ctx: Context, caps: DeviceProbe.Caps = DeviceProbe.caps()): String {
+            val (here, not) = RECIPES.filter { it.id !in OWN_FLOWS }.partition { it.runsOnDevice(caps) }
+            fun names(l: List<com.abrah.nightmare.canvas.Recipe>) = l.joinToString(", ") { r -> "\"${r.labelRes?.let { ctx.getString(it) } ?: r.label}\"" }
+            return listOfNotNull(
+                here.takeIf { it.isNotEmpty() }?.let {
+                    "The person, not you, runs these in ☰ > ${ctx.getString(R.string.nav_flows)}: ${names(it)}. Asked for one of these jobs, name the flow and where it is (its model may need a download). Never say the app cannot do it or name another app or website."
+                },
+                not.takeIf { it.isNotEmpty() }?.let { "In the app, but not for this phone's chip: ${names(it)}." },
+            ).joinToString(" ")
+        }
+
         /**
          * ⭐ What the agent is told it is, then the person's own [instructions] (Agent setup) —
          * style, language, what to allow. ⚠ English, with the person's language for answers.
          */
-        fun systemPrompt(language: String, instructions: String = "", webSearch: Boolean = false): String = """
-            You are the assistant inside Nightmare, an Android app that generates images and short videos on the phone's own NPU, offline.
+        fun systemPrompt(ctx: Context, language: String, instructions: String = "", webSearch: Boolean = false): String = """
+            You are the assistant inside Nightmare, an Android app that makes pictures, picture edits, videos, songs and 3D objects on the phone itself, offline.
             You work on a flow of your own, a node graph: you open flows in it, set their parameters, add and wire nodes, save them and run them. The flow the person has open in Default and Advanced is another one, and you do not change it. You can also find, download and delete LoRAs.${if (webSearch) " You can also search the internet when a question needs it." else ""}
 
             How to work:
@@ -776,6 +801,7 @@ class AgentTools(
             - To change a picture and keep the rest of it ("the same but at night", "more trees"), set 'seed' to the seed that made it (last_seed in get_canvas) together with the changed prompt, then run. For new variations set 'seed' to 0.
             - Use get_canvas to see the flow before changing it; use list_models and list_flows when you do not know what is installed. Use only installed models.
             - Pick the flow that fits: txt2img for a new picture, img2img to rework a picture (input_images), inpaint needs a mask painted in the app, swap_t2i / swap_i2i for LoRA, ControlNet and IP-Adapter on Swap models, flux_edit to edit a picture with an edit model (FLUX.2, FLUX.3 Klein, Qwen Image, Fibo 2.0 Edit, Ideogram 4.6, Krea 2 Edit, Krea 2 Identity Edit, MiniMax H3 Image).
+            - ${othersFlows(ctx)}
             - Set node params only with widgets and options get_canvas lists. Use the model's recommended steps, cfg and scheduler unless asked otherwise; renders are slow on a phone.
             - LoRAs: list_loras for what is installed; search_loras + download_lora to get one for your flow's model family (SD 1.5 Swap, SDXL Swap, Anima; on FLUX.2, Z-Image, Qwen and Krea 2 they are experimental, so say so); then set it with set_params 'loras' and add its trigger words to the prompt.
             - Do not ask to see a result: the person sees the picture in the chat and says what to change.

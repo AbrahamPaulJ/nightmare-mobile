@@ -744,7 +744,7 @@ class PhoneChatTest {
         assertEquals(listOf("a cat", "darker"), seen.map { it.getString(VlmService.K_USER) })
         for (d in seen) {
             val system = d.getString(VlmService.K_SYSTEM)!!
-            val instruction = AgentTools.systemPrompt(app.resources.configuration.locales[0].displayLanguage)
+            val instruction = AgentTools.systemPrompt(app, app.resources.configuration.locales[0].displayLanguage)
             val asked = JSONArray().put(JSONObject().put("role", "system").put("content", instruction)).put(JSONObject().put("role", "user").put("content", "a cat"))
             assertEquals(QwenChat.render(asked, AgentTools.toolList()).system, system)
             assertEquals(PhoneChatModel.CONTEXT, d.getInt(VlmService.K_CTX))
